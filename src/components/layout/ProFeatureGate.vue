@@ -1,15 +1,25 @@
 <template>
   <div class="pro-feature-gate" :class="{ 'pro-feature-gate--locked': locked }">
-    <div class="pro-feature-gate__content" :inert="locked || undefined" :aria-hidden="locked">
+    <div v-if="!locked" class="pro-feature-gate__content">
       <slot />
     </div>
 
     <div v-if="locked" class="pro-feature-gate__overlay">
       <q-card class="pro-feature-gate__card">
-        <span class="pro-feature-gate__icon"><q-icon name="lock" /></span>
-        <h1>{{ t('pro.gate.title') }}</h1>
-        <p>{{ t('pro.gate.description') }}</p>
         <q-btn
+          flat
+          round
+          dense
+          icon="close"
+          class="dialog-close"
+          :aria-label="closeLabel || t('common.close')"
+          @click="emit('close')"
+        />
+        <span class="pro-feature-gate__icon"><q-icon name="lock" /></span>
+        <h1>{{ title || t('pro.gate.title') }}</h1>
+        <p v-if="description || !title">{{ description || t('pro.gate.description') }}</p>
+        <q-btn
+          v-if="showAction"
           unelevated
           no-caps
           color="primary"
@@ -28,8 +38,13 @@ import { useI18n } from 'vue-i18n'
 defineProps({
   locked: { type: Boolean, default: false },
   actionLabel: { type: String, default: '' },
+  title: { type: String, default: '' },
+  description: { type: String, default: '' },
+  showAction: { type: Boolean, default: true },
+  closeLabel: { type: String, default: '' },
 })
 
+const emit = defineEmits(['close'])
 const { t } = useI18n()
 </script>
 
@@ -50,25 +65,16 @@ const { t } = useI18n()
   max-height: calc(100dvh - 64px);
 }
 
-.pro-feature-gate--locked .pro-feature-gate__content {
-  pointer-events: none;
-  user-select: none;
-  opacity: 0.38;
-  filter: grayscale(0.35) blur(1.5px);
-}
-
 .pro-feature-gate__overlay {
-  position: absolute;
-  z-index: 10;
-  inset: 0;
+  min-height: inherit;
   display: grid;
   place-items: center;
   padding: 1.5rem;
-  background: rgb(245 248 252 / 42%);
-  backdrop-filter: blur(2px);
+  background: var(--color-surface-soft);
 }
 
 .pro-feature-gate__card {
+  position: relative;
   width: min(100%, 30rem);
   padding: clamp(1.5rem, 4vw, 2.5rem);
   border: 1px solid var(--color-line);

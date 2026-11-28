@@ -387,7 +387,6 @@
       :cancel-label="t('common.cancel')"
       :confirm-label="t('assets.portfolio.disconnect')"
       confirm-color="negative"
-      :show-close="false"
       :loading="saving"
       @confirm="disconnect"
     />

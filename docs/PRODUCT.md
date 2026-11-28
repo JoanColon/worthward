@@ -85,13 +85,20 @@ Los estados vacíos deben orientar sin bloquear el acceso al producto.
 
 ## Free y Pro
 
-Free permite un primer workspace, edición financiera ordinaria, Plan y What If. Pro habilita
-workspaces adicionales, colaboración mediante invitaciones, Strategy y modelos avanzados. Los
-miembros heredan las capacidades Pro del workspace, pero solo el owner puede invitar.
+Free permite un primer workspace, gestión financiera manual, Plan y What If. Pro habilita
+workspaces adicionales, colaboración mediante invitaciones, Strategy, modelos avanzados,
+sincronizaciones externas y actualización automática de valores. Los miembros heredan las
+capacidades Pro del workspace, pero solo el owner puede invitar.
 
-La pérdida de Pro no elimina datos. La implementación actual conserva las escrituras ordinarias y
-bloquea nuevas capacidades Pro. La propuesta histórica de convertir ciertos workspaces en solo
-lectura no está implementada y figura como decisión pendiente en [DECISIONS.md](DECISIONS.md).
+Una suscripción cancelada conserva Pro hasta el final del periodo pagado. Cuando termina el trial o
+el entitlement efectivo, las páginas avanzadas y automatizaciones se suspenden, pero no se eliminan
+modelos, parámetros, relaciones, conexiones ni estrategias. El último valor efectivo queda
+congelado y la escritura financiera Free continúa disponible. El usuario puede trasladar
+explícitamente un modelo conservado a gestión manual; recuperar Pro reactiva automáticamente solo
+los elementos que todavía usan el modelo como fuente.
+
+La propuesta histórica de convertir ciertos workspaces adicionales o compartidos en solo lectura
+no está implementada y figura como decisión independiente en [DECISIONS.md](DECISIONS.md).
 
 ## Límites vigentes
 

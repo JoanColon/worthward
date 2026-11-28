@@ -381,6 +381,8 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
@@ -398,6 +400,7 @@ const liabilitiesStore = useLiabilitiesStore()
 const scopeStore = useFinancialScopeStore()
 const whatIfStore = useWhatIfStore()
 const workspaceStore = useWorkspaceStore()
+const entitlementsStore = useEntitlementsStore()
 const discretionaryInfoOpen = ref(false)
 const unclassifiedInfoOpen = ref(false)
 const debtInfoOpen = ref(false)
@@ -410,6 +413,9 @@ const currentYear = financialYearForWorkspace(
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
+)
+const workspaceHasPro = computed(() =>
+  resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map(({ id }) => id))
@@ -479,7 +485,7 @@ const suggestedCashAnnualReturnPercent = computed(() =>
     financialYear: financialYear.value,
     month: positionMonth.value,
     memberId: selectedMemberId.value,
-    cashAssets: assetsStore.itemsForCategory('cash'),
+    cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
   }),
 )
 const effectiveCashAnnualReturnPercent = computed(() =>
@@ -494,11 +500,13 @@ const liabilities = computed(() =>
   ),
 )
 const modeledDebts = computed(() =>
-  modeledLiabilitiesForPositions(
-    liabilities.value,
-    liabilitiesStore.itemsForCategory('mortgage'),
-    selectedMemberId.value,
-  ),
+  workspaceHasPro.value
+    ? modeledLiabilitiesForPositions(
+        liabilities.value,
+        liabilitiesStore.itemsForCategory('mortgage'),
+        selectedMemberId.value,
+      )
+    : [],
 )
 const recommendedDebt = computed(
   () =>

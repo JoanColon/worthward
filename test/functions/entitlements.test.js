@@ -126,6 +126,29 @@ describe('subscription entitlements', () => {
     expect(workspaceEntitlementIsPro(projection, { now: Date.UTC(2028, 0, 1) })).toBe(false)
   })
 
+  it('preserves the effective Pro end instant when materializing Free', () => {
+    const expiresAt = '2027-01-01T00:00:00.000Z'
+    const projection = workspaceEntitlementProjection(
+      null,
+      {
+        now: Date.parse('2027-01-02T00:00:00.000Z'),
+        previousEntitlement: { tier: 'pro', expiresAt },
+      },
+    )
+
+    expect(projection).toEqual({ tier: 'free', expiresAt: null, lastProEndedAt: expiresAt })
+  })
+
+  it('uses the backend transition instant for an immediate revocation', () => {
+    const now = Date.parse('2026-11-28T12:00:00.000Z')
+    const projection = workspaceEntitlementProjection(null, {
+      now,
+      previousEntitlement: { tier: 'pro', expiresAt: '2027-01-01T00:00:00.000Z' },
+    })
+
+    expect(projection.lastProEndedAt).toEqual(new Date(now))
+  })
+
   it('uses an active trial when no paid entitlement is active', () => {
     const entitlements = resolveUserEntitlements(
       {

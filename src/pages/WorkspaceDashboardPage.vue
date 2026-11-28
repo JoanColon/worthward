@@ -456,6 +456,10 @@ const quickLinkCandidates = computed(() => [
 watch(workspaceId, loadDashboard, { immediate: true })
 
 const greeting = computed(() => {
+  if (isDemoWorkspaceId(workspaceId.value)) {
+    return t('dashboard.greeting.personalized', { name: t('workspace.demo.greetingName') })
+  }
+
   const selectedMember = members.value.find((member) => member.id === selectedMemberId.value)
   const fallbackMember = members.value.find((member) => member.id === authUser.value?.uid)
   const name = firstName(

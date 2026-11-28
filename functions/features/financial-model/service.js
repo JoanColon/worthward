@@ -10,6 +10,10 @@ import { roundMoneyOrZero } from '../../shared/core/money.js'
 import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mortgage.js'
 import { isCanonicalDate } from '../../shared/core/dates.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
+import {
+  financialItemHasControllingModel,
+  resolveModelValueSource,
+} from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { currentMonth, currentYear, positionStartMonth } from '../financial-years/service.js'
 
@@ -50,6 +54,8 @@ function financialModelMutationInput(data = {}, userId) {
     item: data.item,
     categoryId: data.categoryId,
     relations: data.relations,
+    valueSource: data.valueSource,
+    resumeMode: data.resumeMode,
   }
 }
 
@@ -67,6 +73,8 @@ async function mutateFinancialModel(
     item = null,
     categoryId = null,
     relations = null,
+    valueSource = null,
+    resumeMode = null,
   },
 ) {
   assertText(workspaceId, 'A workspace is required')
@@ -74,7 +82,7 @@ async function mutateFinancialModel(
   assertText(userId, 'Authentication is required')
   const definition = sectionDefinitions[section]
   if (!definition) throw new Error('A valid financial section is required')
-  if (!['create', 'update', 'delete', 'deleteCategory'].includes(operation)) {
+  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation)) {
     throw new Error('A valid model operation is required')
   }
 
@@ -96,6 +104,7 @@ async function mutateFinancialModel(
     section === 'liabilities' &&
     operation === 'update' &&
     isPlainObject(relations)
+  const managementOperation = operation === 'setValueSource'
   const mortgageAssetRelationProvided =
     mortgageRelationRequest && Object.hasOwn(relations, 'mortgageAssetId')
   const mortgageExpenseRelationProvided =
@@ -144,7 +153,8 @@ async function mutateFinancialModel(
     ] = await Promise.all([
       transaction.get(itemsReference),
       section === 'expenses' ||
-      (section === 'liabilities' && ['update', 'delete', 'deleteCategory'].includes(operation)) ?
+      (section === 'liabilities' &&
+        ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation)) ?
         transaction.get(
             workspaceReference
               .collection('expenseTracking')
@@ -160,34 +170,37 @@ async function mutateFinancialModel(
       section === 'expenses' || requestedMortgageId ?
         transaction.get(linkedLiabilitiesReference) :
         null,
-      section === 'liabilities' && ['update', 'delete', 'deleteCategory'].includes(operation) ?
+      section === 'liabilities' &&
+      ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ?
         transaction.get(
             operation === 'delete' ?
               linkedAssetsReference.where('mortgageLiabilityId', '==', itemId) :
               linkedAssetsReference,
           ) :
         null,
-      section === 'liabilities' && ['update', 'delete', 'deleteCategory'].includes(operation) ?
+      section === 'liabilities' &&
+      ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ?
         transaction.get(
             operation === 'delete' ?
               linkedExpensesReference.where('liabilityId', '==', itemId) :
               linkedExpensesReference,
           ) :
         null,
-      section === 'liabilities' && ['update', 'delete', 'deleteCategory'].includes(operation) ?
+      section === 'liabilities' &&
+      ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ?
         transaction.get(expensesConfigReference) :
         null,
     ])
     const existingItems = documents(itemsSnapshot)
     const relatedLiabilities = documents(relatedLiabilitiesSnapshot)
     const existingItem = itemId ? existingItems.find(({ id }) => id === itemId) : null
-    assertAdvancedModelAccess(workspace, { item, relations })
     let nextItems = existingItems
     let syncedExpenses = null
     let pendingItemData = null
     let response
 
     if (operation === 'create') {
+      assertAdvancedModelAccess(workspace, { item: requestedItem, relations })
       assertCategoryEnabled(config, requestedItem.categoryId, section)
       assertOwnershipMembers(requestedItem.ownership, workspace.memberIds)
       assertUniquePortfolioIncomeLink(existingItems, requestedItem)
@@ -221,6 +234,7 @@ async function mutateFinancialModel(
         categoryId: previousCategoryId,
         subcategoryId: previous.subcategoryId,
       })
+      assertAdvancedModelAccess(workspace, { previous, item: updated, relations })
       if (
         (mortgageAssetRelationProvided || mortgageExpenseRelationProvided) &&
         updated.categoryId !== 'mortgage'
@@ -254,8 +268,74 @@ async function mutateFinancialModel(
           userId,
           mortgageExpenseRelationProvided,
           relations?.mortgageExpenseId ?? null,
+          resolveModelValueSource({
+            hasModel: Boolean(updated.detail?.mortgage?.schemaVersion === 2),
+            valueSource: updated.valueSource,
+          }) === 'model',
         )
       }
+      response = { [definition.result]: clientItem(itemReference.id, itemData) }
+    }
+
+    if (managementOperation) {
+      if (!existingItem) throw new Error(`${capitalize(definition.result)} not found`)
+      if (!['assets', 'liabilities'].includes(section)) {
+        throw new Error('Only a financial position can change its value source')
+      }
+      if (!financialItemHasControllingModel(section, existingItem)) {
+        throw new Error('This financial position has no controlling model')
+      }
+      if (!['manual', 'model'].includes(valueSource)) {
+        throw new Error('A valid value source is required')
+      }
+      if (valueSource === 'model' && !workspaceEntitlementIsPro(workspace.entitlement)) {
+        throw new Error('Worthward Pro is required to resume this model')
+      }
+      if (
+        valueSource === 'model' &&
+        section === 'assets' &&
+        existingItem.detail?.portfolio?.spreadsheetUrl
+      ) {
+        throw new Error('Resume a portfolio through a successful synchronization')
+      }
+
+      let updated = { ...existingItem, valueSource }
+      if (
+        valueSource === 'model' &&
+        section === 'liabilities' &&
+        existingItem.detail?.mortgage?.schemaVersion === 2
+      ) {
+        if (!['latest', 'original'].includes(resumeMode)) {
+          throw new Error('Choose how to resume the mortgage model')
+        }
+        if (resumeMode === 'latest') {
+          updated = {
+            ...updated,
+            detail: {
+              ...updated.detail,
+              mortgage: {
+                ...updated.detail.mortgage,
+                balanceAnchor: { amount: Number(updated.balance), date: madridToday() },
+              },
+            },
+          }
+        }
+      }
+      if (valueSource === 'manual') {
+        const positions = calculatePositionsAt({
+          [section]: [existingItem],
+          asOfDate: madridToday(),
+          workspaceEntitlement: workspace.entitlement,
+        })
+        updated = { ...positions[section][0], valueSource: 'manual' }
+      }
+      updated = validatedCanonicalItem(section, updated)
+      const itemData = withAuditFields(updated, userId, false)
+      nextItems = existingItems.map((candidate) =>
+        candidate.id === itemReference.id ? { id: itemReference.id, ...itemData } : candidate,
+      )
+      pendingItemData = itemData
+      if (section === 'liabilities') syncedExpenses = documents(linkedExpensesSnapshot)
       response = { [definition.result]: clientItem(itemReference.id, itemData) }
     }
 
@@ -335,6 +415,7 @@ async function mutateFinancialModel(
       const positions = calculatePositionsAt({
         [section]: nextItems,
         asOfDate: madridToday(),
+        workspaceEntitlement: workspace.entitlement,
       })
       nextItems = positions[section]
       if (pendingItemData) {
@@ -365,6 +446,7 @@ async function mutateFinancialModel(
         {}),
       sections: syncedExpenses ? [section, 'expenses'] : [section],
       positionObservedMonth: month,
+      workspaceEntitlement: workspace.entitlement,
     }
     if (section === 'assets' || section === 'liabilities') {
       projectionInput.positionFromMonths = {
@@ -415,17 +497,20 @@ function validatedCanonicalItem(section, item = {}) {
     if (item.detail.realEstate != null) {
       assertCanonicalRealEstate(item.detail.realEstate, item)
       if (item.detail.realEstate.schemaVersion === 2) {
-        item.currentValue = calculateAnniversaryRealEstateValuation(
-          item.detail.realEstate,
-          madridToday(),
-        )
-        item.valueSource = 'model'
+        item.valueSource = resolveModelValueSource({
+          hasModel: true,
+          valueSource: item.valueSource,
+        })
       }
     }
     if (item.detail.cash != null) assertCanonicalCash(item.detail.cash, item)
+    item.valueSource = resolveModelValueSource({
+      hasModel: financialItemHasControllingModel('assets', item),
+      valueSource: item.valueSource,
+    })
     if (
       item.valueSource !== 'manual' &&
-      !(item.valueSource === 'model' && item.detail.realEstate?.schemaVersion === 2)
+      !(item.valueSource === 'model' && financialItemHasControllingModel('assets', item))
     ) {
       throw new Error('A canonical asset is required')
     }
@@ -446,6 +531,10 @@ function validatedCanonicalItem(section, item = {}) {
       }
       assertCanonicalMortgage(item.detail.mortgage, item.balance)
     }
+    item.valueSource = resolveModelValueSource({
+      hasModel: financialItemHasControllingModel('liabilities', item),
+      valueSource: item.valueSource,
+    })
     return cleanItem({ ...item, categoryId: category })
   }
 
@@ -779,6 +868,14 @@ function syncMortgageAssetRelation(
 function synchronizeExpenseCandidate(section, candidate, liabilities) {
   if (section !== 'expenses' || !candidate?.liabilityId) return
   const mortgage = liabilities.find(({ id }) => id === candidate.liabilityId)
+  if (
+    resolveModelValueSource({
+      hasModel: Boolean(mortgage?.detail?.mortgage?.schemaVersion === 2),
+      valueSource: mortgage?.valueSource,
+    }) !== 'model'
+  ) {
+    return
+  }
   const payment = mortgage?.detail?.mortgage?.monthlyPayment
   if (!Number.isFinite(payment)) return
   const amount = payment
@@ -799,6 +896,7 @@ function syncMortgageExpenseRelation(
   userId,
   relationProvided,
   selectedExpenseId,
+  modelControlsExpense = true,
 ) {
   const linked = (snapshot?.docs || []).filter(
     (document) => document.data()?.liabilityId === mortgageId,
@@ -838,6 +936,7 @@ function syncMortgageExpenseRelation(
 
   if (!selected) return nextExpenses
 
+  if (!modelControlsExpense) return nextExpenses
   const amount = mortgage.detail.mortgage.monthlyPayment
   const monthlyAmounts = Object.fromEntries(MONTHS.map((month) => [month, amount]))
   const updated = {
@@ -1060,16 +1159,39 @@ function assertWorkspaceAccess(snapshot, userId) {
 }
 
 /** Keeps premium model authorization inside the transaction that applies the mutation. */
-function assertAdvancedModelAccess(workspace, { item, relations }) {
+function assertAdvancedModelAccess(workspace, { previous = null, item, relations }) {
   const detail = item?.detail
   const hasModelDetail =
     detail &&
     typeof detail === 'object' &&
     !Array.isArray(detail) &&
     Object.values(detail).some((value) => value != null)
-  if ((hasModelDetail || relations != null) && !workspaceEntitlementIsPro(workspace.entitlement)) {
-    throw new Error('Your plan does not allow this workspace operation')
+  if (workspaceEntitlementIsPro(workspace.entitlement)) return
+  if (!hasModelDetail && relations == null) return
+  const previousSection = previous?.categoryId === 'mortgage' ? 'liabilities' : 'assets'
+  const previousHasModel = financialItemHasControllingModel(previousSection, previous)
+  const preservesAdvancedDetail = previous && sameJson(previous.detail, item?.detail)
+  const previousSource = resolveModelValueSource({
+    hasModel: previousHasModel,
+    valueSource: previous?.valueSource,
+  })
+  const sourceUnchanged = item?.valueSource === previousSource
+  let controlledValueUnchanged
+  if (previousSection === 'liabilities') {
+    controlledValueUnchanged = Number(item?.balance) === Number(previous?.balance)
+  } else {
+    controlledValueUnchanged = Number(item?.currentValue) === Number(previous?.currentValue)
   }
+  const permittedBasicEdit =
+    !previousHasModel ||
+    (previousSource === 'manual' && item?.valueSource === 'manual') ||
+    (sourceUnchanged && controlledValueUnchanged)
+  if (relations == null && preservesAdvancedDetail && permittedBasicEdit) return
+  throw new Error('Your plan does not allow this workspace operation')
+}
+
+function sameJson(left, right) {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 }
 
 /**

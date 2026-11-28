@@ -75,7 +75,7 @@
               >
             </div>
             <div class="action-body">
-              <div class="action-copy">
+              <div v-if="workspaceHasPro" class="action-copy">
                 <p class="action-spacer" aria-hidden="true">&nbsp;</p>
                 <div class="action-result">
                   <span>{{ t('whatIf.result.label') }}</span>
@@ -91,6 +91,11 @@
                     <strong>{{ item.result }}</strong>
                   </li>
                 </ul>
+              </div>
+              <div v-else class="action-copy strategy-locked-copy">
+                <q-icon name="lock" size="1.5rem" />
+                <strong>{{ t('pro.gate.title') }}</strong>
+                <p>{{ t('pro.gate.description') }}</p>
               </div>
             </div>
             <span class="card-cta">
@@ -192,6 +197,8 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
@@ -209,6 +216,7 @@ const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
+const entitlementsStore = useEntitlementsStore()
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
 const period = ref('monthly')
@@ -222,6 +230,9 @@ const pageError = ref(null)
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
+)
+const workspaceHasPro = computed(() =>
+  resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map(({ id }) => id))
@@ -286,7 +297,7 @@ const suggestedCashAnnualReturnPercent = computed(() =>
     financialYear: financialYear.value,
     month: positionMonth.value,
     memberId: selectedMemberId.value,
-    cashAssets: assetsStore.itemsForCategory('cash'),
+    cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
   }),
 )
 const effectiveCashAnnualReturnPercent = computed(() =>
@@ -302,12 +313,15 @@ const liabilities = computed(() =>
 )
 const selectedDebt = computed(
   () =>
-    liabilities.value.find(({ id }) => id === activeScenario.value.selectedLiabilityId) ||
+    (workspaceHasPro.value
+      ? liabilities.value.find(({ id }) => id === activeScenario.value.selectedLiabilityId)
+      : null) ||
     liabilities.value.find(({ categoryId }) => categoryId === 'mortgage') ||
     liabilities.value[0] ||
     null,
 )
 const modeledDebts = computed(() => {
+  if (!workspaceHasPro.value) return []
   return modeledLiabilitiesForPositions(
     liabilities.value,
     liabilitiesStore.itemsForCategory('mortgage'),
@@ -452,14 +466,23 @@ const homeRoute = computed(() => ({
   params: { workspaceId: workspaceId.value },
 }))
 
-watch(workspaceId, () => load(), { immediate: true })
+watch(
+  [workspaceId, workspaceHasPro],
+  ([nextWorkspaceId, nextHasPro], previous = []) => {
+    const [previousWorkspaceId, previousHasPro] = previous
+    const entitlementChanged =
+      nextWorkspaceId === previousWorkspaceId && nextHasPro !== previousHasPro
+    void load(entitlementChanged)
+  },
+  { immediate: true },
+)
 
 async function load(force = false) {
   pageError.value = null
   try {
     await Promise.all([
       financialYearsStore.load(workspaceId.value, currentYear, force),
-      whatIfStore.load(workspaceId.value, force),
+      whatIfStore.load(workspaceId.value, force, { includeStrategy: workspaceHasPro.value }),
       assetsStore.loadCategory(workspaceId.value, 'cash', force),
       liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force),
     ])

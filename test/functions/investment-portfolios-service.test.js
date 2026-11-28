@@ -526,6 +526,54 @@ describe('investment portfolio synchronization', () => {
     expect(fetchSpreadsheet).not.toHaveBeenCalled()
   })
 
+  it('skips every automatic portfolio sync while the workspace is Free', async () => {
+    const { firestore } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      entitlement: {
+        tier: 'free',
+        expiresAt: null,
+        lastProEndedAt: '2026-11-20T00:00:00.000Z',
+      },
+    })
+    const fetchSpreadsheet = sheetFetch()
+
+    const result = await syncWorkspaceInvestmentPortfolios(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', force: true },
+      fetchSpreadsheet,
+    )
+
+    expect(result).toEqual({ results: [], failures: [], status: 'paused' })
+    expect(fetchSpreadsheet).not.toHaveBeenCalled()
+  })
+
+  it('discards a response when Pro expires while Google Sheets is being read', async () => {
+    const { firestore, records, writes } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+    })
+    const regularFetch = sheetFetch({ portfolioValue: '2.000,00' })
+    const expiringFetch = async (url, options) => {
+      records['workspaces/workspace-a'].entitlement = {
+        tier: 'free',
+        expiresAt: null,
+        lastProEndedAt: '2026-11-28T12:00:00.000Z',
+      }
+      return regularFetch(url, options)
+    }
+
+    await expect(
+      syncInvestmentPortfolio(
+        firestore,
+        { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+        expiringFetch,
+        undefined,
+        () => Date.parse('2026-11-28T12:01:00.000Z'),
+      ),
+    ).rejects.toThrow('Worthward Pro is required')
+    expect(writes.some(({ data }) => data?.currentValue === 2000)).toBe(false)
+  })
+
   it('fails a required workspace synchronization when Google cannot be read', async () => {
     const { firestore } = createFirestore({ portfolio: canonicalPortfolio() })
 
@@ -685,10 +733,11 @@ function createFirestore({
   memberIds = ['member-a'],
   categoryId = 'investment',
   linkedIncome = [],
+  entitlement = { tier: 'pro', expiresAt: '2099-01-01T00:00:00.000Z' },
 } = {}) {
   const writes = []
   const records = {
-    'workspaces/workspace-a': { memberIds },
+    'workspaces/workspace-a': { memberIds, entitlement },
     'workspaces/workspace-a/modelAssets/investment-a': {
       categoryId,
       currentValue,
@@ -756,6 +805,12 @@ function createFirestore({
         },
       }
     },
+    async runTransaction(callback) {
+      return callback({
+        get: (target) => target.get(),
+        update: (target, data) => target.update(data),
+      })
+    },
   }
-  return { firestore, writes }
+  return { firestore, records, writes }
 }

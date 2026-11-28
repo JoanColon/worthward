@@ -1181,7 +1181,7 @@ function moneyColumn(name, labelKey) {
   display: flex;
   width: min(76rem, calc(100vw - 2rem));
   max-width: 76rem;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
   flex-direction: column;
   border-radius: var(--radius-card);
   background: var(--color-surface);

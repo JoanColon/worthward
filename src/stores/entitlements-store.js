@@ -31,6 +31,7 @@ export const useEntitlementsStore = defineStore('entitlements', () => {
   let expiryTimer = null
   let subscriptionReady = false
   let trialReady = false
+  let workspaceExpiresAt = null
 
   function start(userId) {
     if (!userId || (activeUserId === userId && unsubscribers.length)) return
@@ -78,6 +79,7 @@ export const useEntitlementsStore = defineStore('entitlements', () => {
     error.value = null
     subscriptionReady = false
     trialReady = false
+    workspaceExpiresAt = null
   }
 
   function finishLoad() {
@@ -107,10 +109,19 @@ export const useEntitlementsStore = defineStore('entitlements', () => {
   function scheduleExpiry() {
     clearTimeout(expiryTimer)
     expiryTimer = null
-    const expiresAt = timestampMillis(entitlements.value.expiresAt)
-    if (expiresAt <= now.value) return
+    const expiries = [
+      timestampMillis(entitlements.value.expiresAt),
+      timestampMillis(workspaceExpiresAt),
+    ].filter((expiresAt) => expiresAt > now.value)
+    if (!expiries.length) return
+    const expiresAt = Math.min(...expiries)
     const maximumDelay = 2_147_000_000
     expiryTimer = setTimeout(refreshClock, Math.min(expiresAt - now.value + 50, maximumDelay))
+  }
+
+  function trackWorkspaceEntitlement(entitlement) {
+    workspaceExpiresAt = entitlement?.tier === 'pro' ? entitlement.expiresAt : null
+    refreshClock()
   }
 
   return {
@@ -124,5 +135,6 @@ export const useEntitlementsStore = defineStore('entitlements', () => {
     start,
     reset,
     refreshClock,
+    trackWorkspaceEntitlement,
   }
 })

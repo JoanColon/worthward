@@ -258,6 +258,16 @@
 
       <q-dialog v-model="activationDialogOpen" persistent>
         <q-card class="activation-dialog">
+          <q-btn
+            v-close-popup
+            flat
+            round
+            dense
+            icon="close"
+            class="dialog-close"
+            :aria-label="t('common.close')"
+            :disable="activationLoading"
+          />
           <q-card-section>
             <div class="activation-icon"><q-icon name="task_alt" /></div>
             <h2>{{ t('milestones.setup.confirmTitle') }}</h2>

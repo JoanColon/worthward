@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import {
+  effectiveModelDate,
+  financialItemHasControllingModel,
+  modelAutomationCutoffMillis,
+  resolveModelManagement,
+  resolveModelValueSource,
+} from '../../functions/shared/billing/model-management.js'
+
+describe('model management', () => {
+  const activeEntitlement = {
+    tier: 'pro',
+    expiresAt: '2026-12-01T00:00:00.000Z',
+  }
+  const freeEntitlement = {
+    tier: 'free',
+    expiresAt: null,
+    lastProEndedAt: '2026-11-20T12:00:00.000Z',
+  }
+
+  it('treats legacy controlling models as model-managed', () => {
+    expect(resolveModelValueSource({ hasModel: true })).toBe('model')
+    expect(resolveModelValueSource({ hasModel: false, valueSource: 'model' })).toBe('manual')
+  })
+
+  it('only treats value-controlling L3 details as controlling models', () => {
+    expect(
+      financialItemHasControllingModel('assets', {
+        detail: { realEstate: { schemaVersion: 2 } },
+      }),
+    ).toBe(true)
+    expect(
+      financialItemHasControllingModel('assets', { detail: { cash: { schemaVersion: 1 } } }),
+    ).toBe(false)
+    expect(
+      financialItemHasControllingModel('assets', {
+        detail: { portfolio: { spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/a' } },
+      }),
+    ).toBe(true)
+    expect(
+      financialItemHasControllingModel('liabilities', {
+        detail: { mortgage: { schemaVersion: 2 } },
+      }),
+    ).toBe(true)
+  })
+
+  it('derives manual, active, and paused without persisting paused', () => {
+    expect(resolveModelManagement({ hasModel: false, workspaceEntitlement: activeEntitlement })).toBe(
+      'manual',
+    )
+    expect(
+      resolveModelManagement({
+        hasModel: true,
+        valueSource: 'manual',
+        workspaceEntitlement: activeEntitlement,
+      }),
+    ).toBe('manual')
+    expect(
+      resolveModelManagement({ hasModel: true, workspaceEntitlement: activeEntitlement, now: 0 }),
+    ).toBe('active')
+    expect(
+      resolveModelManagement({ hasModel: true, workspaceEntitlement: freeEntitlement }),
+    ).toBe('paused')
+  })
+
+  it('clamps paused calculations to the authoritative cutoff date', () => {
+    expect(
+      effectiveModelDate({
+        requestedDate: '2026-11-28',
+        hasModel: true,
+        workspaceEntitlement: freeEntitlement,
+      }),
+    ).toBe('2026-11-20')
+    expect(modelAutomationCutoffMillis(freeEntitlement)).toBe(
+      Date.parse('2026-11-20T12:00:00.000Z'),
+    )
+  })
+
+  it('does not clamp manual or active models', () => {
+    expect(
+      effectiveModelDate({
+        requestedDate: '2026-11-28',
+        hasModel: true,
+        valueSource: 'manual',
+        workspaceEntitlement: freeEntitlement,
+      }),
+    ).toBe('2026-11-28')
+    expect(
+      effectiveModelDate({
+        requestedDate: '2026-11-28',
+        hasModel: true,
+        workspaceEntitlement: activeEntitlement,
+        now: Date.parse('2026-11-28T00:00:00.000Z'),
+      }),
+    ).toBe('2026-11-28')
+  })
+})

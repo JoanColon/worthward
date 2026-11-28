@@ -77,12 +77,23 @@ no sustituyen este registro.
 - **Consecuencia:** la migración de dominios no autoriza renombrar package IDs, proyectos o claves
   persistidas. Consulta `operations/BRAND_MIGRATION.md`.
 
+### D-011 — Suspender automatización Pro sin eliminar modelos
+
+- **Estado:** aceptada e implementada.
+- **Decisión:** Free ofrece gestión manual y Pro automatización. Al perder Pro, modelos, conexiones,
+  relaciones y estrategias se conservan; `valueSource` mantiene la autoridad elegida y el estado
+  `paused` se deriva del entitlement. `lastProEndedAt` fija el corte temporal mínimo.
+- **Consecuencia:** modelos deterministas se congelan en el corte, Sheets deja de sincronizar y una
+  transición explícita puede materializar el valor en L2 manual. Recuperar Pro reactiva únicamente
+  documentos que siguen en fuente `model`; meses cerrados no se reconstruyen.
+- **Evidencia:** `functions/shared/billing/model-management.js`, servicios de billing/trial,
+  `financial-model`, `financial-years` e `investment-portfolios`.
+
 ## Decisiones pendientes
 
-### P-001 — Comportamiento completo al perder Pro
+### P-001 — Solo lectura de workspaces adicionales o compartidos
 
-- **Implementado:** datos conservados, escritura ordinaria permitida y capacidades avanzadas
-  bloqueadas.
+- **Implementado:** ciclo de suspensión Pro de D-011, con escritura ordinaria manual permitida.
 - **Requisito histórico:** workspaces adicionales y compartidos del owner pasarían a solo lectura.
 - **Implicación:** adoptar el requisito histórico exige cambiar capacidades, UX, Rules/Functions y
   tests; no es una corrección documental.

@@ -122,10 +122,72 @@
         :defaults="liabilityDefaults"
         :members="members"
         :saving="formSaving"
+        :management-state="editingManagementState"
+        :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
         @save="saveLiability"
         @cancel="closeLiabilityDialog"
         @delete="requestDelete(editingLiability)"
+        @switch-manual="confirmSwitchManual = true"
+        @resume-model="resumeMortgageDialog = true"
       />
+    </q-dialog>
+
+    <AppConfirmDialog
+      v-model="confirmSwitchManual"
+      :title="t('modelManagement.switchTitle')"
+      :message="t('modelManagement.switchDescription')"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('modelManagement.switchManual')"
+      :loading="formSaving"
+      @confirm="switchLiabilityToManual"
+    />
+
+    <q-dialog v-model="resumeMortgageDialog">
+      <q-card class="resume-mortgage-dialog">
+        <q-btn
+          v-close-popup
+          flat
+          round
+          dense
+          icon="close"
+          class="dialog-close"
+          :aria-label="t('common.close')"
+          :disable="formSaving"
+        />
+        <q-card-section>
+          <h2 class="app-card-title">{{ t('modelManagement.mortgageResumeTitle') }}</h2>
+          <p class="app-body">{{ t('modelManagement.mortgageResumeDescription') }}</p>
+          <dl class="resume-mortgage-values">
+            <div>
+              <dt>{{ t('modelManagement.resumeOriginal') }}</dt>
+              <dd>{{ originalMortgageBalance }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('modelManagement.useLatestBalance') }}</dt>
+              <dd>{{ formatCurrency(editingLiability?.balance || 0) }}</dd>
+            </div>
+          </dl>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps :label="t('common.cancel')" :disable="formSaving" />
+          <q-btn
+            outline
+            no-caps
+            color="primary"
+            :label="t('modelManagement.resumeOriginal')"
+            :loading="formSaving"
+            @click="resumeMortgage('original')"
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            :label="t('modelManagement.useLatestBalance')"
+            :loading="formSaving"
+            @click="resumeMortgage('latest')"
+          />
+        </q-card-actions>
+      </q-card>
     </q-dialog>
 
     <AppConfirmDialog
@@ -166,6 +228,12 @@ import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
+import {
+  financialItemHasControllingModel,
+  resolveModelManagement,
+} from '../../functions/shared/billing/model-management.js'
 import {
   moneyForOwnershipScope,
   cloneOwnershipAllocation,
@@ -178,6 +246,8 @@ import {
   financialMonthForWorkspace,
   financialYearForWorkspace,
 } from '@/domain/access/demo-workspace'
+import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
+import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -187,6 +257,7 @@ const liabilitiesStore = useLiabilitiesStore()
 const financialYearsStore = useFinancialYearsStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
+const entitlementsStore = useEntitlementsStore()
 const preparing = ref(false)
 const pageError = ref(null)
 const liabilityDialog = ref(false)
@@ -194,6 +265,8 @@ const editingLiability = ref(null)
 const deletingLiability = ref(null)
 const confirmDelete = ref(false)
 const formSaving = ref(false)
+const confirmSwitchManual = ref(false)
+const resumeMortgageDialog = ref(false)
 let preparationId = 0
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
@@ -211,6 +284,27 @@ const categoryConfig = computed(() => liabilitiesStore.config?.categories?.[cate
 const workspace = computed(
   () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
 )
+const workspaceHasPro = computed(() =>
+  resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
+)
+const editingManagementState = computed(() => {
+  if (!financialItemHasControllingModel('liabilities', editingLiability.value)) return ''
+  return resolveModelManagement({
+    hasModel: true,
+    valueSource: editingLiability.value?.valueSource,
+    workspaceEntitlement: workspace.value?.entitlement,
+    now: entitlementsStore.now,
+  })
+})
+const originalMortgageBalance = computed(() => {
+  const mortgage = editingLiability.value?.detail?.mortgage
+  if (mortgage?.schemaVersion !== 2) return formatCurrency(editingLiability.value?.balance || 0)
+  try {
+    return formatCurrency(calculateMortgageBalanceFromAnchor(mortgage, dateInFinancialTimeZone()))
+  } catch {
+    return t('modelManagement.valueUnavailable')
+  }
+})
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map((member) => member.id))
 const selectedMemberId = computed({
@@ -320,6 +414,41 @@ function closeLiabilityDialog() {
   editingLiability.value = null
 }
 
+async function switchLiabilityToManual() {
+  if (!editingLiability.value || formSaving.value) return
+  formSaving.value = true
+  const saved = await persist(() =>
+    liabilitiesStore.setLiabilityValueSource(
+      workspaceId.value,
+      editingLiability.value.id,
+      'manual',
+    ),
+  )
+  formSaving.value = false
+  if (saved) {
+    editingLiability.value = saved === true ? editingLiability.value : saved
+    confirmSwitchManual.value = false
+  }
+}
+
+async function resumeMortgage(resumeMode) {
+  if (!editingLiability.value || formSaving.value) return
+  formSaving.value = true
+  const saved = await persist(() =>
+    liabilitiesStore.setLiabilityValueSource(
+      workspaceId.value,
+      editingLiability.value.id,
+      'model',
+      resumeMode,
+    ),
+  )
+  formSaving.value = false
+  if (saved) {
+    editingLiability.value = saved === true ? editingLiability.value : saved
+    resumeMortgageDialog.value = false
+  }
+}
+
 function liabilitySubcategoryLabel(liability) {
   return liability?.subcategoryId ? t(`liabilities.categories.${liability.subcategoryId}.name`) : ''
 }
@@ -359,9 +488,9 @@ async function deleteLiability() {
 
 async function persist(action) {
   try {
-    await action()
+    const result = await action()
     $q.notify({ type: 'positive', message: t('liabilities.saved'), position: 'top' })
-    return true
+    return result ?? true
   } catch {
     $q.notify({ type: 'negative', message: t('liabilities.errors.save'), position: 'top' })
     return false
@@ -379,6 +508,33 @@ async function persist(action) {
 
 .category-shell {
   @include financial-shell(wide);
+}
+
+.resume-mortgage-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  border-radius: var(--radius-lg);
+}
+
+.resume-mortgage-values {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0 0;
+}
+
+.resume-mortgage-values div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.resume-mortgage-values dt {
+  color: var(--color-muted);
+}
+
+.resume-mortgage-values dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: 700;
 }
 
 @include position-category-detail;

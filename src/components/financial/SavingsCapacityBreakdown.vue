@@ -1,6 +1,5 @@
 <template>
   <section class="savings-capacity-breakdown" :aria-label="title">
-    <h2 class="app-row-title">{{ title }}</h2>
     <div ref="chartElement" class="savings-capacity-breakdown__chart" />
   </section>
 </template>
@@ -181,10 +180,6 @@ function escapeHtml(value) {
   min-width: 0;
   min-height: 0;
   padding: var(--space-4) var(--space-5);
-}
-
-.savings-capacity-breakdown h2 {
-  margin: 0 0 var(--space-2);
 }
 
 .savings-capacity-breakdown__chart {

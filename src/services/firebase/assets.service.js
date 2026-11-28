@@ -8,10 +8,11 @@ import {
 import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import { cloneOwnershipAllocation } from '../../../functions/shared/core/ownership.js'
 import { normalizeAnnualReturnPercent } from '../../../functions/shared/core/rates.js'
+import { effectiveRealEstateValue } from '@/domain/financial/real-estate-valuation'
 import {
-  annualRealEstateValue,
-  effectiveRealEstateValue,
-} from '@/domain/financial/real-estate-valuation'
+  financialItemHasControllingModel,
+  resolveModelValueSource,
+} from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
   getCategoryPositionItems,
@@ -82,7 +83,6 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
     notes: String(asset.notes || '').trim(),
     currentValue,
     ownership: cloneOwnershipAllocation(asset.ownership),
-    valueSource: 'manual',
   }
   const mortgageEligible =
     category.id === 'real_estate' &&
@@ -116,8 +116,6 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
           purchaseDate,
           annualAppreciationRate,
         }
-        canonical.currentValue = annualRealEstateValue(detail.realEstate)
-        canonical.valueSource = 'model'
       } else {
         detail.realEstate = { schemaVersion: 1, annualAppreciationRate }
       }
@@ -132,6 +130,13 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
     }
     canonical.detail = detail
   }
+  canonical.valueSource = resolveModelValueSource({
+    hasModel: financialItemHasControllingModel('assets', {
+      ...canonical,
+      detail: canonical.detail,
+    }),
+    valueSource: asset.valueSource,
+  })
   return canonical
 }
 

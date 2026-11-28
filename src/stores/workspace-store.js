@@ -4,6 +4,7 @@ import {
   createWorkspace,
   deleteWorkspace as deleteWorkspaceDocument,
   getUserWorkspaces,
+  subscribeUserWorkspaces,
   updateWorkspaceSettings as updateWorkspaceSettingsDocument,
 } from '@/services/firebase/workspace.service'
 import {
@@ -19,6 +20,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const error = ref(null)
   const initializedForUserId = ref(null)
   let loadRequestId = 0
+  let workspaceUnsubscribe = null
 
   const realWorkspaces = computed(() =>
     workspaces.value.filter((workspace) => !isDemoWorkspaceId(workspace.id)),
@@ -46,6 +48,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       workspaces.value = loadedWorkspaces
       initializedForUserId.value = user.uid
       await restoreActiveWorkspace(storedWorkspaceId)
+      startWatching(user.uid)
     } catch (loadError) {
       if (requestId !== loadRequestId) return
       error.value = loadError
@@ -128,6 +131,30 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     error.value = null
     initializedForUserId.value = null
     loading.value = false
+    workspaceUnsubscribe?.()
+    workspaceUnsubscribe = null
+  }
+
+  function startWatching(userId) {
+    if (workspaceUnsubscribe) return
+    workspaceUnsubscribe = subscribeUserWorkspaces(
+      userId,
+      (realWorkspaceUpdates) => {
+        if (initializedForUserId.value !== userId) return
+        const demo = workspaces.value.filter(({ id }) => isDemoWorkspaceId(id))
+        workspaces.value = [...realWorkspaceUpdates, ...demo]
+        if (
+          activeWorkspaceId.value &&
+          !workspaces.value.some(({ id }) => id === activeWorkspaceId.value)
+        ) {
+          activeWorkspaceId.value = null
+          void selectOnlyWorkspace()
+        }
+      },
+      (watchError) => {
+        if (initializedForUserId.value === userId) error.value = watchError
+      },
+    )
   }
 
   async function restoreActiveWorkspace(storedWorkspaceId) {

@@ -9,6 +9,14 @@
     @cancel="$emit('cancel')"
   >
     <div class="liability-form">
+      <ModelManagementStatus
+        v-if="managementState"
+        :state="managementState"
+        :can-resume="canResumeModel"
+        :loading="saving || submitting"
+        @switch-manual="$emit('switch-manual')"
+        @resume-model="$emit('resume-model')"
+      />
       <div class="dialog-field">
         <label>{{ t('liabilities.form.subcategory') }}</label>
         <q-select
@@ -110,6 +118,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
+import ModelManagementStatus from '@/components/financial/ModelManagementStatus.vue'
 import {
   cloneOwnershipAllocation,
   createEqualMemberOwnership,
@@ -124,9 +133,11 @@ const props = defineProps({
   defaults: { type: Object, default: null },
   members: { type: Array, required: true },
   saving: { type: Boolean, default: false },
+  managementState: { type: String, default: '' },
+  canResumeModel: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['save', 'cancel', 'delete'])
+const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])
 const { t } = useI18n()
 const form = ref(null)
 const subcategoryId = ref('')
@@ -143,7 +154,7 @@ const subcategoryOptions = computed(() =>
     label: t(props.category.nameKey),
   })),
 )
-const modelManaged = computed(() => Boolean(props.liability?.detail?.mortgage?.schemaVersion === 2))
+const modelManaged = computed(() => ['active', 'paused'].includes(props.managementState))
 
 watch(() => [props.liability, props.defaults, props.category.id], reset, { immediate: true })
 watch(
@@ -182,6 +193,8 @@ async function submit() {
     notes: notes.value.trim(),
     balance: normalizedBalance,
     ownership: cloneOwnershipAllocation(ownership.value),
+    detail: props.liability?.detail,
+    valueSource: props.liability?.valueSource,
   })
 }
 </script>

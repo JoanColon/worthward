@@ -3,6 +3,8 @@
  */
 import { FieldValue } from 'firebase-admin/firestore'
 import { roundMoneyOrNull } from '../../shared/core/money.js'
+import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
+import { resolveModelValueSource } from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { currentYear, rebuildFinancialYear } from '../financial-years/service.js'
 import {
@@ -40,7 +42,7 @@ async function updateInvestmentPortfolio(
   const canonicalUrl = canonicalGoogleSheetsUrl(spreadsheetUrl)
   return synchronizeInvestmentPortfolio(
     firestore,
-    { workspaceId, userId, assetId, force: true },
+    { workspaceId, userId, assetId, force: true, resume: true },
     fetchImpl,
     rebuildFinancialYearImpl,
     nowImpl,
@@ -53,7 +55,7 @@ async function updateInvestmentPortfolio(
  */
 async function syncInvestmentPortfolio(
   firestore,
-  { workspaceId, userId, assetId, force = false },
+  { workspaceId, userId, assetId, force = false, resume = false },
   fetchImpl = fetch,
   rebuildFinancialYearImpl = rebuildFinancialYear,
   nowImpl = Date.now,
@@ -62,7 +64,7 @@ async function syncInvestmentPortfolio(
   assertMutableWorkspaceId(workspaceId)
   return synchronizeInvestmentPortfolio(
     firestore,
-    { workspaceId, userId, assetId, force: Boolean(force) },
+    { workspaceId, userId, assetId, force: Boolean(force), resume: Boolean(resume) },
     fetchImpl,
     rebuildFinancialYearImpl,
     nowImpl,
@@ -90,13 +92,21 @@ async function syncWorkspaceInvestmentPortfolios(
   if (userId && !workspace?.memberIds?.includes(userId)) {
     throw new Error('Workspace membership is required')
   }
+  if (!workspaceEntitlementIsPro(workspace.entitlement, { now: Number(nowImpl()) })) {
+    return { results: [], failures: [], status: 'paused' }
+  }
 
   const investments = await workspaceReference
     .collection('modelAssets')
     .where('categoryId', '==', 'investment')
     .get()
   const connected = (investments.docs || []).filter(
-    (document) => document.data()?.detail?.portfolio?.spreadsheetUrl,
+    (document) =>
+      document.data()?.detail?.portfolio?.spreadsheetUrl &&
+      resolveModelValueSource({
+        hasModel: true,
+        valueSource: document.data()?.valueSource,
+      }) === 'model',
   )
   const results = []
   const failures = []
@@ -104,7 +114,13 @@ async function syncWorkspaceInvestmentPortfolios(
     try {
       const result = await synchronizeInvestmentPortfolio(
         firestore,
-        { workspaceId, userId: userId || 'system:portfolio-sync', assetId: document.id, force },
+        {
+          workspaceId,
+          userId: userId || 'system:portfolio-sync',
+          assetId: document.id,
+          force,
+          resume: false,
+        },
         fetchImpl,
         rebuildFinancialYearImpl,
         nowImpl,
@@ -112,7 +128,9 @@ async function syncWorkspaceInvestmentPortfolios(
         {
           workspaceReference,
           assetReference: document.ref,
+          workspace,
           asset: document.data(),
+          assetVersion: document.updateTime?.toMillis?.() || null,
         },
       )
       results.push({ assetId: document.id, ...result })
@@ -129,7 +147,7 @@ async function syncWorkspaceInvestmentPortfolios(
  */
 async function synchronizeInvestmentPortfolio(
   firestore,
-  { workspaceId, userId, assetId, force },
+  { workspaceId, userId, assetId, force, resume = false },
   fetchImpl,
   rebuildFinancialYearImpl,
   nowImpl,
@@ -140,6 +158,8 @@ async function synchronizeInvestmentPortfolio(
     contextOverride || (await portfolioContext(firestore, { workspaceId, userId, assetId }))
   const existingPortfolio = context.asset?.detail?.portfolio || null
   const now = Number(nowImpl())
+  const activatingModel = Boolean(spreadsheetUrlOverride || resume)
+  assertPortfolioAutomationAccess(context, { now, activatingModel })
   let nextPortfolio = null
 
   try {
@@ -228,25 +248,56 @@ async function synchronizeInvestmentPortfolio(
       },
     }
 
-    const batch = firestore.batch()
-    batch.update(context.assetReference, {
-      ...(assetValueChanged ? { currentValue: normalized.summary.totalPortfolioValue } : {}),
-      'detail.portfolio': nextPortfolio,
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedBy: userId,
-    })
-    for (const document of incomeDocumentsToUpdate) {
-      batch.update(document.ref, {
-        calculation: {
-          mode: 'recurring',
-          amount: normalized.summary.annualDividendIncome,
-          frequency: 'yearly',
-        },
+    await firestore.runTransaction(async (transaction) => {
+      const linkedIncomeQuery = context.workspaceReference
+        .collection('modelIncome')
+        .where('portfolioAssetId', '==', assetId)
+      const [workspaceSnapshot, assetSnapshot, currentIncomeSnapshot] = await Promise.all([
+        transaction.get(context.workspaceReference),
+        transaction.get(context.assetReference),
+        transaction.get(linkedIncomeQuery),
+      ])
+      const currentContext = {
+        workspace: workspaceSnapshot.data(),
+        asset: assetSnapshot.data(),
+      }
+      if (!workspaceSnapshot.exists || !assetSnapshot.exists) {
+        throw new Error('Investment not found')
+      }
+      if (!currentContext.workspace?.memberIds?.includes(userId) && userId !== 'system:portfolio-sync') {
+        throw new Error('Workspace membership is required')
+      }
+      assertPortfolioAutomationAccess(currentContext, { now, activatingModel })
+      const currentVersion = assetSnapshot.updateTime?.toMillis?.() || null
+      if (context.assetVersion && currentVersion && context.assetVersion !== currentVersion) {
+        throw new Error('The portfolio changed while it was synchronizing')
+      }
+      const currentUrl = currentContext.asset?.detail?.portfolio?.spreadsheetUrl || null
+      if (!spreadsheetUrlOverride && currentUrl !== spreadsheetUrl) {
+        throw new Error('The portfolio connection changed while it was synchronizing')
+      }
+
+      transaction.update(context.assetReference, {
+        ...(assetValueChanged ? { currentValue: normalized.summary.totalPortfolioValue } : {}),
+        valueSource: 'model',
+        'detail.portfolio': nextPortfolio,
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: userId,
       })
-    }
-    await batch.commit()
+      const incomeIdsToUpdate = new Set(incomeDocumentsToUpdate.map((document) => document.id))
+      for (const document of currentIncomeSnapshot.docs || []) {
+        if (!incomeIdsToUpdate.has(document.id)) continue
+        transaction.update(document.ref, {
+          calculation: {
+            mode: 'recurring',
+            amount: normalized.summary.annualDividendIncome,
+            frequency: 'yearly',
+          },
+          updatedAt: FieldValue.serverTimestamp(),
+          updatedBy: userId,
+        })
+      }
+    })
 
     if (sections.length) {
       await rebuildFinancialYearImpl(firestore, workspaceId, currentYear(), { sections })
@@ -256,10 +307,11 @@ async function synchronizeInvestmentPortfolio(
         pendingSections: [],
         lastSuccessAt: now,
       }
-      await context.assetReference.update({
-        'detail.portfolio.sync': nextPortfolio.sync,
-        updatedAt: FieldValue.serverTimestamp(),
-        updatedBy: userId,
+      await updatePortfolioSyncIfAuthorized(firestore, context, {
+        userId,
+        now,
+        spreadsheetId: nextPortfolio.spreadsheetId,
+        sync: nextPortfolio.sync,
       })
     }
 
@@ -277,14 +329,15 @@ async function synchronizeInvestmentPortfolio(
   } catch (error) {
     if (existingPortfolio?.spreadsheetUrl) {
       try {
-        await context.assetReference.update({
-          'detail.portfolio.sync': {
+        await updatePortfolioSyncIfAuthorized(firestore, context, {
+          userId,
+          now,
+          spreadsheetId: existingPortfolio.spreadsheetId,
+          sync: {
             ...(nextPortfolio?.sync || existingPortfolio.sync || {}),
             lastErrorAt: now,
             lastErrorMessage: error?.message || String(error),
           },
-          updatedAt: FieldValue.serverTimestamp(),
-          updatedBy: userId,
         })
       } catch {
         // Preserve the synchronization error when its diagnostic metadata cannot be stored.
@@ -342,7 +395,60 @@ async function portfolioContext(firestore, { workspaceId, userId, assetId }) {
   if (!assetSnapshot.exists || asset?.categoryId !== 'investment') {
     throw new Error('Investment not found')
   }
-  return { workspaceReference, assetReference, asset }
+  return {
+    workspaceReference,
+    assetReference,
+    workspace,
+    asset,
+    assetVersion: assetSnapshot.updateTime?.toMillis?.() || null,
+  }
+}
+
+function assertPortfolioAutomationAccess(context, { now, activatingModel = false }) {
+  if (!workspaceEntitlementIsPro(context.workspace?.entitlement, { now })) {
+    throw new Error('Worthward Pro is required to synchronize this portfolio')
+  }
+  const portfolio = context.asset?.detail?.portfolio
+  if (
+    portfolio?.spreadsheetUrl &&
+    !activatingModel &&
+    resolveModelValueSource({ hasModel: true, valueSource: context.asset?.valueSource }) !== 'model'
+  ) {
+    throw new Error('Resume the portfolio connection before synchronizing it')
+  }
+}
+
+async function updatePortfolioSyncIfAuthorized(
+  firestore,
+  context,
+  { userId, now, spreadsheetId, sync },
+) {
+  return firestore.runTransaction(async (transaction) => {
+    const [workspaceSnapshot, assetSnapshot] = await Promise.all([
+      transaction.get(context.workspaceReference),
+      transaction.get(context.assetReference),
+    ])
+    if (!workspaceSnapshot.exists || !assetSnapshot.exists) return false
+    const current = {
+      workspace: workspaceSnapshot.data(),
+      asset: assetSnapshot.data(),
+    }
+    if (!current.workspace?.memberIds?.includes(userId) && userId !== 'system:portfolio-sync') {
+      return false
+    }
+    try {
+      assertPortfolioAutomationAccess(current, { now })
+    } catch {
+      return false
+    }
+    if (current.asset?.detail?.portfolio?.spreadsheetId !== spreadsheetId) return false
+    transaction.update(context.assetReference, {
+      'detail.portfolio.sync': sync,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: userId,
+    })
+    return true
+  })
 }
 
 /**

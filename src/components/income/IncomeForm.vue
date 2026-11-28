@@ -44,6 +44,7 @@
           emit-value
           map-options
           :options="portfolioOptions"
+          :disable="Boolean(income?.portfolioAssetId)"
           :hint="
             portfolioOptions.length
               ? t('income.form.linkPortfolioHint')
@@ -104,7 +105,7 @@
           type="radio"
           color="primary"
           :options="calculationModeOptions"
-          :disable="Boolean(linkedPortfolioId)"
+          :disable="portfolioControlsIncome"
           @update:model-value="changeCalculationMode"
         />
         <q-select
@@ -116,7 +117,7 @@
           emit-value
           map-options
           :options="calculationModeOptions"
-          :disable="Boolean(linkedPortfolioId)"
+          :disable="portfolioControlsIncome"
           @update:model-value="changeCalculationMode"
         />
       </div>
@@ -134,7 +135,7 @@
               min="0"
               step="0.01"
               :prefix="currencySymbol"
-              :disable="Boolean(linkedPortfolioId)"
+              :disable="portfolioControlsIncome"
               :rules="[moneyRule]"
             />
           </div>
@@ -253,7 +254,7 @@
               min="0"
               step="0.01"
               :prefix="currencySymbol"
-              :disable="Boolean(linkedPortfolioId)"
+              :disable="portfolioControlsIncome"
               :rules="[moneyRule]"
             />
           </div>
@@ -267,7 +268,7 @@
               emit-value
               map-options
               :options="frequencyOptions"
-              :disable="Boolean(linkedPortfolioId)"
+              :disable="portfolioControlsIncome"
             />
           </div>
         </div>
@@ -380,6 +381,7 @@ import {
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
+import { resolveModelValueSource } from '../../../functions/shared/billing/model-management.js'
 
 const props = defineProps({
   category: { type: Object, required: true },
@@ -438,6 +440,15 @@ const portfolioOptions = computed(() =>
 const linkedPortfolio = computed(
   () => props.portfolios.find((portfolio) => portfolio.id === linkedPortfolioId.value) || null,
 )
+const portfolioControlsIncome = computed(
+  () =>
+    Boolean(linkedPortfolioId.value) &&
+    (!linkedPortfolio.value ||
+      resolveModelValueSource({
+        hasModel: true,
+        valueSource: linkedPortfolio.value.valueSource,
+      }) === 'model'),
+)
 const calculation = computed(() => {
   if (calculationMode.value === 'annual_salary')
     return {
@@ -494,12 +505,18 @@ function reset() {
     props.members.map((member) => member.id),
   )
   setCalculation(initial?.calculation || defaultCalculation(props.category.calculationModes[0], 0))
-  if (linkedPortfolioId.value) applyLinkedPortfolio(linkedPortfolioId.value)
+  if (portfolioControlsIncome.value) applyLinkedPortfolio(linkedPortfolioId.value)
 }
 
 function applyLinkedPortfolio(portfolioId) {
   if (!portfolioId) return
   const portfolio = props.portfolios.find((candidate) => candidate.id === portfolioId)
+  if (
+    portfolio &&
+    resolveModelValueSource({ hasModel: true, valueSource: portfolio.valueSource }) === 'manual'
+  ) {
+    return
+  }
   const annualDividendIncome = normalizeNonNegativeMoneyOrNull(portfolio?.annualDividendIncome)
   if (!portfolio || annualDividendIncome === null) return
 

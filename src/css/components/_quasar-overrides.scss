@@ -29,6 +29,40 @@
   right: 0.75rem;
 }
 
+.q-dialog__inner {
+  top: var(--app-visual-viewport-offset-top, 0);
+  bottom: auto;
+  height: var(--app-visual-viewport-height, 100dvh);
+  max-height: var(--app-visual-viewport-height, 100dvh);
+}
+
+.q-dialog__inner > .q-card {
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
+}
+
+.q-dialog__inner--maximized > .q-card {
+  height: var(--app-visual-viewport-height, 100dvh);
+  max-height: var(--app-visual-viewport-height, 100dvh);
+}
+
+.app-keyboard-open .q-dialog__inner {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.app-keyboard-open .q-dialog__inner--maximized {
+  padding: 0;
+}
+
+.app-keyboard-open .q-page-container {
+  padding-bottom: var(--app-keyboard-inset, 0);
+  scroll-padding-bottom: var(--app-keyboard-inset, 0);
+}
+
+.app-keyboard-open .q-field {
+  scroll-margin-block: 5rem;
+}
+
 .info-sheet-handle {
   display: none;
 }
@@ -68,7 +102,7 @@
   .q-dialog__inner--bottom > .q-card.responsive-info-card {
     width: 100vw !important;
     max-width: none !important;
-    max-height: min(92dvh, 52rem);
+    max-height: min(calc(var(--app-visual-viewport-height, 100dvh) - 1rem), 52rem);
     border-width: 1px 0 0;
     border-radius: 1.8rem 1.8rem 0 0;
     padding-bottom: env(safe-area-inset-bottom);

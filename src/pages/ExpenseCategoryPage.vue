@@ -335,7 +335,6 @@
       :confirm-label="t('common.delete')"
       confirm-color="negative"
       :loading="formSaving"
-      :show-close="false"
       @confirm="deleteExpense"
       @cancel="cancelDeleteExpense"
     />
@@ -1024,7 +1023,7 @@ async function persist(operation) {
   flex-direction: column;
   width: min(58rem, calc(100vw - 2rem));
   max-width: 58rem;
-  max-height: min(80vh, 44rem);
+  max-height: min(calc(var(--app-visual-viewport-height, 100dvh) - 2rem), 44rem);
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -1066,7 +1065,7 @@ async function persist(operation) {
 .expense-list {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: min(62vh, 34rem);
+  max-height: min(62vh, calc(var(--app-visual-viewport-height, 100dvh) - 10rem));
   overflow-y: auto;
 }
 
@@ -1192,7 +1191,7 @@ async function persist(operation) {
   .item-panel {
     width: 100%;
     max-width: 100%;
-    max-height: min(88vh, 48rem);
+    max-height: min(var(--app-visual-viewport-height, 100dvh), 48rem);
     border-radius: var(--radius-card) var(--radius-card) 0 0;
   }
 

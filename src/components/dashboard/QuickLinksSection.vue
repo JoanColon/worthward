@@ -276,7 +276,7 @@ h2 {
   display: flex;
   flex-direction: column;
   width: min(42rem, calc(100vw - 2rem));
-  max-height: min(46rem, calc(100vh - 3rem));
+  max-height: min(46rem, calc(var(--app-visual-viewport-height, 100dvh) - 3rem));
   border-radius: var(--radius-lg);
 }
 
@@ -339,7 +339,7 @@ h2 {
 
 .dialog-actions {
   border-top: 1px solid var(--color-line);
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom));
 }
 
 @media (min-width: 1024px) {

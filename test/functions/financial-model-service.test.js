@@ -957,6 +957,125 @@ describe('atomic financial model mutations', () => {
       ),
     ).toBe(false)
   })
+
+  it('switches a paused mortgage to manual without deleting its model or relation', async () => {
+    const mortgage = {
+      id: 'mortgage-a',
+      categoryId: 'mortgage',
+      subcategoryId: 'mortgage',
+      itemName: 'Home loan',
+      notes: '',
+      balance: 10_000,
+      valueSource: 'model',
+      ownership,
+      detail: {
+        mortgage: {
+          schemaVersion: 2,
+          originalPrincipal: 10_000,
+          annualInterestRate: 12,
+          monthlyPayment: 1_000,
+          startDate: '2025-12-15',
+          termMonths: 12,
+          amortizationType: 'french',
+          fixedRate: true,
+          balanceAnchor: { amount: 10_000, date: '2026-01-15' },
+        },
+      },
+    }
+    const linkedExpense = {
+      id: 'expense-a',
+      categoryId: 'housing',
+      subcategoryId: 'mortgage_rent',
+      itemName: 'Mortgage payment',
+      notes: '',
+      estimate: { amount: 1_000, frequency: 'monthly' },
+      monthlyAmounts: monthlyAmounts(1_000),
+      variability: 'fixed',
+      recurrence: 'recurring',
+      necessity: 'essential',
+      liabilityId: 'mortgage-a',
+      ownership,
+    }
+    const entitlement = {
+      tier: 'free',
+      expiresAt: null,
+      lastProEndedAt: new Date('2026-03-15T12:00:00.000Z'),
+    }
+    const { firestore, writes } = createFirestore({
+      section: 'liabilities',
+      collection: 'modelLiabilities',
+      category: 'mortgage',
+      items: [mortgage],
+      linkedExpenses: [linkedExpense],
+      entitlement,
+    })
+
+    const result = await mutateFinancialModel(firestore, {
+      workspaceId: 'workspace-a',
+      userId: 'member-a',
+      section: 'liabilities',
+      operation: 'setValueSource',
+      itemId: 'mortgage-a',
+      valueSource: 'manual',
+    })
+
+    expect(result.liability).toMatchObject({
+      id: 'mortgage-a',
+      valueSource: 'manual',
+      balance: 8_191,
+      detail: mortgage.detail,
+    })
+    expect(
+      writes.some(
+        ({ path, data }) =>
+          path === 'workspaces/workspace-a/modelExpenses/expense-a' &&
+          data?.liabilityId == null,
+      ),
+    ).toBe(false)
+  })
+
+  it('does not let Free resume a preserved model', async () => {
+    const property = {
+      id: 'property-a',
+      categoryId: 'real_estate',
+      subcategoryId: 'primary_home',
+      itemName: 'Home',
+      notes: '',
+      currentValue: 200_000,
+      valueSource: 'manual',
+      ownership,
+      detail: {
+        realEstate: {
+          schemaVersion: 2,
+          purchasePrice: 180_000,
+          purchaseDate: '2020-01-01',
+          annualAppreciationRate: 2,
+        },
+      },
+    }
+    const { firestore } = createFirestore({
+      section: 'assets',
+      collection: 'modelAssets',
+      category: 'real_estate',
+      items: [property],
+      entitlement: {
+        tier: 'free',
+        expiresAt: null,
+        lastProEndedAt: new Date('2026-03-15T12:00:00.000Z'),
+      },
+    })
+
+    await expect(
+      mutateFinancialModel(firestore, {
+        workspaceId: 'workspace-a',
+        userId: 'member-a',
+        section: 'assets',
+        operation: 'setValueSource',
+        itemId: 'property-a',
+        valueSource: 'model',
+      }),
+    ).rejects.toThrow('Worthward Pro is required')
+  })
 })
 
 function createFirestore({

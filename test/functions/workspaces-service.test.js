@@ -181,7 +181,7 @@ describe('workspace creation entitlements', () => {
     })
 
     expect(result).toMatchObject({ id: 'workspace-new', name: 'Home', isPrimaryWorkspace: true })
-    expect(result.entitlement).toEqual({ tier: 'free', expiresAt: null })
+    expect(result.entitlement).toEqual({ tier: 'free', expiresAt: null, lastProEndedAt: null })
     expect(writes).toHaveLength(1)
   })
 

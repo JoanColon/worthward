@@ -22,6 +22,18 @@ export async function deleteFinancialModelCategory(workspaceId, section, categor
   return call({ workspaceId, section, operation: 'deleteCategory', categoryId })
 }
 
+export async function setFinancialModelValueSource(
+  workspaceId,
+  section,
+  itemId,
+  valueSource,
+  resumeMode,
+) {
+  const payload = { workspaceId, section, operation: 'setValueSource', itemId, valueSource }
+  if (resumeMode !== undefined) payload.resumeMode = resumeMode
+  return call(payload)
+}
+
 async function call(payload) {
   assertMutableWorkspaceId(payload.workspaceId)
   const result = await mutateFinancialModel(payload)

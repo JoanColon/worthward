@@ -214,6 +214,7 @@ const linkedPortfolios = computed(() => {
       id: asset.id,
       itemName: asset.itemName,
       annualDividendIncome: asset.detail?.portfolio?.summary?.annualDividendIncome,
+      valueSource: asset.valueSource,
     }))
 })
 const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))

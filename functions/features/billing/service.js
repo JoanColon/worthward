@@ -152,16 +152,19 @@ export async function verifyGooglePlaySubscription(
     }
 
     transaction.set(subscriptionReference, subscriptionProjection, { merge: true })
-    const entitlement = {
-      ...workspaceEntitlementProjection(
-        { subscription: subscriptionProjection, trial: trialSnapshot.data() },
-        { now: now.getTime() },
-      ),
-      updatedAt: FieldValue.serverTimestamp(),
-    }
     for (const workspace of ownedWorkspaces.docs.filter(
       (document) => !isDemoWorkspaceId(document.id),
     )) {
+      const entitlement = {
+        ...workspaceEntitlementProjection(
+          { subscription: subscriptionProjection, trial: trialSnapshot.data() },
+          {
+            now: now.getTime(),
+            previousEntitlement: workspace.data()?.entitlement,
+          },
+        ),
+        updatedAt: FieldValue.serverTimestamp(),
+      }
       transaction.update(workspace.ref, { entitlement })
     }
     return subscriptionProjection

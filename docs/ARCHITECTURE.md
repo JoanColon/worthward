@@ -48,6 +48,9 @@ proteger `/home`; un redirect local seguro permite regresar a la ruta solicitada
 `AppLayout` coordina el workspace activo, stores y gates de ruta. Los stores de modelo cachean por
 workspace/categoría y exponen `reset()`. `financial-years-store` mantiene una suscripción en tiempo
 real al workspace/año activo. Cambiar de workspace debe rebindear o limpiar todo estado dependiente.
+El store de workspaces mantiene también una suscripción de membership para que los cambios de
+entitlement del owner lleguen a miembros. El reloj de entitlements considera vencimientos de cuenta
+y workspace; una ruta Pro renderiza alternativamente su página o el bloqueo, nunca ambos.
 
 ## Lecturas y escrituras
 
@@ -56,6 +59,11 @@ real al workspace/año activo. Cambiar de workspace debe rebindear o limpiar tod
 Assets, liabilities, income y expenses se leen desde colecciones `model*`. Sus mutaciones pasan por
 la callable `mutateFinancialModel`, que valida membership/capacidad y actualiza atómicamente el
 documento fuente y el año financiero afectado.
+
+La misma callable ejecuta la transición limitada de autoridad `model`/`manual`. La resolución
+portable vive en `functions/shared/billing/model-management.js`; Functions lee siempre el
+entitlement del workspace. Billing y trial proyectan `lastProEndedAt` para que cálculos y rebuilds
+usen una fecha de suspensión autoritativa sin escribir masivamente cada modelo.
 
 ### Proyección anual
 
@@ -76,6 +84,10 @@ clientes solo leen `financialYears`.
 Workspaces, invitaciones, borrado recursivo, billing, trial, portfolio externo y mutaciones del
 modelo usan callables/Admin SDK. Firestore Rules bloquea el acceso cliente a `workspaceInvites` y
 `billingPurchases`.
+
+Las respuestas de Google Sheets se persisten en transacción después de volver a validar entitlement,
+membership, fuente, URL y versión del asset. Así, una lectura iniciada antes de una expiración no
+puede sobrescribir posteriormente un valor congelado o manual.
 
 ## Backend
 

@@ -82,6 +82,12 @@ Prefiere `q-btn`, `q-input`, `q-select`, `q-dialog`, `q-table` y `q-tabs` cuando
 `persistent`, fullscreen/bottom positioning, safe areas, scroll ownership y estados disabled/loading.
 Limita `:deep()` a markup generado y bajo una raíz del componente.
 
+Todo diálogo debe ofrecer una acción de cierre con icono y nombre accesible, además de cualquier
+acción Cancel que corresponda. En formularios usa `AppFormDialog`: header y footer permanecen fijos,
+el body asume el scroll y la altura sigue el viewport visual para que el teclado móvil no tape los
+campos enfocados ni las acciones. Los diálogos específicos que no usen ese componente deben conservar
+la misma estructura y respetar `--app-visual-viewport-height`.
+
 ## Gráficos
 
 `src/config/chart-theme.js` contiene roles y paletas que ECharts no puede leer desde Sass. Una serie

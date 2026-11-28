@@ -7,6 +7,7 @@ const {
   getActiveWorkspaceId,
   getUserWorkspaces,
   saveActiveWorkspaceId,
+  subscribeUserWorkspaces,
   updateWorkspaceSettings,
 } = vi.hoisted(() => ({
   createWorkspace: vi.fn(),
@@ -15,12 +16,14 @@ const {
   getUserWorkspaces: vi.fn(),
   saveActiveWorkspaceId: vi.fn(),
   updateWorkspaceSettings: vi.fn(),
+  subscribeUserWorkspaces: vi.fn(() => vi.fn()),
 }))
 
 vi.mock('@/services/firebase/workspace.service', () => ({
   createWorkspace,
   deleteWorkspace,
   getUserWorkspaces,
+  subscribeUserWorkspaces,
   updateWorkspaceSettings,
 }))
 
@@ -40,6 +43,7 @@ describe('workspace store', () => {
     getUserWorkspaces.mockReset()
     saveActiveWorkspaceId.mockReset().mockResolvedValue()
     updateWorkspaceSettings.mockReset()
+    subscribeUserWorkspaces.mockReset().mockReturnValue(vi.fn())
   })
 
   it('distinguishes a failed load from a successfully empty workspace list', async () => {
@@ -97,6 +101,38 @@ describe('workspace store', () => {
     expect(store.workspaces).toEqual([{ id: 'workspace-b', name: 'Current' }])
     expect(store.ready).toBe(true)
     expect(store.activeWorkspaceId).toBe('workspace-b')
+  })
+
+  it('applies live entitlement changes for shared workspaces', async () => {
+    let publishWorkspaces
+    subscribeUserWorkspaces.mockImplementation((_userId, onValue) => {
+      publishWorkspaces = onValue
+      return vi.fn()
+    })
+    getUserWorkspaces.mockResolvedValueOnce([
+      {
+        id: 'workspace-a',
+        entitlement: { tier: 'pro', expiresAt: '2026-12-01T00:00:00Z' },
+      },
+    ])
+    const store = useWorkspaceStore()
+    await store.load({ uid: 'member-a' })
+
+    publishWorkspaces([
+      {
+        id: 'workspace-a',
+        entitlement: {
+          tier: 'free',
+          expiresAt: null,
+          lastProEndedAt: '2026-11-28T12:00:00Z',
+        },
+      },
+    ])
+
+    expect(store.activeWorkspace.entitlement).toMatchObject({
+      tier: 'free',
+      lastProEndedAt: '2026-11-28T12:00:00Z',
+    })
   })
 
   it('automatically activates and persists the only workspace', async () => {

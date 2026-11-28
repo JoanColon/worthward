@@ -730,7 +730,7 @@ function formatPercentage(value) {
   .review-dialog-card {
     width: 100vw;
     max-width: none;
-    max-height: 94dvh;
+    max-height: min(94dvh, var(--app-visual-viewport-height, 100dvh));
     border-width: 1px 0 0;
     border-radius: 1.8rem 1.8rem 0 0;
   }

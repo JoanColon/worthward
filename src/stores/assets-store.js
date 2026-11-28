@@ -18,7 +18,9 @@ import { roundMoneyOrZero } from '../../functions/shared/core/money.js'
 import {
   disconnectInvestmentPortfolio as disconnectInvestmentPortfolioDocument,
   saveInvestmentPortfolio as saveInvestmentPortfolioDocument,
+  syncInvestmentPortfolio as syncInvestmentPortfolioDocument,
 } from '@/services/firebase/investment-portfolios.service'
+import { setFinancialModelValueSource } from '@/services/firebase/financial-model-mutations.service'
 
 export const useAssetsStore = defineStore('assets', () => {
   const config = ref(null)
@@ -221,6 +223,18 @@ export const useAssetsStore = defineStore('assets', () => {
     replaceAsset(assetId, { ...asset, detail })
   }
 
+  async function setAssetValueSource(workspaceId, assetId, valueSource) {
+    const result = await setFinancialModelValueSource(workspaceId, 'assets', assetId, valueSource)
+    if (isCurrentWorkspace(workspaceId) && result.asset) replaceAsset(assetId, result.asset)
+    return result.asset
+  }
+
+  async function resumeInvestmentPortfolio(workspaceId, assetId) {
+    const result = await syncInvestmentPortfolioDocument(workspaceId, assetId, true, true)
+    if (isCurrentWorkspace(workspaceId)) applyInvestmentPortfolioSync(assetId, result)
+    return result
+  }
+
   function applyInvestmentPortfolioSync(assetId, result) {
     const asset = findLoadedAsset(assetId)
     const totalPortfolioValue = Number(result?.currentValue)
@@ -229,6 +243,7 @@ export const useAssetsStore = defineStore('assets', () => {
     replaceAsset(assetId, {
       ...asset,
       currentValue: roundMoneyOrZero(totalPortfolioValue),
+      valueSource: 'model',
       detail: {
         ...(asset.detail || {}),
         portfolio: result.portfolio,
@@ -328,6 +343,8 @@ export const useAssetsStore = defineStore('assets', () => {
     deleteAsset,
     saveInvestmentPortfolio,
     disconnectInvestmentPortfolio,
+    setAssetValueSource,
+    resumeInvestmentPortfolio,
     applyInvestmentPortfolioSync,
     deleteCategory,
     itemsForCategory,

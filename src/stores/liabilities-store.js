@@ -14,6 +14,7 @@ import {
   updateSimpleLiabilityValue as updateSimpleLiabilityValueDocument,
 } from '@/services/firebase/liabilities.service'
 import { buildModelCategories } from '@/domain/financial/model-categories'
+import { setFinancialModelValueSource } from '@/services/firebase/financial-model-mutations.service'
 
 export const useLiabilitiesStore = defineStore('liabilities', () => {
   const config = ref(null)
@@ -200,6 +201,26 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
     }
   }
 
+  async function setLiabilityValueSource(workspaceId, liabilityId, valueSource, resumeMode) {
+    const liability = findLoadedLiability(liabilityId)
+    if (!liability) throw new Error('Liability not found')
+    const result = await setFinancialModelValueSource(
+      workspaceId,
+      'liabilities',
+      liabilityId,
+      valueSource,
+      resumeMode,
+    )
+    if (!isCurrentWorkspace(workspaceId)) return result.liability
+    liabilitiesByCategory.value = {
+      ...liabilitiesByCategory.value,
+      [liability.categoryId]: itemsForCategory(liability.categoryId).map((candidate) =>
+        candidate.id === liabilityId ? result.liability : candidate,
+      ),
+    }
+    return result.liability
+  }
+
   async function deleteCategory(workspaceId, categoryId) {
     await deleteLiabilityCategoryDocuments(workspaceId, categoryId)
     if (!isCurrentWorkspace(workspaceId)) return
@@ -277,6 +298,7 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
     addLiability,
     editLiability,
     deleteLiability,
+    setLiabilityValueSource,
     deleteCategory,
     itemsForCategory,
     refreshLoadedCategories,

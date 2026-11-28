@@ -42,6 +42,7 @@ function updateFinancialYearProjection(
     sections = [],
     positionFromMonths = {},
     positionObservedMonth = '01',
+    workspaceEntitlement,
   },
 ) {
   assertYear(year)
@@ -73,6 +74,7 @@ function updateFinancialYearProjection(
             liabilities,
             year,
             monthIndex,
+            workspaceEntitlement,
           ) :
         canonicalSection(previous.expenses)
       const incomeValue = affected.has('income') && !closed ?
@@ -191,6 +193,7 @@ function buildExpenseMonth(
   liabilities = [],
   year = null,
   monthIndex = 0,
+  workspaceEntitlement,
 ) {
   const grouped = groupBy(expenses, 'categoryId')
   const categories = {}
@@ -211,6 +214,7 @@ function buildExpenseMonth(
             liabilities,
             year,
             monthIndex,
+            workspaceEntitlement,
           )
           const actual = tracked.items[expense.id]
           const estimatedMemberValues = allocate(estimated, expense.ownership)
@@ -262,7 +266,14 @@ function buildExpenseMonth(
 /**
  * Returns effective expense month after model and fallback rules.
  */
-function effectiveExpenseMonth(expense, monthName, liabilities, year, monthIndex) {
+function effectiveExpenseMonth(
+  expense,
+  monthName,
+  liabilities,
+  year,
+  monthIndex,
+  workspaceEntitlement,
+) {
   const estimated = expenseMonth(expense, monthName)
   if (!expense.liabilityId || !year) return estimated
 
@@ -275,7 +286,13 @@ function effectiveExpenseMonth(expense, monthName, liabilities, year, monthIndex
   }
 
   try {
-    return isLiabilityPaymentDueInMonth(liability, year, monthIndex) ? estimated : 0
+    const paymentDue = isLiabilityPaymentDueInMonth(
+      liability,
+      year,
+      monthIndex,
+      workspaceEntitlement,
+    )
+    return paymentDue == null || paymentDue ? estimated : 0
   } catch {
     return estimated
   }

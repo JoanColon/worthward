@@ -57,6 +57,10 @@ Campos centrales:
 `members` no sustituye a `memberIds` para autorización. El tipo `personal/shared` describe la
 composición, pero no concede acceso.
 
+`entitlement` contiene `tier`, `expiresAt`, `lastProEndedAt` y `updatedAt`. `lastProEndedAt` es la
+referencia temporal de la última pérdida efectiva de Pro; no concede acceso ni sustituye la
+evaluación de `tier` y `expiresAt` contra el reloj.
+
 `worthward_demo` es un ID reservado. Se descubre fuera de la consulta ordinaria de membership y no
 se guarda como workspace activo del usuario.
 
@@ -77,6 +81,12 @@ What If y Strategy son documentos separados: guardar Strategy no elimina la conf
 Cada documento tiene categoría/subtipo, valores del dominio, ownership y, cuando corresponde,
 `detail` versionado para modelos avanzados. Las categorías simples pueden usar documentos de
 configuración estables; los elementos con identidad propia conservan su ID durante actualizaciones.
+
+En inmueble, hipoteca y portfolio, `valueSource: 'model' | 'manual'` conserva la decisión de quién
+controla el valor L2. El estado suspendido no se persiste: se deriva de modelo existente, fuente y
+entitlement del workspace. Para compatibilidad, un inmueble o hipoteca v2 y un portfolio conectado
+sin `valueSource` se interpretan como `model`; el resto se interpreta como `manual`. No se requiere
+migración masiva.
 
 Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directamente estas
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.
@@ -129,8 +139,11 @@ un valor que deja de cumplir puede retirar el documento.
 - portfolio de inversión: configuración Google Sheets, summary, cache v3, holdings, dividendos,
   warnings y tiempos de refresco.
 
-Los modelos avanzados requieren Pro para mutar. Un modelo existente no concede derechos y no se
-borra al expirar Pro.
+Los modelos avanzados requieren Pro para mutar o reanudarse. Un modelo existente no concede
+derechos y no se borra al expirar Pro. La operación limitada de cambio a manual está autorizada en
+Free: materializa el valor efectivo, cambia `valueSource` y conserva íntegros `detail`, cache,
+conexiones y relaciones. Los metadatos existentes de fecha, cache y `balanceAnchor` bastan para este
+contrato; no se persisten campos redundantes de pausa ni una segunda copia del valor.
 
 ## Borrado y compatibilidad
 

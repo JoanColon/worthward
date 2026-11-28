@@ -9,6 +9,10 @@ import {
   updateFinancialYearProjection,
 } from './projection.js'
 import { calculatePositionsAt } from './position-calculations.js'
+import {
+  MODEL_MANAGEMENT_STATES,
+  resolveModelManagement,
+} from '../../shared/billing/model-management.js'
 
 const PROJECTION_SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
 /**
@@ -69,6 +73,7 @@ async function rebuildFinancialYear(
       assets: documents(assetsSnapshot),
       liabilities: documents(liabilitiesSnapshot),
       asOfDate: madridToday(),
+      workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     })
     const source = {
       year,
@@ -86,6 +91,7 @@ async function rebuildFinancialYear(
         liabilities: positionStartMonth(latest, 'liabilities', positionMonth),
       },
       positionObservedMonth: positionMonth,
+      workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     }
     transaction.set(target, {
       ...updateFinancialYearProjection(latest, source),
@@ -187,6 +193,7 @@ async function writeFinancialYearPositionMonth(
       assets: documents(assets),
       liabilities: documents(liabilities),
       asOfDate,
+      workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     })
     const assetsPosition = buildPositionMonth(
       assetsConfig.data()?.categories || {},
@@ -311,14 +318,18 @@ async function refreshModeledPositions(
     expensesUpdated: 0,
   }
   await firestore.runTransaction(async (transaction) => {
-    const [assetsSnapshot, mortgagesSnapshot] = await Promise.all([
+    const [workspaceSnapshot, assetsSnapshot, mortgagesSnapshot] = await Promise.all([
+      transaction.get(workspace),
       transaction.get(assets),
       transaction.get(mortgages),
     ])
+    const workspaceData = workspaceSnapshot.data?.()
+    if (workspaceSnapshot.exists === false || workspaceData?.deletionPendingAt) return
     const positions = calculatePositionsAt({
       assets: documents(assetsSnapshot),
       liabilities: documents(mortgagesSnapshot),
       asOfDate,
+      workspaceEntitlement: workspaceData?.entitlement,
     })
     const assetsById = new Map(positions.assets.map((asset) => [asset.id, asset]))
     const liabilitiesById = new Map(
@@ -327,6 +338,15 @@ async function refreshModeledPositions(
     for (const document of assetsSnapshot.docs || []) {
       const asset = document.data()
       if (asset.detail?.realEstate?.schemaVersion !== 2) continue
+      if (
+        resolveModelManagement({
+          hasModel: true,
+          valueSource: asset.valueSource,
+          workspaceEntitlement: workspaceData?.entitlement,
+        }) === MODEL_MANAGEMENT_STATES.MANUAL
+      ) {
+        continue
+      }
       const currentValue = assetsById.get(document.id).currentValue
       if (Number(asset.currentValue) === currentValue && asset.valueSource === 'model') continue
       transaction.update(document.ref, {
@@ -341,10 +361,20 @@ async function refreshModeledPositions(
       const liability = document.data()
       const mortgage = liability.detail?.mortgage
       if (!mortgage) continue
+      if (
+        resolveModelManagement({
+          hasModel: true,
+          valueSource: liability.valueSource,
+          workspaceEntitlement: workspaceData?.entitlement,
+        }) === MODEL_MANAGEMENT_STATES.MANUAL
+      ) {
+        continue
+      }
       const balance = liabilitiesById.get(document.id).balance
-      if (Number(liability.balance) === balance) continue
+      if (Number(liability.balance) === balance && liability.valueSource === 'model') continue
       transaction.update(document.ref, {
         balance,
+        valueSource: 'model',
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: userId,
       })

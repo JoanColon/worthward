@@ -24,7 +24,6 @@ vi.mock('@/services/firebase/financial-model-mutations.service', () => ({
 }))
 
 import { updateAsset } from '../../src/services/firebase/assets.service.js'
-import { annualRealEstateValue } from '../../src/domain/financial/real-estate-valuation.js'
 import { updateExpense } from '../../src/services/firebase/expenses.service.js'
 import { updateIncome } from '../../src/services/firebase/income.service.js'
 import { updateLiability } from '../../src/services/firebase/liabilities.service.js'
@@ -48,6 +47,7 @@ describe('financial model service payloads', () => {
         notes: '  Main cash reserve  ',
         currentValue: '100.126',
         ownership,
+        valueSource: 'manual',
       },
       ['member-a'],
     )
@@ -91,7 +91,7 @@ describe('financial model service payloads', () => {
     )
   })
 
-  it('derives a modeled property value from its purchase parameters', async () => {
+  it('leaves effective property valuation to the entitlement-aware backend', async () => {
     const realEstate = {
       schemaVersion: 2,
       purchasePrice: 134_000,
@@ -119,7 +119,7 @@ describe('financial model service payloads', () => {
       'assets',
       'property-a',
       expect.objectContaining({
-        currentValue: annualRealEstateValue(realEstate),
+        currentValue: 134_000,
         valueSource: 'model',
         detail: { realEstate },
       }),
@@ -180,6 +180,7 @@ describe('financial model service payloads', () => {
         notes: 'Main home',
         balance: 1000,
         ownership,
+        valueSource: 'manual',
       },
     )
   })

@@ -36,9 +36,9 @@ export async function disconnectInvestmentPortfolio(workspaceId, assetId) {
   return result.data
 }
 
-export async function syncInvestmentPortfolio(workspaceId, assetId, force = false) {
+export async function syncInvestmentPortfolio(workspaceId, assetId, force = false, resume = false) {
   assertMutableWorkspaceId(workspaceId)
-  const result = await syncPortfolioSheet({ workspaceId, assetId, force })
+  const result = await syncPortfolioSheet({ workspaceId, assetId, force, resume })
   return result.data
 }
 

@@ -300,6 +300,7 @@ import {
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
+import { resolveModelValueSource } from '../../../functions/shared/billing/model-management.js'
 
 const props = defineProps({
   category: { type: Object, required: true },
@@ -347,7 +348,15 @@ const subcategoryOptions = computed(() =>
 const linkedMortgage = computed(
   () => props.mortgages.find((mortgage) => mortgage.id === props.expense?.liabilityId) || null,
 )
-const managedByMortgage = computed(() => Boolean(props.expense?.liabilityId))
+const managedByMortgage = computed(
+  () =>
+    Boolean(props.expense?.liabilityId) &&
+    (!linkedMortgage.value ||
+      resolveModelValueSource({
+        hasModel: Boolean(linkedMortgage.value?.detail?.mortgage?.schemaVersion === 2),
+        valueSource: linkedMortgage.value?.valueSource,
+      }) === 'model'),
+)
 const suggestionIcon = computed(
   () =>
     expenseTrackingCategories.find(({ id }) => id === subcategoryId.value)?.icon ||

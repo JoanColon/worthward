@@ -131,11 +131,35 @@
         :members="members"
         :saving="formSaving"
         :mortgages="availableMortgages"
+        :management-state="editingManagementState"
+        :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
         @save="saveAsset"
         @cancel="closeAssetDialog"
         @delete="requestDelete(editingAsset)"
+        @switch-manual="confirmSwitchManual = true"
+        @resume-model="confirmResumeModel = true"
       />
     </q-dialog>
+
+    <AppConfirmDialog
+      v-model="confirmSwitchManual"
+      :title="t('modelManagement.switchTitle')"
+      :message="t('modelManagement.switchDescription')"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('modelManagement.switchManual')"
+      :loading="formSaving"
+      @confirm="switchAssetToManual"
+    />
+
+    <AppConfirmDialog
+      v-model="confirmResumeModel"
+      :title="t('modelManagement.resumeTitle')"
+      :message="resumeAssetDescription"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('modelManagement.resume')"
+      :loading="formSaving"
+      @confirm="resumeAssetModel"
+    />
 
     <AppConfirmDialog
       v-model="confirmDelete"
@@ -176,6 +200,12 @@ import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
+import {
+  financialItemHasControllingModel,
+  resolveModelManagement,
+} from '../../functions/shared/billing/model-management.js'
 import {
   moneyForOwnershipScope,
   cloneOwnershipAllocation,
@@ -188,6 +218,8 @@ import {
   financialMonthForWorkspace,
   financialYearForWorkspace,
 } from '@/domain/access/demo-workspace'
+import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
+import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -198,6 +230,7 @@ const financialYearsStore = useFinancialYearsStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
+const entitlementsStore = useEntitlementsStore()
 const preparing = ref(false)
 const pageError = ref(null)
 const assetDialog = ref(false)
@@ -205,6 +238,8 @@ const editingAsset = ref(null)
 const deletingAsset = ref(null)
 const confirmDelete = ref(false)
 const formSaving = ref(false)
+const confirmSwitchManual = ref(false)
+const confirmResumeModel = ref(false)
 let preparationId = 0
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
@@ -219,6 +254,38 @@ const categoryConfig = computed(() => assetsStore.config?.categories?.[categoryI
 const workspace = computed(
   () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
 )
+const workspaceHasPro = computed(() =>
+  resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
+)
+const editingManagementState = computed(() => {
+  if (!financialItemHasControllingModel('assets', editingAsset.value)) return ''
+  return resolveModelManagement({
+    hasModel: true,
+    valueSource: editingAsset.value?.valueSource,
+    workspaceEntitlement: workspace.value?.entitlement,
+    now: entitlementsStore.now,
+  })
+})
+const resumeAssetDescription = computed(() => {
+  const asset = editingAsset.value
+  if (asset?.detail?.portfolio?.spreadsheetUrl) {
+    return t('modelManagement.portfolioResumeDescription')
+  }
+  if (asset?.detail?.realEstate?.schemaVersion === 2) {
+    try {
+      const value = calculateAnniversaryRealEstateValuation(
+        asset.detail.realEstate,
+        dateInFinancialTimeZone(),
+      )
+      return t('modelManagement.realEstateResumeDescription', {
+        value: formatCurrency(value),
+      })
+    } catch {
+      return t('modelManagement.resumeDescription')
+    }
+  }
+  return t('modelManagement.resumeDescription')
+})
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map((member) => member.id))
 const selectedMemberId = computed({
@@ -385,6 +452,39 @@ function closeAssetDialog() {
   editingAsset.value = null
 }
 
+async function switchAssetToManual() {
+  if (!editingAsset.value || formSaving.value) return
+  formSaving.value = true
+  const saved = await persist(() =>
+    assetsStore.setAssetValueSource(workspaceId.value, editingAsset.value.id, 'manual'),
+  )
+  formSaving.value = false
+  if (saved) {
+    editingAsset.value =
+      assetsStore
+        .itemsForCategory(editingAsset.value.categoryId)
+        .find(({ id }) => id === editingAsset.value.id) || editingAsset.value
+    confirmSwitchManual.value = false
+  }
+}
+
+async function resumeAssetModel() {
+  if (!editingAsset.value || formSaving.value) return
+  formSaving.value = true
+  const action = editingAsset.value.detail?.portfolio?.spreadsheetUrl
+    ? () => assetsStore.resumeInvestmentPortfolio(workspaceId.value, editingAsset.value.id)
+    : () => assetsStore.setAssetValueSource(workspaceId.value, editingAsset.value.id, 'model')
+  const saved = await persist(action)
+  formSaving.value = false
+  if (saved) {
+    editingAsset.value =
+      assetsStore
+        .itemsForCategory(editingAsset.value.categoryId)
+        .find(({ id }) => id === editingAsset.value.id) || editingAsset.value
+    confirmResumeModel.value = false
+  }
+}
+
 async function saveAsset(payload) {
   if (formSaving.value) return
   const assetId = editingAsset.value?.id
@@ -421,9 +521,9 @@ async function deleteAsset() {
 
 async function persist(action) {
   try {
-    await action()
+    const result = await action()
     $q.notify({ type: 'positive', message: t('assets.saved'), position: 'top' })
-    return true
+    return result ?? true
   } catch {
     $q.notify({ type: 'negative', message: t('assets.errors.save'), position: 'top' })
     return false

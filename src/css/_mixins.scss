@@ -313,7 +313,7 @@
 
 @mixin financial-dialog-card($width: 42rem) {
   width: min(#{$width}, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
   overflow: hidden;
   border-radius: 1rem;
   border: 1px solid var(--color-line);
@@ -322,7 +322,7 @@
 
   @media (max-width: 599px) {
     width: calc(100vw - 1rem);
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
     border-radius: 0.85rem;
   }
 }
@@ -340,10 +340,10 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
 
   @media (max-width: 599px) {
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
   }
 }
 
@@ -405,7 +405,7 @@
 
   @media (max-width: 599px) {
     min-height: 4rem;
-    padding: 0.65rem 1rem;
+    padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
 
     .primary-actions {
       gap: 0.5rem;
@@ -522,7 +522,7 @@
     }
 
     > .q-card__actions {
-      padding: 0.65rem 1rem;
+      padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
     }
   }
 }
@@ -549,7 +549,7 @@
       display: flex;
       flex-direction: column;
       max-width: none;
-      max-height: calc(100dvh - 2rem);
+      max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
     }
 
     .setup-panel--dialog .setup-copy {
@@ -687,7 +687,7 @@
 
     @if $dialog {
       .setup-panel--dialog {
-        max-height: 100dvh;
+        max-height: var(--app-visual-viewport-height, 100dvh);
       }
 
       .setup-panel--dialog .setup-copy {
@@ -703,7 +703,7 @@
       }
 
       .setup-panel--dialog .setup-actions {
-        padding: 0.65rem 1rem;
+        padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
       }
     }
   }

@@ -84,6 +84,19 @@ Implementación: `functions/shared/positions/annual-projection.js`,
 Dashboard, Progress, Plan y milestones dependen de esta vista. Un cambio de fuente no está completo
 si el documento fuente cambia pero `financialYears` queda incoherente.
 
+### Autoridad de modelos y suspensión Pro
+
+`functions/shared/billing/model-management.js` resuelve una única fuente efectiva para inmueble,
+hipoteca y portfolio: sin modelo o con `valueSource: manual` el L2 es manual; con fuente `model` el
+estado es activo si el workspace tiene Pro y pausado en caso contrario. Los documentos legacy con
+modelo controlador se interpretan como `model`.
+
+Un modelo determinista pausado limita su fecha de cálculo al vencimiento efectivo o a
+`lastProEndedAt`; nunca avanza por una reconstrucción posterior. Al cambiar explícitamente a manual,
+ese valor se materializa en `currentValue` o `balance`. Los meses cerrados no se recalculan. Al
+recuperar Pro, un modelo que seguía siendo fuente vuelve a calcular solo la posición abierta y
+futura; un elemento manual no cambia hasta reanudarse explícitamente.
+
 ## Expense Tracker y reconciliación
 
 Implementación: `functions/shared/expenses/reconciliation.js`,
@@ -128,6 +141,11 @@ un gasto, pero balance de deuda, pago y Cost of Life representan conceptos disti
 Los tests canónicos viven en `mortgage-amortization.test.js`, `shared-mortgage-semantics.test.js`,
 `mortgage-domain.test.js` y tests de servicios financieros.
 
+Con fuente pausada, el saldo se calcula como máximo a la fecha de corte y el gasto vinculado conserva
+su último importe recurrente persistido. Con fuente manual, el saldo y gasto son editables sin
+eliminar sus relaciones. Reanudar desde el último saldo crea un `balanceAnchor` tras validar las
+invariantes; reanudar el modelo original conserva el anclaje anterior.
+
 ## Portfolio y dividendos
 
 Implementación: `functions/features/investment-portfolios/`,
@@ -137,6 +155,12 @@ La Function descarga y normaliza Portfolio, Summary y Dividends. El cache v3 con
 dividendos, summary, warnings y tiempos numéricos de refresco. La valoración sincronizada puede
 actualizar la posición; los dividendos históricos alimentan sus métricas sin convertirse en una
 segunda posición de activo.
+
+Una sincronización exige Pro y autoridad `model` antes de la lectura externa y vuelve a comprobar
+workspace, URL, versión y fuente dentro de la transacción de persistencia. Una respuesta que llega
+después de vencer Pro o de pasar a manual se descarta. Reanudar un portfolio manual solo cambia la
+fuente tras una primera sincronización completa; valoración y dividendos vinculados permanecen
+manuales si falla.
 
 ## What If
 

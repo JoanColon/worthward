@@ -48,7 +48,7 @@ Los miembros invitados no adquieren Pro para su cuenta ni para otros workspaces.
 
 `users/{uid}/private/subscription` representa la cuenta y su compra. El backend combina suscripción y
 trial para resolver el entitlement efectivo. Cada workspace propio guarda una proyección mínima:
-`tier` y `expiresAt`.
+`tier`, `expiresAt` y `lastProEndedAt`.
 
 Las operaciones dentro de un workspace usan esa proyección, permitiendo que los invitados hereden
 capacidades sin leer datos privados del owner. La expiración se evalúa contra el reloj; un documento
@@ -87,11 +87,23 @@ Comportamiento implementado:
 - no elimina workspaces, miembros ni datos;
 - mantiene lectura y escritura financiera ordinaria para miembros;
 - bloquea nuevos workspaces adicionales e invitaciones;
-- bloquea Strategy y nuevas mutaciones de modelos avanzados;
-- recuperar Pro reactiva capacidades sin migrar datos.
+- desmonta las páginas Pro y bloquea Strategy y mutaciones avanzadas;
+- suspende cálculos de modelos, sincronizaciones externas y su autoridad sobre flujos vinculados;
+- congela los modelos deterministas en la fecha efectiva de pérdida y conserva el último valor
+  importado de portfolios;
+- permite una transición backend limitada a gestión manual que conserva `detail`, conexiones y
+  relaciones;
+- recuperar Pro reactiva los modelos que siguen siendo fuente; los elegidos como manuales requieren
+  una reanudación explícita.
 
-La visión histórica describía solo lectura para algunos workspaces. No está implementado; consulta
-la decisión pendiente en [DECISIONS.md](DECISIONS.md).
+`lastProEndedAt` conserva la fecha de corte tras materializar Free. Un vencimiento natural usa el
+`expiresAt` terminado; una revocación inmediata usa el instante autoritativo del backend. El cliente
+observa el entitlement de cada workspace y actualiza el gate al vencer, pero Functions vuelve a
+validarlo y no confía en el estado enviado por la SPA. Una compra cancelada aún vigente mantiene Pro
+hasta `expiresAt`.
+
+La visión histórica describía además solo lectura para algunos workspaces. No está implementado;
+consulta la decisión pendiente en [DECISIONS.md](DECISIONS.md).
 
 ## Firestore Rules
 

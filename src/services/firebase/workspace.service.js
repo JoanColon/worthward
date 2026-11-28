@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { auth, db, functions } from '@/firebase/firebase'
 import { DEMO_WORKSPACE_ID, assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
@@ -24,6 +24,24 @@ export async function getUserWorkspaces() {
       ? [{ id: demoSnapshot.id, ...demoSnapshot.data(), accessMode: 'demo-read-only' }]
       : []),
   ]
+}
+
+export function subscribeUserWorkspaces(userId, onValue, onError) {
+  const workspacesQuery = query(
+    collection(db, 'workspaces'),
+    where('memberIds', 'array-contains', userId),
+  )
+  return onSnapshot(
+    workspacesQuery,
+    (snapshot) =>
+      onValue(
+        snapshot.docs.map((workspaceDocument) => ({
+          id: workspaceDocument.id,
+          ...workspaceDocument.data(),
+        })),
+      ),
+    onError,
+  )
 }
 
 export async function createWorkspace({ name }) {

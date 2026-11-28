@@ -52,7 +52,7 @@ defineExpose({
 
 .app-form-dialog {
   width: min(var(--app-form-dialog-width), calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
   overflow: hidden;
   border: 1px solid var(--color-line);
   border-radius: 1rem;
@@ -64,7 +64,7 @@ defineExpose({
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
 }
 
 .app-form-dialog__header {
@@ -116,12 +116,12 @@ defineExpose({
 @media (max-width: bp.$xs-max) {
   .app-form-dialog {
     width: calc(100vw - 1rem);
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
     border-radius: 0.85rem;
   }
 
   .app-form-dialog__layout {
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
   }
 
   .app-form-dialog__header {
@@ -139,7 +139,7 @@ defineExpose({
 
   .app-form-dialog__actions {
     min-height: 4rem;
-    padding: 0.65rem 1rem;
+    padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
   }
 
   .app-form-dialog__actions :deep(.primary-actions) {

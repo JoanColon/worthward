@@ -65,16 +65,19 @@ async function startProTrial(
       createdAt: FieldValue.serverTimestamp(),
     }
     transaction.create(trialReference, createdTrial)
-    const entitlement = {
-      ...workspaceEntitlementProjection(
-        { subscription, trial: createdTrial },
-        { now: startedAt.toMillis() },
-      ),
-      updatedAt: FieldValue.serverTimestamp(),
-    }
     for (const workspace of ownedWorkspaces.docs.filter(
       (document) => !isDemoWorkspaceId(document.id) && !document.data()?.deletionPendingAt,
     )) {
+      const entitlement = {
+        ...workspaceEntitlementProjection(
+          { subscription, trial: createdTrial },
+          {
+            now: startedAt.toMillis(),
+            previousEntitlement: workspace.data()?.entitlement,
+          },
+        ),
+        updatedAt: FieldValue.serverTimestamp(),
+      }
       transaction.update(workspace.ref, { entitlement })
     }
     return createdTrial

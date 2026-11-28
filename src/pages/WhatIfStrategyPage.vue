@@ -1020,6 +1020,16 @@
 
     <q-dialog v-model="initialScenarioDialogOpen" persistent>
       <q-card class="scenario-name-dialog">
+        <q-btn
+          flat
+          round
+          dense
+          icon="close"
+          class="dialog-close"
+          :aria-label="t('common.close')"
+          :disable="whatIfStore.saving"
+          @click="closeInitialScenarioDialog"
+        />
         <q-card-section>
           <h2 class="app-card-title">{{ t('whatIf.strategy.nameFirstScenario') }}</h2>
           <p class="app-card-subtitle">{{ t('whatIf.strategy.nameFirstScenarioDescription') }}</p>
@@ -1052,7 +1062,7 @@
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -1114,6 +1124,7 @@ import {
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const financialYearsStore = useFinancialYearsStore()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
@@ -1912,6 +1923,11 @@ async function confirmInitialScenario() {
   if (saved) initialScenarioDialogOpen.value = false
 }
 
+function closeInitialScenarioDialog() {
+  initialScenarioDialogOpen.value = false
+  router.push({ name: 'workspace-dashboard', params: { workspaceId: workspaceId.value } })
+}
+
 function updateScenario(changes) {
   const next = normalizeStrategyScenario({ ...activeScenario.value, ...changes })
   return persist({
@@ -2408,7 +2424,7 @@ function liabilityCategoryName(categoryId) {
   flex-direction: column;
   width: min(48rem, calc(100vw - 2rem));
   max-width: none;
-  max-height: min(88dvh, 54rem);
+  max-height: min(calc(var(--app-visual-viewport-height, 100dvh) - 1rem), 54rem);
   overflow: hidden;
   border-radius: 1.25rem;
   color: var(--color-ink);
@@ -2956,7 +2972,7 @@ function liabilityCategoryName(categoryId) {
   }
   .strategy-sheet {
     width: 100vw;
-    max-height: 90dvh;
+    max-height: min(90dvh, var(--app-visual-viewport-height, 100dvh));
     border-radius: 1.35rem 1.35rem 0 0;
   }
   .strategy-sheet-handle {

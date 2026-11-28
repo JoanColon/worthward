@@ -89,4 +89,26 @@ describe('entitlements store', () => {
     store.reset()
     vi.useRealTimers()
   })
+
+  it('refreshes the shared clock when the active workspace entitlement expires', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-28T12:00:00Z'))
+    subscribeUserSubscription.mockImplementation((_userId, onValue) => {
+      onValue(null)
+      return vi.fn()
+    })
+    const store = useEntitlementsStore()
+    store.start('member-a')
+
+    store.trackWorkspaceEntitlement({
+      tier: 'pro',
+      expiresAt: '2026-11-28T12:00:01Z',
+    })
+    const beforeExpiry = store.now
+    vi.advanceTimersByTime(1_100)
+
+    expect(store.now).toBeGreaterThan(beforeExpiry)
+    store.reset()
+    vi.useRealTimers()
+  })
 })

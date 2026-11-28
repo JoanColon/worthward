@@ -57,6 +57,7 @@ const readInvestmentPortfolioSheet = onCall({ region: 'europe-west1' }, async (r
       userId: request.auth.uid,
       assetId,
       force: Boolean(request.data?.force),
+      resume: Boolean(request.data?.resume),
     })
   } catch (error) {
     if (error instanceof HttpsError) throw error

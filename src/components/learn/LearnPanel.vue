@@ -58,8 +58,8 @@ watch(
 .learn-panel {
   width: min(44rem, 100vw);
   max-width: none;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-visual-viewport-height, 100dvh);
+  max-height: var(--app-visual-viewport-height, 100dvh);
   border-radius: 0;
   background: var(--color-surface);
 }
@@ -76,10 +76,8 @@ watch(
   position: relative;
   width: 100vw;
   max-width: none;
-  height: 80vh;
-  height: 80dvh;
-  max-height: 80vh;
-  max-height: 80dvh;
+  height: min(80dvh, var(--app-visual-viewport-height, 100dvh));
+  max-height: min(80dvh, var(--app-visual-viewport-height, 100dvh));
   border: 0;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
 }

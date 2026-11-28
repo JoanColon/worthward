@@ -99,7 +99,7 @@ const emit = defineEmits(['update:modelValue', 'confirm', 'cancel', 'hide'])
   display: flex;
   flex-direction: column;
   width: min(var(--app-confirm-dialog-width), calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
   overflow: hidden;
   border: 1px solid var(--color-line);
   border-radius: 1rem;
@@ -150,7 +150,7 @@ p {
 @media (max-width: bp.$xs-max) {
   .app-confirm-dialog {
     width: calc(100vw - 1rem);
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
     border-radius: 0.85rem;
   }
 
@@ -163,7 +163,7 @@ p {
   }
 
   .q-card__actions {
-    padding: 0.65rem 1rem;
+    padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
   }
 }
 </style>

@@ -178,11 +178,23 @@ export function timestampMillis(value) {
 }
 
 /** Creates the minimal owner-entitlement projection stored on each workspace. */
-export function workspaceEntitlementProjection(value, { now = Date.now() } = {}) {
+export function workspaceEntitlementProjection(
+  value,
+  { now = Date.now(), previousEntitlement = null } = {},
+) {
   const effective = resolveEffectiveEntitlement(value, { now })
+  const clock = Number(now)
+  const previousEndedAt = previousEntitlement?.lastProEndedAt || null
+  let lastProEndedAt = previousEndedAt
+  if (!effective.isPro && previousEntitlement?.tier === SUBSCRIPTION_PLANS.PRO) {
+    const previousExpiry = timestampMillis(previousEntitlement.expiresAt)
+    lastProEndedAt =
+      previousExpiry > 0 && previousExpiry <= clock ? previousEntitlement.expiresAt : new Date(clock)
+  }
   return {
     tier: effective.tier,
     expiresAt: effective.expiresAt,
+    lastProEndedAt,
   }
 }
 

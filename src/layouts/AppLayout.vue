@@ -238,6 +238,11 @@
         v-else-if="workspaceStore.ready"
         :locked="proFeatureLocked"
         :action-label="proGateActionLabel"
+        :title="proGateTitle"
+        :description="proGateDescription"
+        :show-action="proGateShowAction"
+        :close-label="t('common.close')"
+        @close="closeProGate"
       >
         <router-view :key="`${route.fullPath}:${financialPeriodKey}`" />
       </ProFeatureGate>
@@ -363,15 +368,46 @@ const routeWorkspaceId = computed(() => {
     ? workspaceId
     : null
 })
+const routeWorkspace = computed(
+  () => workspaceStore.workspaces.find(({ id }) => id === routeWorkspaceId.value) || null,
+)
 const workspaceHasPro = computed(() =>
-  resolveWorkspaceHasPro(activeWorkspace.value, { now: entitlementsStore.now }),
+  resolveWorkspaceHasPro(routeWorkspace.value, { now: entitlementsStore.now }),
 )
 const proFeatureLocked = computed(() =>
   Boolean(route.meta.requiresPro && routeWorkspaceId.value && !workspaceHasPro.value),
 )
 const proGateActionLabel = computed(() =>
-  entitlementsStore.entitlements.trial.eligible ? t('pro.trial.startAction') : t('pro.gate.action'),
+  proGateState.value === 'eligible'
+    ? t('pro.trial.startAction')
+    : proGateState.value === 'subscription-ended'
+      ? t('pro.gate.resubscribeAction')
+      : proGateState.value === 'trial-ended'
+        ? t('pro.trial.continuePro')
+        : t('pro.gate.action'),
 )
+const activeUserIsWorkspaceOwner = computed(
+  () => routeWorkspace.value?.members?.[authUser.value?.uid]?.role === 'owner',
+)
+const proGateState = computed(() => {
+  if (!activeUserIsWorkspaceOwner.value) return 'member'
+  if (entitlementsStore.entitlements.trial.eligible) return 'eligible'
+  if (entitlementsStore.entitlements.trial.used) return 'trial-ended'
+  if (entitlementsStore.subscription.status !== 'none') return 'subscription-ended'
+  return 'free'
+})
+const proGateTitle = computed(() => t(`pro.gate.states.${proGateState.value}.title`))
+const proGateDescription = computed(() => t(`pro.gate.states.${proGateState.value}.description`))
+const proGateShowAction = computed(() => proGateState.value !== 'member')
+
+function closeProGate() {
+  if (routeWorkspaceId.value) {
+    router.push(workspaceRoute(routeWorkspaceId.value))
+    return
+  }
+  router.push({ name: 'home' })
+}
+
 const showMobileNavigation = computed(() => $q.screen.lt.md && Boolean(routeWorkspaceId.value))
 const showDemoEntryBanner = computed(() =>
   Boolean(routeWorkspaceId.value && activeWorkspaceIsDemo.value),
@@ -457,6 +493,11 @@ watch(
   () => activeWorkspace.value?.currency,
   (currency) => setWorkspaceCurrency(currency),
   { immediate: true },
+)
+watch(
+  () => routeWorkspace.value?.entitlement,
+  (entitlement) => entitlementsStore.trackWorkspaceEntitlement(entitlement),
+  { immediate: true, deep: true },
 )
 watch(
   [routeWorkspaceId, financialPeriodKey],

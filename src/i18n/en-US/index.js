@@ -302,6 +302,33 @@ export default {
       title: 'This is a Pro feature',
       description: 'You need the Pro plan to access this functionality.',
       action: 'View Pro plan',
+      resubscribeAction: 'Resubscribe to Pro',
+      states: {
+        eligible: {
+          title: 'Unlock Worthward Pro',
+          description:
+            'Explore advanced financial models and discover what your money can do for you.',
+        },
+        'trial-ended': {
+          title: 'Your Pro trial has ended',
+          description:
+            'Your financial models and strategies are saved. Continue with Pro to unlock them and resume automatic updates.',
+        },
+        'subscription-ended': {
+          title: 'Your Pro subscription has ended',
+          description:
+            'Your financial models, settings and strategies are safely preserved. Resubscribe to resume automatic updates and pick up where you left off.',
+        },
+        free: {
+          title: 'Unlock Worthward Pro',
+          description: 'Unlock advanced models, automatic updates and personalized strategies.',
+        },
+        member: {
+          title: 'This workspace no longer has Pro access',
+          description:
+            "The workspace owner's Pro access has ended. Your financial models are preserved, but automatic updates and advanced features are paused.",
+        },
+      },
     },
     benefits: {
       strategy: 'Your Strategy planning',
@@ -311,6 +338,39 @@ export default {
     errors: {
       generic: 'We could not complete the Google Play operation. Try again.',
     },
+  },
+  modelManagement: {
+    active: {
+      title: 'Automatic updates active',
+      description: 'This financial model currently controls the value.',
+    },
+    paused: {
+      title: 'Automatic updates paused',
+      description: 'Your financial model is saved, but automatic updates require Pro.',
+    },
+    manual: {
+      title: 'Manual management',
+      description:
+        'Your financial model is preserved. You are currently managing this value yourself.',
+    },
+    resubscribe: 'Continue with Pro',
+    switchManual: 'Switch to manual management',
+    resume: 'Resume model',
+    switchTitle: 'Switch to manual management?',
+    switchDescription:
+      'The saved model and its connections will be preserved, but they will stop controlling this value.',
+    resumeTitle: 'Resume automatic management?',
+    resumeDescription: 'The saved model will regain control of this value.',
+    realEstateResumeDescription:
+      'The original property model will regain control. Its current calculated value is {value}.',
+    portfolioResumeDescription:
+      'Google Sheets will regain control of the valuation and linked dividends only after a successful sync.',
+    mortgageResumeTitle: 'Resume mortgage model',
+    mortgageResumeDescription:
+      'Use your latest manual balance as a new model anchor, or resume the original model and its existing anchor.',
+    useLatestBalance: 'Use latest balance',
+    resumeOriginal: 'Resume original model',
+    valueUnavailable: 'Review model parameters',
   },
   account: {
     title: 'Account and privacy',
@@ -338,6 +398,7 @@ export default {
       readOnly: 'Demo · Read only',
       bannerTitle: "You're exploring a demo workspace",
       bannerDescription: 'Alex & Emma · Sample financial data',
+      greetingName: 'Emma',
       createAction: 'Create my workspace',
       backToWelcome: 'Back to welcome',
     },

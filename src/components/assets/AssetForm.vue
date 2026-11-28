@@ -9,6 +9,14 @@
     @cancel="$emit('cancel')"
   >
     <div class="asset-form">
+      <ModelManagementStatus
+        v-if="managementState"
+        :state="managementState"
+        :can-resume="canResumeModel"
+        :loading="saving || submitting"
+        @switch-manual="$emit('switch-manual')"
+        @resume-model="$emit('resume-model')"
+      />
       <div class="dialog-field">
         <label>{{ t('assets.form.subcategory') }}</label>
         <q-select
@@ -121,6 +129,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
+import ModelManagementStatus from '@/components/financial/ModelManagementStatus.vue'
 import {
   cloneOwnershipAllocation,
   createEqualMemberOwnership,
@@ -136,9 +145,11 @@ const props = defineProps({
   members: { type: Array, required: true },
   saving: { type: Boolean, default: false },
   mortgages: { type: Array, default: () => [] },
+  managementState: { type: String, default: '' },
+  canResumeModel: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['save', 'cancel', 'delete'])
+const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])
 const { t } = useI18n()
 const form = ref(null)
 const subcategoryId = ref('')
@@ -165,9 +176,7 @@ const linkedMortgage = computed(
 const portfolioManagedValue = computed(() =>
   Boolean(props.asset?.detail?.portfolio?.spreadsheetUrl),
 )
-const modelManagedValue = computed(
-  () => props.asset?.detail?.realEstate?.schemaVersion === 2 || portfolioManagedValue.value,
-)
+const modelManagedValue = computed(() => ['active', 'paused'].includes(props.managementState))
 const managedValueHint = computed(() =>
   portfolioManagedValue.value
     ? 'assets.form.portfolioManagedValueHint'
@@ -213,6 +222,7 @@ async function submit() {
     currentValue: value,
     ownership: cloneOwnershipAllocation(ownership.value),
     detail: { ...(initialDetail() || {}) },
+    valueSource: props.asset?.valueSource,
     mortgageLiabilityId: isMortgageEligible.value ? props.asset?.mortgageLiabilityId || null : null,
   })
 }
