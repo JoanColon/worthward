@@ -179,7 +179,7 @@ function escapeHtml(value) {
   align-content: center;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-8) var(--space-5) 0;
 }
 
 .savings-capacity-breakdown__chart {

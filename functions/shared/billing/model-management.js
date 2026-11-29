@@ -16,6 +16,17 @@ export const MODEL_MANAGEMENT_STATES = Object.freeze({
   PAUSED: 'paused',
 })
 
+/** Reports whether an item preserves any non-empty Layer 3 detail. */
+export function financialItemHasAdvancedDetail(item) {
+  const detail = item?.detail
+  return Boolean(
+    detail &&
+      typeof detail === 'object' &&
+      !Array.isArray(detail) &&
+      Object.values(detail).some((value) => value != null),
+  )
+}
+
 /** Reports whether a persisted financial item contains a model that controls its L2 value. */
 export function financialItemHasControllingModel(section, item) {
   if (section === 'assets') {

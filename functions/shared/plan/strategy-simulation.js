@@ -515,6 +515,34 @@ export function calculateProjectedNetInvestableWealth({
   )
 }
 
+/** Returns the first projected month that reaches an inflation-adjusted coverage target. */
+export function findCoverageTargetMonth({
+  monthlyPoints = [],
+  currentNetInvestableWealth = 0,
+  currentGrossInvestableWealth = 0,
+  currentPeriodCost = 0,
+  annualInflationPercent = 0,
+  target = 0,
+} = {}) {
+  if (!(Number(currentPeriodCost) > 0) || !(Number(target) > 0)) return null
+  const reached = monthlyPoints.find(({ month, cash, investableValue }) => {
+    const projectedValue = calculateProjectedNetInvestableWealth({
+      currentNetInvestableWealth,
+      currentGrossInvestableWealth,
+      projectedGrossInvestableWealth: Number(cash || 0) + Number(investableValue || 0),
+    })
+    return (
+      calculateInflationAdjustedCoverage({
+        projectedValue,
+        currentPeriodCost,
+        annualInflationPercent,
+        month,
+      }) >= target
+    )
+  })
+  return reached?.month ?? null
+}
+
 /**
  * Adds mapped category to the target aggregate.
  */

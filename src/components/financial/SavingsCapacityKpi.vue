@@ -12,6 +12,7 @@
     </template>
 
     <SavingsCapacityBreakdown
+      v-if="$q.screen.gt.xs"
       :title="chartTitle"
       :income-label="incomeLabel"
       :cost-of-life-label="costOfLifeLabel"
@@ -24,8 +25,11 @@
 </template>
 
 <script setup>
+import { useQuasar } from 'quasar'
 import FinancialKpiOverview from '@/components/financial/FinancialKpiOverview.vue'
 import SavingsCapacityBreakdown from '@/components/financial/SavingsCapacityBreakdown.vue'
+
+const $q = useQuasar()
 
 defineProps({
   label: { type: String, required: true },

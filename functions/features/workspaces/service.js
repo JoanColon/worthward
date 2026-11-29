@@ -4,6 +4,7 @@
 import crypto from 'node:crypto'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import {
+  resolveWorkspaceEntitlements,
   resolveUserEntitlements,
   workspaceEntitlementProjection,
 } from '../../shared/billing/entitlements.js'
@@ -134,6 +135,15 @@ async function createWorkspaceInvite(firestore, { workspaceId, userId, now = Dat
     if (!isWorkspaceMember(workspace, userId)) {
       throw workspaceError('permission-denied', 'Workspace membership is required')
     }
+    const capabilities = resolveWorkspaceEntitlements({
+      workspaceEntitlement: workspace.entitlement,
+      isMember: true,
+      isOwner: isWorkspaceOwner(workspace, userId),
+      now,
+    })
+    if (!capabilities.canInviteMembers) {
+      throw workspaceError('permission-denied', 'Worthward Pro and workspace ownership are required')
+    }
 
     transaction.create(inviteReference, {
       workspaceId,
@@ -190,7 +200,7 @@ async function getWorkspaceInvite(firestore, { token, userId = null, now = Date.
  */
 async function acceptWorkspaceInvite(
   firestore,
-  { token, userId, displayName = '', photoURL = '', now = Date.now(), maximumMembers = 5 },
+  { token, userId, displayName = '', photoURL = '', now = Date.now() },
 ) {
   const inviteReference = firestore.collection('workspaceInvites').doc(inviteDocumentId(token))
 
@@ -221,9 +231,20 @@ async function acceptWorkspaceInvite(
     if (!workspaceSnapshot.exists || workspace?.deletionPendingAt) {
       throw workspaceError('not-found', 'The workspace does not exist')
     }
+    const capabilities = resolveWorkspaceEntitlements({
+      workspaceEntitlement: workspace.entitlement,
+      isMember: true,
+      now,
+    })
+    if (!capabilities.isPro) {
+      throw workspaceError('permission-denied', 'The workspace owner needs Worthward Pro')
+    }
 
     const existingMember = workspace.members?.[userId]
-    if (!existingMember && (workspace.memberIds || []).length >= maximumMembers) {
+    if (
+      !existingMember &&
+      (workspace.memberIds || []).length >= capabilities.maximumWorkspaceMembers
+    ) {
       throw workspaceError('resource-exhausted', 'The workspace member limit has been reached')
     }
     const member = existingMember || {

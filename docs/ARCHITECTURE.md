@@ -79,6 +79,13 @@ clientes solo leen `financialYears`.
 - `achievements` y `milestoneTracking`: miembros de un workspace activo;
 - preferencias del usuario: exclusivamente el propio usuario y campos permitidos.
 
+Las escrituras directas validan IDs y envelopes en Rules. Los triggers siguen normalizando sus
+entradas defensivamente porque datos legacy o escrituras Admin pueden no haber pasado por Rules.
+
+El cierre mensual procesa workspaces con concurrencia acotada, registra progreso y fallos por
+workspace e intenta sincronizar portfolios sin convertir Google Sheets en requisito del cierre. Los
+reintentos omiten meses ya cerrados antes de repetir llamadas externas.
+
 ### Operaciones privilegiadas
 
 Workspaces, invitaciones, borrado recursivo, billing, trial, portfolio externo y mutaciones del

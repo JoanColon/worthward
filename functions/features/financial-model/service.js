@@ -11,6 +11,7 @@ import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mor
 import { isCanonicalDate } from '../../shared/core/dates.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import {
+  financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
   resolveModelValueSource,
 } from '../../shared/billing/model-management.js'
@@ -236,6 +237,18 @@ async function mutateFinancialModel(
       })
       assertAdvancedModelAccess(workspace, { previous, item: updated, relations })
       if (
+        section === 'liabilities' &&
+        previous.categoryId === 'mortgage' &&
+        resolveModelValueSource({
+          hasModel: financialItemHasControllingModel('liabilities', previous),
+          valueSource: previous.valueSource,
+        }) === 'manual' &&
+        Number(updated.balance) !== Number(previous.balance)
+      ) {
+        updated.valueAsOfDate = madridToday()
+        updated.valueAsOfKind = 'observed'
+      }
+      if (
         (mortgageAssetRelationProvided || mortgageExpenseRelationProvided) &&
         updated.categoryId !== 'mortgage'
       ) {
@@ -309,13 +322,14 @@ async function mutateFinancialModel(
           throw new Error('Choose how to resume the mortgage model')
         }
         if (resumeMode === 'latest') {
+          const observationDate = latestMortgageBalanceDate(updated)
           updated = {
             ...updated,
             detail: {
               ...updated.detail,
               mortgage: {
                 ...updated.detail.mortgage,
-                balanceAnchor: { amount: Number(updated.balance), date: madridToday() },
+                balanceAnchor: { amount: Number(updated.balance), date: observationDate },
               },
             },
           }
@@ -328,6 +342,10 @@ async function mutateFinancialModel(
           workspaceEntitlement: workspace.entitlement,
         })
         updated = { ...positions[section][0], valueSource: 'manual' }
+        if (section === 'liabilities' && existingItem.detail?.mortgage?.schemaVersion === 2) {
+          updated.valueAsOfDate = madridToday()
+          updated.valueAsOfKind = 'model_snapshot'
+        }
       }
       updated = validatedCanonicalItem(section, updated)
       const itemData = withAuditFields(updated, userId, false)
@@ -341,6 +359,7 @@ async function mutateFinancialModel(
 
     if (operation === 'delete') {
       if (!existingItem) throw new Error(`${capitalize(definition.result)} not found`)
+      assertAdvancedModelDeletionAccess(workspace, [existingItem])
       const deletedItem = existingItem
       nextItems = existingItems.filter((candidate) => candidate.id !== itemReference.id)
       transaction.delete(itemReference)
@@ -362,6 +381,7 @@ async function mutateFinancialModel(
         (candidate) => candidate.categoryId === categoryId,
       )
       const categoryItemIds = new Set(categoryItems.map(({ id }) => id))
+      assertAdvancedModelDeletionAccess(workspace, categoryItems)
       assertDeleteCategoryWriteLimit(
         section,
         categoryItems,
@@ -535,6 +555,18 @@ function validatedCanonicalItem(section, item = {}) {
       hasModel: financialItemHasControllingModel('liabilities', item),
       valueSource: item.valueSource,
     })
+    if (item.valueAsOfDate != null && !isCanonicalDate(item.valueAsOfDate)) {
+      throw new Error('A valid liability value date is required')
+    }
+    if (
+      item.valueAsOfKind != null &&
+      !['observed', 'model_snapshot'].includes(item.valueAsOfKind)
+    ) {
+      throw new Error('A valid liability value kind is required')
+    }
+    if ((item.valueAsOfDate == null) !== (item.valueAsOfKind == null)) {
+      throw new Error('Liability value metadata must be complete')
+    }
     return cleanItem({ ...item, categoryId: category })
   }
 
@@ -1160,14 +1192,17 @@ function assertWorkspaceAccess(snapshot, userId) {
 
 /** Keeps premium model authorization inside the transaction that applies the mutation. */
 function assertAdvancedModelAccess(workspace, { previous = null, item, relations }) {
-  const detail = item?.detail
-  const hasModelDetail =
-    detail &&
-    typeof detail === 'object' &&
-    !Array.isArray(detail) &&
-    Object.values(detail).some((value) => value != null)
   if (workspaceEntitlementIsPro(workspace.entitlement)) return
-  if (!hasModelDetail && relations == null) return
+  const hasAdvancedDetail = financialItemHasAdvancedDetail(item)
+  if (!previous) {
+    if (!hasAdvancedDetail && relations == null) return
+    throw new Error('Your plan does not allow this workspace operation')
+  }
+  const previousHasAdvancedDetail = financialItemHasAdvancedDetail(previous)
+  if (!previousHasAdvancedDetail) {
+    if (!hasAdvancedDetail && relations == null) return
+    throw new Error('Your plan does not allow this workspace operation')
+  }
   const previousSection = previous?.categoryId === 'mortgage' ? 'liabilities' : 'assets'
   const previousHasModel = financialItemHasControllingModel(previousSection, previous)
   const preservesAdvancedDetail = previous && sameJson(previous.detail, item?.detail)
@@ -1188,6 +1223,22 @@ function assertAdvancedModelAccess(workspace, { previous = null, item, relations
     (sourceUnchanged && controlledValueUnchanged)
   if (relations == null && preservesAdvancedDetail && permittedBasicEdit) return
   throw new Error('Your plan does not allow this workspace operation')
+}
+
+function assertAdvancedModelDeletionAccess(workspace, items) {
+  if (workspaceEntitlementIsPro(workspace.entitlement)) return
+  if (items.some(financialItemHasAdvancedDetail)) {
+    throw new Error('Your plan does not allow deleting preserved Pro model data')
+  }
+}
+
+function latestMortgageBalanceDate(item) {
+  if (isCanonicalDate(item?.valueAsOfDate)) return item.valueAsOfDate
+  const anchor = item?.detail?.mortgage?.balanceAnchor
+  if (isCanonicalDate(anchor?.date) && Number(item?.balance) === Number(anchor?.amount)) {
+    return anchor.date
+  }
+  throw new Error('Update the manual mortgage balance before resuming its model')
 }
 
 function sameJson(left, right) {

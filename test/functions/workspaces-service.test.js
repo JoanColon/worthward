@@ -60,7 +60,15 @@ function snapshot(id, data) {
 function createInviteFirestore({ workspace, invite = null } = {}) {
   const records = new Map()
   const writes = []
-  records.set('workspaces/workspace-a', workspace)
+  records.set(
+    'workspaces/workspace-a',
+    workspace
+      ? {
+          entitlement: { tier: 'pro', expiresAt: new Date('2099-01-01T00:00:00Z') },
+          ...workspace,
+        }
+      : workspace,
+  )
   if (invite) records.set(`workspaceInvites/${inviteDocumentId(validToken)}`, invite)
 
   function reference(path) {
@@ -218,7 +226,7 @@ describe('workspace creation entitlements', () => {
 })
 
 describe('workspace invitations', () => {
-  it('creates a seven-day invite for a member without storing the raw token', async () => {
+  it('creates a seven-day invite for the Pro owner without storing the raw token', async () => {
     const now = Date.UTC(2026, 9, 17)
     const { firestore, records, writes } = createInviteFirestore({
       workspace: {
@@ -229,7 +237,7 @@ describe('workspace invitations', () => {
 
     const result = await createWorkspaceInvite(firestore, {
       workspaceId: 'workspace-a',
-      userId: 'member',
+      userId: 'owner',
       now,
     })
 
@@ -251,6 +259,35 @@ describe('workspace invitations', () => {
 
     await expect(
       createWorkspaceInvite(firestore, { workspaceId: 'workspace-a', userId: 'someone-else' }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
+  })
+
+  it('does not let a member or a Free owner create an invite', async () => {
+    const pro = createInviteFirestore({
+      workspace: {
+        memberIds: ['owner', 'member'],
+        members: { owner: { role: 'owner' }, member: { role: 'member' } },
+      },
+    })
+    await expect(
+      createWorkspaceInvite(pro.firestore, {
+        workspaceId: 'workspace-a',
+        userId: 'member',
+      }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
+
+    const free = createInviteFirestore({
+      workspace: {
+        memberIds: ['owner'],
+        members: { owner: { role: 'owner' } },
+        entitlement: { tier: 'free', expiresAt: null },
+      },
+    })
+    await expect(
+      createWorkspaceInvite(free.firestore, {
+        workspaceId: 'workspace-a',
+        userId: 'owner',
+      }),
     ).rejects.toMatchObject({ code: 'permission-denied' })
   })
 
@@ -338,6 +375,27 @@ describe('workspace invitations', () => {
     await expect(
       acceptWorkspaceInvite(firestore, { token: validToken, userId: 'member', now }),
     ).rejects.toMatchObject({ code: 'deadline-exceeded' })
+    expect(writes).toEqual([])
+  })
+
+  it('revalidates Pro inside the acceptance transaction', async () => {
+    const now = Date.UTC(2026, 9, 17)
+    const { firestore, writes } = createInviteFirestore({
+      workspace: {
+        memberIds: ['owner'],
+        members: { owner: { role: 'owner' } },
+        entitlement: { tier: 'pro', expiresAt: new Date(now) },
+      },
+      invite: {
+        workspaceId: 'workspace-a',
+        status: 'pending',
+        expiresAt: { toMillis: () => now + 1000 },
+      },
+    })
+
+    await expect(
+      acceptWorkspaceInvite(firestore, { token: validToken, userId: 'member', now }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
     expect(writes).toEqual([])
   })
 })

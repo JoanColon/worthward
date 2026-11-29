@@ -46,11 +46,10 @@
             v-for="item in scopedIncome"
             :key="item.id"
             class="income-row"
-            role="button"
-            tabindex="0"
-            @click="edit(item)"
-            @keydown.enter.self="edit(item)"
-            @keydown.space.self.prevent="edit(item)"
+            :class="{ 'income-row--static': readOnly }"
+            :role="readOnly ? undefined : 'button'"
+            :tabindex="readOnly ? undefined : 0"
+            v-on="incomeRowListeners(item)"
           >
             <div class="income-main">
               <span class="income-icon"><q-icon :name="category.icon" /></span
@@ -67,7 +66,7 @@
               <strong>{{ formatCurrency(item.scopedValue / 12) }}</strong>
               <small>/ {{ t('dashboard.month') }}</small>
             </span>
-            <q-btn flat round dense icon="more_vert" color="grey-7" @click.stop
+            <q-btn v-if="!readOnly" flat round dense icon="more_vert" color="grey-7" @click.stop
               ><q-menu
                 ><q-list dense
                   ><q-item v-if="!readOnly" clickable v-close-popup @click="edit(item)"
@@ -319,6 +318,18 @@ function edit(item) {
   editingIncome.value = item
   incomeDialog.value = true
 }
+function incomeRowListeners(item) {
+  if (readOnly.value) return {}
+  const activate = () => edit(item)
+  return {
+    click: activate,
+    keydown: (event) => {
+      if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
+      if (event.key === ' ') event.preventDefault()
+      activate()
+    },
+  }
+}
 function closeIncomeDialog() {
   incomeDialog.value = false
   editingIncome.value = null
@@ -429,6 +440,12 @@ $income-table-compact-max: 720px;
 }
 .income-row:hover {
   background: var(--color-surface-soft);
+}
+.income-row--static {
+  cursor: default;
+}
+.income-row--static:hover {
+  background: transparent;
 }
 .income-row:focus-visible {
   position: relative;

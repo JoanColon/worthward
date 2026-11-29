@@ -89,6 +89,16 @@ no sustituyen este registro.
 - **Evidencia:** `functions/shared/billing/model-management.js`, servicios de billing/trial,
   `financial-model`, `financial-years` e `investment-portfolios`.
 
+### D-012 — El cierre mensual no depende de integraciones externas
+
+- **Estado:** aceptada e implementada.
+- **Decisión:** el cierre intenta actualizar portfolios, pero un fallo de Google Sheets no impide
+  materializar el mes con el último valor efectivo persistido.
+- **Consecuencia:** la posición conserva fuente, fecha real de observación y estado desactualizado;
+  nunca presenta el valor reutilizado como una observación de la fecha de cierre.
+- **Evidencia:** `functions/features/financial-years/close-month.schedule.js`, `service.js` y
+  `projection.js`.
+
 ## Decisiones pendientes
 
 ### P-001 — Solo lectura de workspaces adicionales o compartidos

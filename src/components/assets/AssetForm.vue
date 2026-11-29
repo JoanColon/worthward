@@ -93,7 +93,7 @@
     </div>
     <template #actions>
       <q-btn
-        v-if="asset"
+        v-if="asset && canDelete"
         flat
         no-caps
         color="negative"
@@ -147,6 +147,7 @@ const props = defineProps({
   mortgages: { type: Array, default: () => [] },
   managementState: { type: String, default: '' },
   canResumeModel: { type: Boolean, default: false },
+  canDelete: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])

@@ -368,4 +368,17 @@ describe('server financial year projection', () => {
     })
     expect(financialYearValue(updated, 'expenses')).toBe(6000)
   })
+
+  it('treats malformed tracked item collections as empty instead of retrying forever', () => {
+    const updated = applyTrackingMonth(projection(), '10', {
+      categories: { groceries: { items: { malformed: true } } },
+      reconciliation: { groceries: { decision: 'tracked' } },
+    })
+
+    expect(updated.months['10'].expenses.categories.food.subcategories.groceries).toMatchObject({
+      actual: 0,
+      effective: 0,
+      source: 'tracked',
+    })
+  })
 })

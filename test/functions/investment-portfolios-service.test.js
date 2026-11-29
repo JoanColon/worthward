@@ -243,6 +243,7 @@ describe('investment portfolio synchronization', () => {
     expect(result).toMatchObject({ status: 'partial', currentValue: 1200 })
     const portfolioWrite = writes.find((write) => write.data?.['detail.portfolio'])
     expect(portfolioWrite.data).not.toHaveProperty('currentValue')
+    expect(portfolioWrite.data['detail.portfolio'].cache.valuationObservedAt).toBe(1_000)
   })
 
   it('refreshes holdings from Portfolio when the Summary tab is temporarily unavailable', async () => {
@@ -414,6 +415,94 @@ describe('investment portfolio synchronization', () => {
     expect(portfolioWrite.data['detail.portfolio'].sync).toMatchObject({
       financialProjectionDirty: true,
       pendingSections: ['assets'],
+    })
+  })
+
+  it('discards a response when linked dividend Income changes during the external fetch', async () => {
+    const { firestore, records, writes } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+      linkedIncome: [
+        {
+          id: 'dividends-a',
+          categoryId: 'investments',
+          subcategoryId: 'dividends',
+          portfolioAssetId: 'investment-a',
+          calculation: { mode: 'recurring', amount: 90, frequency: 'yearly' },
+        },
+      ],
+    })
+    const fetchSheet = sheetFetch({ portfolioValue: '2.000,00', netDividends: '120' })
+    let incomeChanged = false
+    const fetchWhileIncomeChanges = vi.fn(async (...arguments_) => {
+      if (!incomeChanged) {
+        incomeChanged = true
+        records['workspaces/workspace-a/modelIncome/dividends-a'] = {
+          ...records['workspaces/workspace-a/modelIncome/dividends-a'],
+          calculation: { mode: 'recurring', amount: 95, frequency: 'yearly' },
+        }
+      }
+      return fetchSheet(...arguments_)
+    })
+
+    await expect(
+      syncInvestmentPortfolio(
+        firestore,
+        { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+        fetchWhileIncomeChanges,
+        vi.fn(),
+        () => 10_000,
+      ),
+    ).rejects.toThrow('Linked dividend income changed')
+
+    expect(records['workspaces/workspace-a/modelIncome/dividends-a'].calculation.amount).toBe(95)
+    expect(writes.some(({ data }) => data?.currentValue === 2000)).toBe(false)
+  })
+
+  it('does not let an older rebuild clear a newer synchronization state', async () => {
+    const { firestore, records } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+    })
+    let releaseFirstRebuild
+    let firstRebuildStarted
+    const firstStarted = new Promise((resolve) => {
+      firstRebuildStarted = resolve
+    })
+    const firstRebuild = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          releaseFirstRebuild = resolve
+          firstRebuildStarted()
+        }),
+    )
+    const firstSync = syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      sheetFetch({ portfolioValue: '2.000,00' }),
+      firstRebuild,
+      () => 10_000,
+    )
+    await firstStarted
+
+    await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      sheetFetch({ portfolioValue: '3.000,00' }),
+      vi.fn(async () => ({ status: 'rebuilt' })),
+      () => 20_000,
+    )
+    const newerOperationId =
+      records['workspaces/workspace-a/modelAssets/investment-a'].detail.portfolio.sync.operationId
+    releaseFirstRebuild({ status: 'rebuilt' })
+    await firstSync
+
+    expect(
+      records['workspaces/workspace-a/modelAssets/investment-a'].detail.portfolio.sync,
+    ).toMatchObject({
+      operationId: newerOperationId,
+      lastSuccessAt: 20_000,
+      financialProjectionDirty: false,
     })
   })
 
@@ -736,6 +825,7 @@ function createFirestore({
   entitlement = { tier: 'pro', expiresAt: '2099-01-01T00:00:00.000Z' },
 } = {}) {
   const writes = []
+  let transactionHook = null
   const records = {
     'workspaces/workspace-a': { memberIds, entitlement },
     'workspaces/workspace-a/modelAssets/investment-a': {
@@ -757,7 +847,7 @@ function createFirestore({
       },
       async update(data) {
         writes.push({ path, data })
-        records[path] = { ...(records[path] || {}), ...data }
+        records[path] = applyUpdate(records[path] || {}, data)
       },
       where(field, operator, value) {
         return {
@@ -806,11 +896,32 @@ function createFirestore({
       }
     },
     async runTransaction(callback) {
+      const hook = transactionHook
+      transactionHook = null
+      await hook?.()
       return callback({
         get: (target) => target.get(),
         update: (target, data) => target.update(data),
       })
     },
+    beforeNextTransaction(callback) {
+      transactionHook = callback
+    },
   }
   return { firestore, records, writes }
+}
+
+function applyUpdate(record, changes) {
+  const next = { ...record }
+  for (const [field, value] of Object.entries(changes)) {
+    const path = field.split('.')
+    let target = next
+    while (path.length > 1) {
+      const segment = path.shift()
+      target[segment] = { ...(target[segment] || {}) }
+      target = target[segment]
+    }
+    target[path[0]] = value
+  }
+  return next
 }

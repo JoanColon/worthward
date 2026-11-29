@@ -1091,6 +1091,7 @@ import {
   calculateInflationAdjustedCoverage,
   calculateInflationFactorAtMonth,
   calculateProjectedNetInvestableWealth,
+  findCoverageTargetMonth,
   findLatestObservedPositionMonth,
   calculatePresentValue,
   simulateAllocationStrategy,
@@ -1592,28 +1593,24 @@ const strategyOutcomes = computed(() => {
   })
   outcomes.at(-1).badgeResult = outcomes.at(-1).result
 
-  const freedom =
-    currentMilestones.value.find(({ family, reached }) => family === 'freedom' && !reached) ||
-    currentMilestones.value.findLast(({ family }) => family === 'freedom')
+  const relevantFreedom = currentMilestones.value.filter(
+    ({ family, relevant }) => family === 'freedom' && relevant,
+  )
+  const freedom = relevantFreedom.find(({ reached }) => !reached) || relevantFreedom.at(-1)
   if (freedom) {
     const annualCost = simulation.value.monthlyCostOfLife * 12
     const currentNetInvestableWealth = freedom.currentValue * annualCost
     const initialProjectionPoint = projection.value.strategy.monthlyPoints[0]
     const currentGrossInvestableWealth =
       initialProjectionPoint.cash + initialProjectionPoint.investableValue
-    const reachedAt = projection.value.strategy.monthlyPoints.find(
-      ({ month, cash, investableValue }) =>
-        calculateInflationAdjustedCoverage({
-          projectedValue: calculateProjectedNetInvestableWealth({
-            currentNetInvestableWealth,
-            currentGrossInvestableWealth,
-            projectedGrossInvestableWealth: cash + investableValue,
-          }),
-          currentPeriodCost: annualCost,
-          annualInflationPercent: activeScenario.value.inflationAnnualPercent,
-          month,
-        }) >= freedom.target,
-    )
+    const freedomReachedMonth = findCoverageTargetMonth({
+      monthlyPoints: projection.value.strategy.monthlyPoints,
+      currentNetInvestableWealth,
+      currentGrossInvestableWealth,
+      currentPeriodCost: annualCost,
+      annualInflationPercent: activeScenario.value.inflationAnnualPercent,
+      target: freedom.target,
+    })
     const inflationAdjustedFundedYears = calculateInflationAdjustedCoverage({
       projectedValue: calculateProjectedNetInvestableWealth({
         currentNetInvestableWealth,
@@ -1625,7 +1622,6 @@ const strategyOutcomes = computed(() => {
       month: horizonMonths,
     })
     const freedomProgressPercent = milestoneProgressPercent(freedom)
-    const freedomReachedMonth = reachedAt?.month ?? null
     outcomes.push({
       id: freedom.id,
       icon: 'flight_takeoff',
@@ -1669,14 +1665,20 @@ const strategyOutcomes = computed(() => {
       description: t('whatIf.strategy.freedomProjectedWithInflationKpi', {
         adjustedYears: formatNumber(inflationAdjustedFundedYears),
       }),
-      result: reachedAt
-        ? reachedAt.month === 0
-          ? t('whatIf.cash.milestoneAchieved')
-          : reachEstimate(reachedAt.month)
-        : t('whatIf.strategy.notReachedInHorizon', {
-            years: activeScenario.value.horizonYears,
-          }),
-      status: reachedAt ? 'positive' : allocation.value.invest > 0 ? 'progress' : 'negative',
+      result:
+        freedomReachedMonth != null
+          ? freedomReachedMonth === 0
+            ? t('whatIf.cash.milestoneAchieved')
+            : reachEstimate(freedomReachedMonth)
+          : t('whatIf.strategy.notReachedInHorizon', {
+              years: activeScenario.value.horizonYears,
+            }),
+      status:
+        freedomReachedMonth != null
+          ? 'positive'
+          : allocation.value.invest > 0
+            ? 'progress'
+            : 'negative',
     })
     outcomes.at(-1).badgeResult = outcomes.at(-1).result
   }

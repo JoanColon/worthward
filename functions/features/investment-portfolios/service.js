@@ -2,6 +2,7 @@
  * Coordinates Google Sheets portfolio imports with Firestore. It validates access, manages cache freshness, synchronizes linked assets and dividend income, and rebuilds affected financial projections.
  */
 import { FieldValue } from 'firebase-admin/firestore'
+import { randomUUID } from 'node:crypto'
 import { roundMoneyOrNull } from '../../shared/core/money.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import { resolveModelValueSource } from '../../shared/billing/model-management.js'
@@ -158,6 +159,7 @@ async function synchronizeInvestmentPortfolio(
     contextOverride || (await portfolioContext(firestore, { workspaceId, userId, assetId }))
   const existingPortfolio = context.asset?.detail?.portfolio || null
   const now = Number(nowImpl())
+  const operationId = `${now}-${randomUUID()}`
   const activatingModel = Boolean(spreadsheetUrlOverride || resume)
   assertPortfolioAutomationAccess(context, { now, activatingModel })
   let nextPortfolio = null
@@ -169,6 +171,11 @@ async function synchronizeInvestmentPortfolio(
 
     const spreadsheetUrl = spreadsheetUrlOverride || existingPortfolio?.spreadsheetUrl
     const spreadsheetId = spreadsheetIdFromUrl(spreadsheetUrl)
+    const linkedIncomeSnapshot = await context.workspaceReference
+      .collection('modelIncome')
+      .where('portfolioAssetId', '==', assetId)
+      .get()
+    const linkedIncomeDocuments = eligibleLinkedIncomeDocuments(linkedIncomeSnapshot)
     const imported = await fetchInvestmentPortfolioSource(spreadsheetId, fetchImpl)
     const normalized = mergeInvestmentPortfolio(imported, existingPortfolio)
     if (!Number.isFinite(normalized.summary.totalPortfolioValue)) {
@@ -188,20 +195,6 @@ async function synchronizeInvestmentPortfolio(
       throw new Error('The Google Sheet is too large to cache safely')
     }
 
-    const linkedIncomeSnapshot = await context.workspaceReference
-      .collection('modelIncome')
-      .where('portfolioAssetId', '==', assetId)
-      .get()
-    const linkedIncomeDocuments = (linkedIncomeSnapshot.docs || []).filter((document) => {
-      const income = document.data()
-      return income?.categoryId === 'investments' && income?.subcategoryId === 'dividends'
-    })
-    const incomeDocumentsToUpdate = Number.isFinite(imported.summary.annualDividendIncome) ?
-      linkedIncomeDocuments.filter(
-          (document) => !incomeMatchesAnnualDividends(document.data(), normalized.summary),
-        ) :
-      []
-
     const importedPortfolioValueIsValid = Number.isFinite(imported.summary.totalPortfolioValue)
     const assetValueChanged =
       importedPortfolioValueIsValid &&
@@ -212,18 +205,9 @@ async function synchronizeInvestmentPortfolio(
       existingPortfolio?.cache?.dividends,
       normalized.dividends,
     )
-    const pendingSections = existingPortfolio?.sync?.financialProjectionDirty ?
-      existingPortfolio.sync.pendingSections || [] :
-      []
-    const sections = [
-      ...new Set([
-        ...pendingSections,
-        ...(assetValueChanged ? ['assets'] : []),
-        ...(incomeDocumentsToUpdate.length ? ['income'] : []),
-      ]),
-    ]
+    let sections = []
     const contentChanged = summaryChanged || holdingsChanged || dividendsChanged
-    nextPortfolio = {
+    const importedPortfolio = {
       schemaVersion: PORTFOLIO_SCHEMA.version,
       source: 'google_sheets',
       spreadsheetId,
@@ -236,13 +220,19 @@ async function synchronizeInvestmentPortfolio(
         warnings,
         warningCount,
         lastCheckedAt: now,
+        valuationObservedAt: importedPortfolioValueIsValid ?
+          now :
+          existingPortfolio?.cache?.valuationObservedAt ||
+            existingPortfolio?.cache?.lastCheckedAt ||
+            null,
         dataUpdatedAt: contentChanged ? now : existingPortfolio?.cache?.dataUpdatedAt || now,
         refreshAfter: now + PORTFOLIO_CACHE_TTL_MS,
       },
       sync: {
-        financialProjectionDirty: sections.length > 0,
-        pendingSections: sections,
-        lastSuccessAt: sections.length ? existingPortfolio?.sync?.lastSuccessAt || null : now,
+        operationId,
+        financialProjectionDirty: false,
+        pendingSections: [],
+        lastSuccessAt: now,
         lastErrorAt: null,
         lastErrorMessage: null,
       },
@@ -267,7 +257,10 @@ async function synchronizeInvestmentPortfolio(
       if (!currentContext.workspace?.memberIds?.includes(userId) && userId !== 'system:portfolio-sync') {
         throw new Error('Workspace membership is required')
       }
-      assertPortfolioAutomationAccess(currentContext, { now, activatingModel })
+      assertPortfolioAutomationAccess(currentContext, {
+        now: Number(nowImpl()),
+        activatingModel,
+      })
       const currentVersion = assetSnapshot.updateTime?.toMillis?.() || null
       if (context.assetVersion && currentVersion && context.assetVersion !== currentVersion) {
         throw new Error('The portfolio changed while it was synchronizing')
@@ -275,6 +268,35 @@ async function synchronizeInvestmentPortfolio(
       const currentUrl = currentContext.asset?.detail?.portfolio?.spreadsheetUrl || null
       if (!spreadsheetUrlOverride && currentUrl !== spreadsheetUrl) {
         throw new Error('The portfolio connection changed while it was synchronizing')
+      }
+      const currentLinkedIncomeDocuments = eligibleLinkedIncomeDocuments(currentIncomeSnapshot)
+      if (!sameDocumentVersions(linkedIncomeDocuments, currentLinkedIncomeDocuments)) {
+        throw new Error('Linked dividend income changed while the portfolio was synchronizing')
+      }
+      const incomeDocumentsToUpdate = Number.isFinite(imported.summary.annualDividendIncome) ?
+        currentLinkedIncomeDocuments.filter(
+          (document) => !incomeMatchesAnnualDividends(document.data(), normalized.summary),
+        ) :
+        []
+      const currentPortfolio = currentContext.asset?.detail?.portfolio
+      const pendingSections = currentPortfolio?.sync?.financialProjectionDirty ?
+        currentPortfolio.sync.pendingSections || [] :
+        []
+      sections = [
+        ...new Set([
+          ...pendingSections,
+          ...(assetValueChanged ? ['assets'] : []),
+          ...(incomeDocumentsToUpdate.length ? ['income'] : []),
+        ]),
+      ]
+      nextPortfolio = {
+        ...importedPortfolio,
+        sync: {
+          ...importedPortfolio.sync,
+          financialProjectionDirty: sections.length > 0,
+          pendingSections: sections,
+          lastSuccessAt: sections.length ? currentPortfolio?.sync?.lastSuccessAt || null : now,
+        },
       }
 
       transaction.update(context.assetReference, {
@@ -284,9 +306,7 @@ async function synchronizeInvestmentPortfolio(
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: userId,
       })
-      const incomeIdsToUpdate = new Set(incomeDocumentsToUpdate.map((document) => document.id))
-      for (const document of currentIncomeSnapshot.docs || []) {
-        if (!incomeIdsToUpdate.has(document.id)) continue
+      for (const document of incomeDocumentsToUpdate) {
         transaction.update(document.ref, {
           calculation: {
             mode: 'recurring',
@@ -309,8 +329,9 @@ async function synchronizeInvestmentPortfolio(
       }
       await updatePortfolioSyncIfAuthorized(firestore, context, {
         userId,
-        now,
+        nowImpl,
         spreadsheetId: nextPortfolio.spreadsheetId,
+        operationId,
         sync: nextPortfolio.sync,
       })
     }
@@ -331,10 +352,12 @@ async function synchronizeInvestmentPortfolio(
       try {
         await updatePortfolioSyncIfAuthorized(firestore, context, {
           userId,
-          now,
+          nowImpl,
           spreadsheetId: existingPortfolio.spreadsheetId,
+          operationId: nextPortfolio ? operationId : null,
+          expectedAssetVersion: nextPortfolio ? null : context.assetVersion,
           sync: {
-            ...(nextPortfolio?.sync || existingPortfolio.sync || {}),
+            ...(nextPortfolio?.sync || {}),
             lastErrorAt: now,
             lastErrorMessage: error?.message || String(error),
           },
@@ -421,7 +444,7 @@ function assertPortfolioAutomationAccess(context, { now, activatingModel = false
 async function updatePortfolioSyncIfAuthorized(
   firestore,
   context,
-  { userId, now, spreadsheetId, sync },
+  { userId, nowImpl, spreadsheetId, operationId = null, expectedAssetVersion = null, sync },
 ) {
   return firestore.runTransaction(async (transaction) => {
     const [workspaceSnapshot, assetSnapshot] = await Promise.all([
@@ -437,17 +460,41 @@ async function updatePortfolioSyncIfAuthorized(
       return false
     }
     try {
-      assertPortfolioAutomationAccess(current, { now })
+      assertPortfolioAutomationAccess(current, { now: Number(nowImpl()) })
     } catch {
       return false
     }
     if (current.asset?.detail?.portfolio?.spreadsheetId !== spreadsheetId) return false
+    const currentVersion = assetSnapshot.updateTime?.toMillis?.() || null
+    if (expectedAssetVersion && currentVersion && expectedAssetVersion !== currentVersion) return false
+    if (operationId && current.asset?.detail?.portfolio?.sync?.operationId !== operationId) return false
+    const currentSync = current.asset?.detail?.portfolio?.sync || {}
     transaction.update(context.assetReference, {
-      'detail.portfolio.sync': sync,
+      'detail.portfolio.sync': { ...currentSync, ...sync },
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: userId,
     })
     return true
+  })
+}
+
+function eligibleLinkedIncomeDocuments(snapshot) {
+  return (snapshot?.docs || []).filter((document) => {
+    const income = document.data()
+    return income?.categoryId === 'investments' && income?.subcategoryId === 'dividends'
+  })
+}
+
+function sameDocumentVersions(before, after) {
+  if (before.length !== after.length) return false
+  const afterById = new Map(after.map((document) => [document.id, document]))
+  return before.every((document) => {
+    const current = afterById.get(document.id)
+    if (!current) return false
+    const beforeVersion = document.updateTime?.toMillis?.() || null
+    const currentVersion = current.updateTime?.toMillis?.() || null
+    if (beforeVersion && currentVersion) return beforeVersion === currentVersion
+    return sameValue(document.data(), current.data())
   })
 }
 

@@ -174,6 +174,51 @@ describe('financial year persistence', () => {
     })
   })
 
+  it('preserves Google Sheets valuation provenance when closing with a stale value', async () => {
+    const ownership = { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] }
+    const observedAt = Date.parse('2026-10-15T12:00:00.000Z')
+    const portfolio = asset('portfolio', 'investment_account', 'Portfolio', 1200, ownership)
+    portfolio.categoryId = 'investment'
+    portfolio.detail = {
+      portfolio: {
+        source: 'google_sheets',
+        spreadsheetId: 'sheet-a',
+        cache: { lastCheckedAt: observedAt },
+      },
+    }
+    const { firestore, writes } = createFirestore({
+      workspace: { memberIds: ['member-a'] },
+      financialYear: {
+        schemaVersion: 1,
+        year: 2026,
+        months: {
+          10: {
+            assets: { categories: {} },
+            liabilities: { categories: {} },
+            income: { categories: {} },
+            expenses: { categories: {} },
+          },
+        },
+      },
+      configs: {
+        assets: { categories: { investment: { enabled: true } } },
+        liabilities: { categories: {} },
+      },
+      models: { assets: [portfolio] },
+    })
+
+    await writeFinancialYearPositionMonth(firestore, 'workspace-a', {
+      period: '2026-10',
+      asOfDate: '2026-10-31',
+      status: 'closed',
+    })
+
+    expect(
+      writes[0].data.months['10'].assets.categories.investment.subcategories.investment_account
+        .items.portfolio.valuation,
+    ).toEqual({ source: 'google_sheets', observedAt, status: 'stale' })
+  })
+
   it('closes every observed past month and refreshes the current one in financialYears', async () => {
     const month = {
       assets: { categories: {} },

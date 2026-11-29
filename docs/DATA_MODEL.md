@@ -109,6 +109,11 @@ miembros inexistentes.
 ítems retienen ownership, categoría, subcategoría y relación opcional con el modelo. Es información
 de periodo distinta del modelo anual estimado.
 
+Rules restringe el ID de periodo y el envelope superior (`year`, `month`, `categories`,
+`reconciliation`, `total` y auditoría). Los consumidores tratan colecciones internas históricas
+malformadas como vacías para evitar reintentos permanentes, sin convertirlas en datos financieros
+válidos.
+
 Los clientes pueden escribir tracking si son miembros de un workspace activo; normalizadores y
 Rules protegen las fronteras aplicables. El demo no admite estas escrituras.
 
@@ -121,6 +126,8 @@ Vista materializada de solo lectura para clientes, actualmente `schemaVersion: 1
 - secciones de assets, liabilities, income y expenses;
 - desgloses por categoría, ítem y miembro;
 - estados de posición observada/cerrada.
+- para portfolios, fuente, instante real de observación (`valuationObservedAt`, con fallback
+  compatible a `lastCheckedAt`) y estado vigente/desactualizado de la valoración usada en el cierre.
 
 El año actual se crea bajo demanda y se actualiza al cambiar las fuentes. Años y meses cerrados
 preservan historia. No debe mantenerse otra colección paralela de posiciones históricas.
@@ -130,6 +137,10 @@ preservan historia. No debe mantenerse otra colección paralela de posiciones hi
 Estado personal de milestones para el workspace: pendiente o conseguido, fechas y evidencia
 derivada. El ID procede de las definiciones canónicas. El cliente calcula diffs y escribe por batch;
 un valor que deja de cumplir puede retirar el documento.
+
+Rules acepta únicamente IDs canónicos, familias, estados y campos de evidencia conocidos. Los
+documentos de `modelConfig` también restringen IDs, versiones, envelopes y categorías conocidas;
+los elementos financieros fuente continúan mutándose mediante callable.
 
 ## Modelos avanzados
 

@@ -334,6 +334,19 @@
   :deep(.setup-panel) {
     max-width: none;
   }
+
+  @media (max-width: 599px) {
+    width: 100vw;
+    height: var(--app-visual-viewport-height, 100dvh);
+    max-height: var(--app-visual-viewport-height, 100dvh);
+    border-width: 0;
+    border-radius: 0;
+
+    :deep(.setup-panel--dialog) {
+      height: 100%;
+      max-height: none;
+    }
+  }
 }
 
 @mixin financial-dialog-layout {
@@ -980,6 +993,14 @@
 
   .position-row:hover {
     background: var(--color-surface-soft);
+  }
+
+  .position-row--static {
+    cursor: default;
+  }
+
+  .position-row--static:hover {
+    background: var(--color-surface);
   }
 
   .position-row:focus-visible {

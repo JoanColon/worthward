@@ -63,6 +63,21 @@
   scroll-margin-block: 5rem;
 }
 
+.app-keyboard-open .q-popup-edit:focus-within {
+  top: calc(var(--app-visual-viewport-offset-top, 0px) + 0.5rem) !important;
+  right: 0.5rem !important;
+  bottom: auto !important;
+  left: 0.5rem !important;
+  width: auto;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem) !important;
+  translate: none !important;
+  align-self: auto !important;
+  justify-self: auto !important;
+}
+
 .info-sheet-handle {
   display: none;
 }

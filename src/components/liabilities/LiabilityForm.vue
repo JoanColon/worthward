@@ -82,7 +82,7 @@
     </div>
     <template #actions>
       <q-btn
-        v-if="liability"
+        v-if="liability && canDelete"
         flat
         no-caps
         color="negative"
@@ -135,6 +135,7 @@ const props = defineProps({
   saving: { type: Boolean, default: false },
   managementState: { type: String, default: '' },
   canResumeModel: { type: Boolean, default: false },
+  canDelete: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])

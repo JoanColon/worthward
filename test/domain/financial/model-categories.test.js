@@ -77,5 +77,13 @@ describe('model category construction', () => {
         total: 1,
       }),
     ).toBe('ready')
+    expect(
+      financialModuleSetupStatus({
+        setupCompleted: true,
+        enabledCategories: ['cash'],
+        total: 0,
+        hasInformation: true,
+      }),
+    ).toBe('ready')
   })
 })

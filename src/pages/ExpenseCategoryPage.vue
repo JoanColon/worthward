@@ -213,11 +213,10 @@
                 v-for="item in activeItems"
                 :key="item.id"
                 class="expense-row"
-                role="button"
-                tabindex="0"
-                @click="edit(item)"
-                @keydown.enter.self="edit(item)"
-                @keydown.space.self.prevent="edit(item)"
+                :class="{ 'expense-row--static': readOnly }"
+                :role="readOnly ? undefined : 'button'"
+                :tabindex="readOnly ? undefined : 0"
+                v-on="expenseRowListeners(item)"
               >
                 <span class="expense-icon"><q-icon :name="activeSubcategory.icon" /></span>
                 <span class="expense-copy">
@@ -230,7 +229,15 @@
                   {{ formatCurrency(itemAnnualValue(item)) }}
                   <small>/ {{ t('dashboard.year') }}</small>
                 </strong>
-                <q-btn flat round dense icon="more_vert" color="grey-7" @click.stop>
+                <q-btn
+                  v-if="!readOnly"
+                  flat
+                  round
+                  dense
+                  icon="more_vert"
+                  color="grey-7"
+                  @click.stop
+                >
                   <q-menu>
                     <q-list dense>
                       <q-item v-if="!readOnly" clickable v-close-popup @click="edit(item)">
@@ -620,6 +627,18 @@ function edit(item) {
   addingSubcategoryId.value = null
   editingExpense.value = item
   expenseDialog.value = true
+}
+function expenseRowListeners(item) {
+  if (readOnly.value) return {}
+  const activate = () => edit(item)
+  return {
+    click: activate,
+    keydown: (event) => {
+      if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
+      if (event.key === ' ') event.preventDefault()
+      activate()
+    },
+  }
 }
 
 function closeExpenseDialog() {
@@ -1081,6 +1100,12 @@ async function persist(operation) {
 
 .expense-row:hover {
   background: var(--color-surface-soft);
+}
+.expense-row--static {
+  cursor: default;
+}
+.expense-row--static:hover {
+  background: transparent;
 }
 
 .expense-row:last-child {

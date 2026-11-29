@@ -116,6 +116,10 @@ Rules permite:
 - What If para miembros;
 - Strategy solo con entitlement Pro no expirado.
 
+Crear una invitación exige owner y Pro tanto en el gate callable como dentro de la transacción que
+la persiste. Aceptarla vuelve a comprobar en la misma transacción el entitlement efectivo y el
+límite vigente de miembros; una comprobación previa nunca concede capacidad después de caducar Pro.
+
 Rules deniega:
 
 - escritura cliente de modelos fuente y `financialYears`;

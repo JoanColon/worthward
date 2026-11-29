@@ -65,6 +65,143 @@ service cloud.firestore {
         );
     }
 
+    function hasValidAuditFields(data) {
+      return data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('createdBy' in data) || data.createdBy is string);
+    }
+
+    function validModelConfigId(configId) {
+      return configId in [
+        'assets',
+        'liabilities',
+        'income',
+        'expenses',
+        'expenseTracking',
+        'whatIf',
+        'whatIfStrategies'
+      ];
+    }
+
+    function validModelCategoryKeys(configId, categories) {
+      return categories is map
+        && (
+          (configId == 'assets' && categories.keys().hasOnly([
+            'real_estate', 'investment', 'cash', 'business', 'vehicle_valuable', 'other'
+          ]))
+          || (configId == 'liabilities' && categories.keys().hasOnly([
+            'mortgage', 'car_loan', 'student_loan', 'personal_loan',
+            'credit_card_debt', 'other_debt'
+          ]))
+          || (configId == 'income' && categories.keys().hasOnly([
+            'employment', 'business', 'rental', 'investments', 'pensions_benefits', 'other'
+          ]))
+          || (configId == 'expenses' && categories.keys().hasOnly([
+            'housing', 'transportation', 'food', 'utilities', 'healthcare', 'debt',
+            'personal', 'leisure', 'travel', 'education_childcare', 'other'
+          ]))
+        );
+    }
+
+    function validModelConfig(configId, data) {
+      return validModelConfigId(configId)
+        && hasValidAuditFields(data)
+        && (
+          (
+            configId in ['assets', 'liabilities', 'income', 'expenses']
+            && data.keys().hasOnly([
+              'schemaVersion', 'setupCompleted', 'categories',
+              'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+            ])
+            && data.schemaVersion == 1
+            && data.setupCompleted is bool
+            && validModelCategoryKeys(configId, data.categories)
+          )
+          || (
+            configId == 'expenseTracking'
+            && data.keys().hasOnly([
+              'schemaVersion', 'enabledSubcategories', 'updatedAt', 'updatedBy'
+            ])
+            && data.schemaVersion == 1
+            && data.enabledSubcategories is list
+            && data.enabledSubcategories.size() <= 100
+          )
+          || (
+            configId == 'whatIf'
+            && data.keys().hasOnly([
+              'schemaVersion', 'discretionaryReductionPercent', 'extraMonthlySavings',
+              'updatedAt', 'updatedBy'
+            ])
+            && data.schemaVersion == 2
+            && data.discretionaryReductionPercent is number
+            && data.discretionaryReductionPercent >= 0
+            && data.discretionaryReductionPercent <= 100
+            && data.extraMonthlySavings is number
+            && data.extraMonthlySavings >= 0
+          )
+          || (
+            configId == 'whatIfStrategies'
+            && data.keys().hasOnly([
+              'schemaVersion', 'activeScenarioId', 'scenarios', 'updatedAt', 'updatedBy'
+            ])
+            && data.schemaVersion == 2
+            && data.activeScenarioId is string
+            && data.scenarios is list
+            && data.scenarios.size() > 0
+            && data.scenarios.size() <= 10
+          )
+        );
+    }
+
+    function validExpenseTracking(period, data) {
+      return period.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && data.keys().hasOnly([
+          'year', 'month', 'categories', 'reconciliation', 'total', 'updatedAt', 'updatedBy'
+        ])
+        && data.year is int
+        && data.month is int
+        && data.month >= 1
+        && data.month <= 12
+        && data.categories is map
+        && data.reconciliation is map
+        && data.total is number
+        && data.total >= 0
+        && hasValidAuditFields(data);
+    }
+
+    function validMilestoneId(milestoneId) {
+      return milestoneId.matches('^safety_(1_month|3_months|6_months|12_months)$')
+        || milestoneId.matches('^net_worth_(positive|100000|250000|500000|1000000)$')
+        || milestoneId.matches('^debt_(consumer_free|car_free|student_free|mortgage_free|free)$')
+        || milestoneId.matches('^freedom_(5_years|10_years|15_years|20_years|25_years)$');
+    }
+
+    function validAchievement(milestoneId, data) {
+      return validMilestoneId(milestoneId)
+        && data.keys().hasOnly([
+          'milestoneId', 'family', 'status', 'qualifiedAt', 'qualifiedValue',
+          'achievedAt', 'achievedValue'
+        ])
+        && data.milestoneId == milestoneId
+        && data.family in ['safety', 'netWorth', 'debt', 'freedom']
+        && data.status in ['pending', 'achieved']
+        && (
+          (
+            data.status == 'pending'
+            && data.qualifiedAt is timestamp
+            && data.qualifiedValue is number
+          )
+          || (
+            data.status == 'achieved'
+            && data.achievedAt is timestamp
+            && data.achievedValue is number
+          )
+        );
+    }
+
     match /users/{userId} {
       allow read: if isSignedIn() && request.auth.uid == userId;
       allow create: if isSignedIn()
@@ -126,7 +263,9 @@ service cloud.firestore {
             isDemoWorkspaceId(workspaceId)
             || isWorkspaceMemberById(workspaceId)
           );
-        allow write: if canWriteWorkspaceData(workspaceId);
+        allow create, update: if canWriteWorkspaceData(workspaceId)
+          && validAchievement(milestoneId, request.resource.data);
+        allow delete: if canWriteWorkspaceData(workspaceId);
       }
 
       match /modelConfig/{configId} {
@@ -135,11 +274,24 @@ service cloud.firestore {
             isDemoWorkspaceId(workspaceId)
             || isWorkspaceMemberById(workspaceId)
           );
-        allow write: if canWriteWorkspaceData(workspaceId)
+        allow create, update: if canWriteWorkspaceData(workspaceId)
+          && validModelConfig(configId, request.resource.data)
           && (
             configId != 'whatIfStrategies'
             || workspaceIsPro(workspaceById(workspaceId))
           );
+        allow delete: if false;
+      }
+
+      match /expenseTracking/{period} {
+        allow read: if isSignedIn()
+          && (
+            isDemoWorkspaceId(workspaceId)
+            || isWorkspaceMemberById(workspaceId)
+          );
+        allow create, update: if canWriteWorkspaceData(workspaceId)
+          && validExpenseTracking(period, request.resource.data);
+        allow delete: if false;
       }
 
       // Model items are read here but mutated through the callable function so
@@ -150,17 +302,13 @@ service cloud.firestore {
           || collectionId == 'modelLiabilities'
           || collectionId == 'modelIncome'
           || collectionId == 'modelExpenses'
-          || collectionId == 'expenseTracking'
         )
           && isSignedIn()
           && (
             isDemoWorkspaceId(workspaceId)
             || isWorkspaceMemberById(workspaceId)
           );
-        allow write: if (
-          collectionId == 'expenseTracking'
-        )
-          && canWriteWorkspaceData(workspaceId);
+        allow write: if false;
       }
     }
 

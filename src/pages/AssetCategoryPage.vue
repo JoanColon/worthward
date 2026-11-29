@@ -54,11 +54,10 @@
             v-for="asset in scopedAssets"
             :key="asset.id"
             class="position-row"
-            role="button"
-            tabindex="0"
-            @click="edit(asset)"
-            @keydown.enter.self="edit(asset)"
-            @keydown.space.self.prevent="edit(asset)"
+            :class="{ 'position-row--static': !assetRowIsInteractive(asset) }"
+            :role="assetRowIsInteractive(asset) ? 'button' : undefined"
+            :tabindex="assetRowIsInteractive(asset) ? 0 : undefined"
+            v-on="assetRowListeners(asset)"
           >
             <div class="position-main">
               <span class="position-icon"><q-icon :name="category.icon" /></span>
@@ -71,6 +70,7 @@
             <strong class="position-value">{{ formatCurrency(asset.scopedValue) }}</strong>
 
             <q-btn
+              v-if="!readOnly || hasModel(asset)"
               flat
               round
               dense
@@ -90,7 +90,7 @@
                     <q-item-section>{{ t('assets.model') }}</q-item-section>
                   </q-item>
                   <q-item
-                    v-if="!readOnly"
+                    v-if="canDeleteItem(asset)"
                     clickable
                     v-close-popup
                     class="text-negative"
@@ -133,6 +133,7 @@
         :mortgages="availableMortgages"
         :management-state="editingManagementState"
         :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
+        :can-delete="canDeleteItem(editingAsset)"
         @save="saveAsset"
         @cancel="closeAssetDialog"
         @delete="requestDelete(editingAsset)"
@@ -203,6 +204,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import {
+  financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
   resolveModelManagement,
 } from '../../functions/shared/billing/model-management.js'
@@ -266,6 +268,9 @@ const editingManagementState = computed(() => {
     now: entitlementsStore.now,
   })
 })
+function canDeleteItem(asset) {
+  return Boolean(asset && !readOnly.value && (workspaceHasPro.value || !financialItemHasAdvancedDetail(asset)))
+}
 const resumeAssetDescription = computed(() => {
   const asset = editingAsset.value
   if (asset?.detail?.portfolio?.spreadsheetUrl) {
@@ -420,6 +425,27 @@ function edit(asset) {
   if (readOnly.value) return
   editingAsset.value = asset
   assetDialog.value = true
+}
+function assetRowIsInteractive(asset) {
+  return !readOnly.value || hasModel(asset)
+}
+function activateAssetRow(asset) {
+  if (!assetRowIsInteractive(asset)) return
+  if (readOnly.value) openModel(asset)
+  else edit(asset)
+}
+function assetRowListeners(asset) {
+  return assetRowIsInteractive(asset) ? interactiveRowListeners(() => activateAssetRow(asset)) : {}
+}
+function interactiveRowListeners(activate) {
+  return {
+    click: activate,
+    keydown: (event) => {
+      if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
+      if (event.key === ' ') event.preventDefault()
+      activate()
+    },
+  }
 }
 
 function openModel(asset) {

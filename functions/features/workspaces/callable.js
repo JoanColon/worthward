@@ -99,7 +99,6 @@ const acceptWorkspaceInvite = onCall({ region: 'europe-west1' }, async (request)
       userId: request.auth.uid,
       displayName: request.auth.token.name || request.auth.token.email || '',
       photoURL: request.auth.token.picture || '',
-      maximumMembers: access.capabilities.maximumWorkspaceMembers,
     })
   } catch (error) {
     throw callableError(error)

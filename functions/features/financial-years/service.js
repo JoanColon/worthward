@@ -199,6 +199,7 @@ async function writeFinancialYearPositionMonth(
       assetsConfig.data()?.categories || {},
       positions.assets,
       'currentValue',
+      { asOfDate },
     )
     const liabilitiesPosition = buildPositionMonth(
       liabilitiesConfig.data()?.categories || {},
@@ -294,6 +295,22 @@ async function closePreviousFinancialPositionMonth(firestore, workspaceId, today
     positionMonth: period.slice(5, 7),
   })
   return writeFinancialYearPositionMonth(firestore, workspaceId, request)
+}
+
+async function previousFinancialPositionMonthIsClosed(firestore, workspaceId, today) {
+  assertWorkspaceId(workspaceId)
+  assertMutableWorkspaceId(workspaceId)
+  assertDate(today)
+  const period = previousPeriod(today.slice(0, 7))
+  const year = period.slice(0, 4)
+  const month = period.slice(5, 7)
+  const snapshot = await firestore
+    .collection('workspaces')
+    .doc(workspaceId)
+    .collection('financialYears')
+    .doc(year)
+    .get()
+  return snapshot.data()?.months?.[month]?.positionStatus === 'closed'
 }
 
 /**
@@ -565,6 +582,7 @@ export {
   currentMonth,
   currentYear,
   positionStartMonth,
+  previousFinancialPositionMonthIsClosed,
   rebuildFinancialYear,
   refreshFinancialYearTrackingMonth,
   refreshModeledPositions,

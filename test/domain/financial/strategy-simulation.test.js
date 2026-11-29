@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateInflationAdjustedCoverage,
   calculateProjectedNetInvestableWealth,
+  findCoverageTargetMonth,
   findLatestObservedPositionMonth,
   projectStrategyAssetPath,
   simulateAllocationStrategy,
@@ -26,6 +27,59 @@ describe('strategy simulation', () => {
         projectedGrossInvestableWealth: 350_000,
       }),
     ).toBe(310_000)
+  })
+
+  it('finds Freedom at month zero, at an exact threshold, later, or not within the horizon', () => {
+    const input = {
+      currentNetInvestableWealth: 60_000,
+      currentGrossInvestableWealth: 60_000,
+      currentPeriodCost: 12_000,
+      annualInflationPercent: 0,
+      target: 5,
+    }
+    expect(
+      findCoverageTargetMonth({
+        ...input,
+        monthlyPoints: [{ month: 0, cash: 10_000, investableValue: 50_000 }],
+      }),
+    ).toBe(0)
+    expect(
+      findCoverageTargetMonth({
+        ...input,
+        currentNetInvestableWealth: 48_000,
+        currentGrossInvestableWealth: 48_000,
+        monthlyPoints: [
+          { month: 0, cash: 8_000, investableValue: 40_000 },
+          { month: 12, cash: 8_000, investableValue: 52_000 },
+        ],
+      }),
+    ).toBe(12)
+    expect(
+      findCoverageTargetMonth({
+        ...input,
+        currentNetInvestableWealth: 12_000,
+        monthlyPoints: [{ month: 0, cash: 2_000, investableValue: 10_000 }],
+      }),
+    ).toBeNull()
+  })
+
+  it('does not project Freedom without Cost of Life and clamps negative investable wealth', () => {
+    expect(
+      findCoverageTargetMonth({
+        monthlyPoints: [{ month: 0, cash: 100_000, investableValue: 100_000 }],
+        currentNetInvestableWealth: 200_000,
+        currentGrossInvestableWealth: 200_000,
+        currentPeriodCost: 0,
+        target: 5,
+      }),
+    ).toBeNull()
+    expect(
+      calculateProjectedNetInvestableWealth({
+        currentNetInvestableWealth: -10_000,
+        currentGrossInvestableWealth: 10_000,
+        projectedGrossInvestableWealth: 5_000,
+      }),
+    ).toBe(0)
   })
 
   it('uses the same inflation-adjusted coverage calculation for months and years', () => {

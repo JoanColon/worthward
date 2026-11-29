@@ -75,7 +75,7 @@
               >
             </div>
             <div class="action-body">
-              <div v-if="workspaceHasPro" class="action-copy">
+              <div class="action-copy">
                 <p class="action-spacer" aria-hidden="true">&nbsp;</p>
                 <div class="action-result">
                   <span>{{ t('whatIf.result.label') }}</span>
@@ -91,11 +91,6 @@
                     <strong>{{ item.result }}</strong>
                   </li>
                 </ul>
-              </div>
-              <div v-else class="action-copy strategy-locked-copy">
-                <q-icon name="lock" size="1.5rem" />
-                <strong>{{ t('pro.gate.title') }}</strong>
-                <p>{{ t('pro.gate.description') }}</p>
               </div>
             </div>
             <span class="card-cta">
@@ -115,7 +110,7 @@
               >
             </div>
             <div class="action-body">
-              <div class="action-copy">
+              <div v-if="workspaceHasPro" class="action-copy">
                 <p class="action-spacer" aria-hidden="true">&nbsp;</p>
                 <div class="action-result strategy-result">
                   <span>{{ activeScenario.name }}</span>
@@ -130,6 +125,11 @@
                     <strong>{{ item.result }}</strong>
                   </li>
                 </ul>
+              </div>
+              <div v-else class="action-copy strategy-locked-copy">
+                <q-icon name="lock" size="1.5rem" />
+                <strong>{{ t('pro.gate.title') }}</strong>
+                <p>{{ t('pro.gate.description') }}</p>
               </div>
             </div>
             <span class="card-cta">
@@ -366,7 +366,8 @@ const displayedStrategyAmount = computed(() =>
   period.value === 'annual' ? strategyMonthlyAmount.value * 12 : strategyMonthlyAmount.value,
 )
 const projection = computed(() =>
-  simulateAllocationStrategy({
+  workspaceHasPro.value
+    ? simulateAllocationStrategy({
     startingPosition: startingPosition.value,
     scenario: {
       ...activeScenario.value,
@@ -376,7 +377,8 @@ const projection = computed(() =>
     simulatedMonthlySavings: strategyMonthlyAmount.value,
     simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
     debtAvailable: debtAvailable.value,
-  }),
+      })
+    : null,
 )
 const safetyImpact = computed(() =>
   calculateSafetyCoverageScenario({
@@ -448,7 +450,7 @@ const strategyOutcomes = computed(() => [
     id: 'invest',
     label: t('whatIf.invest.title'),
     result: t('plan.outcomes.inYears', {
-      amount: formatCurrency(projection.value.strategy.investmentValue),
+      amount: formatCurrency(projection.value?.strategy.investmentValue || 0),
       years: activeScenario.value.horizonYears,
     }),
   },
@@ -504,7 +506,8 @@ function safetyOutcome(impact) {
 }
 
 function strategyCashOutcome() {
-  const strategy = projection.value.strategy
+  const strategy = projection.value?.strategy
+  if (!strategy) return '—'
   return t('plan.outcomes.inYears', {
     amount: formatCurrency(strategy.cash),
     years: activeScenario.value.horizonYears,

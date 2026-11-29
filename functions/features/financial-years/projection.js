@@ -132,7 +132,7 @@ function hasPositionValue(config, items) {
 /**
  * Builds one position month grouped by category, subcategory, item, and ownership.
  */
-function buildPositionMonth(categoryConfig, items, valueField) {
+function buildPositionMonth(categoryConfig, items, valueField, { asOfDate = null } = {}) {
   const grouped = groupBy(items, 'categoryId')
   const categories = {}
   for (const [categoryId, category] of Object.entries(categoryConfig)) {
@@ -148,6 +148,7 @@ function buildPositionMonth(categoryConfig, items, valueField) {
         const projectedItems = Object.fromEntries(
           subcategoryItems.map((item) => {
             const total = moneyOrZero(item[valueField])
+            const valuation = portfolioValuationMetadata(item, asOfDate)
             return [
               item.id,
               {
@@ -155,6 +156,7 @@ function buildPositionMonth(categoryConfig, items, valueField) {
                 notes: item.notes || '',
                 total,
                 memberValues: allocate(total, item.ownership),
+                ...(valuation ? { valuation } : {}),
               },
             ]
           }),
@@ -180,6 +182,34 @@ function buildPositionMonth(categoryConfig, items, valueField) {
     categories[categoryId] = { subcategories }
   }
   return { categories }
+}
+
+function portfolioValuationMetadata(item, asOfDate) {
+  const portfolio = item?.detail?.portfolio
+  if (!portfolio?.spreadsheetId) return null
+  const observedAt = Number(
+    portfolio.cache?.valuationObservedAt ?? portfolio.cache?.lastCheckedAt,
+  )
+  const observedDate = Number.isFinite(observedAt) ? madridDate(observedAt) : null
+  return {
+    source: portfolio.source || 'google_sheets',
+    observedAt: Number.isFinite(observedAt) ? observedAt : null,
+    status: !observedDate || !asOfDate ? 'unknown' : observedDate >= asOfDate ? 'current' : 'stale',
+  }
+}
+
+function madridDate(milliseconds) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: 'Europe/Madrid',
+    })
+      .formatToParts(new Date(milliseconds))
+      .map(({ type, value }) => [type, value]),
+  )
+  return `${parts.year}-${parts.month}-${parts.day}`
 }
 
 /**
@@ -372,7 +402,9 @@ function trackedValue(month, id) {
   const source = ['tracked', 'combined'].includes(decision) ? decision : 'model'
   const applied = source !== 'model'
   const hasActual = Boolean(category) || applied
-  const items = category?.items || []
+  const items = Array.isArray(category?.items) ?
+    category.items.filter((item) => item && typeof item === 'object') :
+    []
   const total = moneyOrZero(items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))
   const memberValues = items.reduce(
     (sum, item) => addMaps(sum, allocate(item.amount, item.ownership)),
@@ -519,6 +551,7 @@ function canonicalSection(section) {
  * Allocates a value with canonical ownership rules, or returns an empty map for invalid ownership.
  */
 function allocate(value, ownership) {
+  if (!Array.isArray(ownership?.shares)) return {}
   return allocateMoneyByOwnership(value, ownership)
 }
 

@@ -101,6 +101,8 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialModuleSetupStatus } from '@/domain/financial/model-categories'
@@ -116,6 +118,7 @@ const milestonesStore = useMilestonesStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const whatIfStore = useWhatIfStore()
+const entitlementsStore = useEntitlementsStore()
 const setupLoading = ref(true)
 
 const workspaceId = computed(() => String(route.params.workspaceId))
@@ -130,6 +133,9 @@ const {
 } = storeToRefs(milestonesStore)
 const workspace = computed(
   () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
+)
+const workspaceHasPro = computed(() =>
+  resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map((member) => member.id))
@@ -292,7 +298,9 @@ const activeScenario = computed(
 )
 const planData = computed(() => {
   const hasSavedStrategy = Boolean(
-    activeScenario.value && activeScenario.value.id !== defaultStrategyScenario.id,
+    workspaceHasPro.value &&
+      activeScenario.value &&
+      activeScenario.value.id !== defaultStrategyScenario.id,
   )
   const hasWhatIfInputs = dashboardData.value.income > 0 && dashboardData.value.annualCost > 0
 
@@ -404,6 +412,7 @@ const setupItems = computed(() => [
       setupCompleted: assetsStore.setupCompleted,
       enabledCategories: assetsStore.enabledCategories,
       total: workspaceSetupTotals.value.assets,
+      hasInformation: financialSectionHasItems('assets'),
     }),
     workspaceSetupTotals.value.assets,
   ),
@@ -415,6 +424,7 @@ const setupItems = computed(() => [
       setupCompleted: liabilitiesStore.setupCompleted,
       enabledCategories: liabilitiesStore.enabledCategories,
       total: workspaceSetupTotals.value.liabilities,
+      hasInformation: financialSectionHasItems('liabilities'),
     }),
     workspaceSetupTotals.value.liabilities,
   ),
@@ -426,6 +436,7 @@ const setupItems = computed(() => [
       setupCompleted: incomeStore.setupCompleted,
       enabledCategories: incomeStore.enabledCategories,
       total: workspaceSetupTotals.value.income,
+      hasInformation: financialSectionHasItems('income'),
     }),
     workspaceSetupTotals.value.income,
   ),
@@ -437,6 +448,7 @@ const setupItems = computed(() => [
       setupCompleted: expensesStore.setupCompleted,
       enabledCategories: expensesStore.enabledCategories,
       total: workspaceSetupTotals.value.expenses,
+      hasInformation: financialSectionHasItems('expenses'),
     }),
     workspaceSetupTotals.value.expenses,
   ),
@@ -453,7 +465,14 @@ const quickLinkCandidates = computed(() => [
   ...investmentPortfolioQuickLinks(),
   ...mortgageQuickLinks(),
 ])
-watch(workspaceId, loadDashboard, { immediate: true })
+watch(
+  [workspaceId, workspaceHasPro],
+  ([id, hasPro], previous = []) => {
+    const [previousId, previousHasPro] = previous
+    void loadDashboard(id, hasPro, id === previousId && hasPro !== previousHasPro)
+  },
+  { immediate: true },
+)
 
 const greeting = computed(() => {
   if (isDemoWorkspaceId(workspaceId.value)) {
@@ -664,7 +683,16 @@ function setupItemsReady(keys) {
   )
 }
 
-async function loadDashboard(id) {
+function financialSectionHasItems(section) {
+  const categories = financialYear.value?.months?.[currentMonth.value]?.[section]?.categories || {}
+  return Object.values(categories).some((category) =>
+    Object.values(category?.subcategories || {}).some(
+      (subcategory) => Object.keys(subcategory?.items || {}).length > 0,
+    ),
+  )
+}
+
+async function loadDashboard(id, hasPro, forcePlanReload = false) {
   setupLoading.value = true
   await Promise.allSettled([
     milestonesStore.load(id),
@@ -672,7 +700,7 @@ async function loadDashboard(id) {
     liabilitiesStore.loadCategory(id, 'mortgage'),
     incomeStore.loadConfig(id),
     expensesStore.loadConfig(id),
-    whatIfStore.load(id),
+    whatIfStore.load(id, forcePlanReload, { includeStrategy: hasPro }),
   ])
   if (id === workspaceId.value) setupLoading.value = false
 }

@@ -124,13 +124,96 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
     await assertSucceeds(
       setDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'assets'), {
+        schemaVersion: 1,
         setupCompleted: true,
+        categories: {},
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
       }),
     )
     await assertFails(getDoc(doc(outsider, 'workspaces', 'ordinary')))
     await assertFails(
       setDoc(doc(outsider, 'workspaces', 'ordinary', 'expenseTracking', '2026-11'), {
         total: 0,
+      }),
+    )
+  })
+
+  test('rejects malformed direct financial documents from workspace members', async () => {
+    const member = environment.authenticatedContext('member').firestore()
+    const workspacePath = ['workspaces', 'ordinary']
+
+    await assertFails(
+      setDoc(doc(member, ...workspacePath, 'modelConfig', 'unknown'), {
+        schemaVersion: 1,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    await assertFails(
+      setDoc(doc(member, ...workspacePath, 'modelConfig', 'assets'), {
+        schemaVersion: 1,
+        setupCompleted: true,
+        categories: {},
+        unexpected: true,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    await assertFails(
+      setDoc(doc(member, ...workspacePath, 'expenseTracking', 'not-a-period'), {
+        year: 2026,
+        month: 11,
+        categories: {},
+        reconciliation: {},
+        total: 0,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    await assertFails(
+      setDoc(doc(member, ...workspacePath, 'expenseTracking', '2026-11'), {
+        year: 2026,
+        month: 11,
+        categories: [],
+        reconciliation: {},
+        total: -1,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    await assertFails(
+      setDoc(doc(member, ...workspacePath, 'achievements', 'invented_milestone'), {
+        milestoneId: 'invented_milestone',
+        family: 'freedom',
+        status: 'achieved',
+        achievedAt: serverTimestamp(),
+        achievedValue: 5,
+      }),
+    )
+  })
+
+  test('allows canonical tracking and achievement documents', async () => {
+    const member = environment.authenticatedContext('member').firestore()
+
+    await assertSucceeds(
+      setDoc(doc(member, 'workspaces', 'ordinary', 'expenseTracking', '2026-11'), {
+        year: 2026,
+        month: 11,
+        categories: {},
+        reconciliation: {},
+        total: 0,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    await assertSucceeds(
+      setDoc(doc(member, 'workspaces', 'ordinary', 'achievements', 'freedom_5_years'), {
+        milestoneId: 'freedom_5_years',
+        family: 'freedom',
+        status: 'pending',
+        qualifiedAt: serverTimestamp(),
+        qualifiedValue: 4.5,
       }),
     )
   })

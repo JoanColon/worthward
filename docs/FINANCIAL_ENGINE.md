@@ -152,15 +152,23 @@ Implementación: `functions/features/investment-portfolios/`,
 `functions/shared/assets/securities.js` y `src/domain/financial/investment-portfolio.js`.
 
 La Function descarga y normaliza Portfolio, Summary y Dividends. El cache v3 contiene holdings,
-dividendos, summary, warnings y tiempos numéricos de refresco. La valoración sincronizada puede
-actualizar la posición; los dividendos históricos alimentan sus métricas sin convertirse en una
-segunda posición de activo.
+dividendos, summary, warnings y tiempos numéricos de refresco. `valuationObservedAt` solo avanza
+cuando Summary aporta una valoración válida; `lastCheckedAt` también registra comprobaciones
+parciales. La valoración sincronizada puede actualizar la posición; los dividendos históricos
+alimentan sus métricas sin convertirse en una segunda posición de activo.
 
 Una sincronización exige Pro y autoridad `model` antes de la lectura externa y vuelve a comprobar
 workspace, URL, versión y fuente dentro de la transacción de persistencia. Una respuesta que llega
 después de vencer Pro o de pasar a manual se descarta. Reanudar un portfolio manual solo cambia la
 fuente tras una primera sincronización completa; valoración y dividendos vinculados permanecen
 manuales si falla.
+
+Cada sincronización persistida tiene un `operationId`. La reconstrucción y los metadatos de error o
+éxito solo pueden modificar la misma operación; cambios concurrentes en el portfolio o sus ingresos
+de dividendos invalidan la respuesta externa. El cierre mensual intenta refrescar Google Sheets,
+pero un fallo externo no bloquea el histórico: usa el último valor efectivo persistido y guarda en
+la posición su fuente, fecha real de observación y estado `stale`. `positionAsOf` continúa siendo la
+fecha del cierre y no sustituye esa procedencia.
 
 ## What If
 

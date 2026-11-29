@@ -47,11 +47,10 @@
             v-for="liability in scopedLiabilities"
             :key="liability.id"
             class="position-row"
-            role="button"
-            tabindex="0"
-            @click="edit(liability)"
-            @keydown.enter.self="edit(liability)"
-            @keydown.space.self.prevent="edit(liability)"
+            :class="{ 'position-row--static': !liabilityRowIsInteractive(liability) }"
+            :role="liabilityRowIsInteractive(liability) ? 'button' : undefined"
+            :tabindex="liabilityRowIsInteractive(liability) ? 0 : undefined"
+            v-on="liabilityRowListeners(liability)"
           >
             <div class="position-main">
               <span class="position-icon"><q-icon :name="category.icon" /></span>
@@ -62,6 +61,7 @@
             </div>
             <strong class="position-value">{{ formatCurrency(liability.scopedValue) }}</strong>
             <q-btn
+              v-if="!readOnly || categoryId === 'mortgage'"
               flat
               round
               dense
@@ -86,7 +86,7 @@
                     <q-item-section>{{ t('liabilities.model') }}</q-item-section>
                   </q-item>
                   <q-item
-                    v-if="!readOnly"
+                    v-if="canDeleteItem(liability)"
                     clickable
                     v-close-popup
                     class="text-negative"
@@ -124,6 +124,7 @@
         :saving="formSaving"
         :management-state="editingManagementState"
         :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
+        :can-delete="canDeleteItem(editingLiability)"
         @save="saveLiability"
         @cancel="closeLiabilityDialog"
         @delete="requestDelete(editingLiability)"
@@ -231,6 +232,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import {
+  financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
   resolveModelManagement,
 } from '../../functions/shared/billing/model-management.js'
@@ -296,6 +298,13 @@ const editingManagementState = computed(() => {
     now: entitlementsStore.now,
   })
 })
+function canDeleteItem(liability) {
+  return Boolean(
+    liability &&
+      !readOnly.value &&
+      (workspaceHasPro.value || !financialItemHasAdvancedDetail(liability)),
+  )
+}
 const originalMortgageBalance = computed(() => {
   const mortgage = editingLiability.value?.detail?.mortgage
   if (mortgage?.schemaVersion !== 2) return formatCurrency(editingLiability.value?.balance || 0)
@@ -402,6 +411,26 @@ function edit(liability) {
   if (readOnly.value) return
   editingLiability.value = liability
   liabilityDialog.value = true
+}
+function liabilityRowIsInteractive() {
+  return !readOnly.value || categoryId.value === 'mortgage'
+}
+function activateLiabilityRow(liability) {
+  if (!liabilityRowIsInteractive(liability)) return
+  if (readOnly.value) openModel(liability)
+  else edit(liability)
+}
+function liabilityRowListeners(liability) {
+  if (!liabilityRowIsInteractive(liability)) return {}
+  const activate = () => activateLiabilityRow(liability)
+  return {
+    click: activate,
+    keydown: (event) => {
+      if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
+      if (event.key === ' ') event.preventDefault()
+      activate()
+    },
+  }
 }
 function openModel(liability) {
   router.push({
