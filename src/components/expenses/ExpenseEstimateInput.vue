@@ -1,48 +1,48 @@
 <template>
   <div class="expense-estimate-input">
     <div class="estimate-controls">
-      <q-input
-        :model-value="quick.amount"
-        type="number"
-        min="0"
-        step="0.01"
-        outlined
-        dense
-        hide-bottom-space
-        :prefix="currencySymbol"
-        :disable="disabled || quick.custom"
-        :aria-label="t('expenses.quickEstimate.amount')"
-        @update:model-value="setAmount"
-      />
-      <q-select
-        v-model="unit"
-        outlined
-        dense
-        emit-value
-        map-options
-        hide-bottom-space
-        :options="unitOptions"
-        :disable="disabled"
-        :aria-label="t('expenses.quickEstimate.unit')"
-      />
+      <div class="estimate-field">
+        <q-input
+          :model-value="quick.amount"
+          type="number"
+          min="0"
+          step="0.01"
+          outlined
+          hide-bottom-space
+          :prefix="currencySymbol"
+          :disable="disabled || quick.custom"
+          :aria-label="t('expenses.quickEstimate.amount')"
+          @update:model-value="setAmount"
+        />
+      </div>
+      <div class="estimate-field">
+        <q-select
+          v-model="unit"
+          outlined
+          emit-value
+          map-options
+          hide-bottom-space
+          :options="unitOptions"
+          :disable="disabled"
+          :aria-label="t('expenses.quickEstimate.unit')"
+        />
+      </div>
       <q-btn
         flat
         round
-        dense
         icon="edit"
-        class="touch-icon"
         :disable="disabled"
         :aria-label="t('common.edit')"
         @click="$emit('edit')"
       />
     </div>
 
-    <div v-if="unit === 'yearly' && !quick.custom" class="distribution-field">
-      <span class="app-caption">{{ t('expenses.quickEstimate.distribution') }}</span>
+    <div v-if="unit === 'yearly' && !quick.custom" class="estimate-field">
+      <label :for="distributionId">{{ t('expenses.quickEstimate.distribution') }}</label>
       <q-select
+        :for="distributionId"
         :model-value="quick.distribution || 'spread'"
         outlined
-        dense
         emit-value
         map-options
         hide-bottom-space
@@ -52,10 +52,10 @@
       />
     </div>
 
-    <p v-if="quick.custom" class="custom-schedule app-caption">
+    <p v-if="quick.custom" class="estimate-note app-caption">
       <q-icon name="calendar_month" /> {{ t('expenses.quickEstimate.customSchedule') }}
     </p>
-    <p class="estimate-summary app-caption">
+    <p class="estimate-note app-caption">
       {{
         t(
           unit === 'monthly'
@@ -73,7 +73,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 import { CALENDAR_MONTH_IDS } from '../../../functions/shared/core/calendar-months.js'
@@ -91,6 +91,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit'])
 const { t } = useI18n()
 const unit = ref('monthly')
+const distributionId = useId()
 
 const quick = computed(
   () =>
@@ -162,6 +163,8 @@ function update(estimate, monthlyAmounts) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/mixins' as *;
+
 .expense-estimate-input {
   display: grid;
   gap: var(--space-2);
@@ -169,36 +172,21 @@ function update(estimate, monthlyAmounts) {
 
 .estimate-controls {
   display: grid;
-  grid-template-columns: minmax(7rem, 1fr) minmax(7.5rem, auto) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(6.75rem, auto) auto;
   gap: var(--space-2);
   align-items: center;
 }
 
-.touch-icon {
-  min-width: var(--touch-target-min);
-  min-height: var(--touch-target-min);
+// Same field geometry as ExpenseForm, so both views of the configurator match.
+.estimate-field {
+  @include financial-dialog-field;
+  margin-bottom: 0;
 }
 
-.distribution-field {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.custom-schedule,
-.estimate-summary {
-  margin: 0;
-}
-
-.custom-schedule {
+.estimate-note {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--color-primary);
-}
-
-@media (max-width: 390px) {
-  .estimate-controls {
-    grid-template-columns: minmax(0, 1fr) minmax(6.75rem, auto) auto;
-  }
+  margin: 0;
 }
 </style>

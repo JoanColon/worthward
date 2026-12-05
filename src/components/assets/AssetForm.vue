@@ -247,23 +247,7 @@ function initialDetail() {
 }
 
 .linked-mortgage-notice {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-soft);
-}
-
-.linked-mortgage-notice div {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.linked-mortgage-notice span,
-.linked-mortgage-notice small {
-  color: var(--color-copy);
+  @include form-notice;
 }
 
 .model-managed-hint {

@@ -1,7 +1,7 @@
 <template>
   <q-page class="expense-category-page">
     <main class="category-shell">
-      <div v-if="pageLoading" class="state">
+      <div v-if="pageLoading" class="loading-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('expenses.loading') }}</span>
       </div>
@@ -9,9 +9,9 @@
         v-else-if="
           pageError || expensesStore.error || (categoryId === 'housing' && liabilitiesStore.error)
         "
-        class="state"
+        class="error-state"
       >
-        <q-icon name="cloud_off" size="2rem" />
+        <q-icon name="cloud_off" />
         <h1>{{ t('expenses.errors.loadTitle') }}</h1>
         <p>{{ t('expenses.errors.load') }}</p>
         <q-btn
@@ -26,21 +26,13 @@
 
       <template v-else-if="category && categoryConfig?.enabled">
         <AppPageHeader
-          inline-actions
           :title="t(category.nameKey)"
           :back-label="t('expenses.backToExpenses')"
           :back-to="expensesRoute"
         >
           <template #actions>
-            <q-btn
-              outline
-              no-caps
-              icon="tune"
-              :label="t('expenseTracker.manage.title')"
-              @click="openTracking('')"
-            />
-            <nav class="context-actions header-actions" :aria-label="t('expenses.overview.tools')">
-              <router-link :to="trackerRoute" class="tracker-chip">
+            <nav class="context-actions" :aria-label="t('expenses.overview.tools')">
+              <router-link :to="trackerRoute">
                 <q-icon name="receipt_long" />
                 <strong>{{ t('expenses.overview.tracker') }}</strong>
               </router-link>
@@ -74,72 +66,210 @@
           </template>
         </FinancialCategoryOverviewCard>
 
+        <!-- Planning keeps its functional structure (subcategories, items, expansions, archived)
+             on the shared level 2 list: every row shares one grid so amounts, menus and the
+             expansion chevron align. -->
         <section
           class="financial-list financial-list--expenses expense-plan"
+          :style="{ '--financial-list-item-accent': categoryColor }"
           :aria-label="t('expenses.categoryDetail.subcategories')"
         >
-          <div v-if="categorySimple" class="expense-plan__block">
-            <p class="app-body">{{ t('expenses.planning.simpleCopy') }}</p>
-            <q-btn
-              outline
-              no-caps
-              color="primary"
-              :label="t('expenses.categoryDetail.editEstimate')"
-              @click="openConfiguration('simple')"
-            />
-            <q-btn
-              v-if="!readOnly"
-              flat
-              no-caps
-              color="primary"
-              :label="t('expenses.planning.breakdown')"
-              @click="openConfiguration('breakdown')"
-            />
+          <div class="financial-list__heading" aria-hidden="true">
+            <span>{{ t('expenses.categoryDetail.subcategory') }}</span>
+            <span>{{ amountHeading }}</span>
           </div>
-          <template v-else>
-            <q-list separator>
-              <template v-for="subcategory in listRows" :key="subcategory.id">
-                <q-item
-                  v-if="subcategory.items.length === 1"
-                  clickable
-                  @click="edit(subcategory.items[0])"
+
+          <div v-if="categorySimple" class="expense-plan__group">
+            <div
+              class="financial-list__row expense-plan__row"
+              role="button"
+              tabindex="0"
+              @click="openConfiguration('simple')"
+              @keydown.enter.self="openConfiguration('simple')"
+              @keydown.space.self.prevent="openConfiguration('simple')"
+            >
+              <div class="financial-list__main">
+                <span class="financial-list__icon financial-list__icon--round"
+                  ><q-icon :name="category.icon"
+                /></span>
+                <span class="financial-list__copy">
+                  <strong>{{ t('expenses.categoryDetail.simpleEstimate') }}</strong>
+                  <small>{{ t('expenses.simpleTotal') }}</small>
+                </span>
+              </div>
+              <span aria-hidden="true" />
+              <span class="financial-list__amount">
+                <strong>{{ formatCurrency(amount(itemAnnualValue(categorySimple))) }}</strong>
+              </span>
+              <span class="expense-plan__menu" @click.stop @keyup.stop>
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="more_vert"
+                  class="financial-list__menu q-ml-sm"
+                  :aria-label="
+                    t('common.moreActions', { name: t('expenses.categoryDetail.simpleEstimate') })
+                  "
                 >
-                  <q-item-section avatar><q-icon :name="subcategory.icon" /></q-item-section>
-                  <q-item-section>
-                    <q-item-label class="app-row-title">{{ subcategory.name }}</q-item-label>
-                    <q-item-label v-if="singleItemCaption(subcategory.items[0])" caption>{{
-                      singleItemCaption(subcategory.items[0])
-                    }}</q-item-label>
-                  </q-item-section>
-                  <q-item-section side
-                    ><span class="app-row-value">{{
-                      formatCurrency(amount(subcategory.annualValue))
-                    }}</span
-                    ><span class="app-caption">/ {{ periodUnit }}</span></q-item-section
+                  <q-menu>
+                    <q-list dense>
+                      <q-item clickable v-close-popup @click="openConfiguration('simple')">
+                        <q-item-section avatar><q-icon name="edit" /></q-item-section>
+                        <q-item-section>{{
+                          t('expenses.categoryDetail.editEstimate')
+                        }}</q-item-section>
+                      </q-item>
+                    </q-list>
+                  </q-menu>
+                </q-btn>
+              </span>
+            </div>
+          </div>
+
+          <template v-else>
+            <div v-for="subcategory in listRows" :key="subcategory.id" class="expense-plan__group">
+              <div
+                v-if="subcategory.items.length === 1"
+                class="financial-list__row expense-plan__row"
+                role="button"
+                tabindex="0"
+                @click="edit(subcategory.items[0])"
+                @keydown.enter.self="edit(subcategory.items[0])"
+                @keydown.space.self.prevent="edit(subcategory.items[0])"
+              >
+                <div class="financial-list__main">
+                  <span class="financial-list__icon financial-list__icon--round"
+                    ><q-icon :name="subcategory.icon"
+                  /></span>
+                  <span class="financial-list__copy">
+                    <strong>{{ subcategory.name }}</strong>
+                    <small v-if="singleItemCaption(subcategory.items[0], subcategory.name)">{{
+                      singleItemCaption(subcategory.items[0], subcategory.name)
+                    }}</small>
+                  </span>
+                </div>
+                <!-- Reserves the expansion chevron column so every amount aligns. -->
+                <span aria-hidden="true" />
+                <span class="financial-list__amount">
+                  <strong>{{ formatCurrency(amount(subcategory.annualValue)) }}</strong>
+                </span>
+                <span class="expense-plan__menu" @click.stop @keyup.stop>
+                  <q-btn
+                    v-if="hasRowMenu(subcategory)"
+                    flat
+                    round
+                    dense
+                    icon="more_vert"
+                    class="financial-list__menu q-ml-sm"
+                    :aria-label="t('common.moreActions', { name: subcategory.name })"
                   >
-                  <q-item-section side class="expense-plan__menu" @click.stop @keyup.stop>
+                    <q-menu>
+                      <q-list dense>
+                        <q-item
+                          v-if="!readOnly"
+                          clickable
+                          v-close-popup
+                          @click="edit(subcategory.items[0])"
+                        >
+                          <q-item-section avatar><q-icon name="edit" /></q-item-section>
+                          <q-item-section>{{
+                            t('expenses.categoryDetail.editEstimate')
+                          }}</q-item-section>
+                        </q-item>
+                        <q-item
+                          v-if="canContinueBreakdown(subcategory)"
+                          clickable
+                          v-close-popup
+                          @click="openConfiguration('', 'continue')"
+                        >
+                          <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                          <q-item-section>{{
+                            t('expenses.planning.continueBreakdown')
+                          }}</q-item-section>
+                        </q-item>
+                        <q-item
+                          v-if="canContinueSubcategory(subcategory)"
+                          clickable
+                          v-close-popup
+                          @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
+                        >
+                          <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                          <q-item-section>{{
+                            t('expenses.planning.continueBreakdown')
+                          }}</q-item-section>
+                        </q-item>
+                        <q-item
+                          v-if="canBreakDownGeneric(subcategory)"
+                          clickable
+                          v-close-popup
+                          @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
+                        >
+                          <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                          <q-item-section>{{
+                            t('expenses.planning.breakdownIntoItems')
+                          }}</q-item-section>
+                        </q-item>
+                        <q-item
+                          v-else-if="!readOnly && !categoryResidual(subcategory)"
+                          clickable
+                          v-close-popup
+                          @click="addExpense(subcategory.id)"
+                        >
+                          <q-item-section avatar><q-icon name="add" /></q-item-section>
+                          <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
+                        </q-item>
+                        <q-item
+                          v-if="subcategory.trackingEligible"
+                          clickable
+                          v-close-popup
+                          :disable="readOnly"
+                          @click="openTracking(subcategory.id)"
+                        >
+                          <q-item-section avatar><q-icon name="tune" /></q-item-section>
+                          <q-item-section>{{ t('expenseTracker.manage.title') }}</q-item-section>
+                        </q-item>
+                      </q-list>
+                    </q-menu>
+                  </q-btn>
+                </span>
+              </div>
+
+              <q-expansion-item
+                v-else
+                hide-expand-icon
+                header-class="financial-list__row expense-plan__row"
+              >
+                <template #header="{ expanded }">
+                  <div class="financial-list__main">
+                    <span class="financial-list__icon financial-list__icon--round"
+                      ><q-icon :name="subcategory.icon"
+                    /></span>
+                    <span class="financial-list__copy">
+                      <strong>{{ subcategory.name }}</strong>
+                      <small>{{ itemSummary(subcategory.items.length) }}</small>
+                    </span>
+                  </div>
+                  <q-icon
+                    name="expand_more"
+                    class="expense-plan__chevron"
+                    :class="{ 'expense-plan__chevron--open': expanded }"
+                  />
+                  <span class="financial-list__amount">
+                    <strong>{{ formatCurrency(amount(subcategory.annualValue)) }}</strong>
+                  </span>
+                  <span class="expense-plan__menu" @click.stop @keyup.stop>
                     <q-btn
                       v-if="hasRowMenu(subcategory)"
                       flat
                       round
                       dense
                       icon="more_vert"
-                      class="financial-list__menu"
+                      class="financial-list__menu q-ml-sm"
                       :aria-label="t('common.moreActions', { name: subcategory.name })"
                     >
                       <q-menu>
                         <q-list dense>
-                          <q-item
-                            v-if="!readOnly"
-                            clickable
-                            v-close-popup
-                            @click="edit(subcategory.items[0])"
-                          >
-                            <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                            <q-item-section>{{
-                              t('expenses.categoryDetail.editEstimate')
-                            }}</q-item-section>
-                          </q-item>
                           <q-item
                             v-if="canContinueBreakdown(subcategory)"
                             clickable
@@ -163,26 +293,6 @@
                             }}</q-item-section>
                           </q-item>
                           <q-item
-                            v-if="canBreakDownGeneric(subcategory)"
-                            clickable
-                            v-close-popup
-                            @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
-                          >
-                            <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                            <q-item-section>{{
-                              t('expenses.planning.breakdownIntoItems')
-                            }}</q-item-section>
-                          </q-item>
-                          <q-item
-                            v-else-if="!readOnly && !categoryResidual(subcategory)"
-                            clickable
-                            v-close-popup
-                            @click="addExpense(subcategory.id)"
-                          >
-                            <q-item-section avatar><q-icon name="add" /></q-item-section>
-                            <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
-                          </q-item>
-                          <q-item
                             v-if="subcategory.trackingEligible"
                             clickable
                             v-close-popup
@@ -192,147 +302,116 @@
                             <q-item-section avatar><q-icon name="tune" /></q-item-section>
                             <q-item-section>{{ t('expenseTracker.manage.title') }}</q-item-section>
                           </q-item>
+                          <q-item
+                            v-if="!readOnly"
+                            clickable
+                            v-close-popup
+                            @click="addExpense(subcategory.id)"
+                          >
+                            <q-item-section avatar><q-icon name="add" /></q-item-section>
+                            <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
+                          </q-item>
                         </q-list>
                       </q-menu>
                     </q-btn>
-                  </q-item-section>
-                  <!-- Reserves the expansion chevron column so every amount aligns. -->
-                  <q-item-section side aria-hidden="true">
-                    <q-icon name="expand_more" class="invisible" />
-                  </q-item-section>
-                </q-item>
-                <q-expansion-item v-else>
-                  <template #header>
-                    <q-item-section avatar><q-icon :name="subcategory.icon" /></q-item-section>
-                    <q-item-section
-                      ><q-item-label class="app-row-title">{{ subcategory.name }}</q-item-label>
-                      <q-item-label caption>{{
-                        itemSummary(subcategory.items.length)
-                      }}</q-item-label></q-item-section
-                    >
-                    <q-item-section side
-                      ><span class="app-row-value">{{
-                        formatCurrency(amount(subcategory.annualValue))
-                      }}</span
-                      ><span class="app-caption">/ {{ periodUnit }}</span></q-item-section
-                    >
-                    <q-item-section side class="expense-plan__menu" @click.stop @keyup.stop>
-                      <q-btn
-                        v-if="hasRowMenu(subcategory)"
-                        flat
-                        round
-                        dense
-                        icon="more_vert"
-                        class="financial-list__menu"
-                        :aria-label="t('common.moreActions', { name: subcategory.name })"
-                      >
-                        <q-menu>
-                          <q-list dense>
-                            <q-item
-                              v-if="canContinueBreakdown(subcategory)"
-                              clickable
-                              v-close-popup
-                              @click="openConfiguration('', 'continue')"
-                            >
-                              <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                              <q-item-section>{{
-                                t('expenses.planning.continueBreakdown')
-                              }}</q-item-section>
-                            </q-item>
-                            <q-item
-                              v-if="canContinueSubcategory(subcategory)"
-                              clickable
-                              v-close-popup
-                              @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
-                            >
-                              <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                              <q-item-section>{{
-                                t('expenses.planning.continueBreakdown')
-                              }}</q-item-section>
-                            </q-item>
-                            <q-item
-                              v-if="subcategory.trackingEligible"
-                              clickable
-                              v-close-popup
-                              :disable="readOnly"
-                              @click="openTracking(subcategory.id)"
-                            >
-                              <q-item-section avatar><q-icon name="tune" /></q-item-section>
-                              <q-item-section>{{
-                                t('expenseTracker.manage.title')
-                              }}</q-item-section>
-                            </q-item>
-                            <q-item
-                              v-if="!readOnly"
-                              clickable
-                              v-close-popup
-                              @click="addExpense(subcategory.id)"
-                            >
-                              <q-item-section avatar><q-icon name="add" /></q-item-section>
-                              <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
-                            </q-item>
-                          </q-list>
-                        </q-menu>
-                      </q-btn>
-                    </q-item-section>
-                  </template>
-                  <q-item
-                    v-for="item in subcategory.items"
-                    :key="item.id"
-                    clickable
-                    @click="edit(item)"
-                  >
-                    <q-item-section>
-                      <q-item-label>{{ visibleItemName(item, subcategory.name) }}</q-item-label>
-                      <q-item-label v-if="item.isRemainingEstimate" caption>{{
-                        t('expenses.planning.remaining')
-                      }}</q-item-label>
-                    </q-item-section>
-                    <q-item-section side>{{
-                      formatCurrency(amount(itemAnnualValue(item)))
-                    }}</q-item-section>
-                  </q-item>
-                </q-expansion-item>
-              </template>
-            </q-list>
-            <div
-              v-if="
-                !readOnly &&
-                availableSubcategories.length &&
-                !allExpenses.some((item) => item.entryMode === 'simple')
-              "
-              class="expense-plan__actions"
-            >
-              <q-btn
-                flat
-                no-caps
-                dense
-                color="primary"
-                icon="add"
-                class="expense-plan__add"
-                :label="t('expenses.planning.addSubcategory')"
-                @click="openConfiguration('', 'add')"
-              />
+                  </span>
+                </template>
+                <div
+                  v-for="item in subcategory.items"
+                  :key="item.id"
+                  class="financial-list__row expense-plan__row expense-plan__item"
+                  role="button"
+                  tabindex="0"
+                  @click="edit(item)"
+                  @keydown.enter.self="edit(item)"
+                  @keydown.space.self.prevent="edit(item)"
+                >
+                  <span class="financial-list__copy">
+                    <strong>{{ visibleItemName(item, subcategory.name) }}</strong>
+                    <small v-if="item.isRemainingEstimate">{{
+                      t('expenses.planning.remaining')
+                    }}</small>
+                  </span>
+                  <span aria-hidden="true" />
+                  <span class="financial-list__amount">
+                    <strong>{{ formatCurrency(amount(itemAnnualValue(item))) }}</strong>
+                  </span>
+                </div>
+              </q-expansion-item>
             </div>
           </template>
-          <q-expansion-item
-            v-if="archivedExpenses.length"
-            icon="archive"
-            :label="t('expenses.planning.archivedItems', { count: archivedExpenses.length })"
-            class="q-mt-md"
-          >
-            <q-item v-for="item in archivedExpenses" :key="item.id" clickable @click="edit(item)">
-              <q-item-section>{{ item.itemName }}</q-item-section>
-              <q-item-section side
-                ><q-btn
+
+          <div v-if="archivedExpenses.length" class="expense-plan__group">
+            <q-expansion-item
+              hide-expand-icon
+              header-class="financial-list__row expense-plan__row expense-plan__archived"
+            >
+              <template #header="{ expanded }">
+                <div class="financial-list__main">
+                  <span class="financial-list__icon financial-list__icon--round"
+                    ><q-icon name="archive"
+                  /></span>
+                  <span class="financial-list__copy">
+                    <strong>{{
+                      t('expenses.planning.archivedItems', { count: archivedExpenses.length })
+                    }}</strong>
+                  </span>
+                </div>
+                <q-icon
+                  name="expand_more"
+                  class="expense-plan__chevron"
+                  :class="{ 'expense-plan__chevron--open': expanded }"
+                />
+              </template>
+              <div
+                v-for="item in archivedExpenses"
+                :key="item.id"
+                class="financial-list__row expense-plan__row expense-plan__item"
+                role="button"
+                tabindex="0"
+                @click="edit(item)"
+                @keydown.enter.self="edit(item)"
+                @keydown.space.self.prevent="edit(item)"
+              >
+                <span class="financial-list__copy">
+                  <strong>{{ item.itemName }}</strong>
+                </span>
+                <span aria-hidden="true" />
+                <q-btn
                   v-if="!readOnly"
                   flat
+                  dense
                   no-caps
+                  color="primary"
                   :label="t('expenses.planning.restore')"
                   @click.stop="requestLifecycle(item, 'restoreExpense')"
-              /></q-item-section>
-            </q-item>
-          </q-expansion-item>
+                  @keydown.stop
+                />
+              </div>
+            </q-expansion-item>
+          </div>
+
+          <button
+            v-if="categorySimple && !readOnly"
+            type="button"
+            class="financial-list__add"
+            @click="openConfiguration('breakdown')"
+          >
+            <q-icon name="call_split" /><span>{{ t('expenses.planning.breakdown') }}</span>
+          </button>
+          <button
+            v-else-if="
+              !categorySimple &&
+              !readOnly &&
+              availableSubcategories.length &&
+              !allExpenses.some((item) => item.entryMode === 'simple')
+            "
+            type="button"
+            class="financial-list__add"
+            @click="openConfiguration('', 'add')"
+          >
+            <q-icon name="add" /><span>{{ t('expenses.planning.addSubcategory') }}</span>
+          </button>
         </section>
       </template>
     </main>
@@ -352,7 +431,7 @@
       @saved="refreshConfiguredCategory"
     />
 
-    <q-dialog v-model="expenseDialog" persistent :maximized="$q.screen.lt.sm">
+    <q-dialog v-model="expenseDialog" persistent>
       <ExpenseForm
         v-if="category"
         :category="category"
@@ -458,7 +537,7 @@ import {
 } from '../../functions/shared/expenses/planning.js'
 import { CALENDAR_MONTH_IDS } from '../../functions/shared/core/calendar-months.js'
 import { calculateAnnualExpenseScheduleAmount } from '../../functions/shared/expenses/calculations.js'
-import { EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
+import { financialCategoryColor } from '@/config/chart-theme'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { useFlowPeriod } from '@/composables/useFlowPeriod'
 
@@ -472,7 +551,10 @@ const financialYearsStore = useFinancialYearsStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
-const { period, isMonthly, periodOptions, periodUnit, amount } = useFlowPeriod()
+const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
+const amountHeading = computed(() =>
+  isMonthly.value ? t('expenses.overview.monthlyAmount') : t('expenses.overview.annualAmount'),
+)
 const configurationDialog = ref(false)
 const configurationView = ref('')
 const configurationOperation = ref('')
@@ -510,9 +592,7 @@ const trackerRoute = computed(() => ({
   query: { view: 'record' },
 }))
 const category = computed(() => getExpenseCategory(categoryId.value))
-const categoryColor = computed(
-  () => EXPENSE_CATEGORY_COLORS[categoryId.value] || EXPENSE_CATEGORY_COLORS.other,
-)
+const categoryColor = computed(() => financialCategoryColor('expenses', categoryId.value))
 const categoryConfig = computed(() => expensesStore.config?.categories?.[categoryId.value])
 const workspace = computed(
   () => workspaceStore.workspaces.find((item) => item.id === workspaceId.value) || null,
@@ -733,11 +813,12 @@ function visibleItemName(item, fallback) {
   return item.itemName && !te(item.itemName) ? item.itemName : fallback
 }
 
-// A single generic item adds nothing below the subcategory name; a residual says what it is.
-function singleItemCaption(item) {
+// A single generic item, or one named like its subcategory, adds nothing below the subcategory
+// name; a residual says what it is.
+function singleItemCaption(item, subcategoryName) {
   if (item.isRemainingEstimate) return t('expenses.planning.remaining')
   const name = visibleItemName(item, '')
-  return name.toLowerCase() === 'general' ? '' : name
+  return ['general', subcategoryName.toLowerCase()].includes(name.toLowerCase()) ? '' : name
 }
 
 function itemSummary(count) {
@@ -903,11 +984,6 @@ async function persist(operation) {
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
 
-.touch-icon {
-  min-width: var(--touch-target-min);
-  min-height: var(--touch-target-min);
-}
-
 .expense-category-page {
   @include financial-page;
 }
@@ -916,45 +992,80 @@ async function persist(operation) {
   @include financial-shell(wide);
 }
 
-.state {
-  display: grid;
-  place-items: center;
-  min-height: 50vh;
-  text-align: center;
+@include financial-page-states;
+
+@include financial-context-actions;
+
+// Planning rows (subcategories, expansion headers rendered by QExpansionItem, items and
+// archived) share one grid so amounts, menus and the chevron align across the list.
+// Columns follow the DOM order: copy, chevron, amount, menu (button plus its q-ml-sm gap).
+.expense-plan :deep(.expense-plan__row) {
+  grid-template-columns:
+    minmax(0, 1fr) var(--space-6) auto
+    calc(var(--button-height-sm) + var(--space-2));
 }
 
-@include financial-context-actions(760px);
-
-// The functional Planning layout keeps its Quasar list; the card owns the inline
-// padding so items, expansion headers and copy align without nested surfaces.
-.expense-plan {
-  padding-inline: 0;
+// QItem's hover/focus helper would tint the shared row a second time.
+.expense-plan :deep(.q-focus-helper) {
+  display: none;
 }
 
-.expense-plan__block,
-.expense-plan__actions {
-  margin: 0;
-  padding: var(--space-2) var(--financial-card-padding);
+.expense-plan :deep(.expense-plan__archived) {
+  --financial-list-item-accent: var(--color-copy);
+}
+
+// Groups hold a row and, optionally, its expansion: the divider moves to the group, which
+// already sits inside the list padding.
+.expense-plan__group {
+  position: relative;
+}
+
+.expense-plan__group + .expense-plan__group::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  border-top: 1px solid var(--color-line);
+  content: '';
 }
 
 .expense-plan__menu {
-  min-width: 2rem;
+  display: flex;
+  justify-content: center;
 }
 
-// The shared menu button pulls into the row edge; here a chevron column follows it.
+// The shared menu button pulls into the row edge; here the chevron column follows it.
 .expense-plan__menu .financial-list__menu {
   margin-right: 0;
 }
 
-.expense-plan__add {
-  min-height: var(--touch-target-min);
-  font-size: 0.75rem;
-  font-weight: var(--font-weight-semibold);
+.expense-plan__chevron {
+  justify-self: center;
+  color: var(--color-copy);
+  font-size: 1.25rem;
+  transition: transform 150ms ease;
 }
 
-.expense-plan .q-item,
-.expense-plan :deep(.q-expansion-item__container > .q-item) {
-  min-height: 3.5rem;
-  padding-inline: var(--financial-card-padding);
+.expense-plan__chevron--open {
+  transform: rotate(180deg);
+}
+
+// Items sit below their subcategory, aligned with its copy column.
+.expense-plan .expense-plan__item {
+  min-height: var(--touch-target-min);
+  padding-block: var(--space-2);
+  padding-left: calc(
+    var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3)
+  );
+}
+
+.expense-plan .expense-plan__item::before {
+  position: absolute;
+  top: 0;
+  right: var(--financial-list-padding);
+  left: calc(var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3));
+  border-top: 1px solid var(--color-line);
+  content: '';
 }
 </style>

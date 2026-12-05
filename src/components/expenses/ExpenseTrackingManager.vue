@@ -2,7 +2,6 @@
   <q-dialog
     :model-value="modelValue"
     persistent
-    :maximized="$q.screen.lt.sm"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <ExpenseBreakdownDialog

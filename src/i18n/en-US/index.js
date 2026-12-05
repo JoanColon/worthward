@@ -2186,7 +2186,7 @@ export default {
         'Choose the expenses that are part of your life. You can add estimates and detail later.',
       addCategoriesTitle: 'Add categories',
       addCategoriesCopy: 'Choose one or more categories to add to your expense plan.',
-      addCategoriesAction: 'Add selected categories',
+      addCategoriesAction: 'Add categories',
       addCategory: 'Add category',
       addSubcategory: 'Add subcategory',
       selectSubcategories: 'Choose subcategories',

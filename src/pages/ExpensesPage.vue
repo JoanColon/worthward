@@ -1,13 +1,13 @@
 <template>
   <q-page class="expenses-page">
     <main class="expenses-shell">
-      <div v-if="pageLoading" class="state">
+      <div v-if="pageLoading" class="loading-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('expenses.loading') }}</span>
       </div>
 
-      <section v-else-if="expensesStore.error || financialYearError" class="state">
-        <q-icon name="cloud_off" size="2rem" />
+      <section v-else-if="expensesStore.error || financialYearError" class="error-state">
+        <q-icon name="cloud_off" />
         <h1>{{ t('expenses.errors.loadTitle') }}</h1>
         <p>{{ t('expenses.errors.load') }}</p>
         <q-btn
@@ -28,21 +28,13 @@
 
       <template v-else>
         <AppPageHeader
-          inline-actions
           :title="t('expenses.title')"
           :back-label="t('navigation.backToWorkspaceHome')"
           :back-to="workspaceHomeRoute"
         >
           <template #actions>
-            <q-btn
-              outline
-              no-caps
-              icon="tune"
-              :label="t('expenseTracker.manage.title')"
-              @click="manageTracking = true"
-            />
-            <nav class="context-actions header-actions" :aria-label="t('expenses.overview.tools')">
-              <router-link :to="trackerRoute" class="tracker-chip">
+            <nav class="context-actions" :aria-label="t('expenses.overview.tools')">
+              <router-link :to="trackerRoute">
                 <q-icon name="receipt_long" />
                 <strong>{{ t('expenses.overview.tracker') }}</strong>
               </router-link>
@@ -149,17 +141,15 @@
             </div>
           </div>
 
-          <div v-if="!readOnly" class="financial-list__footer">
-            <q-btn
-              flat
-              no-caps
-              icon="tune"
-              color="primary"
-              :label="t('expenses.planning.addCategory')"
-              :loading="loadingCategoryEditor"
-              @click="openCategoryEditor"
-            />
-          </div>
+          <button
+            v-if="!readOnly"
+            type="button"
+            class="financial-list__add"
+            :disabled="loadingCategoryEditor"
+            @click="openCategoryEditor"
+          >
+            <q-icon name="add" /><span>{{ t('expenses.planning.addCategory') }}</span>
+          </button>
         </section>
       </template>
     </main>
@@ -223,19 +213,11 @@
       :loading="saving"
       @confirm="deleteCategory"
     />
-    <ExpenseTrackingManager
-      v-if="manageTracking"
-      v-model="manageTracking"
-      :workspace-id="workspaceId"
-      :members="members"
-    />
   </q-page>
 </template>
 
 <script setup>
-import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager.vue'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
-const manageTracking = ref(false)
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -252,7 +234,7 @@ import {
 } from '../../functions/shared/expenses/planning.js'
 import { expenseCategories } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
-import { CHART_COLORS, EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
+import { CHART_COLORS, financialCategoryColor } from '@/config/chart-theme'
 import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
@@ -359,7 +341,7 @@ const breakdownEntries = computed(() => {
       id: category.id,
       name: t(category.nameKey),
       value: categoryAnnualValue(category.id),
-      color: EXPENSE_CATEGORY_COLORS[category.id] || EXPENSE_CATEGORY_COLORS.other,
+      color: expenseCategoryColor(category.id),
     }))
     .filter(({ value }) => value > 0)
   const categorizedTotal = entries.reduce((sum, entry) => sum + entry.value, 0)
@@ -380,7 +362,7 @@ const breakdownEntries = computed(() => {
 })
 
 function expenseCategoryColor(categoryId) {
-  return EXPENSE_CATEGORY_COLORS[categoryId] || EXPENSE_CATEGORY_COLORS.other
+  return financialCategoryColor('expenses', categoryId)
 }
 const pageLoading = computed(
   () =>
@@ -541,17 +523,7 @@ async function runSaving(operation) {
   @include financial-shell(wide);
 }
 
-.state {
-  display: grid;
-  place-items: center;
-  min-height: 50vh;
-  text-align: center;
-}
-
-.state h1,
-.state p {
-  margin: 0.35rem;
-}
+@include financial-page-states;
 
 @include financial-context-actions;
 

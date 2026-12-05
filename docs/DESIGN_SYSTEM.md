@@ -149,6 +149,8 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
   jerarquía de cards.
 - `AppConfirmDialog`: confirmación, sizing, cancelar/cerrar y loading.
 - `AppFormDialog`: card, form, body scrollable y footer de acciones; el dominio conserva estado.
+  `subtitle` muestra el contexto bajo el título (`app-card-subtitle`) y el slot `leading` aloja una
+  acción previa al título, como volver en una navegación interna.
 - `AppPeriodSwitch`: selector segmentado; no sustituye navegación con tabs. `size="large"` es el
   selector Annual / Monthly aprobado en Home y el único usado en Income, Expenses y sus categorías.
 - `AppEmptyState`: estado vacío y acción contextual.
@@ -171,6 +173,14 @@ acción Cancel que corresponda. En formularios usa `AppFormDialog`: header y foo
 el body asume el scroll y la altura sigue el viewport visual para que el teclado móvil no tape los
 campos enfocados ni las acciones. Los diálogos específicos que no usen ese componente deben conservar
 la misma estructura y respetar `--app-visual-viewport-height`.
+
+`AppFormDialog` no se maximiza en mobile: se abre como card adaptada al viewport (`100vw - 1rem`), igual
+que IncomeForm. Quasar limita los diálogos no maximizados a `max-width: 560px`, de modo que la prop
+`width` solo reduce por debajo de ese límite; los formularios deben caber en él. El footer agrupa a la
+izquierda las acciones secundarias o destructivas (Delete en IncomeForm); cuando hay más de una, se
+agrupan en el menú contextual `more_vert` de las filas para no partir el footer. Cancel es `outline` y
+las acciones principales van en `.primary-actions`. Los avisos neutros dentro de formularios (modelo
+vinculado, calendario pendiente) usan el mixin `form-notice`.
 
 ## Gráficos
 
@@ -236,11 +246,27 @@ edición de categorías centrada. Cada fila conserva navegación, quick edit, me
 Las páginas de nivel 2 de Assets, Liabilities e Income usan la misma `.financial-list` sin título,
 con iconos redondos (`financial-list__icon--round`) y la acción de añadir como última fila
 (`financial-list__add`). Los estados de carga/error comparten el mixin `financial-page-states`.
-Expenses nivel 2 conserva el layout de consulta de Planning dentro de una `.financial-list` que
-asume el padding horizontal. La configuración se abre en un único `QDialog` con navegación interna,
-borrador común y footer estable; no se encadenan diálogos. Las subcategorías con varios ítems usan la
-misma fila que las de un solo ítem: recuento de ítems como subtítulo e importe con unidad a la derecha,
-más el chevron de expansión.
+
+Expenses nivel 1 sustituye "Edit categories" por "Add category" como `financial-list__add` (icono
+`add`, alineado a la izquierda). Su cabecera solo contiene el chip Tracker; Manage tracking se abre
+desde los menús de subcategoría y desde Tracker.
+
+Expenses nivel 2 conserva la estructura funcional de Planning (subcategorías, ítems, expansiones,
+residuales, archivados y menús) sobre las clases de `.financial-list`: cabecera de columnas
+("Subcategory" / periodo, sin unidad bajo cada importe), iconos redondos con el acento de la
+categoría, `financial-list__copy`/`__amount` y "Add subcategory" o "Break down expenses" como
+`financial-list__add`. Todas las filas comparten una rejilla (copy, importe, menú, chevron) para
+alinear importes; los ítems de una subcategoría se sangran hasta la columna de texto. El subtítulo de
+una fila de un solo ítem se omite si repite el nombre de la subcategoría o es "General". La
+configuración se abre en un único `QDialog` con navegación interna, borrador común y footer estable;
+no se encadenan diálogos. Dentro del configurador las subcategorías son filas con divisores (sin
+cajas), los campos de estimación usan la geometría de `financial-dialog-field` y los totales muestran
+el importe anual como valor principal y "Monthly average" como contexto secundario. El desglose en
+ítems es inline: cada subcategoría seleccionada se expande en acordeón (una abierta a la vez, mismo
+chevron que el nivel 2) con sus ítems, el "Remaining estimate" y dos acciones distintas: "Break down
+into items" / "Continue breakdown" (consume la estimación de la subcategoría) y "Add item" (suma).
+Plegar no descarta el borrador; ExpenseForm es la única vista interna y al volver restaura la
+subcategoría abierta y el scroll. No existe vista de ítems separada ni botón Done.
 
 Objetivos táctiles: filas, menús, quick edit y acciones de lista tienen 44 px. El selector de
 periodo reproduce el de Home (40 px de alto total).

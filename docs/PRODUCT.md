@@ -89,7 +89,8 @@ estimación rápida puede desglosarse en subcategorías y, opcionalmente, en ít
 borrador. No bloquea los demás módulos. Planning distingue las estimaciones vigentes de los importes
 aplicados del año; véase [la especificación de Expenses](redesign/expenses/PRODUCT_SPEC.md).
 
-Manage tracking centraliza la activación selectiva desde Expenses, Planning y Tracker. Reutiliza el
+Manage tracking centraliza la activación selectiva desde los menús de subcategoría de Planning y
+desde Tracker. Reutiliza el
 breakdown cuando hay una estimación simple y permite General con cualquier importe numérico, incluido
 cero. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y revisiones.
 El registro diario selecciona automáticamente un único ítem elegible; el histórico permite corregir

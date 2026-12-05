@@ -1,26 +1,19 @@
 <template>
   <AppFormDialog
     :title="formTitle"
+    :subtitle="showsSubcategorySelect ? '' : contextSubtitle"
     :cancel-label="t('common.cancel')"
-    width="34rem"
+    width="42rem"
     :disabled="saving"
     @submit="submit"
     @cancel="requestCancel"
   >
-    <template #title>
-      <div class="form-title">
-        <h2>{{ formTitle }}</h2>
-        <small v-if="!showsSubcategorySelect && contextSubtitle" class="app-caption">{{
-          contextSubtitle
-        }}</small>
-      </div>
-    </template>
-    <q-tabs v-model="tab" dense align="left" no-caps class="q-mb-md">
+    <q-tabs v-model="tab" dense align="left" no-caps class="form-tabs">
       <q-tab name="overview" :label="t('expenses.planning.overviewTab')" />
       <q-tab name="monthly" :label="t('expenses.planning.monthlyTab')" />
       <q-tab name="settings" :label="t('expenses.planning.settingsTab')" />
     </q-tabs>
-    <p v-if="warning" class="app-body" role="note">{{ warning }}</p>
+    <p v-if="warning" class="app-body form-copy" role="note">{{ warning }}</p>
     <fieldset :disabled="formLocked" :inert="formLocked || undefined" class="financial-fields">
       <div v-show="tab === 'overview'">
         <div v-if="showsSubcategorySelect" class="dialog-field">
@@ -104,16 +97,20 @@
         </div>
 
         <div class="annual-summary" aria-live="polite">
-          <span><q-icon name="calendar_month" /> {{ t('expenses.form.annualExpectedCost') }}</span>
-          <strong>{{ formatCurrency(annualExpectedCost) }} / {{ t('dashboard.year') }}</strong>
+          <span class="app-caption"
+            ><q-icon name="calendar_month" /> {{ t('expenses.form.annualExpectedCost') }}</span
+          >
+          <strong class="app-row-value"
+            >{{ formatCurrency(annualExpectedCost) }} / {{ t('dashboard.year') }}</strong
+          >
         </div>
-        <p v-if="siblingExpenses.length && !expense" class="app-body" aria-live="polite">
+        <p v-if="siblingExpenses.length && !expense" class="app-body form-copy" aria-live="polite">
           {{
             t('expenses.planning.newGroupTotal', { amount: formatCurrency(projectedGroupTotal) })
           }}
         </p>
 
-        <div v-if="isIrregular" class="irregular-schedule-notice" aria-live="polite">
+        <div v-if="isIrregular" class="form-notice" aria-live="polite">
           <q-icon :name="irregularScheduleValid ? 'check_circle' : 'info'" />
           <div>
             <strong>{{ t('expenses.form.fillMonthlySchedule') }}</strong>
@@ -128,8 +125,8 @@
           </div>
         </div>
 
-        <div v-if="managedByMortgage" class="linked-mortgage-notice">
-          <q-icon name="account_balance" color="primary" size="1.4rem" />
+        <div v-if="managedByMortgage" class="form-notice">
+          <q-icon name="account_balance" />
           <div>
             <strong>{{ t('expenses.form.managedByMortgage') }}</strong>
             <span>{{
@@ -139,33 +136,16 @@
         </div>
       </div>
 
-      <div v-if="members.length > 1" v-show="tab === 'settings'" class="ownership-section">
-        <h3>{{ t('expenses.ownership.label') }}</h3>
-        <OwnershipEditor
-          v-model="ownership"
-          :members="members"
-          hide-label
-          @validity="ownershipValid = $event"
-        />
-      </div>
-
-      <q-expansion-item
-        v-if="monthlyAmounts"
-        v-show="tab === 'monthly'"
-        v-model="scheduleOpen"
-        icon="calendar_month"
-        :label="t('expenses.form.monthlySchedule')"
-        :caption="monthlyScheduleSummary"
-        class="form-expansion monthly-schedule-section"
-      >
-        <p class="app-caption">{{ t('expenses.planning.historyKept') }}</p>
+      <section v-if="monthlyAmounts" v-show="tab === 'monthly'" class="form-section">
+        <p class="app-row-title form-section__title">{{ monthlyScheduleSummary }}</p>
+        <p class="app-caption form-copy">{{ t('expenses.planning.historyKept') }}</p>
         <q-markup-table flat bordered dense class="monthly-schedule">
           <thead>
             <tr>
-              <th class="text-left">{{ t('income.form.month') }}</th>
-              <th class="text-right">{{ t('expenses.form.modelAmount') }}</th>
-              <th class="text-right">{{ t('expenses.form.actualAmount') }}</th>
-              <th class="text-right">{{ t('expenses.planning.applied') }}</th>
+              <th class="text-left app-table-header">{{ t('income.form.month') }}</th>
+              <th class="text-right app-table-header">{{ t('expenses.form.modelAmount') }}</th>
+              <th class="text-right app-table-header">{{ t('expenses.form.actualAmount') }}</th>
+              <th class="text-right app-table-header">{{ t('expenses.planning.applied') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -208,10 +188,10 @@
                   </q-popup-edit>
                 </q-btn>
               </td>
-              <td class="text-right actual-amount">
+              <td class="text-right secondary-amount">
                 {{ actualAmount(month) == null ? '—' : formatCurrency(actualAmount(month)) }}
               </td>
-              <td class="text-right">
+              <td class="text-right secondary-amount">
                 {{
                   financialYearMonthExpense(month)?.effective == null
                     ? '—'
@@ -221,17 +201,10 @@
             </tr>
           </tbody>
         </q-markup-table>
-      </q-expansion-item>
+      </section>
 
-      <q-expansion-item
-        v-show="tab === 'settings'"
-        v-model="moreOptionsOpen"
-        icon="tune"
-        :label="t('expenses.form.moreOptions')"
-        :caption="moreOptionsSummary"
-        class="form-expansion more-options"
-      >
-        <div class="more-options-fields">
+      <section v-show="tab === 'settings'" class="form-section">
+        <div class="form-stack">
           <div class="dialog-field">
             <label>{{ t('expenses.form.variability') }}</label>
             <q-select
@@ -285,37 +258,62 @@
             />
           </div>
         </div>
-      </q-expansion-item>
+
+        <div v-if="members.length > 1" class="ownership-section">
+          <h3 class="app-row-title">{{ t('expenses.ownership.label') }}</h3>
+          <OwnershipEditor
+            v-model="ownership"
+            :members="members"
+            hide-label
+            @validity="ownershipValid = $event"
+          />
+        </div>
+
+        <p v-if="showsLifecycleActions" class="app-caption lifecycle-note">
+          {{
+            t(expense.archived ? 'expenses.planning.restoreCopy' : 'expenses.planning.archiveCopy')
+          }}
+          {{ t('expenses.planning.deleteHint') }}
+        </p>
+      </section>
     </fieldset>
-    <div
-      v-if="expense && !readOnly && !draftMode && tab === 'settings'"
-      class="q-mt-lg row q-gutter-sm"
-    >
-      <p class="app-body full-width">
-        {{
-          t(expense.archived ? 'expenses.planning.restoreCopy' : 'expenses.planning.archiveCopy')
-        }}
-      </p>
-      <q-btn
-        flat
-        no-caps
-        :icon="expense.archived ? 'unarchive' : 'archive'"
-        :label="t(expense.archived ? 'expenses.planning.restore' : 'expenses.planning.archive')"
-        :disable="Boolean(expense.liabilityId) || saving"
-        @click="$emit(expense.archived ? 'restore' : 'archive')"
-      />
-      <q-btn
-        flat
-        no-caps
-        color="negative"
-        icon="delete_outline"
-        :label="t('common.delete')"
-        :disable="Boolean(expense.liabilityId) || saving"
-        @click="$emit('delete')"
-      />
-      <p class="app-caption full-width">{{ t('expenses.planning.deleteHint') }}</p>
-    </div>
     <template #actions>
+      <q-btn
+        v-if="showsLifecycleActions"
+        flat
+        round
+        icon="more_vert"
+        :aria-label="t('common.moreActions', { name: formTitle })"
+        :disable="saving"
+      >
+        <q-menu>
+          <q-list dense>
+            <q-item
+              clickable
+              v-close-popup
+              :disable="Boolean(expense.liabilityId)"
+              @click="$emit(expense.archived ? 'restore' : 'archive')"
+            >
+              <q-item-section avatar
+                ><q-icon :name="expense.archived ? 'unarchive' : 'archive'"
+              /></q-item-section>
+              <q-item-section>{{
+                t(expense.archived ? 'expenses.planning.restore' : 'expenses.planning.archive')
+              }}</q-item-section>
+            </q-item>
+            <q-item
+              clickable
+              v-close-popup
+              class="text-negative"
+              :disable="Boolean(expense.liabilityId)"
+              @click="$emit('delete')"
+            >
+              <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
+              <q-item-section>{{ t('common.delete') }}</q-item-section>
+            </q-item>
+          </q-list>
+        </q-menu>
+      </q-btn>
       <div class="primary-actions">
         <q-btn
           outline
@@ -434,6 +432,11 @@ const contextSubtitle = computed(() => {
   if (props.expense?.isRemainingEstimate) parts.push(t('expenses.planning.remaining'))
   return parts.filter(Boolean).join(' · ')
 })
+// Archive/Restore and Delete live at the footer start, as Delete does in IncomeForm; grouped in
+// the shared row menu because both labels do not fit next to Cancel and Save (560 px dialog).
+const showsLifecycleActions = computed(
+  () => Boolean(props.expense) && !props.readOnly && !props.draftMode,
+)
 const formLocked = computed(
   () => props.readOnly || props.saving || props.expense?.archived === true,
 )
@@ -449,8 +452,6 @@ const necessity = ref(null)
 const ownership = ref(createEqualMemberOwnership(props.members.map((member) => member.id)))
 const ownershipValid = ref(true)
 const monthlyAmounts = ref(null)
-const scheduleOpen = ref(false)
-const moreOptionsOpen = ref(false)
 let seeding = false
 let necessityChosen = false
 // Snapshot of the seeded fields: Cancel/X only ask for confirmation when it differs.
@@ -558,13 +559,6 @@ const monthlyScheduleSummary = computed(() => {
   }
   return t(`expenses.form.scheduleSummaries.${frequency.value}`)
 })
-const moreOptionsSummary = computed(() =>
-  [
-    ...(necessity.value ? [t(`expenses.necessities.${necessity.value}`)] : []),
-    t(`expenses.variabilities.${variability.value}`),
-    t(`expenses.recurrences.${recurrence.value}`),
-  ].join(' · '),
-)
 const formValid = computed(
   () =>
     EXPENSE_NECESSITIES.includes(necessity.value) &&
@@ -594,7 +588,6 @@ watch(
       startMonth.value = 'january'
       seeding = false
     }
-    if (nextFrequency === 'irregular') scheduleOpen.value = true
   },
   { flush: 'sync' },
 )
@@ -602,8 +595,6 @@ watch(() => [props.expense, props.defaults], seed, { immediate: true, deep: true
 
 function seed() {
   seeding = true
-  scheduleOpen.value = true
-  moreOptionsOpen.value = true
   tab.value = 'overview'
   const initial = props.expense || props.defaults || {}
   subcategoryId.value = initial.subcategoryId || subcategoryOptions.value[0]?.value || null
@@ -637,7 +628,6 @@ function seed() {
     ownership.value,
     props.members.map((member) => member.id),
   )
-  scheduleOpen.value = true
   seeding = false
   initialState.value = formState()
 }
@@ -718,9 +708,9 @@ function applySuggestion(value) {
 
 function submit() {
   if (props.readOnly || props.expense?.archived) return
+  // Reveal the tab that holds the first invalid section.
   if (!irregularScheduleValid.value) tab.value = 'monthly'
-  if (!normalizedAttributes.value) moreOptionsOpen.value = true
-  if (!irregularScheduleValid.value) scheduleOpen.value = true
+  else if (!normalizedAttributes.value) tab.value = 'settings'
   if (!formValid.value) return
   emit('save', {
     categoryId: props.category.id,
@@ -738,59 +728,39 @@ function submit() {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
+@use '@/css/foundation/breakpoints' as bp;
 
-.form-title h2 {
-  padding-right: 2.75rem;
-}
-
-.form-title small {
-  display: block;
-  margin-top: var(--space-1);
-  padding-right: 2.75rem;
+.form-tabs {
+  margin-bottom: var(--space-4);
 }
 
 .financial-fields {
-  border: 0;
-  padding: 0;
-  margin: 0;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .dialog-field {
   @include financial-dialog-field;
 }
 
-.field-hint {
-  @include financial-dialog-hint;
+.form-copy {
+  margin: 0 0 var(--space-3);
 }
 
-.linked-mortgage-notice {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.9rem 1rem;
-  margin-bottom: 1rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-soft);
-}
-
-.linked-mortgage-notice div {
+.form-grid,
+.form-stack {
   display: grid;
-  gap: 0.2rem;
-}
-
-.linked-mortgage-notice span {
-  color: var(--color-copy);
+  gap: var(--space-3);
 }
 
 .form-grid {
-  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
 }
 
-.form-grid .dialog-field {
+.form-grid .dialog-field,
+.form-stack .dialog-field {
   margin-bottom: 0;
 }
 
@@ -798,113 +768,45 @@ function submit() {
   grid-column: 1 / -1;
 }
 
+// Neutral summary: an expense estimate never borrows the Income/Assets palette.
 .annual-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin: 0.85rem 0 0;
-  padding: 0.75rem 0.9rem;
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  background: linear-gradient(90deg, var(--color-blue-soft), var(--color-green-soft));
-  color: var(--color-ink);
-  font-size: 0.78rem;
+  background: var(--color-surface-soft);
 }
 
-.annual-summary span {
+.annual-summary .app-caption {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--space-2);
 }
 
-.annual-summary .q-icon {
-  color: var(--color-success-dark);
-  font-size: 1rem;
-}
-
-.annual-summary strong {
-  flex: 0 0 auto;
-  color: var(--color-ink);
-  font-size: 0.86rem;
+.annual-summary .app-row-value {
   white-space: nowrap;
 }
 
-.irregular-schedule-notice {
-  display: flex;
-  gap: 0.65rem;
-  align-items: flex-start;
-  margin-top: 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-blue-soft);
-  color: var(--color-ink);
+.form-notice {
+  @include form-notice;
+  margin-bottom: var(--space-3);
 }
 
-.irregular-schedule-notice .q-icon {
-  margin-top: 0.1rem;
-  color: var(--q-primary);
-  font-size: 1.1rem;
-}
-
-.irregular-schedule-notice div {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.irregular-schedule-notice strong {
-  font-size: 0.78rem;
-}
-
-.irregular-schedule-notice span {
-  color: var(--color-copy);
-  font-size: 0.7rem;
-}
-
-.form-expansion {
-  margin-top: 0.75rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  overflow: hidden;
-}
-
-.form-expansion :deep(.q-expansion-item__content) {
-  padding: 0 1rem 1rem;
-}
-
-.form-expansion :deep(.q-item) {
-  min-height: 3.75rem;
-  padding: 0.65rem 0.9rem;
-  color: var(--color-ink);
-}
-
-.form-expansion :deep(.q-item__label) {
-  font-size: 0.84rem;
-  font-weight: var(--font-weight-bold);
-}
-
-.form-expansion :deep(.q-item__label--caption) {
-  margin-top: 0.1rem;
-  color: var(--color-copy);
-  font-size: 0.68rem;
-  font-weight: 400;
+.form-section__title {
+  margin: 0 0 var(--space-1);
 }
 
 .monthly-schedule {
-  margin-top: 0.25rem;
   overflow: visible;
-}
-
-.monthly-schedule th {
-  color: var(--color-copy);
-  font-size: 0.72rem;
-  font-weight: var(--font-weight-semibold);
 }
 
 .monthly-schedule td {
   color: var(--color-ink);
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .model-amount-cell {
@@ -922,33 +824,24 @@ function submit() {
   justify-content: flex-end;
 }
 
-.actual-amount {
+.monthly-schedule .secondary-amount {
   width: 7rem;
-  color: var(--color-copy) !important;
-  font-weight: var(--font-weight-semibold);
-}
-
-.more-options-fields {
-  display: grid;
-  gap: 0.85rem;
-}
-
-.more-options-fields .dialog-field {
-  margin-bottom: 0;
+  color: var(--color-copy);
 }
 
 .ownership-section {
-  margin-top: 1.15rem;
+  margin-top: var(--space-5);
 }
 
 .ownership-section h3 {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
-  line-height: 1.2;
-  white-space: nowrap;
+  margin: 0 0 var(--space-3);
 }
 
-@media (max-width: 599px) {
+.lifecycle-note {
+  margin: var(--space-5) 0 0;
+}
+
+@media (max-width: bp.$xs-max) {
   .form-grid {
     grid-template-columns: 1fr;
   }
@@ -956,16 +849,11 @@ function submit() {
   .annual-summary {
     align-items: flex-start;
     flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .form-expansion :deep(.q-expansion-item__content) {
-    padding-right: 0.5rem;
-    padding-left: 0.5rem;
+    gap: var(--space-1);
   }
 
   .model-amount-cell,
-  .actual-amount {
+  .monthly-schedule .secondary-amount {
     width: auto;
   }
 

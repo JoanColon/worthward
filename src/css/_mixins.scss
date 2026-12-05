@@ -218,88 +218,6 @@
   }
 }
 
-@mixin financial-dialog-layout {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
-
-  @media (max-width: 599px) {
-    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
-  }
-}
-
-@mixin financial-dialog-header {
-  position: relative;
-  flex: 0 0 auto;
-  padding: 1.5rem 1.75rem 0.85rem;
-
-  h2 {
-    margin: 0;
-    padding-right: 2.75rem;
-    color: var(--color-ink);
-    font-size: 2rem;
-    line-height: 1.1;
-    letter-spacing: -0.04em;
-  }
-
-  @media (max-width: 599px) {
-    padding: 1.15rem 1rem 0.65rem;
-
-    h2 {
-      font-size: 1.55rem;
-    }
-  }
-}
-
-@mixin financial-dialog-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0.75rem 1.75rem 1.5rem;
-  overflow-y: auto;
-
-  @media (max-width: 599px) {
-    padding: 0.6rem 1rem 1rem;
-  }
-}
-
-@mixin financial-dialog-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 4.75rem;
-  padding: 0.85rem 1.75rem;
-  border-top: 1px solid var(--color-line);
-  background: var(--color-surface);
-
-  .primary-actions {
-    display: flex;
-    gap: 0.75rem;
-    margin-left: auto;
-  }
-
-  .primary-actions .q-btn {
-    min-width: 6rem;
-    min-height: var(--button-height-md);
-  }
-
-  @media (max-width: 599px) {
-    min-height: 4rem;
-    padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
-
-    .primary-actions {
-      gap: 0.5rem;
-    }
-
-    .primary-actions .q-btn {
-      min-width: 4.75rem;
-      min-height: var(--button-height-md);
-    }
-  }
-}
-
 @mixin financial-dialog-field {
   display: grid;
   gap: 0.4rem;
@@ -342,10 +260,38 @@
   }
 }
 
-@mixin financial-dialog-hint {
-  margin: -0.1rem 0 0;
-  color: var(--color-copy);
-  font-size: 0.78rem;
+// Neutral notice inside a form: linked models, schedule requirements and read-only context.
+@mixin form-notice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+  color: var(--color-ink);
+
+  > .q-icon {
+    flex: 0 0 auto;
+    color: var(--color-copy);
+    font-size: 1.25rem;
+  }
+
+  div {
+    display: grid;
+    gap: 0.125rem;
+  }
+
+  strong {
+    font-size: var(--font-size-row-title);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  span,
+  small {
+    color: var(--color-copy);
+    font-size: var(--font-size-caption);
+  }
 }
 
 @mixin financial-simple-dialog($width: 32rem) {
@@ -591,7 +537,8 @@
   }
 }
 
-@mixin financial-context-actions($mobile-breakpoint: 749px) {
+// Expenses header shortcut (Tracker chip), approved as a divergence of level 1 and 2.
+@mixin financial-context-actions {
   .context-actions {
     display: flex;
     gap: var(--space-3);
@@ -630,12 +577,6 @@
 
   .context-actions a:focus-visible {
     @include focus-ring;
-  }
-
-  @media (max-width: $mobile-breakpoint) {
-    .header-actions {
-      width: auto;
-    }
   }
 }
 

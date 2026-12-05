@@ -83,7 +83,7 @@ function toggle(categoryId) {
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
 
-@include category-setup($choice-min-height: 6rem, $dialog: true, $mobile-choice-min-height: 5.5rem);
+@include category-setup($dialog: true);
 
 .category-icon {
   background: var(--color-red-soft);

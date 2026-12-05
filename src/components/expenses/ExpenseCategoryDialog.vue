@@ -1,10 +1,5 @@
 <template>
-  <q-dialog
-    :model-value="modelValue"
-    persistent
-    :maximized="$q.screen.lt.sm"
-    @update:model-value="!$event && requestClose()"
-  >
+  <q-dialog :model-value="modelValue" persistent @update:model-value="!$event && requestClose()">
     <ExpenseForm
       v-if="view === 'form' && editingItem"
       :category="category"
@@ -31,245 +26,268 @@
       width="32rem"
       @cancel="cancelDiscard"
     >
-      <p class="app-body">{{ t('expenses.planning.discardCopy') }}</p>
+      <p class="app-body discard-copy">{{ t('expenses.planning.discardCopy') }}</p>
       <template #actions>
-        <q-btn flat no-caps :label="t('common.cancel')" @click="cancelDiscard" />
-        <q-btn
-          unelevated
-          no-caps
-          color="negative"
-          :label="t('expenses.planning.discardAction')"
-          @click="close"
-        />
+        <div class="primary-actions">
+          <q-btn outline no-caps :label="t('common.cancel')" @click="cancelDiscard" />
+          <q-btn
+            unelevated
+            no-caps
+            color="negative"
+            :label="t('expenses.planning.discardAction')"
+            @click="close"
+          />
+        </div>
       </template>
     </AppFormDialog>
 
     <AppFormDialog
       v-else-if="category"
       :title="panelTitle"
+      :subtitle="panelContext"
       :cancel-label="t('common.cancel')"
       width="42rem"
       :disabled="saving"
       @cancel="requestClose"
       @submit="submit"
     >
-      <template #title>
-        <div class="dialog-title">
-          <q-btn
-            v-if="view !== rootView || canReturnToSimple"
-            flat
-            round
-            dense
-            icon="arrow_back"
-            class="touch-icon"
-            :aria-label="t('common.back')"
-            :disable="saving"
-            @click="back"
-          />
-          <q-icon :name="panelIcon" />
-          <div>
-            <h2>{{ panelTitle }}</h2>
-            <small v-if="panelContext" class="app-caption">{{ panelContext }}</small>
-          </div>
-        </div>
+      <template v-if="canReturnToSimple" #leading>
+        <q-btn
+          flat
+          round
+          icon="arrow_back"
+          :aria-label="t('common.back')"
+          :disable="saving"
+          @click="back"
+        />
       </template>
 
-      <template #default>
-        <template v-if="view === 'simple' && simpleItem">
-          <h3 class="app-section-title">{{ t('expenses.simpleTotal') }}</h3>
-          <ExpenseEstimateInput
-            :model-value="simpleItem"
-            :disabled="saving || readOnly"
-            @update:model-value="replaceItem(simpleItem, $event)"
-            @edit="openForm(simpleItem, 'simple')"
-          />
-          <q-separator class="q-my-md" />
+      <template v-if="view === 'simple' && simpleItem">
+        <h3 class="app-section-label config-label">{{ t('expenses.simpleTotal') }}</h3>
+        <ExpenseEstimateInput
+          :model-value="simpleItem"
+          :disabled="saving || readOnly"
+          @update:model-value="replaceItem(simpleItem, $event)"
+          @edit="openForm(simpleItem, 'simple')"
+        />
+        <div class="config-secondary-action">
           <q-btn
-            outline
+            flat
             no-caps
             color="primary"
-            icon-right="chevron_right"
-            class="full-width"
+            icon="call_split"
             :disable="readOnly"
             :label="t('expenses.planning.breakdown')"
             @click="beginCategoryBreakdown"
           />
-        </template>
+        </div>
+      </template>
 
-        <template v-else-if="view === 'breakdown'">
-          <h3 class="app-section-title">{{ t('expenses.planning.selectSubcategories') }}</h3>
-          <div class="subcategory-list">
-            <article
-              v-for="subcategory in visibleSubcategories"
-              :key="subcategory.id"
-              class="subcategory-row"
-              :class="{ selected: subcategorySelected(subcategory.id) }"
-            >
-              <div class="subcategory-heading">
-                <q-checkbox
-                  :model-value="subcategorySelected(subcategory.id)"
-                  :disable="saving || persistedSubcategory(subcategory.id)"
-                  :label="t(subcategory.nameKey)"
-                  @update:model-value="toggleSubcategory(subcategory, $event)"
-                />
-              </div>
-              <template v-if="subcategorySelected(subcategory.id)">
-                <ExpenseEstimateInput
-                  v-if="quickItem(subcategory.id)"
-                  :model-value="quickItem(subcategory.id)"
-                  :disabled="saving || readOnly"
-                  @update:model-value="replaceItem(quickItem(subcategory.id), $event)"
-                  @edit="openForm(quickItem(subcategory.id), 'general')"
-                />
-                <div v-else class="subcategory-total">
-                  <span class="app-caption">{{
-                    itemSummary(rowItems(subcategory.id).length)
-                  }}</span>
-                  <strong>{{ formatCurrency(subcategoryTotal(subcategory.id)) }}</strong>
-                </div>
-                <q-btn
-                  v-if="canBreakDownSubcategory(subcategory.id)"
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  icon-right="chevron_right"
-                  :label="t('expenses.planning.breakdownIntoItems')"
-                  @click="openItems(subcategory.id, true)"
-                />
-                <q-btn
-                  v-else
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  icon-right="chevron_right"
-                  :label="t('expenses.planning.itemsTitle')"
-                  @click="openItems(subcategory.id, false)"
-                />
-              </template>
-            </article>
-          </div>
-          <template v-if="operation === 'continue' && residualSource">
-            <dl class="breakdown-summary">
-              <div>
-                <dt class="app-caption">{{ t('expenses.planning.original') }}</dt>
-                <dd>
-                  {{ formatCurrency(itemAnnual(residualSource)) }} / {{ t('dashboard.year') }}
-                </dd>
-              </div>
-              <div>
-                <dt class="app-caption">{{ t('expenses.planning.allocated') }}</dt>
-                <dd>
-                  {{ formatCurrency(continuePreview?.annual.allocated || 0) }} /
-                  {{ t('dashboard.year') }}
-                </dd>
-              </div>
-              <div>
-                <dt class="app-caption">{{ t('expenses.planning.remaining') }}</dt>
-                <dd>{{ formatCurrency(unallocatedAnnual) }} / {{ t('dashboard.year') }}</dd>
-              </div>
-            </dl>
-            <p v-if="continuePreview" class="app-caption">
-              {{ t('expenses.planning.historyKept') }}
-              {{
-                continuePreview.annual.delta > 0
-                  ? t('expenses.planning.increase', {
-                      amount: formatCurrency(continuePreview.annual.delta),
-                    })
-                  : t('expenses.planning.unchanged')
-              }}
-            </p>
+      <template v-else-if="view === 'breakdown'">
+        <h3 ref="breakdownStart" class="app-section-label config-label">
+          {{ t('expenses.planning.selectSubcategories') }}
+        </h3>
+        <div class="config-list">
+          <article
+            v-for="subcategory in visibleSubcategories"
+            :key="subcategory.id"
+            class="config-row"
+          >
             <q-checkbox
-              v-if="continuePreview?.annual.delta > 0"
-              v-model="confirmedIncrease"
-              :label="t('expenses.planning.confirmIncrease')"
-              :disable="saving"
+              :model-value="subcategorySelected(subcategory.id)"
+              :disable="saving || persistedSubcategory(subcategory.id)"
+              :label="t(subcategory.nameKey)"
+              class="config-row__check"
+              @update:model-value="toggleSubcategory(subcategory, $event)"
             />
-          </template>
-          <div v-else-if="unallocatedAnnual > 0" class="subcategory-total unallocated-total">
-            <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
-            <strong>{{ formatCurrency(unallocatedAnnual) }} / {{ t('dashboard.year') }}</strong>
-          </div>
-          <div class="configuration-total">
-            <div>
-              <span class="app-caption">{{ t('expenses.planning.totalEstimate') }}</span>
-              <small class="app-caption"
-                >{{ formatCurrency(draftTotal) }} / {{ t('dashboard.year') }}</small
-              >
-            </div>
-            <strong>{{ formatCurrency(draftTotal / 12) }} / {{ t('dashboard.month') }}</strong>
-          </div>
-        </template>
-
-        <template v-else-if="view === 'items'">
-          <div class="items-list">
-            <div v-for="item in visibleItems" :key="itemKey(item)" class="item-row">
-              <div>
-                <strong>{{ item.itemName }}</strong>
-                <small class="app-caption"
-                  >{{ formatCurrency(itemAnnual(item)) }} / {{ t('dashboard.year') }}</small
-                >
+            <div v-if="subcategorySelected(subcategory.id)" class="config-row__detail">
+              <ExpenseEstimateInput
+                v-if="quickItem(subcategory.id)"
+                :model-value="quickItem(subcategory.id)"
+                :disabled="saving || readOnly"
+                @update:model-value="replaceItem(quickItem(subcategory.id), $event)"
+                @edit="openForm(quickItem(subcategory.id), 'general')"
+              />
+              <div v-else class="config-value">
+                <span class="app-caption">{{ itemSummary(rowItems(subcategory.id).length) }}</span>
+                <span class="config-value__inline">
+                  <strong class="app-row-value">{{
+                    formatCurrency(subcategoryTotal(subcategory.id))
+                  }}</strong>
+                  <span class="app-caption">/ {{ t('dashboard.year') }}</span>
+                </span>
               </div>
+              <!-- Accordion: one subcategory open at a time; collapsing only hides its draft. -->
               <q-btn
                 flat
-                round
                 dense
-                icon="edit"
-                class="touch-icon"
-                :aria-label="t('common.edit')"
-                @click="openForm(item, 'item')"
-              />
+                no-caps
+                color="primary"
+                class="config-row__action"
+                :aria-expanded="String(expandedSubcategoryId === subcategory.id)"
+                :aria-controls="`config-items-${subcategory.id}`"
+                @click="toggleExpanded(subcategory.id)"
+              >
+                <span>{{ t('expenses.planning.itemsTitle') }}</span>
+                <q-icon
+                  name="expand_more"
+                  class="config-row__chevron"
+                  :class="{ 'config-row__chevron--open': expandedSubcategoryId === subcategory.id }"
+                />
+              </q-btn>
+              <q-slide-transition>
+                <div
+                  v-if="expandedSubcategoryId === subcategory.id"
+                  :id="`config-items-${subcategory.id}`"
+                  class="config-items"
+                >
+                  <div
+                    v-for="item in listedItems(subcategory.id)"
+                    :key="itemKey(item)"
+                    class="config-item config-items__row"
+                  >
+                    <span class="config-item__copy">
+                      <strong class="app-row-title">{{ item.itemName }}</strong>
+                      <span class="app-caption"
+                        >{{ formatCurrency(itemAnnual(item)) }} / {{ t('dashboard.year') }}</span
+                      >
+                    </span>
+                    <q-btn
+                      flat
+                      round
+                      icon="edit"
+                      :aria-label="t('common.edit')"
+                      :disable="saving"
+                      @click="openForm(item, 'item')"
+                    />
+                  </div>
+                  <div
+                    v-if="subcategoryRemaining(subcategory.id) !== null"
+                    class="config-value config-items__row"
+                  >
+                    <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
+                    <span class="config-value__inline">
+                      <strong class="app-row-value">{{
+                        formatCurrency(subcategoryRemaining(subcategory.id))
+                      }}</strong>
+                      <span class="app-caption">/ {{ t('dashboard.year') }}</span>
+                    </span>
+                  </div>
+                  <div class="config-item-actions">
+                    <q-btn
+                      v-if="consumableSource(subcategory.id)"
+                      flat
+                      dense
+                      no-caps
+                      color="primary"
+                      icon="call_split"
+                      :label="
+                        quickItem(subcategory.id)
+                          ? t('expenses.planning.breakdownIntoItems')
+                          : t('expenses.planning.continueBreakdown')
+                      "
+                      :disable="saving || readOnly"
+                      @click="addItem(subcategory.id, true)"
+                    />
+                    <q-btn
+                      flat
+                      dense
+                      no-caps
+                      color="primary"
+                      icon="add"
+                      :label="t('expenses.planning.addItem')"
+                      :disable="saving || readOnly"
+                      @click="addItem(subcategory.id, false)"
+                    />
+                  </div>
+                </div>
+              </q-slide-transition>
             </div>
-          </div>
-          <q-btn
-            outline
-            no-caps
-            color="primary"
-            icon="add"
-            class="full-width q-mt-md"
-            :label="t('expenses.planning.addItem')"
-            :disable="saving || readOnly"
-            @click="addItem"
+          </article>
+        </div>
+
+        <template v-if="operation === 'continue' && residualSource">
+          <dl class="config-summary">
+            <div>
+              <dt class="app-caption">{{ t('expenses.planning.original') }}</dt>
+              <dd class="app-row-value">{{ formatCurrency(itemAnnual(residualSource)) }}</dd>
+            </div>
+            <div>
+              <dt class="app-caption">{{ t('expenses.planning.allocated') }}</dt>
+              <dd class="app-row-value">
+                {{ formatCurrency(continuePreview?.annual.allocated || 0) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="app-caption">{{ t('expenses.planning.remaining') }}</dt>
+              <dd class="app-row-value">{{ formatCurrency(unallocatedAnnual) }}</dd>
+            </div>
+          </dl>
+          <p v-if="continuePreview" class="app-caption config-note">
+            {{ t('expenses.planning.historyKept') }}
+            {{
+              continuePreview.annual.delta > 0
+                ? t('expenses.planning.increase', {
+                    amount: formatCurrency(continuePreview.annual.delta),
+                  })
+                : t('expenses.planning.unchanged')
+            }}
+          </p>
+          <q-checkbox
+            v-if="continuePreview?.annual.delta > 0"
+            v-model="confirmedIncrease"
+            :label="t('expenses.planning.confirmIncrease')"
+            :disable="saving"
           />
-          <div
-            v-if="activeSubcategoryRemaining !== null"
-            class="subcategory-total unallocated-total"
-          >
-            <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
-            <strong
-              >{{ formatCurrency(activeSubcategoryRemaining) }} / {{ t('dashboard.year') }}</strong
-            >
-          </div>
-          <div class="configuration-total">
-            <span class="app-caption">{{ t('expenses.planning.totalEstimate') }}</span>
-            <strong
-              >{{ formatCurrency(activeSubcategoryTotal) }} / {{ t('dashboard.year') }}</strong
-            >
-          </div>
         </template>
+        <div v-else-if="unallocatedAnnual > 0" class="config-value config-value--remaining">
+          <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
+          <span class="config-value__inline">
+            <strong class="app-row-value">{{ formatCurrency(unallocatedAnnual) }}</strong>
+            <span class="app-caption">/ {{ t('dashboard.year') }}</span>
+          </span>
+        </div>
+        <div class="config-value config-value--total">
+          <span class="app-row-title">{{ t('expenses.planning.totalEstimate') }}</span>
+          <span class="config-value__amount">
+            <strong class="app-row-value"
+              >{{ formatCurrency(draftTotal) }} / {{ t('dashboard.year') }}</strong
+            >
+            <span class="app-caption">{{
+              t('expenses.quickEstimate.monthlySummary', {
+                amount: formatCurrency(draftTotal / 12),
+              })
+            }}</span>
+          </span>
+        </div>
       </template>
 
       <template #actions>
-        <q-btn flat no-caps :label="t('common.cancel')" :disable="saving" @click="requestClose" />
-        <q-btn
-          v-if="view === rootView"
-          unelevated
-          no-caps
-          color="primary"
-          type="submit"
-          :label="t('expenses.planning.saveChanges')"
-          :loading="saving"
-          :disable="readOnly || !dirty || !canSave"
-        />
-        <q-btn v-else unelevated no-caps color="primary" :label="t('common.done')" @click="back" />
+        <div class="primary-actions">
+          <q-btn
+            outline
+            no-caps
+            :label="t('common.cancel')"
+            :disable="saving"
+            @click="requestClose"
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            type="submit"
+            :label="t('expenses.planning.saveChanges')"
+            :loading="saving"
+            :disable="readOnly || !dirty || !canSave"
+          />
+        </div>
       </template>
     </AppFormDialog>
   </q-dialog>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
@@ -298,7 +316,7 @@ const props = defineProps({
   // Optional operation: 'add' creates subcategories on top of the plan; 'continue' allocates
   // them from the category residual. Both show only subcategories without active expenses.
   operation: { type: String, default: '' },
-  // Subcategory whose General estimate 'breakdownSubcategory' opens directly in the items view.
+  // Subcategory that 'breakdownSubcategory' opens expanded in the breakdown view.
   subcategoryId: { type: String, default: '' },
   // Optional entry view: 'simple' (quick estimate) or 'breakdown'; empty keeps the default.
   initialView: { type: String, default: '' },
@@ -318,11 +336,15 @@ const editingKind = ref('item')
 // View to restore after ExpenseForm closes; the discard confirmation keeps its own.
 const returnView = ref('simple')
 const discardReturnView = ref('simple')
-const activeSubcategoryId = ref('')
-const breakingDownSourceId = ref('')
+// Single accordion state: expanding or collapsing never touches the draft.
+const expandedSubcategoryId = ref('')
 const subcategoryBreakdowns = ref(new Map())
 // A new item lives outside the draft until ExpenseForm accepts it, so cancelling leaves no trace.
 const pendingItem = ref(null)
+// Source a pending item consumes ('' for additive items), fixed when the action is chosen.
+const pendingSourceId = ref('')
+const breakdownStart = ref(null)
+let savedScrollTop = 0
 const startedFromSimple = ref(false)
 const dirtyBeforeBreakdown = ref(false)
 const confirmedIncrease = ref(false)
@@ -338,12 +360,8 @@ const editingItem = computed(() =>
     ? pendingItem.value
     : draftItems.value.find((item) => itemKey(item) === editingKey.value),
 )
-const panelTitle = computed(() => {
-  if (view.value === 'items') return subcategoryName(activeSubcategoryId.value)
-  return category.value ? t(category.value.nameKey) : ''
-})
+const panelTitle = computed(() => (category.value ? t(category.value.nameKey) : ''))
 const panelContext = computed(() => {
-  if (view.value === 'items' && category.value) return t(category.value.nameKey)
   if (view.value === 'breakdown' && props.operation === 'add') {
     return t('expenses.planning.addSubcategory')
   }
@@ -351,34 +369,6 @@ const panelContext = computed(() => {
     return t('expenses.planning.continueBreakdown')
   }
   return ''
-})
-const panelIcon = computed(() => category.value?.icon || 'category')
-const visibleItems = computed(() =>
-  itemsForSubcategory(activeSubcategoryId.value).filter(
-    (item) =>
-      itemKey(item) !== breakingDownSourceId.value &&
-      !item.isRemainingEstimate &&
-      !isEmptyImplicitGeneral(item),
-  ),
-)
-const activeSubcategoryRemaining = computed(() => {
-  const source = draftItems.value.find((item) => item.id === breakingDownSourceId.value)
-  if (!source) return null
-  const allocated = visibleItems.value.filter((item) => item._new)
-  if (!allocated.length) return expensePlanningAnnualAmount([source])
-  return calculateExpenseBreakdown(source, allocated).annual.remaining
-})
-const activeSubcategoryTotal = computed(() => {
-  const items = itemsForSubcategory(activeSubcategoryId.value)
-  const source = draftItems.value.find((item) => item.id === breakingDownSourceId.value)
-  const allocated = visibleItems.value.filter((item) => item._new)
-  if (!source || !allocated.length) return expensePlanningAnnualAmount(items)
-  // Items already in the subcategory are unaffected; the source and new items follow the breakdown.
-  const untouched = items.filter((item) => item !== source && !allocated.includes(item))
-  return (
-    expensePlanningAnnualAmount(untouched) +
-    calculateExpenseBreakdown(source, allocated).annual.total
-  )
 })
 const additiveOperation = computed(() => ['add', 'continue'].includes(props.operation))
 // Existing subcategories are kept as they are; these operations only create new ones.
@@ -438,7 +428,7 @@ const draftTotal = computed(() => {
     )
     return expensePlanningAnnualAmount(untouched) + continuePreview.value.annual.total
   }
-  if (!simpleItem.value) return expensePlanningAnnualAmount(activeItems.value)
+  if (!simpleItem.value) return breakdownAwareAnnual(activeItems.value)
   const detailed = activeItems.value.filter((item) => item.entryMode === 'detailed')
   if (!detailed.length) return expensePlanningAnnualAmount([simpleItem.value])
   return calculateExpenseBreakdown(simpleItem.value, detailed).annual.total
@@ -470,21 +460,23 @@ function seed() {
   dirty.value = false
   subcategoryBreakdowns.value = new Map()
   pendingItem.value = null
+  pendingSourceId.value = ''
+  expandedSubcategoryId.value = ''
   startedFromSimple.value = false
-  breakingDownSourceId.value = ''
   confirmedIncrease.value = false
   if (additiveOperation.value) {
     rootView.value = 'breakdown'
     view.value = 'breakdown'
   }
-  // The items view becomes the root so Save is available there; the General keeps its ID and
-  // becomes (or stays) the subcategory residual through subcategoryBreakdowns.
+  // The subcategory opens expanded in the breakdown; its General keeps its ID and becomes (or
+  // stays) the subcategory residual through subcategoryBreakdowns once items consume it.
   if (
     props.operation === 'breakdownSubcategory' &&
     subcategoryBreakdownSource(props.subcategoryId)
   ) {
-    rootView.value = 'items'
-    openItems(props.subcategoryId, true)
+    rootView.value = 'breakdown'
+    view.value = 'breakdown'
+    expandedSubcategoryId.value = props.subcategoryId
   }
   // 'simple' is already the root view of a simple category; only breakdown needs a transition.
   if (props.initialView === 'breakdown' && rootView.value === 'simple' && !props.readOnly) {
@@ -539,17 +531,84 @@ function quickItem(subcategoryId) {
   return items.length === 1 && items[0].itemName.toLowerCase() === 'general' ? items[0] : null
 }
 
-function canBreakDownSubcategory(subcategoryId) {
-  return Boolean(quickItem(subcategoryId))
+/** Persisted source already consumed by draft items of the subcategory, if any. */
+function activeBreakdownSource(subcategoryId) {
+  for (const sourceId of subcategoryBreakdowns.value.keys()) {
+    const source = activeItems.value.find((item) => item.id === sourceId)
+    if (source?.subcategoryId === subcategoryId) return source
+  }
+  return null
+}
+
+/** Source that "Break down" / "Continue breakdown" consumes; null when only adding applies. */
+function consumableSource(subcategoryId) {
+  return activeBreakdownSource(subcategoryId) || subcategoryBreakdownSource(subcategoryId)
+}
+
+/** Items listed inside the expanded subcategory; its source is shown as the remaining row. */
+function listedItems(subcategoryId) {
+  const source = consumableSource(subcategoryId)
+  const quick = quickItem(subcategoryId)
+  return rowItems(subcategoryId).filter(
+    (item) =>
+      item !== source &&
+      item !== quick &&
+      !item.isRemainingEstimate &&
+      !isEmptyImplicitGeneral(item),
+  )
+}
+
+/** Unallocated part of the subcategory source; hidden while the generic input represents it. */
+function subcategoryRemaining(subcategoryId) {
+  if (quickItem(subcategoryId)) return null
+  const source = consumableSource(subcategoryId)
+  if (!source) return null
+  const consumers = breakdownConsumers(source)
+  return consumers.length
+    ? calculateExpenseBreakdown(source, consumers).annual.remaining
+    : itemAnnual(source)
+}
+
+function breakdownConsumers(source) {
+  const clientIds = subcategoryBreakdowns.value.get(source.id) || []
+  return activeItems.value.filter((item) => clientIds.includes(item._clientId))
+}
+
+/** Annual total where each consumed source and its new items follow the canonical breakdown. */
+function breakdownAwareAnnual(items) {
+  const covered = new Set()
+  let total = 0
+  for (const sourceId of subcategoryBreakdowns.value.keys()) {
+    const source = items.find((item) => item.id === sourceId)
+    const consumers = source ? breakdownConsumers(source) : []
+    if (!consumers.length) continue
+    total += calculateExpenseBreakdown(source, consumers).annual.total
+    covered.add(source)
+    consumers.forEach((item) => covered.add(item))
+  }
+  return total + expensePlanningAnnualAmount(items.filter((item) => !covered.has(item)))
+}
+
+function toggleExpanded(subcategoryId) {
+  expandedSubcategoryId.value = expandedSubcategoryId.value === subcategoryId ? '' : subcategoryId
 }
 
 function toggleSubcategory(subcategory, selected) {
   if (selected) {
     draftItems.value.push(createDraftItem(subcategory.id, 'General', true))
   } else {
-    draftItems.value = draftItems.value.filter(
-      (item) => item.subcategoryId !== subcategory.id || !item._new,
+    const removed = new Set(
+      draftItems.value
+        .filter((item) => item.subcategoryId === subcategory.id && item._new)
+        .map((item) => item._clientId),
     )
+    draftItems.value = draftItems.value.filter((item) => !removed.has(item._clientId))
+    for (const [sourceId, clientIds] of subcategoryBreakdowns.value) {
+      const kept = clientIds.filter((id) => !removed.has(id))
+      if (kept.length) subcategoryBreakdowns.value.set(sourceId, kept)
+      else subcategoryBreakdowns.value.delete(sourceId)
+    }
+    if (expandedSubcategoryId.value === subcategory.id) expandedSubcategoryId.value = ''
   }
   dirty.value = true
 }
@@ -594,13 +653,6 @@ function beginCategoryBreakdown() {
   dirty.value = true
 }
 
-function openItems(subcategoryId, breakdown) {
-  activeSubcategoryId.value = subcategoryId
-  const source = breakdown ? subcategoryBreakdownSource(subcategoryId) : null
-  breakingDownSourceId.value = source?.id || ''
-  view.value = 'items'
-}
-
 /** Persisted General that new items consume: the generic estimate or its subcategory residual. */
 function subcategoryBreakdownSource(subcategoryId) {
   const general = quickItem(subcategoryId)
@@ -616,8 +668,10 @@ function subcategoryBreakdownSource(subcategoryId) {
   )
 }
 
-function addItem() {
-  pendingItem.value = createDraftItem(activeSubcategoryId.value)
+/** consume: the new item is allocated from the subcategory source instead of adding to it. */
+function addItem(subcategoryId, consume) {
+  pendingSourceId.value = consume ? consumableSource(subcategoryId)?.id || '' : ''
+  pendingItem.value = createDraftItem(subcategoryId)
   openForm(pendingItem.value, 'item')
 }
 
@@ -630,19 +684,35 @@ function commitPendingItem(payload) {
       !(candidate.subcategoryId === item.subcategoryId && isEmptyImplicitGeneral(candidate)),
   )
   draftItems.value.push(item)
-  if (breakingDownSourceId.value) {
-    const ids = new Set(subcategoryBreakdowns.value.get(breakingDownSourceId.value) || [])
+  if (pendingSourceId.value) {
+    const ids = new Set(subcategoryBreakdowns.value.get(pendingSourceId.value) || [])
     ids.add(item._clientId)
-    subcategoryBreakdowns.value.set(breakingDownSourceId.value, [...ids])
+    subcategoryBreakdowns.value.set(pendingSourceId.value, [...ids])
   }
   dirty.value = true
 }
 
 function openForm(item, kind) {
+  rememberScroll()
   editingKey.value = itemKey(item)
   editingKind.value = kind
   returnView.value = view.value
   view.value = 'form'
+}
+
+// ExpenseForm replaces the configurator panel; returning restores where the user was.
+function scrollBody() {
+  return breakdownStart.value?.closest('.app-form-dialog__body') || null
+}
+
+function rememberScroll() {
+  savedScrollTop = scrollBody()?.scrollTop || 0
+}
+
+async function restoreScroll() {
+  await nextTick()
+  const body = scrollBody()
+  if (body) body.scrollTop = savedScrollTop
 }
 
 function acceptForm(payload) {
@@ -656,6 +726,8 @@ function returnFromForm() {
   view.value = returnView.value
   editingKey.value = ''
   pendingItem.value = null
+  pendingSourceId.value = ''
+  restoreScroll()
 }
 
 function back() {
@@ -665,14 +737,7 @@ function back() {
     startedFromSimple.value = false
     // Returning before selecting anything undoes only the view switch.
     dirty.value = dirtyBeforeBreakdown.value
-    return
   }
-  if (view.value === 'items') {
-    view.value = 'breakdown'
-    breakingDownSourceId.value = ''
-    return
-  }
-  view.value = rootView.value
 }
 
 function itemAnnual(item) {
@@ -680,12 +745,7 @@ function itemAnnual(item) {
 }
 
 function subcategoryTotal(subcategoryId) {
-  return expensePlanningAnnualAmount(rowItems(subcategoryId))
-}
-
-function subcategoryName(subcategoryId) {
-  const definition = category.value?.suggestions.find((item) => item.id === subcategoryId)
-  return definition ? t(definition.nameKey) : ''
+  return breakdownAwareAnnual(rowItems(subcategoryId))
 }
 
 function itemSummary(count) {
@@ -747,6 +807,7 @@ async function save() {
 function requestClose() {
   if (saving.value || view.value === 'discard') return
   if (dirty.value) {
+    rememberScroll()
     discardReturnView.value = view.value
     view.value = 'discard'
   } else close()
@@ -754,6 +815,7 @@ function requestClose() {
 
 function cancelDiscard() {
   view.value = discardReturnView.value
+  restoreScroll()
 }
 
 function close() {
@@ -762,97 +824,150 @@ function close() {
 </script>
 
 <style scoped lang="scss">
-.dialog-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-right: 2.75rem;
+// The dialog body owns spacing: rows are separated by dividers, never by nested cards.
+.discard-copy {
+  margin: 0;
 }
 
-.touch-icon {
-  min-width: var(--touch-target-min);
-  min-height: var(--touch-target-min);
+.config-label {
+  margin: 0 0 var(--space-2);
 }
 
-.breakdown-summary {
+.config-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.config-row {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.config-row + .config-row {
+  border-top: 1px solid var(--color-line);
+}
+
+.config-row__check {
+  min-height: var(--touch-target-min);
+  margin-left: calc(var(--space-2) * -1);
+}
+
+// Detail aligns with the checkbox label (the checkbox control is 2.5rem wide).
+.config-row__detail {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-2) calc(var(--space-10) - var(--space-2));
+}
+
+.config-row__action {
+  justify-self: start;
+  margin-left: calc(var(--space-2) * -1);
+}
+
+// Same chevron as the level 2 expansion rows in ExpenseCategoryPage.
+.config-row__chevron {
+  margin-left: var(--space-1);
+  font-size: 1.25rem;
+  transition: transform 150ms ease;
+}
+
+.config-row__chevron--open {
+  transform: rotate(180deg);
+}
+
+// Inline items of the expanded subcategory: flat rows with dividers, no nested surface.
+.config-items {
+  display: grid;
+}
+
+.config-items__row {
+  min-height: var(--touch-target-min);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.config-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.config-items .config-value {
+  align-items: center;
+}
+
+.config-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  // The column gap absorbs each button's pull-in, so wrapped actions keep one icon column.
+  gap: var(--space-1) var(--space-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.config-item-actions .q-btn {
+  margin-left: calc(var(--space-2) * -1);
+}
+
+.config-item__copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.config-secondary-action {
+  padding-top: var(--space-3);
+}
+
+.config-secondary-action .q-btn {
+  margin-left: calc(var(--space-2) * -1);
+}
+
+.config-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--space-3);
   margin: var(--space-4) 0 var(--space-2);
 }
 
-.breakdown-summary dd {
-  margin: 0;
-  font-weight: var(--font-weight-semibold);
+.config-summary dd {
+  margin: var(--space-1) 0 0;
 }
 
-.dialog-title > .q-icon {
-  font-size: 1.5rem;
+.config-note {
+  margin: 0 0 var(--space-2);
 }
 
-.dialog-title h2 {
-  padding-right: 0 !important;
-}
-
-.dialog-title small {
-  display: block;
-  margin-top: var(--space-1);
-}
-
-.subcategory-list,
-.items-list {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.subcategory-row {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-}
-
-.subcategory-row:not(.selected) {
-  padding-block: var(--space-1);
-}
-
-.subcategory-row.selected {
-  border-color: var(--color-primary);
-}
-
-.subcategory-total,
-.configuration-total,
-.item-row {
+// Amounts: annual value first; monthly average as secondary context.
+.config-value {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.configuration-total > div {
+.config-value__amount {
   display: grid;
+  justify-items: end;
+  gap: 0.125rem;
+  text-align: right;
+}
+
+.config-value__inline {
+  display: inline-flex;
+  align-items: baseline;
   gap: var(--space-1);
+  white-space: nowrap;
 }
 
-.unallocated-total {
-  margin-top: var(--space-3);
-}
-
-.configuration-total {
-  margin-top: var(--space-5);
+.config-value--remaining {
   padding-top: var(--space-3);
+}
+
+.config-value--total {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--color-line);
-}
-
-.item-row {
-  min-height: var(--touch-target-min);
-  padding-block: var(--space-2);
-  border-bottom: 1px solid var(--color-line);
-}
-
-.item-row > div {
-  display: grid;
-  gap: var(--space-1);
 }
 </style>

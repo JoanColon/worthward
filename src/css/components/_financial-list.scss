@@ -6,6 +6,7 @@
 .financial-list {
   --financial-list-padding: var(--financial-card-padding);
   --financial-list-accent: var(--color-copy);
+  --financial-list-icon-size: 2.125rem;
 
   container: financial-list / inline-size;
   margin-top: var(--page-section-gap);
@@ -101,9 +102,9 @@
 
   display: grid;
   place-items: center;
-  flex: 0 0 2.125rem;
-  width: 2.125rem;
-  height: 2.125rem;
+  flex: 0 0 var(--financial-list-icon-size);
+  width: var(--financial-list-icon-size);
+  height: var(--financial-list-icon-size);
   border-radius: var(--radius-button);
   background: color-mix(in srgb, var(--icon-accent) 12%, var(--color-surface));
   color: var(--icon-accent);
@@ -180,10 +181,6 @@
   display: flex;
   justify-content: center;
   padding-top: var(--space-2);
-}
-
-.financial-list--expenses .financial-list__footer {
-  justify-content: flex-start;
 }
 
 .financial-list__footer .q-btn {

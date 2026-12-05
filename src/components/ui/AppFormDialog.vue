@@ -2,9 +2,15 @@
   <q-card class="app-form-dialog" :style="{ '--app-form-dialog-width': width }">
     <q-form ref="form" class="app-form-dialog__layout" @submit.prevent="emit('submit')">
       <q-card-section class="app-form-dialog__header">
-        <slot name="title">
-          <h2>{{ title }}</h2>
-        </slot>
+        <div class="app-form-dialog__heading">
+          <slot name="leading" />
+          <div class="app-form-dialog__copy">
+            <slot name="title">
+              <h2>{{ title }}</h2>
+            </slot>
+            <p v-if="subtitle" class="app-card-subtitle">{{ subtitle }}</p>
+          </div>
+        </div>
         <q-btn
           flat
           round
@@ -33,6 +39,7 @@ import { ref } from 'vue'
 
 defineProps({
   title: { type: String, required: true },
+  subtitle: { type: String, default: '' },
   cancelLabel: { type: String, required: true },
   width: { type: String, default: '42rem' },
   disabled: { type: Boolean, default: false },
@@ -73,10 +80,24 @@ defineExpose({
   padding: 1.5rem 1.75rem 0.85rem;
 }
 
+// Leaves room for the absolutely positioned close button.
+.app-form-dialog__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-right: 2.75rem;
+}
+
+.app-form-dialog__copy {
+  display: grid;
+  gap: var(--card-title-subtitle-gap);
+  min-width: 0;
+}
+
 .app-form-dialog__header h2,
 .app-form-dialog__header :deep(h2) {
   margin: 0;
-  padding-right: 2.75rem;
   color: var(--color-ink);
   font-size: 2rem;
   line-height: 1.1;
