@@ -60,6 +60,14 @@ Assets, liabilities, income y expenses se leen desde colecciones `model*`. Sus m
 la callable `mutateFinancialModel`, que valida membership/capacidad y actualiza atómicamente el
 documento fuente y el año financiero afectado.
 
+En Expenses también ejecuta `setupExpenses`, `addExpenseCategory`,
+`saveExpenseCategoryConfiguration`, `breakdownExpense`, `archiveExpense` y `restoreExpense`.
+Onboarding confirma categorías a cero; el configurador confirma el borrador completo de una
+categoría, sus breakdowns y la proyección en una transacción. Breakdown comparte cálculo y estado
+esperado del preview mediante
+`functions/shared/expenses/planning.js`. La taxonomía portable vive en
+`functions/shared/expenses/categories.js` y la SPA la reexporta, sin duplicar IDs.
+
 La misma callable ejecuta la transición limitada de autoridad `model`/`manual`. La resolución
 portable vive en `functions/shared/billing/model-management.js`; Functions lee siempre el
 entitlement del workspace. Billing y trial proyectan `lastProEndedAt` para que cálculos y rebuilds
@@ -72,6 +80,14 @@ las secciones afectadas. `mutateExpenseTracking` actualiza fuente mensual y proy
 transacción, usando el mismo reconciliador puro que el builder anual; ya no hay trigger de Tracker.
 El schedule mensual cierra posiciones observadas. Los clientes solo leen `financialYears`.
 
+Monthly Review usa `functions/shared/expenses/review.js` para seleccionar ítems relevantes y adaptar
+snapshots al reconciliador canónico, sin otra fórmula financiera. `ExpenseReviewPanel` mantiene
+drafts locales, agrupa la presentación y delega opciones/histórico en componentes compactos.
+`setReconciliation` recibe decisiones individuales y valores esperados del preview; compara estos
+valores dentro de la misma transacción de fuente y proyección. Un cambio concurrente exige recargar
+y confirmar de nuevo, sin versiones persistidas. El histórico reutiliza `ExpenseRecentEntries` y
+el editor de Tracker, no una segunda vía de escritura.
+
 ### Escrituras directas controladas por Rules
 
 - `modelConfig/whatIf`: miembros, incluido Free;
@@ -81,6 +97,14 @@ El schedule mensual cierra posiciones observadas. Los clientes solo leen `financ
 
 Las escrituras directas validan IDs y envelopes en Rules. Los documentos de Tracker son
 server-owned y solo admiten el contrato canónico v2.
+
+`ExpenseTrackingManager` es la única configuración UI de Tracker. Reutiliza `ExpenseForm` y
+`ExpenseBreakdownDialog`; `configureExpenseTracking` amplía la frontera existente de Planning para
+crear modelo y activar preferencias atómicamente. `enabledSubcategories` no se escribe desde el
+cliente. El registro usa la respuesta confirmada del callable y la suscripción existente a
+`financialYears`, sin recargar la página ni volver a leer el mes después de guardar.
+`functions/shared/expenses/tracker-ux.js` reúne elegibilidad y comparación mensual de presentación;
+no sustituye el reconciliador financiero.
 
 El cierre mensual procesa workspaces con concurrencia acotada, registra progreso y fallos por
 workspace e intenta sincronizar portfolios sin convertir Google Sheets en requisito del cierre. Los

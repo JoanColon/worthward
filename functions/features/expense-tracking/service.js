@@ -1,5 +1,8 @@
 /** Server-owned expense tracking mutations and atomic financial-year reconciliation. */
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
+import { isExpenseTrackingEligible } from '../../shared/expenses/tracker-ux.js'
+import { expenseReviewState } from '../../shared/expenses/review.js'
+import { sameExpensePreview } from '../../shared/expenses/planning.js'
 import { applyTrackingMonth } from '../financial-years/projection.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { isValidOwnershipAllocation, cloneOwnershipAllocation } from '../../shared/core/ownership.js'
@@ -24,6 +27,8 @@ function expenseTrackingMutationInput(data = {}, userId) {
     entryId: data.entryId == null ? null : String(data.entryId),
     entry: data.entry,
     decisions: data.decisions,
+    expected: data.expected,
+    confirmedZeroItemIds: data.confirmedZeroItemIds,
   }
 }
 
@@ -72,10 +77,7 @@ async function mutateExpenseTracking(firestore, input) {
       const item = assertModelItem(modelById, input.entry?.itemId)
       const enabled = trackingConfigSnapshot.data()?.enabledSubcategories || []
       if (
-        item.entryMode !== 'detailed' ||
-        item.archived === true ||
-        item.isRemainingEstimate === true ||
-        expensesConfigSnapshot.data()?.categories?.[item.categoryId]?.enabled !== true ||
+        !isExpenseTrackingEligible(item, expensesConfigSnapshot.data()) ||
         !enabled.includes(item.subcategoryId)
       ) {
         throw new Error('This expense item is not eligible for new tracking entries')
@@ -112,6 +114,14 @@ async function mutateExpenseTracking(firestore, input) {
 
     if (operation === 'setReconciliation') {
       const decisions = canonicalDecisions(input.decisions)
+      for (const id of Object.keys(decisions)) assertModelItem(modelById, id)
+      const state = expenseReviewState({ financialMonth: financialYearSnapshot.data().months[monthKey], trackingMonth: month, modelItems, config: expensesConfigSnapshot.data(), enabledSubcategories: trackingConfigSnapshot.data()?.enabledSubcategories || [] })
+      if (!input.expected || !sameExpensePreview(input.expected, state)) throw new Error('stale-review-preview')
+      const zeroIds = input.confirmedZeroItemIds ?? []
+      if (!Array.isArray(zeroIds) || zeroIds.some((id) => typeof id !== 'string')) throw new Error('Valid zero confirmations are required')
+      for (const [id, decision] of Object.entries(decisions)) {
+        if (decision === 'tracked' && !month.entries.some((entry) => entry.itemId === id) && !zeroIds.includes(id)) throw new Error('Confirm no expenses before applying zero')
+      }
       const reviewedAt = Timestamp.now()
       for (const [itemId, decision] of Object.entries(decisions)) {
         assertModelItem(modelById, itemId)

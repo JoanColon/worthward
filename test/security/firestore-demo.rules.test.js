@@ -7,6 +7,7 @@ import { updateFinancialYearProjection } from '../../functions/features/financia
 import { currentMonth, currentYear } from '../../functions/features/financial-years/service.js'
 import { expensePlanningPreviewState } from '../../functions/shared/expenses/planning.js'
 import { buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
+import { expenseReviewState } from '../../functions/shared/expenses/review.js'
 import {
   assertFails,
   assertSucceeds,
@@ -93,7 +94,6 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         itemName: 'Car 1',
         notes: '',
         entryMode: 'detailed',
-        estimateStatus: 'known',
         estimate: { amount: 120, frequency: 'monthly' },
         monthlyAmounts: Object.fromEntries(
           [
@@ -151,6 +151,14 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
           operation,
           entry: { itemId: item.id, amount: 135, date: `${period}-10`, notes: '', ownership },
           decisions: { [item.id]: 'tracked' },
+          expected: expenseReviewState({
+            financialMonth: financialYear.months[currentMonth()],
+            trackingMonth: null,
+            modelItems: [item],
+            config,
+            enabledSubcategories: ['fuel_charging'],
+          }),
+          confirmedZeroItemIds: [item.id],
         }),
       ])
       expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
@@ -174,6 +182,195 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
   })
 
+  test.each(['another-review', 'record-correction'])(
+    'serializes a confirmed review against %s without losing financial consistency',
+    async (kind) => {
+      const ref = adminFirestore.collection('workspaces').doc('ordinary')
+      const year = currentYear()
+      const key = currentMonth()
+      const period = `${year}-${key}`
+      const ownership = { mode: 'single', shares: [{ memberId: 'member', percentage: 100 }] }
+      const expense = {
+        id: 'car',
+        categoryId: 'transportation',
+        subcategoryId: 'fuel_charging',
+        itemName: 'Car',
+        notes: '',
+        estimate: { amount: 120, frequency: 'monthly' },
+        monthlyAmounts: buildMonthlyExpenseSchedule({ amount: 120, frequency: 'monthly' }),
+        entryMode: 'detailed',
+        variability: 'variable',
+        recurrence: 'recurring',
+        necessity: 'essential',
+        liabilityId: null,
+        ownership,
+      }
+      const config = {
+        schemaVersion: 1,
+        setupCompleted: true,
+        categories: { transportation: { enabled: true } },
+      }
+      const month = {
+        schemaVersion: 2,
+        entries: [
+          {
+            id: 'entry',
+            itemId: 'car',
+            amount: 135,
+            date: new Date(`${period}-10T12:00:00Z`),
+            notes: '',
+            ownership,
+          },
+        ],
+        reconciliation: {
+          car: {
+            decision: 'model',
+            status: 'reviewed',
+            reviewedBy: 'member',
+            reviewedAt: new Date(`${period}-09T12:00:00Z`),
+          },
+        },
+      }
+      const financialYear = updateFinancialYearProjection(
+        {},
+        {
+          year,
+          config: { expenses: config },
+          expenses: [expense],
+          sections: ['expenses'],
+          trackingMonths: { [key]: month },
+        },
+      )
+      await Promise.all([
+        ref.collection('modelExpenses').doc('car').set(expense),
+        ref.collection('modelConfig').doc('expenses').set(config),
+        ref
+          .collection('modelConfig')
+          .doc('expenseTracking')
+          .set({ schemaVersion: 2, enabledSubcategories: ['fuel_charging'] }),
+        ref.collection('expenseTracking').doc(period).set(month),
+        ref.collection('financialYears').doc(String(year)).set(financialYear),
+      ])
+      const expected = expenseReviewState({
+        financialMonth: financialYear.months[key],
+        trackingMonth: month,
+        modelItems: [expense],
+        config,
+        enabledSubcategories: ['fuel_charging'],
+      })
+      const review = {
+        workspaceId: 'ordinary',
+        userId: 'member',
+        period,
+        operation: 'setReconciliation',
+        decisions: { car: 'tracked' },
+        expected,
+      }
+      const other =
+        kind === 'another-review'
+          ? { ...review, decisions: { car: 'combined' } }
+          : {
+              workspaceId: 'ordinary',
+              userId: 'member',
+              period,
+              operation: 'updateEntry',
+              entryId: 'entry',
+              entry: {
+                itemId: 'car',
+                amount: 145,
+                date: `${period}-10`,
+                notes: 'Corrected',
+                ownership,
+              },
+            }
+      const results = await Promise.allSettled([
+        mutateExpenseTracking(adminFirestore, review),
+        mutateExpenseTracking(adminFirestore, other),
+      ])
+      const [savedMonth, savedYear] = await Promise.all([
+        ref.collection('expenseTracking').doc(period).get(),
+        ref.collection('financialYears').doc(String(year)).get(),
+      ])
+      const state = savedMonth.data().reconciliation.car
+      const amount = savedMonth.data().entries[0].amount
+      const item =
+        savedYear.data().months[key].expenses.categories.transportation.subcategories.fuel_charging
+          .items.car
+      expect(item.estimated).toBe(120)
+      expect(item.effective).toBe(
+        state.decision === 'model' ? 120 : state.decision === 'tracked' ? amount : 120 + amount,
+      )
+      if (kind === 'another-review') {
+        expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+        expect(results.find(({ status }) => status === 'rejected').reason.message).toContain(
+          'stale-review-preview',
+        )
+        expect(state.status).toBe('reviewed')
+      } else {
+        expect(results[1].status).toBe('fulfilled')
+        expect(state.status).toBe('pending')
+        expect(amount).toBe(145)
+      }
+    },
+    30000,
+  )
+
+  test('owns tracking preferences on the server and preserves concurrent independent activations', async () => {
+    const workspaceRef = adminFirestore.collection('workspaces').doc('ordinary')
+    const year = currentYear()
+    await Promise.all([
+      workspaceRef
+        .collection('modelConfig')
+        .doc('expenses')
+        .set({ schemaVersion: 1, setupCompleted: true, categories: {} }),
+      workspaceRef
+        .collection('financialYears')
+        .doc(String(year))
+        .set(updateFinancialYearProjection({}, { year, sections: ['expenses'] })),
+    ])
+    const member = environment.authenticatedContext('member').firestore()
+    await assertFails(
+      setDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'expenseTracking'), {
+        schemaVersion: 2,
+        enabledSubcategories: ['groceries'],
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    const ownership = { mode: 'single', shares: [{ memberId: 'member', percentage: 100 }] }
+    const item = {
+      estimate: { amount: 0, frequency: 'monthly' },
+      monthlyAmounts: buildMonthlyExpenseSchedule({ amount: 0, frequency: 'monthly' }),
+      ownership,
+      notes: '',
+      variability: 'variable',
+      recurrence: 'recurring',
+      necessity: 'essential',
+    }
+    await Promise.all(
+      ['groceries', 'fuel_charging', 'groceries'].map((subcategoryId) =>
+        mutateFinancialModel(adminFirestore, {
+          workspaceId: 'ordinary',
+          userId: 'member',
+          section: 'expenses',
+          operation: 'configureExpenseTracking',
+          planning: { subcategoryId, enabled: true, item },
+        }),
+      ),
+    )
+    expect(
+      (await workspaceRef.collection('modelConfig').doc('expenseTracking').get())
+        .data()
+        .enabledSubcategories.sort(),
+    ).toEqual(['fuel_charging', 'groceries'])
+    expect((await workspaceRef.collection('modelExpenses').get()).size).toBe(2)
+    await assertFails(
+      updateDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'expenseTracking'), {
+        enabledSubcategories: [],
+      }),
+    )
+  }, 30000)
+
   test('makes expense onboarding server-owned and serializes concurrent setup and breakdown', async () => {
     const workspaceRef = adminFirestore.collection('workspaces').doc('ordinary')
     const year = currentYear()
@@ -196,7 +393,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
       userId: 'member',
       section: 'expenses',
       operation: 'setupExpenses',
-      planning: { estimates: [{ categoryId: 'food', amount: 450, itemName: 'Food' }] },
+      planning: { categoryIds: ['food'] },
     }
     const setup = await Promise.allSettled([
       mutateFinancialModel(adminFirestore, input),
@@ -239,7 +436,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     expect(after.size).toBe(2)
     expect(
       after.docs.find((document) => document.id === source.id).data().monthlyAmounts.july,
-    ).toBe(330)
+    ).toBe(0)
   }, 30000)
 
   test('allows authenticated reads only for supported demo documents', async () => {

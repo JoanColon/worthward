@@ -19,7 +19,7 @@ describe('permanent Expenses snapshot boundary', () => {
     vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
     try {
       const config = { categories: { food: { enabled: true } } }
-      const expense = { id: 'food-a', categoryId: 'food', subcategoryId: 'groceries', itemName: 'Groceries', notes: '', entryMode: 'detailed', estimateStatus: 'known', estimate: { amount: 200, frequency: 'monthly' }, ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] } }
+      const expense = { id: 'food-a', categoryId: 'food', subcategoryId: 'groceries', itemName: 'Groceries', notes: '', entryMode: 'detailed', estimate: { amount: 200, frequency: 'monthly' }, ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] } }
       const original = updateFinancialYearProjection({}, { year: 2026, sections: ['expenses'], config: { expenses: config }, expenses: [expense] })
       const { firestore, writes } = createFirestore({ financialYear: original, configs: { expenses: config }, models: { expenses: [{ ...expense, estimate: { amount: 50, frequency: 'monthly' } }] } })
       await rebuildFinancialYear(firestore, 'workspace-a', 2026, { sections: ['expenses'], positionMonth: '01' })

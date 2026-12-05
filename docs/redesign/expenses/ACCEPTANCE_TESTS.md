@@ -2,9 +2,8 @@
 
 ## Contrato y onboarding
 
-- Blanco no crea ítem; cero crea `known` a cero; unknown mantiene valores numéricos a cero.
-- No se completa onboarding sin al menos un valor numérico. Tracker queda bloqueado hasta entonces.
-- `entryMode` y `estimateStatus` son obligatorios en modelo, servicio y backend.
+- El onboarding exige al menos una categoría y crea las seleccionadas con estimación numérica cero.
+- `entryMode` es obligatorio en modelo, servicio y backend.
 - Solo se acepta el documento Tracker v2 plano; no se persisten totales, año ni mes derivados.
 
 ## Breakdown

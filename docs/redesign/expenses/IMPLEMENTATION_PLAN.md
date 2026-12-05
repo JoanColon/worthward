@@ -35,6 +35,9 @@ rebuild/actualización transaccional producen resultados consistentes.
 
 ## Fase 2 — Expense Planning
 
+Estado: implementada y entregada para revisión funcional/visual; véase el
+[`informe de entrega`](../../plans/completed/expenses-redesign-phase-2.md). Revisión visual abierta.
+
 - Onboarding obligatorio y atómico.
 - Navegación simple/detallada y ficha financiera común.
 - Breakdown y Continue breakdown con la misma operación transaccional.
@@ -46,6 +49,9 @@ posterior; no hay doble conteo ni pérdida de calendarios o propiedades.
 
 ## Fase 3 — Expense Tracker UX
 
+Estado: implementada y entregada para revisión funcional/visual. Véase el
+[informe de entrega](../../plans/completed/expenses-redesign-phase-3.md).
+
 - Gate de onboarding y activación guiada por subcategoría.
 - Creación guiada de categoría/subcategoría/General.
 - Registro rápido por ítem y separación entre elegibilidad nueva y corrección histórica.
@@ -54,6 +60,9 @@ posterior; no hay doble conteo ni pérdida de calendarios o propiedades.
 Gate: residual, archivado, demo, permisos, ownership y workspace compartido cumplen el contrato.
 
 ## Fase 4 — Monthly Review UX
+
+Estado: implementación entregada para revisión; cierre visual mobile pendiente. Véase el
+[informe de entrega](../../plans/completed/expenses-redesign-phase-4.md). No se inicia Fase 5.
 
 - Decisiones individuales y acciones agrupadas.
 - Estado reviewed/pending, cero explícito y consecuencias financieras visibles.

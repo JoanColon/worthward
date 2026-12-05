@@ -1,12 +1,20 @@
 <template>
   <AppFormDialog
-    :title="expense ? t('expenses.form.editTitle') : t('expenses.form.addTitle')"
+    :title="formTitle"
     :cancel-label="t('common.cancel')"
     width="34rem"
     :disabled="saving"
     @submit="submit"
-    @cancel="$emit('cancel')"
+    @cancel="requestCancel"
   >
+    <template #title>
+      <div class="form-title">
+        <h2>{{ formTitle }}</h2>
+        <small v-if="!showsSubcategorySelect && contextSubtitle" class="app-caption">{{
+          contextSubtitle
+        }}</small>
+      </div>
+    </template>
     <q-tabs v-model="tab" dense align="left" no-caps class="q-mb-md">
       <q-tab name="overview" :label="t('expenses.planning.overviewTab')" />
       <q-tab name="monthly" :label="t('expenses.planning.monthlyTab')" />
@@ -15,7 +23,7 @@
     <p v-if="warning" class="app-body" role="note">{{ warning }}</p>
     <fieldset :disabled="formLocked" :inert="formLocked || undefined" class="financial-fields">
       <div v-show="tab === 'overview'">
-        <div v-if="expense?.entryMode !== 'simple'" class="dialog-field">
+        <div v-if="showsSubcategorySelect" class="dialog-field">
           <label>{{ t('expenses.form.subcategory') }}</label>
           <q-select
             v-model="subcategoryId"
@@ -25,7 +33,6 @@
             emit-value
             map-options
             :options="subcategoryOptions"
-            :disable="Boolean(expense) || fixedSubcategory"
             :rules="[(value) => Boolean(value) || t('expenses.validation.typeRequired')]"
             @update:model-value="applySuggestion"
           >
@@ -35,10 +42,11 @@
           </q-select>
         </div>
 
-        <div class="dialog-field">
+        <div v-if="!estimateIdentity" class="dialog-field">
           <label>{{ t('expenses.form.expenseName') }}</label>
           <q-input
             v-model="itemName"
+            :readonly="fixedItemName"
             outlined
             :dense="$q.screen.lt.sm"
             hide-bottom-space
@@ -128,44 +136,6 @@
               linkedMortgage?.itemName || t('expenses.form.linkedMortgageUnavailable')
             }}</span>
           </div>
-        </div>
-
-        <div v-if="expense && !readOnly && !expense.archived" class="q-mt-md">
-          <template v-if="expense.entryMode === 'simple' || expense.isRemainingEstimate">
-            <p class="app-body">
-              {{
-                t(
-                  expense.isRemainingEstimate
-                    ? 'expenses.planning.remainingCopy'
-                    : 'expenses.planning.simpleCopy',
-                )
-              }}
-            </p>
-            <q-btn
-              outline
-              no-caps
-              color="primary"
-              :disable="Boolean(expense.liabilityId) || saving"
-              :label="
-                t(
-                  expense.isRemainingEstimate
-                    ? 'expenses.planning.continueBreakdown'
-                    : 'expenses.planning.breakdown',
-                )
-              "
-              @click="$emit('breakdown')"
-            />
-          </template>
-          <q-btn
-            v-else
-            flat
-            no-caps
-            color="primary"
-            icon="add"
-            :label="t('expenses.planning.addItem')"
-            :disable="saving"
-            @click="$emit('add-item')"
-          />
         </div>
       </div>
 
@@ -295,12 +265,12 @@
               outlined
               :dense="$q.screen.lt.sm"
               hide-bottom-space
-              clearable
               emit-value
               map-options
               :options="necessityOptions"
+              :rules="[(value) => Boolean(value) || t('expenses.validation.necessityRequired')]"
+              @update:model-value="necessityChosen = true"
             />
-            <p class="field-hint">{{ t('expenses.form.necessityHint') }}</p>
           </div>
           <div class="dialog-field">
             <label>{{ t('expenses.form.notes') }}</label>
@@ -317,7 +287,10 @@
         </div>
       </q-expansion-item>
     </fieldset>
-    <div v-if="expense && !readOnly && tab === 'settings'" class="q-mt-lg row q-gutter-sm">
+    <div
+      v-if="expense && !readOnly && !draftMode && tab === 'settings'"
+      class="q-mt-lg row q-gutter-sm"
+    >
       <p class="app-body full-width">
         {{
           t(expense.archived ? 'expenses.planning.restoreCopy' : 'expenses.planning.archiveCopy')
@@ -344,19 +317,41 @@
     </div>
     <template #actions>
       <div class="primary-actions">
-        <q-btn outline no-caps :label="t('common.cancel')" @click="$emit('cancel')" />
+        <q-btn
+          outline
+          no-caps
+          :label="t('common.cancel')"
+          :disable="saving"
+          @click="requestCancel"
+        />
         <q-btn
           v-if="!readOnly && !expense?.archived"
           type="submit"
           unelevated
           no-caps
           color="primary"
-          :label="expense ? t('expenses.form.saveChanges') : t('expenses.form.addExpenseAction')"
+          :label="
+            draftMode
+              ? t('common.done')
+              : expense
+                ? t('expenses.form.saveChanges')
+                : t('expenses.form.addExpenseAction')
+          "
           :loading="saving"
           :disable="!formValid"
         />
       </div>
     </template>
+    <AppConfirmDialog
+      v-model="discardDialog"
+      persistent
+      :title="t('expenses.planning.discardTitle')"
+      :message="t('expenses.planning.discardCopy')"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('expenses.planning.discardAction')"
+      confirm-color="negative"
+      @confirm="confirmDiscard"
+    />
   </AppFormDialog>
 </template>
 
@@ -364,12 +359,15 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
+import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
+import { defaultExpenseNecessity } from '@/config/expense-categories'
 import {
   EXPENSE_NECESSITIES,
   EXPENSE_RECURRENCES,
   EXPENSE_VARIABILITIES,
+  buildAnnualExpenseSchedule,
   buildMonthlyExpenseSchedule,
   calculateAnnualExpenseScheduleAmount,
   normalizeExpenseClassification,
@@ -401,18 +399,41 @@ const props = defineProps({
   warning: { type: String, default: '' },
   siblingExpenses: { type: Array, default: () => [] },
   fixedSubcategory: Boolean,
+  hideSubcategory: Boolean,
+  fixedItemName: Boolean,
+  hideIdentity: Boolean,
+  draftMode: Boolean,
+  // Draft item not yet accepted into the configurator: titled as a new expense.
+  creating: Boolean,
 })
-const emit = defineEmits([
-  'save',
-  'cancel',
-  'delete',
-  'archive',
-  'restore',
-  'breakdown',
-  'add-item',
-])
+const emit = defineEmits(['save', 'cancel', 'delete', 'archive', 'restore'])
 const { t } = useI18n()
 const tab = ref('overview')
+// Generic, residual and simple estimates keep their stored name and ID but never show them.
+const estimateIdentity = computed(
+  () =>
+    props.hideIdentity ||
+    props.expense?.entryMode === 'simple' ||
+    props.expense?.isRemainingEstimate === true ||
+    props.expense?.itemName?.toLowerCase() === 'general',
+)
+// The subcategory is only chosen when nothing in the context determines it.
+const showsSubcategorySelect = computed(
+  () => !props.expense && !props.fixedSubcategory && !props.hideSubcategory,
+)
+const formTitle = computed(() => {
+  if (props.expense && estimateIdentity.value) return t('expenses.categoryDetail.editEstimate')
+  if (props.expense && !props.creating) return t('expenses.form.editTitle')
+  return t('expenses.form.addTitle')
+})
+const contextSubtitle = computed(() => {
+  const categoryName = t(props.category.nameKey)
+  if (props.expense?.entryMode === 'simple') return categoryName
+  const subcategory = subcategoryOptions.value.find(({ value }) => value === subcategoryId.value)
+  const parts = [categoryName, subcategory?.label]
+  if (props.expense?.isRemainingEstimate) parts.push(t('expenses.planning.remaining'))
+  return parts.filter(Boolean).join(' · ')
+})
 const formLocked = computed(
   () => props.readOnly || props.saving || props.expense?.archived === true,
 )
@@ -431,6 +452,12 @@ const monthlyAmounts = ref(null)
 const scheduleOpen = ref(false)
 const moreOptionsOpen = ref(false)
 let seeding = false
+let necessityChosen = false
+// Snapshot of the seeded fields: Cancel/X only ask for confirmation when it differs.
+const initialState = ref('')
+const discardDialog = ref(false)
+// UI-only payment month for an annual amount spread evenly; monthlyAmounts stays authoritative.
+const SPREAD = 'spread'
 
 const option = (namespace) => (value) => ({ value, label: t(`expenses.${namespace}.${value}`) })
 const frequencyOptions = computed(() =>
@@ -439,9 +466,12 @@ const frequencyOptions = computed(() =>
     label: t(`expenses.form.frequencyOptions.${value}`),
   })),
 )
-const monthOptions = computed(() =>
-  CALENDAR_MONTH_IDS.map((value) => ({ value, label: t(`income.months.${value}`) })),
-)
+const monthOptions = computed(() => [
+  ...(frequency.value === 'yearly'
+    ? [{ value: SPREAD, label: t('expenses.quickEstimate.spread') }]
+    : []),
+  ...CALENDAR_MONTH_IDS.map((value) => ({ value, label: t(`income.months.${value}`) })),
+])
 const variabilityOptions = computed(() => EXPENSE_VARIABILITIES.map(option('variabilities')))
 const recurrenceOptions = computed(() => EXPENSE_RECURRENCES.map(option('recurrences')))
 const necessityOptions = computed(() => EXPENSE_NECESSITIES.map(option('necessities')))
@@ -477,7 +507,8 @@ const normalizedEstimate = computed(() =>
   normalizeExpenseEstimateModel({
     amount: amount.value,
     frequency: frequency.value,
-    startMonth: showsMonthSelector.value ? startMonth.value : undefined,
+    startMonth:
+      showsMonthSelector.value && startMonth.value !== SPREAD ? startMonth.value : undefined,
   }),
 )
 const normalizedAttributes = computed(() =>
@@ -505,7 +536,11 @@ const irregularScheduleValid = computed(
     Math.round(scheduleTotal.value * 100) ===
       Math.round((normalizedEstimate.value?.amount || 0) * 100),
 )
-const baselineSchedule = computed(() => buildMonthlyExpenseSchedule(normalizedEstimate.value))
+const baselineSchedule = computed(
+  () =>
+    normalizedEstimate.value &&
+    baselineFor({ ...normalizedEstimate.value, startMonth: startMonth.value }),
+)
 const hasCustomMonthlySchedule = computed(() => {
   const schedule = normalizeMonthlyExpenseSchedule(monthlyAmounts.value)
   if (!schedule || !baselineSchedule.value) return false
@@ -517,21 +552,22 @@ const monthlyScheduleSummary = computed(() => {
       ? t('expenses.form.scheduleSummaries.irregularComplete')
       : t('expenses.form.scheduleSummaries.irregular')
   }
-  return hasCustomMonthlySchedule.value
-    ? t('expenses.form.scheduleSummaries.custom')
-    : t(`expenses.form.scheduleSummaries.${frequency.value}`)
+  if (hasCustomMonthlySchedule.value) return t('expenses.form.scheduleSummaries.custom')
+  if (frequency.value === 'yearly' && startMonth.value === SPREAD) {
+    return t('expenses.quickEstimate.spread')
+  }
+  return t(`expenses.form.scheduleSummaries.${frequency.value}`)
 })
 const moreOptionsSummary = computed(() =>
   [
-    necessity.value
-      ? t(`expenses.necessities.${necessity.value}`)
-      : t('expenses.necessities.unclassified'),
+    ...(necessity.value ? [t(`expenses.necessities.${necessity.value}`)] : []),
     t(`expenses.variabilities.${variability.value}`),
     t(`expenses.recurrences.${recurrence.value}`),
   ].join(' · '),
 )
 const formValid = computed(
   () =>
+    EXPENSE_NECESSITIES.includes(necessity.value) &&
     Boolean(subcategoryId.value) &&
     Boolean(itemName.value.trim()) &&
     Boolean(normalizedEstimate.value) &&
@@ -551,7 +587,13 @@ watch(
       monthlyAmounts.value,
       { amount: previousAmount, frequency: previousFrequency, startMonth: previousStartMonth },
       { amount: nextAmount, frequency: nextFrequency, startMonth: nextStartMonth },
+      baselineFor,
     )
+    if (nextFrequency !== 'yearly' && nextStartMonth === SPREAD) {
+      seeding = true
+      startMonth.value = 'january'
+      seeding = false
+    }
     if (nextFrequency === 'irregular') scheduleOpen.value = true
   },
   { flush: 'sync' },
@@ -574,9 +616,20 @@ function seed() {
   monthlyAmounts.value =
     normalizeMonthlyExpenseSchedule(initial.monthlyAmounts) ||
     buildMonthlyExpenseSchedule(initial.estimate || { amount: 0, frequency: frequency.value })
+  if (
+    frequency.value === 'yearly' &&
+    !initial.estimate?.startMonth &&
+    sameSchedule(monthlyAmounts.value, buildAnnualExpenseSchedule(amount.value, SPREAD))
+  ) {
+    startMonth.value = SPREAD
+  }
   variability.value = initial.variability || suggestion?.defaults.variability || 'fixed'
   recurrence.value = initial.recurrence || suggestion?.defaults.recurrence || 'recurring'
-  necessity.value = initial.necessity ?? suggestion?.defaults.necessity ?? null
+  // A valid stored choice is kept; a new or unclassified expense starts from the taxonomy default.
+  necessity.value = EXPENSE_NECESSITIES.includes(initial.necessity)
+    ? initial.necessity
+    : defaultExpenseNecessity(props.category.id, subcategoryId.value)
+  necessityChosen = false
   ownership.value = initial.ownership
     ? cloneOwnershipAllocation(initial.ownership)
     : createEqualMemberOwnership(props.members.map((member) => member.id))
@@ -586,6 +639,46 @@ function seed() {
   )
   scheduleOpen.value = true
   seeding = false
+  initialState.value = formState()
+}
+
+function formState() {
+  return JSON.stringify([
+    subcategoryId.value,
+    itemName.value,
+    notes.value,
+    amount.value,
+    frequency.value,
+    startMonth.value,
+    monthlyAmounts.value,
+    variability.value,
+    recurrence.value,
+    necessity.value,
+    ownership.value,
+  ])
+}
+
+function requestCancel() {
+  if (props.saving) return
+  if (!props.readOnly && formState() !== initialState.value) discardDialog.value = true
+  else emit('cancel')
+}
+
+function confirmDiscard() {
+  discardDialog.value = false
+  emit('cancel')
+}
+
+function baselineFor({ amount: value, frequency: unit, startMonth: month }) {
+  if (month === SPREAD) {
+    if (unit === 'yearly') return buildAnnualExpenseSchedule(value, SPREAD)
+    month = 'january'
+  }
+  return buildMonthlyExpenseSchedule({ amount: value, frequency: unit, startMonth: month })
+}
+
+function sameSchedule(left, right) {
+  return Boolean(left && right) && CALENDAR_MONTH_IDS.every((month) => left[month] === right[month])
 }
 
 function monthAmount(month) {
@@ -618,15 +711,8 @@ function applySuggestion(value) {
     frequency.value = suggestion.defaults.frequency
     variability.value = suggestion.defaults.variability
     recurrence.value = suggestion.defaults.recurrence
-    necessity.value = suggestion.defaults.necessity
-    return
-  }
-
-  if (value === 'other') {
-    frequency.value = 'monthly'
-    variability.value = 'fixed'
-    recurrence.value = 'recurring'
-    necessity.value = null
+    // A classification the user picked survives a change of subcategory.
+    if (!necessityChosen) necessity.value = suggestion.defaults.necessity
   }
 }
 
@@ -637,10 +723,6 @@ function submit() {
   if (!irregularScheduleValid.value) scheduleOpen.value = true
   if (!formValid.value) return
   emit('save', {
-    estimateStatus:
-      props.expense?.estimateStatus === 'unknown' && annualExpectedCost.value === 0
-        ? 'unknown'
-        : 'known',
     categoryId: props.category.id,
     subcategoryId: subcategoryId.value,
     itemName: itemName.value.trim(),
@@ -656,6 +738,16 @@ function submit() {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
+
+.form-title h2 {
+  padding-right: 2.75rem;
+}
+
+.form-title small {
+  display: block;
+  margin-top: var(--space-1);
+  padding-right: 2.75rem;
+}
 
 .financial-fields {
   border: 0;

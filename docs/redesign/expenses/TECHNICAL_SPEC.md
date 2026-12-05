@@ -32,18 +32,17 @@ colecciones paralelas ni lectores alternativos.
   necessity,
   ownership,
   entryMode: 'simple' | 'detailed',
-  estimateStatus: 'known' | 'unknown',
   liabilityId,
 
   // Opcionales, solo cuando son verdaderos:
   archived: true,
   isRemainingEstimate: true,
+  remainingEstimateLevel: 'category' | 'subcategory',
 }
 ```
 
-- `entryMode` y `estimateStatus` son obligatorios.
-- Blanco en onboarding no crea documento; `known` con importe cero es cero explícito; `unknown`
-  mantiene estimación y calendario numéricos a cero.
+- `entryMode` es obligatorio. Toda estimación, incluido cero, es numérica.
+- El onboarding crea un documento a cero por cada categoría seleccionada.
 - Un archivado mantiene todas las propiedades y tiene estimación y doce meses a cero.
 - Un residual es detallado, pertenece a Other, conserva el ID simple original y no es elegible para
   nuevos registros.
@@ -52,6 +51,15 @@ colecciones paralelas ni lectores alternativos.
 
 `modelConfig/expenses` conserva `schemaVersion`, `setupCompleted` y `categories`.
 `setupCompleted: true` requiere que el onboarding haya creado al menos un ítem, incluso de cero.
+
+La Fase 3 incorpora `configureExpenseTracking` en `mutateFinancialModel`: activa o desactiva una
+subcategoría dentro de una transacción. Si falta modelo, crea General detallado y su configuración
+y proyección junto con la preferencia. Con ítems elegibles existentes solo modifica preferencias.
+`breakdownExpense` acepta `enableSubcategoryId` para confirmar desglose y activación juntos. Las
+preferencias también son server-owned; no hay otro escritor cliente ni estados de tracking por ítem.
+
+Los snapshots mensuales distinguen un ítem ausente de un ítem presente con estimación cero, sin
+reinterpretar meses anteriores con datos fuente posteriores.
 
 `modelConfig/expenseTracking` conserva únicamente el contrato necesario:
 
@@ -176,6 +184,20 @@ History derivará cobertura desde `source` de los ítems. La página recibirá u
 mínima al contrato por ítem para no quedar rota; el rediseño visual completo continúa en Fase 4.
 También se añade un test de contrato para Dashboard, Plan, Progress, Strategy y milestones.
 
+Implementación de Fase 4: Monthly Review ya usa presentación progresiva y decisiones por ítem.
+`functions/shared/expenses/review.js` adapta snapshots al reconciliador canónico para opciones,
+resumen y drafts. La relevancia incluye elegibilidad activa y referencias históricas, no todos los
+hermanos de una subcategoría con registros. Las acciones agrupadas son un único mapa por itemId;
+tracked omite ausencias y nunca confirma cero en bloque.
+
+`setReconciliation` exige `expected` (inputs de snapshot, registros, decisiones y elegibilidad,
+normalizados por `expenseReviewState`) y `confirmedZeroItemIds` para tracked sin entradas. Ambos son
+datos del request, no campos Firestore ni nuevas versiones. El backend compara dentro de la
+transacción y rechaza `stale-review-preview` antes de escribir si cambió el origen. El cliente
+recarga y solicita una nueva elección/confirmación. Se mantienen los contratos v2, los snapshots
+históricos, membership, ownership, demo y la escritura atómica existentes. El impacto anual mostrado
+es solo la variación del mes; no altera estimaciones futuras.
+
 ## 7. Protección permanente del histórico
 
 La protección no puede depender solo de la operación Archive ni de `positionStatus`. Se añade a la
@@ -298,13 +320,13 @@ Implementación Fase 1: la estructura y las mutaciones puras de Tracker viven en
 
 Los builders inline de los tests se sustituyen directamente por documentos canónicos; no se mantiene
 una carpeta de fixtures con formatos alternativos. El conjunto mínimo cubre onboarding parcial y
-cero, unknown, detallado, residual junto a Other ordinario, calendario personalizado, archivado,
+cero, detallado, residual junto a Other ordinario, calendario personalizado, archivado,
 reviewed/pending, ownership compartido, hipoteca y snapshots de meses anteriores.
 
 `functions/scripts/seed-demo.mjs` seguirá siendo el único mecanismo de carga del demo. Su fixture de
 entrada y validación se adaptan para aceptar exclusivamente:
 
-- `modelExpenses` con `entryMode` y `estimateStatus`;
+- `modelExpenses` con `entryMode` y residuales con `remainingEstimateLevel`;
 - `expenseTracking` plano con decisiones por ítem;
 - `financialYears` v2 sin `subcategory.source`.
 

@@ -12,7 +12,7 @@
         :aria-label="t('dashboard.costOfLife.period')"
         :options="periodOptions"
         variant="light"
-        size="default"
+        size="large"
       />
     </template>
 
@@ -22,7 +22,7 @@
       :aria-label="t('dashboard.costOfLife.period')"
       :options="periodOptions"
       variant="light"
-      size="default"
+      size="large"
     />
 
     <div class="cost-equation">
@@ -129,16 +129,6 @@ function formatPercentage(value) {
     position: static;
     width: 100%;
     margin: 0 0 var(--space-4);
-  }
-
-  .period-switch button {
-    min-height: 2rem;
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-
-  .period-switch button.selected {
-    font-weight: var(--font-weight-bold);
   }
 
   .desktop-period-switch {

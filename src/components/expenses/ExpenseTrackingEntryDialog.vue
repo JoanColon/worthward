@@ -1,96 +1,98 @@
 <template>
   <q-dialog v-model="dialogModel" persistent :maximized="$q.screen.lt.sm">
-    <q-card class="entry-card">
-      <q-form class="dialog-layout" @submit.prevent="submit">
-        <q-card-section class="entry-heading">
-          <div>
-            <h2>{{ t(subcategory.nameKey) }}</h2>
-          </div>
+    <AppFormDialog
+      class="entry-card"
+      :title="t(subcategory.nameKey)"
+      :cancel-label="t('common.cancel')"
+      width="34rem"
+      :disabled="saving"
+      @submit="submit"
+      @cancel="dialogModel = false"
+    >
+      <fieldset :disabled="saving" :inert="saving || undefined" class="entry-fields">
+        <p v-if="reviewed" class="app-caption">{{ t('expenseTracker.daily.reviewedEdit') }}</p>
+        <div class="dialog-field">
+          <label>{{ t('expenseTracker.entry.amount') }}</label>
+          <q-input
+            v-model.number="amount"
+            :aria-label="t('expenseTracker.entry.amount')"
+            autofocus
+            outlined
+            :dense="$q.screen.lt.sm"
+            hide-bottom-space
+            lazy-rules="ondemand"
+            type="number"
+            inputmode="decimal"
+            min="0.01"
+            step="0.01"
+            :prefix="currencySymbol"
+            :rules="[(value) => Number(value) > 0 || t('expenseTracker.validation.amount')]"
+          >
+            <template #prepend><q-icon :name="subcategory.icon" /></template>
+          </q-input>
+        </div>
+
+        <div v-if="!item && itemOptions.length > 1" class="dialog-field">
+          <label>{{ t('expenseTracker.entry.item') }}</label>
+          <q-select
+            v-model="itemId"
+            :aria-label="t('expenseTracker.entry.item')"
+            outlined
+            :dense="$q.screen.lt.sm"
+            hide-bottom-space
+            lazy-rules="ondemand"
+            :disable="saving"
+            emit-value
+            map-options
+            :options="itemOptions"
+            :rules="[(value) => Boolean(value) || t('expenseTracker.validation.item')]"
+          />
+        </div>
+
+        <div class="quick-amounts" :aria-label="t('expenseTracker.entry.quickAmounts')">
           <q-btn
-            flat
-            round
-            dense
-            icon="close"
-            class="dialog-close"
-            :aria-label="t('common.cancel')"
-            v-close-popup
+            v-for="quickAmount in subcategory.quickAmounts"
+            :key="quickAmount"
+            outline
+            no-caps
+            color="primary"
+            :label="formatCurrency(quickAmount)"
+            @click="amount = quickAmount"
           />
-        </q-card-section>
+        </div>
 
-        <q-card-section class="entry-fields">
-          <div class="dialog-field">
-            <label>{{ t('expenseTracker.entry.item') }}</label>
-            <q-select
-              v-model="itemId"
-              outlined
-              :dense="$q.screen.lt.sm"
-              hide-bottom-space
-              lazy-rules="ondemand"
-              emit-value
-              map-options
-              :options="itemOptions"
-              :rules="[(value) => Boolean(value) || t('expenseTracker.validation.item')]"
-            />
-          </div>
-
-          <div class="dialog-field">
-            <label>{{ t('expenseTracker.entry.amount') }}</label>
-            <q-input
-              v-model.number="amount"
-              autofocus
-              outlined
-              :dense="$q.screen.lt.sm"
-              hide-bottom-space
-              lazy-rules="ondemand"
-              type="number"
-              inputmode="decimal"
-              min="0.01"
-              step="0.01"
-              :prefix="currencySymbol"
-              :rules="[(value) => Number(value) > 0 || t('expenseTracker.validation.amount')]"
-            >
-              <template #prepend><q-icon :name="subcategory.icon" /></template>
-            </q-input>
-          </div>
-
-          <div class="quick-amounts" :aria-label="t('expenseTracker.entry.quickAmounts')">
-            <q-btn
-              v-for="quickAmount in subcategory.quickAmounts"
-              :key="quickAmount"
-              outline
-              no-caps
-              color="primary"
-              :label="formatCurrency(quickAmount)"
-              @click="amount = quickAmount"
-            />
-          </div>
-
-          <div class="dialog-field">
-            <label>{{ t('expenseTracker.entry.date') }}</label>
-            <q-input
-              v-model="date"
-              outlined
-              :dense="$q.screen.lt.sm"
-              hide-bottom-space
-              lazy-rules="ondemand"
-              type="date"
-              :min="`${period}-01`"
-              :max="lastDate"
-              :rules="[(value) => Boolean(value) || t('expenseTracker.validation.date')]"
-            />
-          </div>
-
-          <OwnershipEditor
-            v-if="members.length > 1"
-            v-model="ownership"
-            :members="members"
-            @validity="ownershipValid = $event"
+        <div class="dialog-field">
+          <label>{{ t('expenseTracker.entry.date') }}</label>
+          <q-input
+            v-model="date"
+            :aria-label="t('expenseTracker.entry.date')"
+            outlined
+            :dense="$q.screen.lt.sm"
+            hide-bottom-space
+            lazy-rules="ondemand"
+            type="date"
+            :min="`${period}-01`"
+            :max="lastDate"
+            :rules="[(value) => Boolean(value) || t('expenseTracker.validation.date')]"
           />
+        </div>
 
+        <OwnershipEditor
+          v-if="members.length > 1"
+          v-model="ownership"
+          :members="members"
+          @validity="ownershipValid = $event"
+        />
+
+        <q-expansion-item
+          :label="t('expenseTracker.entry.notes')"
+          icon="notes"
+          :default-opened="Boolean(item?.notes)"
+        >
           <div class="dialog-field">
-            <label>{{ t('expenseTracker.entry.notes') }}</label>
             <q-input
               v-model="notes"
+              :aria-label="t('expenseTracker.entry.notes')"
               outlined
               :dense="$q.screen.lt.sm"
               hide-bottom-space
@@ -98,31 +100,42 @@
               type="textarea"
             />
           </div>
-        </q-card-section>
+        </q-expansion-item>
+      </fieldset>
 
-        <q-card-actions class="entry-actions">
-          <div class="primary-actions">
-            <q-btn outline no-caps :label="t('common.cancel')" v-close-popup />
-            <q-btn
-              type="submit"
-              unelevated
-              no-caps
-              color="primary"
-              :label="t('common.save')"
-              :loading="saving"
-              :disable="saving"
-            />
-          </div>
-        </q-card-actions>
-      </q-form>
-    </q-card>
+      <template #actions>
+        <div class="primary-actions">
+          <q-btn
+            outline
+            no-caps
+            :label="t('common.cancel')"
+            :disable="saving"
+            @click="dialogModel = false"
+          />
+          <q-btn
+            type="submit"
+            unelevated
+            no-caps
+            color="primary"
+            :label="t('common.save')"
+            :loading="saving"
+            :disable="saving || !valid"
+          />
+        </div>
+      </template>
+    </AppFormDialog>
   </q-dialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
+import AppFormDialog from '@/components/ui/AppFormDialog.vue'
+import {
+  trackingEntryDate,
+  validTrackingEntryDate,
+} from '../../../functions/shared/expenses/tracker-ux.js'
+import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
 import {
   cloneOwnershipAllocation,
@@ -140,9 +153,9 @@ const props = defineProps({
   members: { type: Array, required: true },
   preferredMemberId: { type: String, default: '' },
   saving: Boolean,
+  reviewed: Boolean,
 })
 const emit = defineEmits(['update:modelValue', 'save'])
-const $q = useQuasar()
 const { t } = useI18n()
 const amount = ref(null)
 const date = ref('')
@@ -164,9 +177,9 @@ const itemOptions = computed(() =>
 )
 const valid = computed(
   () =>
-    Number(amount.value) > 0 &&
-    Boolean(date.value) &&
-    Boolean(itemId.value) &&
+    normalizeNonNegativeMoneyOrNull(amount.value) > 0 &&
+    validTrackingEntryDate(date.value, props.period) &&
+    props.expenseItems.some((expense) => expense.id === itemId.value) &&
     (props.members.length === 1 || ownershipValid.value),
 )
 
@@ -194,13 +207,7 @@ function seed() {
 }
 
 function defaultDate() {
-  const today = new Date()
-  const localDate = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, '0'),
-    String(today.getDate()).padStart(2, '0'),
-  ].join('-')
-  return localDate.startsWith(props.period) ? localDate : `${props.period}-01`
+  return trackingEntryDate(props.period)
 }
 
 function timestampDate(value) {
@@ -209,7 +216,7 @@ function timestampDate(value) {
 }
 
 function submit() {
-  if (!valid.value) return
+  if (!valid.value || props.saving) return
   emit('save', {
     amount: Number(amount.value),
     itemId: itemId.value,
@@ -222,23 +229,22 @@ function submit() {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
+@use '@/css/foundation/breakpoints' as bp;
 
-.entry-card {
-  @include financial-dialog-card(34rem);
-}
-
-.dialog-layout {
-  @include financial-dialog-layout;
-}
-
-.entry-heading {
-  @include financial-dialog-header;
+@media (max-width: bp.$xs-max) {
+  .entry-card :deep(.app-form-dialog__layout) {
+    height: 100%;
+    max-height: 100%;
+  }
 }
 
 .entry-fields {
-  @include financial-dialog-body;
+  border: 0;
+  padding: 0;
+  margin: 0;
   display: grid;
-  gap: 1rem;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .dialog-field {
@@ -251,9 +257,5 @@ function submit() {
   flex-wrap: wrap;
   gap: 0.55rem;
   margin-top: -0.65rem;
-}
-
-.entry-actions {
-  @include financial-dialog-actions;
 }
 </style>

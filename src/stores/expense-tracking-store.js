@@ -7,8 +7,6 @@ import {
   getExpenseTrackingPreferences,
   getExpenseTrackingYear,
   removeTrackedExpense,
-  saveExpenseTrackingPreferences,
-  saveTrackingReconciliation,
   saveTrackingReconciliations,
   updateTrackedExpense,
 } from '@/services/firebase/expense-tracking.service'
@@ -24,6 +22,7 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
   const loadedPreferencesWorkspaceId = ref(null)
   const loadedYearKey = ref(null)
   let requestId = 0
+  let mutationEpoch = 0
   let preferencesRequestId = 0
   let yearRequestId = 0
   let pendingPreferences = null
@@ -86,6 +85,14 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     }
   }
 
+  // Only accept the confirmed server selection for the workspace still being displayed.
+  function acceptCommittedPreferences(workspaceId, subcategories) {
+    if (loadedPreferencesWorkspaceId.value !== workspaceId) return
+    preferencesRequestId += 1
+    pendingPreferences = null
+    enabledSubcategories.value = subcategories
+  }
+
   function invalidatePreferences(workspaceId) {
     if (
       loadedPreferencesWorkspaceId.value !== workspaceId &&
@@ -97,16 +104,6 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     yearRequestId += 1
     pendingPreferences = null
     loadedPreferencesWorkspaceId.value = null
-  }
-
-  async function savePreferences(workspaceId, categoryIds) {
-    saving.value = true
-    try {
-      enabledSubcategories.value = await saveExpenseTrackingPreferences(workspaceId, categoryIds)
-      loadedPreferencesWorkspaceId.value = workspaceId
-    } finally {
-      saving.value = false
-    }
   }
 
   async function add(workspaceId, period, subcategoryId, input, memberIds, expenseItems) {
@@ -143,15 +140,15 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     )
   }
 
-  async function saveReconciliation(workspaceId, period, itemId, decision) {
+  async function saveReconciliations(
+    workspaceId,
+    period,
+    decisions,
+    expected,
+    confirmedZeroItemIds,
+  ) {
     await mutate(workspaceId, period, () =>
-      saveTrackingReconciliation(workspaceId, period, itemId, decision),
-    )
-  }
-
-  async function saveReconciliations(workspaceId, period, decisions) {
-    await mutate(workspaceId, period, () =>
-      saveTrackingReconciliations(workspaceId, period, decisions),
+      saveTrackingReconciliations(workspaceId, period, decisions, expected, confirmedZeroItemIds),
     )
   }
 
@@ -173,20 +170,25 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
   }
 
   async function mutate(workspaceId, period, operation) {
+    if (saving.value) throw new Error('A tracking operation is already in progress')
     const key = `${workspaceId}:${period}`
+    const mutationRequestId = ++requestId
+    const epoch = mutationEpoch
     saving.value = true
     try {
       const updatedMonth = await operation()
+      if (mutationRequestId !== requestId) return
       if (loadedKey.value === key) month.value = updatedMonth
       if (loadedYearKey.value === `${workspaceId}:${period.slice(0, 4)}`) {
         yearMonths.value = { ...yearMonths.value, [period.slice(5, 7)]: updatedMonth }
       }
     } finally {
-      saving.value = false
+      if (epoch === mutationEpoch) saving.value = false
     }
   }
 
   function reset() {
+    mutationEpoch += 1
     requestId += 1
     preferencesRequestId += 1
     yearRequestId += 1
@@ -211,13 +213,12 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     error,
     load,
     loadPreferences,
+    acceptCommittedPreferences,
     loadYear,
     invalidatePreferences,
-    savePreferences,
     add,
     edit,
     remove,
-    saveReconciliation,
     saveReconciliations,
     itemsFor,
     totalFor,

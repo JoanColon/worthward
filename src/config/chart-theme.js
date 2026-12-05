@@ -30,6 +30,53 @@ export const EXPENSE_CATEGORY_COLORS = Object.freeze({
   other: '#8291a0',
 })
 
+// Level 1 category identities, keyed by persisted category ID. Assets and
+// Liabilities keep the colours previously assigned by catalogue position.
+export const ASSET_CATEGORY_COLORS = Object.freeze({
+  real_estate: '#25866f',
+  investment: '#345f8d',
+  cash: '#42968c',
+  business: '#8271b8',
+  vehicle_valuable: '#5799ac',
+  other: '#64966b',
+})
+
+export const LIABILITY_CATEGORY_COLORS = Object.freeze({
+  mortgage: '#bb6268',
+  car_loan: '#c18a32',
+  student_loan: '#ad789f',
+  personal_loan: '#8271b8',
+  credit_card_debt: '#98464e',
+  other_debt: '#93651f',
+})
+
+export const INCOME_CATEGORY_COLORS = Object.freeze({
+  employment: '#25866f',
+  business: '#42968c',
+  rental: '#345f8d',
+  investments: '#8271b8',
+  pensions_benefits: '#5799ac',
+  other: '#8291a0',
+})
+
+const CATEGORY_COLORS_BY_DOMAIN = Object.freeze({
+  assets: ASSET_CATEGORY_COLORS,
+  liabilities: LIABILITY_CATEGORY_COLORS,
+  income: INCOME_CATEGORY_COLORS,
+  expenses: EXPENSE_CATEGORY_COLORS,
+})
+
+const CATEGORY_FALLBACK_COLORS = Object.freeze({
+  assets: ASSET_CATEGORY_COLORS.other,
+  liabilities: LIABILITY_CATEGORY_COLORS.other_debt,
+  income: INCOME_CATEGORY_COLORS.other,
+  expenses: EXPENSE_CATEGORY_COLORS.other,
+})
+
+export function financialCategoryColor(domain, categoryId) {
+  return CATEGORY_COLORS_BY_DOMAIN[domain]?.[categoryId] || CATEGORY_FALLBACK_COLORS[domain]
+}
+
 export const CHART_SERIES_COLORS = Object.freeze({
   assets: Object.freeze(['#25866f', '#345f8d', '#42968c', '#8271b8', '#5799ac', '#64966b']),
   liabilities: Object.freeze(['#bb6268', '#c18a32', '#8271b8', '#ad789f', '#98464e', '#93651f']),

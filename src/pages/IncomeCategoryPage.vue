@@ -26,47 +26,62 @@
         <FinancialCategoryOverviewCard
           tone="income"
           :icon="category.icon"
-          :label="t('income.annualTotal')"
-          :formatted-total="formatCurrency(categoryTotal)"
-          :secondary-value="formatCurrency(categoryTotal / 12)"
-          :secondary-label="t('income.overview.averagePerMonth')"
+          :label="t('income.totalIncome')"
+          :formatted-total="formatCurrency(amount(categoryTotal))"
+          :supporting-text="isMonthly ? t('income.overview.monthlyAverage') : ''"
           :chart-title="t('income.categoryDetail.breakdownTitle')"
           :empty-label="t('income.categoryDetail.breakdownEmpty')"
           :entries="breakdownEntries"
           :total="categoryTotal"
-        />
-        <section v-if="allCategoryIncome.length" class="income-list">
-          <div class="detail-table-heading" aria-hidden="true">
+        >
+          <template #period>
+            <AppPeriodSwitch
+              v-model="period"
+              variant="light"
+              size="large"
+              :options="periodOptions"
+              :aria-label="t('dashboard.costOfLife.period')"
+            />
+          </template>
+        </FinancialCategoryOverviewCard>
+        <section
+          v-if="allCategoryIncome.length"
+          class="financial-list financial-list--income"
+          :aria-label="t(category.nameKey)"
+        >
+          <div class="financial-list__heading" aria-hidden="true">
             <span>{{ t('income.categoryDetail.item') }}</span>
-            <span>{{ t('income.categoryDetail.annualAmount') }}</span>
-            <span>{{ t('income.overview.monthlyAverage') }}</span>
-            <span></span>
+            <span>{{ amountHeading }}</span>
           </div>
           <article
             v-for="item in scopedIncome"
             :key="item.id"
-            class="income-row"
-            :class="{ 'income-row--static': readOnly }"
+            class="financial-list__row"
+            :class="{ 'financial-list__row--static': readOnly }"
             :role="readOnly ? undefined : 'button'"
             :tabindex="readOnly ? undefined : 0"
             v-on="incomeRowListeners(item)"
           >
-            <div class="income-main">
-              <span class="income-icon"><q-icon :name="category.icon" /></span
-              ><span class="income-copy"
+            <div class="financial-list__main">
+              <span class="financial-list__icon financial-list__icon--round"
+                ><q-icon :name="category.icon" /></span
+              ><span class="financial-list__copy"
                 ><strong>{{ t(`income.subtypes.${item.subcategoryId}`) }}</strong
                 ><small>{{ item.itemName }}</small></span
               >
             </div>
-            <span class="income-annual">
-              <strong>{{ formatCurrency(item.scopedValue) }}</strong>
-              <small>/ {{ t('dashboard.year') }}</small>
+            <span class="financial-list__amount">
+              <strong>{{ formatCurrency(amount(item.scopedValue)) }}</strong>
             </span>
-            <span class="income-monthly">
-              <strong>{{ formatCurrency(item.scopedValue / 12) }}</strong>
-              <small>/ {{ t('dashboard.month') }}</small>
-            </span>
-            <q-btn v-if="!readOnly" flat round dense icon="more_vert" color="grey-7" @click.stop
+            <q-btn
+              v-if="!readOnly"
+              flat
+              round
+              dense
+              icon="more_vert"
+              class="financial-list__menu"
+              :aria-label="t('common.moreActions', { name: incomeDisplayName(item) })"
+              @click.stop
               ><q-menu
                 ><q-list dense
                   ><q-item v-if="!readOnly" clickable v-close-popup @click="edit(item)"
@@ -85,7 +100,7 @@
               ></q-btn
             >
           </article>
-          <button v-if="!readOnly" type="button" class="add-row" @click="add">
+          <button v-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" /><span>{{ t(category.addLabelKey) }}</span>
           </button>
         </section>
@@ -139,6 +154,8 @@ import FinancialCategoryOverviewCard from '@/components/financial/FinancialCateg
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
+import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
+import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import { getIncomeCategory } from '@/config/income-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
@@ -177,6 +194,10 @@ const deletingIncome = ref(null)
 const confirmDelete = ref(false)
 const formSaving = ref(false)
 let preparationId = 0
+const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
+const amountHeading = computed(() =>
+  isMonthly.value ? t('income.overview.monthlyAverage') : t('income.categoryDetail.annualAmount'),
+)
 const currentYear = financialYearForWorkspace(
   String(route.params.workspaceId),
   currentFinancialYear(),
@@ -387,9 +408,6 @@ async function persist(action) {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
-@use '@/css/foundation/breakpoints' as bp;
-
-$income-table-compact-max: 720px;
 
 .category-page {
   @include financial-page;
@@ -397,7 +415,6 @@ $income-table-compact-max: 720px;
 .category-shell {
   @include financial-shell(wide);
 }
-@include financial-detail-table-heading(minmax(14rem, 1fr) 9rem 9rem auto);
 .state {
   display: grid;
   place-items: center;
@@ -409,142 +426,5 @@ $income-table-compact-max: 720px;
 .state h1,
 .state p {
   margin: 0;
-}
-.income-icon {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-green-soft);
-  color: var(--color-success-dark);
-}
-.income-list {
-  margin-top: 1.25rem;
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: white;
-  box-shadow: var(--shadow-card);
-}
-.income-row {
-  display: grid;
-  grid-template-columns: minmax(14rem, 1fr) 9rem 9rem auto;
-  align-items: center;
-  gap: 1rem;
-  min-height: 5rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--color-line);
-  cursor: pointer;
-  transition:
-    background-color 160ms ease,
-    box-shadow 160ms ease;
-}
-.income-row:hover {
-  background: var(--color-surface-soft);
-}
-.income-row--static {
-  cursor: default;
-}
-.income-row--static:hover {
-  background: transparent;
-}
-.income-row:focus-visible {
-  position: relative;
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
-.income-main {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  min-width: 0;
-}
-.income-icon {
-  @include financial-item-icon;
-}
-.income-copy {
-  min-width: 0;
-}
-.income-copy strong,
-.income-copy small {
-  display: block;
-}
-.income-copy small {
-  margin-top: 0.2rem;
-  overflow: hidden;
-  color: var(--color-copy);
-  font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.income-annual,
-.income-monthly {
-  display: grid;
-  justify-items: end;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.income-annual strong,
-.income-monthly strong {
-  color: var(--color-ink);
-  font-size: 1rem;
-  font-weight: var(--font-weight-bold);
-}
-
-.income-annual small,
-.income-monthly small {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-.add-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 1rem;
-  border: 0;
-  background: white;
-  color: var(--color-primary);
-  font-weight: 700;
-  cursor: pointer;
-}
-@media (min-width: 721px) and (max-width: 760px) {
-  .detail-table-heading {
-    grid-template-columns: minmax(0, 1fr) 9rem 9rem auto;
-  }
-}
-@media (max-width: $income-table-compact-max) {
-  .detail-table-heading {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  .detail-table-heading span:nth-child(3) {
-    display: none;
-  }
-  .income-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    @include mobile-financial-row;
-  }
-  .income-copy small {
-    white-space: normal;
-  }
-  .income-main {
-    gap: 0.6rem;
-  }
-  .income-annual {
-    grid-column: 2;
-    grid-row: 1;
-    font-size: 0.95rem;
-  }
-  .income-monthly {
-    display: none;
-  }
-  .income-row > .q-btn {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .add-row {
-    padding: 0.75rem;
-  }
 }
 </style>

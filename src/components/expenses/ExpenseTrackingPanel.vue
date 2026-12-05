@@ -23,6 +23,14 @@
       <q-icon name="tune" />
       <h2>{{ t('expenseTracker.empty.title') }}</h2>
       <p>{{ t('expenseTracker.empty.description') }}</p>
+      <q-btn
+        v-if="!readOnly"
+        color="primary"
+        no-caps
+        icon="tune"
+        :label="t('expenseTracker.manage.title')"
+        @click="$emit('manage')"
+      />
     </section>
   </section>
 </template>
@@ -34,7 +42,7 @@ defineProps({
   categories: { type: Array, required: true },
   readOnly: { type: Boolean, default: false },
 })
-defineEmits(['add'])
+defineEmits(['add', 'manage'])
 const { t } = useI18n()
 </script>
 

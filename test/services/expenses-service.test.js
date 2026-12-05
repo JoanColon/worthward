@@ -49,7 +49,6 @@ describe('expenses service', () => {
         subcategoryId: 'mortgage_rent',
         itemName: 'Main home',
         entryMode: 'detailed',
-        estimateStatus: 'known',
         notes: '',
         estimate: { amount: 900, frequency: 'monthly' },
         monthlyAmounts: Object.fromEntries(
@@ -97,7 +96,6 @@ describe('expenses service', () => {
         subcategoryId: 'mortgage_rent',
         itemName: '  Home  ',
         entryMode: 'detailed',
-        estimateStatus: 'known',
         notes: '  Primary residence  ',
         estimate: { amount: '950.126', frequency: 'monthly' },
         variability: 'fixed',

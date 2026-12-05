@@ -86,7 +86,7 @@ const { t } = useI18n()
     font-size: clamp(3rem, 5.5vw, 5rem);
     font-weight: var(--font-weight-bold);
     line-height: 0.95;
-    letter-spacing: -0.0625rem;
+    letter-spacing: var(--letter-spacing-hero-kpi);
     white-space: nowrap;
   }
 
@@ -180,12 +180,12 @@ const { t } = useI18n()
     }
 
     .net-worth strong {
-      font-size: clamp(3rem, 5.7vh, 4.1rem);
+      font-size: var(--font-size-hero-kpi-wide);
     }
 
     .net-worth span {
       margin-top: 0.3rem;
-      font-size: 0.95rem;
+      font-size: var(--font-size-hero-kpi-label-wide);
     }
 
     .position-breakdown {
@@ -198,12 +198,12 @@ const { t } = useI18n()
     }
 
     .breakdown-copy strong {
-      font-size: clamp(1.5rem, 2.7vh, 1.85rem);
+      font-size: var(--font-size-hero-kpi-secondary-wide);
       letter-spacing: -0.025em;
     }
 
     .breakdown-copy small {
-      font-size: 0.92rem;
+      font-size: var(--font-size-hero-kpi-secondary-label-wide);
     }
 
     .metric-dot {
@@ -257,13 +257,13 @@ const { t } = useI18n()
     }
 
     .net-worth strong {
-      font-size: 2.375rem;
+      font-size: var(--font-size-hero-kpi);
       line-height: 1;
     }
 
     .net-worth span {
       margin-top: var(--space-1);
-      font-size: 0.875rem;
+      font-size: var(--font-size-hero-kpi-label);
     }
 
     .position-breakdown {
@@ -280,12 +280,12 @@ const { t } = useI18n()
     }
 
     .breakdown-copy strong {
-      font-size: 1.1875rem;
+      font-size: var(--font-size-hero-kpi-secondary);
       font-weight: var(--font-weight-bold);
     }
 
     .breakdown-copy small {
-      font-size: 0.8125rem;
+      font-size: var(--font-size-hero-kpi-secondary-label);
     }
 
     .metric-dot {

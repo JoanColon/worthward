@@ -3,7 +3,6 @@ import { expenseCategories } from '../../../src/config/expense-categories'
 import {
   expenseTrackingCategories,
   expenseTrackingCategoryIds,
-  reviewExpenseTrackingCategories,
 } from '../../../src/config/expense-tracking-categories'
 import {
   addTrackedItem,
@@ -127,19 +126,5 @@ describe('canonical expense tracking month', () => {
         reconciliation: { groceries: { decision: 'tracked' } },
       }),
     ).toThrow('review status')
-  })
-
-  it('keeps historical categories visible by resolving entry and decision item IDs', () => {
-    const categories = reviewExpenseTrackingCategories(
-      ['groceries'],
-      {
-        entries: [entry('a', 'insurance-item', 80)],
-        reconciliation: {
-          'archived-item': { decision: 'tracked', status: 'reviewed' },
-        },
-      },
-      { 'insurance-item': 'health_insurance', 'archived-item': 'health_insurance' },
-    )
-    expect(categories.map(({ id }) => id)).toEqual(['groceries', 'health_insurance'])
   })
 })

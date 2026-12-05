@@ -30,43 +30,50 @@
           :icon="category.icon"
           :label="t('liabilities.total')"
           :formatted-total="formatCurrency(categoryTotal)"
-          :secondary-label="itemSummary"
+          :supporting-text="itemSummary"
           :chart-title="t('liabilities.categoryDetail.breakdownTitle')"
           :empty-label="t('liabilities.categoryDetail.breakdownEmpty')"
           :entries="breakdownEntries"
           :total="categoryTotal"
         />
 
-        <section v-if="allCategoryLiabilities.length" class="position-list">
-          <div class="detail-table-heading" aria-hidden="true">
+        <section
+          v-if="allCategoryLiabilities.length"
+          class="financial-list financial-list--liabilities"
+          :aria-label="t(category.nameKey)"
+        >
+          <div class="financial-list__heading" aria-hidden="true">
             <span>{{ t('liabilities.categoryDetail.item') }}</span>
             <span>{{ t('liabilities.categoryDetail.currentBalance') }}</span>
-            <span></span>
           </div>
           <article
             v-for="liability in scopedLiabilities"
             :key="liability.id"
-            class="position-row"
-            :class="{ 'position-row--static': !liabilityRowIsInteractive(liability) }"
+            class="financial-list__row"
+            :class="{ 'financial-list__row--static': !liabilityRowIsInteractive(liability) }"
             :role="liabilityRowIsInteractive(liability) ? 'button' : undefined"
             :tabindex="liabilityRowIsInteractive(liability) ? 0 : undefined"
             v-on="liabilityRowListeners(liability)"
           >
-            <div class="position-main">
-              <span class="position-icon"><q-icon :name="category.icon" /></span>
-              <span class="position-copy"
+            <div class="financial-list__main">
+              <span class="financial-list__icon financial-list__icon--round">
+                <q-icon :name="category.icon" />
+              </span>
+              <span class="financial-list__copy"
                 ><strong>{{ liabilitySubcategoryLabel(liability) }}</strong
                 ><small>{{ liability.itemName }}</small></span
               >
             </div>
-            <strong class="position-value">{{ formatCurrency(liability.scopedValue) }}</strong>
+            <span class="financial-list__amount">
+              <strong>{{ formatCurrency(liability.scopedValue) }}</strong>
+            </span>
             <q-btn
               v-if="!readOnly || categoryId === 'mortgage'"
               flat
               round
               dense
               icon="more_vert"
-              color="grey-7"
+              class="financial-list__menu"
               :aria-label="t('liabilities.moreActions', { name: liability.itemName })"
               @click.stop
             >
@@ -98,7 +105,7 @@
               </q-menu>
             </q-btn>
           </article>
-          <button v-if="!readOnly" type="button" class="add-row" @click="add">
+          <button v-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" /><span>{{ t(category.addLabelKey) }}</span>
           </button>
         </section>
@@ -301,8 +308,8 @@ const editingManagementState = computed(() => {
 function canDeleteItem(liability) {
   return Boolean(
     liability &&
-      !readOnly.value &&
-      (workspaceHasPro.value || !financialItemHasAdvancedDetail(liability)),
+    !readOnly.value &&
+    (workspaceHasPro.value || !financialItemHasAdvancedDetail(liability)),
   )
 }
 const originalMortgageBalance = computed(() => {
@@ -529,7 +536,6 @@ async function persist(action) {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
-@use '@/css/foundation/breakpoints' as bp;
 
 .category-page {
   @include financial-page;
@@ -566,57 +572,9 @@ async function persist(action) {
   font-weight: 700;
 }
 
-@include position-category-detail;
-@include financial-detail-table-heading(minmax(14rem, 1fr) auto auto);
-
-.position-icon {
-  background: var(--color-red-soft);
-  color: var(--color-danger);
-}
-
-.position-value {
-  min-width: 7rem;
-  text-align: right;
-}
+@include financial-page-states;
 
 .position-menu {
   min-width: 11rem;
-}
-
-.add-row {
-  min-height: 4.6rem;
-  padding: 0.9rem 1.4rem;
-  font-weight: 750;
-}
-
-.add-row .q-icon {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-}
-
-@media (max-width: bp.$sm-max) {
-  .position-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    @include mobile-financial-row;
-  }
-
-  .position-main {
-    grid-column: 1;
-    gap: 0.6rem;
-  }
-
-  .position-value {
-    grid-column: 2;
-    grid-row: 1;
-    min-width: 0;
-    font-size: 0.95rem;
-  }
-
-  .position-row > .q-btn {
-    grid-column: 3;
-    grid-row: 1;
-  }
 }
 </style>

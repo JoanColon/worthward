@@ -7,8 +7,6 @@ import {
   endAt,
   orderBy,
   query,
-  serverTimestamp,
-  setDoc,
   startAt,
   Timestamp,
 } from 'firebase/firestore'
@@ -24,8 +22,7 @@ import {
   cloneOwnershipAllocation,
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
-import { currentUserId } from '@/services/firebase/current-user'
-import { getModelConfig, modelConfigRef } from '@/services/firebase/model-config.service'
+import { getModelConfig } from '@/services/firebase/model-config.service'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
 const mutateExpenseTracking = httpsCallable(functions, 'mutateExpenseTracking')
@@ -76,23 +73,6 @@ export async function getExpenseTrackingPreferences(workspaceId) {
   }
 }
 
-export async function saveExpenseTrackingPreferences(workspaceId, categoryIds) {
-  assertMutableWorkspaceId(workspaceId)
-  const enabledSubcategories = normalizeEnabledCategories(categoryIds)
-  const userId = currentUserId()
-  await setDoc(
-    modelConfigRef(workspaceId, 'expenseTracking'),
-    {
-      schemaVersion: 2,
-      enabledSubcategories,
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    },
-    { merge: true },
-  )
-  return enabledSubcategories
-}
-
 export async function createTrackedExpense(
   workspaceId,
   period,
@@ -131,25 +111,49 @@ export async function removeTrackedExpense(workspaceId, period, subcategoryId, i
   return callMutation({ workspaceId, period, operation: 'deleteEntry', entryId: itemId })
 }
 
-export async function saveTrackingReconciliation(workspaceId, period, itemId, decision) {
+export async function saveTrackingReconciliations(
+  workspaceId,
+  period,
+  decisions,
+  expected,
+  confirmedZeroItemIds = [],
+) {
+  if (!expected) throw new Error('A reviewed preview is required')
   return callMutation({
     workspaceId,
     period,
     operation: 'setReconciliation',
-    decisions: { [itemId]: decision },
+    decisions,
+    expected,
+    confirmedZeroItemIds,
   })
-}
-
-export async function saveTrackingReconciliations(workspaceId, period, decisions) {
-  return callMutation({ workspaceId, period, operation: 'setReconciliation', decisions })
 }
 
 async function callMutation(payload) {
   const { workspaceId, period } = payload
   assertMutableWorkspaceId(workspaceId)
   assertPeriod(period)
-  await mutateExpenseTracking(payload)
-  return getExpenseTrackingMonth(workspaceId, period)
+  const result = await mutateExpenseTracking(payload)
+  const month = result.data.month
+  // Hydrate the callable's explicit ISO transport; no second read after a committed save.
+  return normalizeTrackingMonth({
+    ...month,
+    entries: month.entries.map((entry) => ({
+      ...entry,
+      date: Timestamp.fromDate(new Date(entry.date)),
+    })),
+    reconciliation: Object.fromEntries(
+      Object.entries(month.reconciliation).map(([id, state]) => [
+        id,
+        {
+          ...state,
+          ...(state.reviewedAt
+            ? { reviewedAt: Timestamp.fromDate(new Date(state.reviewedAt)) }
+            : {}),
+        },
+      ]),
+    ),
+  })
 }
 
 function normalizeItem(input, memberIds, period, subcategoryId, expenseItems) {

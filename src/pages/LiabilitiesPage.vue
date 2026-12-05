@@ -42,32 +42,38 @@
           :label="t('liabilities.totalLiabilities')"
           :formatted-total="formatCurrency(total)"
           :metrics="overviewMetrics"
-          :scope-label="scopeLabel"
           :chart-title="t('liabilities.overview.breakdownTitle')"
           :total-label="t('liabilities.overview.currentBalance')"
           :empty-label="t('liabilities.overview.breakdownEmpty')"
           :entries="breakdownEntries"
         />
 
-        <section class="category-list" :aria-label="t('liabilities.enabledCategories')">
-          <div class="category-table-heading" aria-hidden="true">
+        <section
+          class="financial-list financial-list--liabilities"
+          aria-labelledby="liability-categories-title"
+        >
+          <h2 id="liability-categories-title" class="app-card-title financial-list__title">
+            {{ t('liabilities.overview.categoriesTitle') }}
+          </h2>
+          <div class="financial-list__heading" aria-hidden="true">
             <span>{{ t('liabilities.overview.category') }}</span>
             <span>{{ t('liabilities.overview.currentBalance') }}</span>
           </div>
-          <div class="category-rows">
+          <div class="financial-list__rows">
             <div
               v-for="category in enabledCategories"
               :key="category.id"
-              class="category-row"
+              class="financial-list__row"
+              :style="{ '--financial-list-item-accent': categoryColor(category.id) }"
               role="link"
               tabindex="0"
               @click="openCategory(category.id)"
               @keydown.enter.self="openCategory(category.id)"
               @keydown.space.self.prevent="openCategory(category.id)"
             >
-              <div class="category-main">
-                <span class="category-icon"><q-icon :name="category.icon" /></span>
-                <span class="category-copy">
+              <div class="financial-list__main">
+                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+                <span class="financial-list__copy">
                   <strong>{{ t(category.nameKey) }}</strong>
                   <small>{{ categoryStatus(category.id) }}</small>
                 </span>
@@ -89,7 +95,7 @@
                 round
                 dense
                 icon="more_vert"
-                color="grey-7"
+                class="financial-list__menu"
                 :aria-label="t('liabilities.moreActions', { name: t(category.nameKey) })"
                 @click.stop
               >
@@ -124,7 +130,7 @@
             </div>
           </div>
 
-          <div v-if="!readOnly" class="category-actions">
+          <div v-if="!readOnly" class="financial-list__footer">
             <q-btn
               flat
               no-caps
@@ -236,7 +242,7 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { liabilityCategories } from '@/config/liability-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
-import { CHART_SERIES_COLORS } from '@/config/chart-theme'
+import { financialCategoryColor } from '@/config/chart-theme'
 import {
   currentFinancialMonth,
   currentFinancialYear,
@@ -257,6 +263,7 @@ import {
   cloneOwnershipAllocation,
   isValidOwnershipAllocation,
 } from '../../functions/shared/core/ownership.js'
+import { positiveCompositionShares } from '@/utils/flow-period'
 import { formatCurrency, formatPercentage } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
@@ -339,30 +346,20 @@ const overviewMetrics = computed(() => {
     },
   ]
 })
-const breakdownEntries = computed(() => {
-  const entries = enabledCategories.value
-    .map((category) => ({
+const breakdownEntries = computed(() =>
+  positiveCompositionShares(
+    enabledCategories.value.map((category) => ({
       id: category.id,
       name: t(category.nameKey),
       value: categoryNumericValue(category.id),
-      color:
-        CHART_SERIES_COLORS.liabilities[
-          liabilityCategories.findIndex(({ id }) => id === category.id) %
-            CHART_SERIES_COLORS.liabilities.length
-        ],
-    }))
-    .filter(({ value }) => value > 0)
-  const chartTotal = entries.reduce((sum, entry) => sum + entry.value, 0)
-  return entries.map((entry) => ({
-    ...entry,
-    percentage: chartTotal > 0 ? (entry.value / chartTotal) * 100 : 0,
-  }))
-})
-const scopeLabel = computed(() =>
-  selectedMemberId.value === 'all'
-    ? t('dashboard.allMembers')
-    : members.value.find((member) => member.id === selectedMemberId.value)?.name || '',
+      color: categoryColor(category.id),
+    })),
+  ),
 )
+
+function categoryColor(categoryId) {
+  return financialCategoryColor('liabilities', categoryId)
+}
 
 onMounted(() => loadLiabilities(workspaceId.value))
 watch(workspaceId, (value) => loadLiabilities(value))
@@ -547,28 +544,18 @@ async function persist(action) {
   @include financial-shell(wide);
 }
 
-@include financial-overview-list;
+@include financial-page-states;
 
-.loading-state,
-.error-state {
-  min-height: 24rem;
-}
-
-.error-state h1 {
-  margin: 1rem 0 0;
-}
-
-.error-state p {
-  color: var(--color-copy);
-}
-
-.category-icon {
-  background: var(--color-red-soft);
-  color: var(--color-danger);
+.category-menu {
+  min-width: 10rem;
 }
 
 .category-dialog {
   @include financial-category-dialog-card;
+}
+
+.ownership-dialog-card {
+  @include financial-simple-dialog(34rem);
 }
 
 .ownership-dialog-card h2 {

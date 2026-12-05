@@ -43,7 +43,7 @@ const props = defineProps({
   size: {
     type: String,
     default: 'default',
-    validator: (value) => ['default', 'small', 'responsive'].includes(value),
+    validator: (value) => ['default', 'small', 'large', 'responsive'].includes(value),
   },
   disabled: { type: Boolean, default: false },
 })
@@ -134,6 +134,16 @@ button:disabled {
   box-shadow:
     var(--shadow-control-selected),
     inset 0 0 0 1px var(--color-line);
+}
+
+.app-period-switch--large button {
+  min-height: var(--segmented-option-height-large);
+  font-size: var(--segmented-option-font-size-large);
+  font-weight: 400;
+}
+
+.app-period-switch--large button.selected {
+  font-weight: var(--font-weight-bold);
 }
 
 .app-period-switch--small button {

@@ -260,6 +260,7 @@ service cloud.firestore {
           );
         allow create, update: if canWriteWorkspaceData(workspaceId)
           && configId != 'expenses'
+          && configId != 'expenseTracking'
           && validModelConfig(configId, request.resource.data)
           && (
             configId != 'whatIfStrategies'

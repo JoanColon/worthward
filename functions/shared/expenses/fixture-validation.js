@@ -7,7 +7,7 @@ export function validateExpenseFixture(documents = {}) {
   )
   for (const [path, value] of Object.entries(documents)) {
     if (/\/modelExpenses\/[^/]+$/.test(path)) {
-      if (!['simple', 'detailed'].includes(value.entryMode) || !['known', 'unknown'].includes(value.estimateStatus)) {
+      if (!['simple', 'detailed'].includes(value.entryMode)) {
         throw new Error(`Non-canonical expense model: ${path}`)
       }
     }

@@ -111,6 +111,70 @@ no sustituyen este registro.
 - **Evidencia:** `functions/features/financial-years/close-month.schedule.js`, `service.js` y
   `projection.js`.
 
+### Expenses Planning — Configuración progresiva y atómica
+
+- **Estado:** implementado.
+- **Contrato:** onboarding selecciona categorías y las inicia a cero. Un único diálogo permite
+  estimación rápida, subcategorías e ítems sobre un borrador local; solo Save ejecuta
+  `saveExpenseCategoryConfiguration` en `mutateFinancialModel`. No se crean otra callable,
+  colecciones ni versiones persistidas de preview. Add subcategory y Continue breakdown reutilizan
+  ese diálogo sin reconfigurar las subcategorías existentes: Add guarda altas aditivas con
+  `saveExpenseCategoryConfiguration` y no consume el residual; Continue envía solo las altas a
+  `breakdownExpense`, que consume el residual de categoría mes a mes. Break down into items y
+  Continue breakdown de una subcategoría abren la vista de ítems y usan `subcategoryBreakdowns`:
+  el General (genérico o ya residual de subcategoría) conserva su ID como residual; un residual de
+  categoría no puede ser origen de un desglose de subcategoría.
+- **Concurrencia:** se compara el estado esperado de configuración e ítems dentro de la transacción;
+  un preview obsoleto exige revisión. La taxonomía y el cálculo son compartidos con la SPA.
+- **Presentación:** Planning distingue el calendario estimado vigente del aplicado del año con
+  snapshots anteriores. `monthlyAmounts` conserva la distribución autoritativa; cambiar la unidad
+  de presentación no la regenera. Los contratos financieros de otros módulos permanecen intactos.
+- **Lifecycle:** archivo a cero, restauración a cero y restricciones hipotecarias; Delete comprueba
+  referencias en backend. Véase [la entrega de Fase 2](plans/completed/expenses-redesign-phase-2.md).
+
+### Expenses — Clasificación Essential/Lifestyle obligatoria con defaults
+
+- **Estado:** implementado.
+- **Defaults:** la taxonomía compartida (`functions/shared/expenses/categories.js`) asigna
+  `essential` o `lifestyle` a cada categoría y subcategoría; Other hereda la de su categoría.
+  `defaultExpenseNecessity` y `classifiedExpense` son la única regla, usada por SPA y backend.
+- **Aplicación:** onboarding y Add category usan el default de categoría; estimaciones genéricas e
+  ítems nuevos, el de su subcategoría, en configurador, ExpenseForm, Tracker y breakdown. Los
+  residuales conservan la clasificación del gasto original. Una elección válida nunca se sustituye,
+  tampoco al cambiar de subcategoría durante la creación.
+- **Backend:** los gastos nuevos o editados por planificación se guardan siempre clasificados; si no
+  llega clasificación se conserva la anterior válida o se aplica el default. Los gastos históricos sin
+  clasificación que no se editan no se modifican: no hay migraciones, backfills ni recálculo de meses.
+- **Lectura:** el motor y What If siguen interpretando gastos históricos sin clasificar.
+
+### Expense Tracker — Activación y registro selectivo
+
+- **Estado:** implementado en Fase 3; revisión funcional/visual de la entrega antes de Fase 4.
+- **Configuración:** un único Manage tracking usa `enabledSubcategories`. Las preferencias pasan a
+  server-owned dentro de la frontera existente del modelo. Alta de General y activación, o breakdown
+  y activación, se confirman juntos. Activar/desactivar ítems existentes no reconstruye el año.
+- **Resumen:** mismo periodo, conjunto de ítems y scope; la ausencia de snapshot se distingue de un
+  estimado numérico a cero y no se reinterpreta desde el modelo vigente.
+- **Registro:** respuesta confirmada del callable con fechas ISO hidratadas en cliente; no lectura
+  adicional después del commit. Correcciones históricas conservan identidad, decisión y pending.
+- **Alcance:** no nuevos gates Pro, colecciones, triggers ni formatos alternativos. La entrega de
+  Monthly Review se documenta en la decisión siguiente.
+
+### Monthly Review — Decisiones por ítem con preview transaccional
+
+- **Estado:** implementado; pendiente de cierre visual mobile y revisión de la entrega de Fase 4.
+- **Decisión:** presentación progresiva por categorías/subcategorías, acciones agrupadas traducidas
+  a decisiones por ítem, drafts locales y una única confirmación atómica. Usar lo registrado en
+  grupo omite ausencias; confirmar cero requiere una acción individual explícita.
+- **Cálculo:** snapshots del periodo y reconciliador compartido para todas las opciones. Resumen
+  comparable por scope y conjunto, impacto anual limitado a la diferencia del mes seleccionado.
+- **Concurrencia:** `setReconciliation` exige inputs esperados y confirmaciones de cero en el request;
+  no persiste hashes, versiones, estados visuales ni otros agregados. Cambios concurrentes requieren
+  recarga y nueva confirmación. Las correcciones mantienen decisión e importe aplicado inmediato,
+  con estado pending; no se congelan resultados mientras se revisan.
+- **Reutilización:** histórico y editor de Tracker, controles de periodo y componentes comunes.
+  Sin nuevas fórmulas, colecciones, migraciones, gates Pro ni formatos legacy. No se inicia Fase 5.
+
 ## Decisiones pendientes
 
 ### P-001 — Solo lectura de workspaces adicionales o compartidos

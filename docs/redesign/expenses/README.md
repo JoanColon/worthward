@@ -16,6 +16,10 @@ Orden de lectura:
 Fase 1. Los documentos anteriores de auditoría y los prototipos ilustrativos se han retirado para que
 no compitan con esta especificación canónica.
 
-La fase de planificación está cerrada. La Fase 1 de motor y persistencia está autorizada; Planning,
-Tracker y Monthly Review mantienen sus fases UX posteriores. No se autoriza eliminación de datos,
-regeneración de entornos remotos ni despliegue.
+La fase de planificación está cerrada. Las Fases 1 y 2 están implementadas; la entrega de Planning
+está en [el informe de Fase 2](../../plans/completed/expenses-redesign-phase-2.md) para revisión
+funcional y visual. Fase 3 (Tracker) está implementada y entregada para revisión en
+[su informe](../../plans/completed/expenses-redesign-phase-3.md). Monthly Review (Fase 4) está
+implementada para revisión, con validación visual mobile pendiente; véase
+[su entrega](../../plans/completed/expenses-redesign-phase-4.md). No se inicia Fase 5.
+No se autoriza eliminación de datos, regeneración de entornos remotos ni despliegue.

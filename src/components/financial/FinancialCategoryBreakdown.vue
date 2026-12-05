@@ -1,24 +1,33 @@
 <template>
-  <section
-    class="category-breakdown"
-    :aria-label="title"
-    :style="{ '--category-accent': barColor }"
-  >
-    <h2 class="app-card-title breakdown-title">{{ title }}</h2>
-
-    <div v-if="visibleEntries.length" class="breakdown-bars">
-      <article v-for="entry in visibleEntries" :key="entry.id || entry.name" class="breakdown-row">
-        <div class="breakdown-row__copy">
+  <section class="category-breakdown" :class="`category-breakdown--${tone}`" :aria-label="title">
+    <!-- The title names the section for assistive tech; it is not repeated visually. -->
+    <ul v-if="shares.length" :id="listId" class="category-breakdown__bars">
+      <li
+        v-for="entry in visibleShares"
+        :key="entry.id || entry.name"
+        class="category-breakdown__row"
+      >
+        <div class="category-breakdown__label">
           <span>{{ entry.name }}</span>
-          <strong>{{ formatCurrency(entry.value) }}</strong>
+          <span class="category-breakdown__share">{{ formatShare(entry.percentage) }}</span>
         </div>
-        <span class="breakdown-track" aria-hidden="true">
-          <i :style="{ width: `${entryPercentage(entry)}%` }" />
+        <span class="category-breakdown__track" aria-hidden="true">
+          <i v-if="entry.percentage > 0" :style="{ width: `${entry.percentage}%` }" />
         </span>
-      </article>
-    </div>
+      </li>
+    </ul>
+    <button
+      v-if="hiddenCount"
+      type="button"
+      class="category-breakdown__toggle"
+      :aria-expanded="expanded"
+      :aria-controls="listId"
+      @click="expanded = !expanded"
+    >
+      {{ expanded ? t(fewerLabelKey) : t(moreLabelKey, { count: hiddenCount }) }}
+    </button>
 
-    <div v-else class="empty-copy">
+    <div v-if="!shares.length" class="category-breakdown__empty">
       <q-icon name="bar_chart" />
       <span>{{ emptyLabel }}</span>
     </div>
@@ -26,9 +35,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { CHART_COLORS } from '@/config/chart-theme'
-import { formatCurrency } from '@/utils/formatters'
+import { computed, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { distributionShares } from '@/utils/flow-period'
 
 const props = defineProps({
   tone: {
@@ -40,114 +49,135 @@ const props = defineProps({
   emptyLabel: { type: String, required: true },
   entries: { type: Array, default: () => [] },
   total: { type: Number, default: 0 },
-  maxEntries: { type: Number, default: 6 },
-  accentColor: { type: String, default: '' },
+  // 0 shows every entry; a positive limit collapses the rest behind a toggle.
+  initialLimit: { type: Number, default: 0 },
+  moreLabelKey: { type: String, default: 'common.showMoreRows' },
+  fewerLabelKey: { type: String, default: 'common.showFewerRows' },
 })
 
-const barColor = computed(
-  () =>
-    props.accentColor ||
-    (props.tone === 'liabilities'
-      ? CHART_COLORS.danger
-      : props.tone === 'expenses'
-        ? CHART_COLORS.danger
-        : CHART_COLORS.success),
+const { t, locale } = useI18n()
+const listId = useId()
+const expanded = ref(false)
+// Shares always use the engine total, also for entries hidden behind the toggle.
+const shares = computed(() => distributionShares(props.entries, props.total))
+const hiddenCount = computed(() =>
+  props.initialLimit > 0 ? Math.max(0, shares.value.length - props.initialLimit) : 0,
 )
-const visibleEntries = computed(() => props.entries.slice(0, props.maxEntries))
+const visibleShares = computed(() =>
+  hiddenCount.value && !expanded.value ? shares.value.slice(0, props.initialLimit) : shares.value,
+)
 
-function entryPercentage(entry) {
-  if (props.total <= 0) return 0
-  return Math.min(100, Math.max(0, (Number(entry.value || 0) / props.total) * 100))
+function formatShare(value) {
+  return `${new Intl.NumberFormat(locale.value, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value)}%`
 }
 </script>
 
 <style scoped lang="scss">
-@use '@/css/foundation/breakpoints' as bp;
-
 .category-breakdown {
-  display: grid;
-  align-content: center;
+  --distribution-color: var(--color-success);
   min-width: 0;
-  padding: var(--space-5);
 }
 
-.breakdown-title {
-  margin-bottom: var(--space-4);
-  font-size: 1rem;
+.category-breakdown--liabilities,
+.category-breakdown--expenses {
+  --distribution-color: var(--color-danger);
 }
 
-.breakdown-bars {
+.category-breakdown__bars {
   display: grid;
   gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.breakdown-row {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.breakdown-row__copy {
+.category-breakdown__label {
   display: flex;
-  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-caption);
-  line-height: 1.25;
-}
-
-.breakdown-row__copy span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.breakdown-row__copy strong {
-  flex: 0 0 auto;
+  margin-bottom: 0.3125rem;
   color: var(--color-ink);
-  font-weight: var(--font-weight-semibold);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.category-breakdown__label span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.category-breakdown__share {
+  flex: 0 0 auto;
+  color: var(--color-muted);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.breakdown-track {
+.category-breakdown__track {
   display: block;
-  height: var(--financial-chart-bar-height);
+  height: var(--financial-distribution-bar-height);
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-surface-muted);
+  background: var(--color-chart-track);
 }
 
-.breakdown-track i {
+.category-breakdown__track i {
   display: block;
-  min-width: 0.25rem;
+  min-width: 2px;
   height: 100%;
   border-radius: inherit;
-  background: var(--category-accent);
+  background: var(--distribution-color);
 }
 
-.empty-copy {
+.category-breakdown__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch-target-min);
+  margin-top: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.category-breakdown__toggle:hover {
+  text-decoration: underline;
+}
+
+.category-breakdown__toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.category-breakdown__empty {
   display: grid;
-  min-height: 8rem;
-  place-content: center;
   justify-items: center;
   gap: var(--space-2);
+  padding: var(--space-4) 0;
   color: var(--color-muted);
   font-size: var(--font-size-caption);
+  text-align: center;
 }
 
-.empty-copy .q-icon {
+.category-breakdown__empty .q-icon {
   font-size: 2rem;
 }
 
-@media (max-width: bp.$content-compact-max) {
-  .category-breakdown {
-    padding: var(--space-4) 0 0;
-    border-top: 1px solid var(--color-line);
+@container financial-overview (min-width: 40rem) {
+  .category-breakdown__bars {
+    gap: 0.875rem;
   }
 
-  .breakdown-title {
-    margin-bottom: var(--space-3);
+  .category-breakdown__label {
+    font-size: 0.875rem;
   }
 }
 </style>

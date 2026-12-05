@@ -34,6 +34,13 @@
           :back-to="workspaceHomeRoute"
         >
           <template #actions>
+            <q-btn
+              outline
+              no-caps
+              icon="tune"
+              :label="t('expenseTracker.manage.title')"
+              @click="manageTracking = true"
+            />
             <nav class="context-actions header-actions" :aria-label="t('expenses.overview.tools')">
               <router-link :to="trackerRoute" class="tracker-chip">
                 <q-icon name="receipt_long" />
@@ -46,77 +53,85 @@
         <FinancialOverviewCard
           tone="expenses"
           icon="account_balance_wallet"
-          :label="t('expenses.planning.annualPlan')"
-          :formatted-total="formatCurrency(totals.annualCostOfLife)"
-          :supporting-text="
-            t('expenses.overview.monthlyAverage', {
-              amount: formatCurrency(totals.monthlyCostOfLife),
-            })
-          "
+          :label="t('expenses.overview.costOfLife')"
+          :formatted-total="formatCurrency(amount(totals.annualCostOfLife))"
+          :supporting-text="isMonthly ? t('expenses.overview.monthlyAmount') : ''"
           :metrics="overviewMetrics"
-          :scope-label="scopeLabel"
           :chart-title="t('expenses.overview.breakdownTitle')"
           :total-label="t('dashboard.year')"
           :empty-label="t('expenses.overview.breakdownEmpty')"
           :entries="breakdownEntries"
-        />
-
-        <p class="app-caption">
-          {{ t('expenses.planning.appliedYear', { amount: formatCurrency(appliedAnnualAmount) }) }}
-        </p>
-
-        <section class="category-list" :aria-label="t('expenses.enabledCategories')">
-          <div class="mobile-table-period">
+        >
+          <template #period>
             <AppPeriodSwitch
-              v-model="tablePeriod"
+              v-model="period"
               variant="light"
-              size="small"
-              :options="tablePeriodOptions"
+              size="large"
+              :options="periodOptions"
               :aria-label="t('dashboard.costOfLife.period')"
             />
-          </div>
-          <div class="category-table-heading" aria-hidden="true">
+          </template>
+        </FinancialOverviewCard>
+
+        <section
+          class="financial-list financial-list--expenses"
+          aria-labelledby="expense-categories-title"
+        >
+          <h2 id="expense-categories-title" class="app-card-title financial-list__title">
+            {{ t('expenses.overview.categoriesTitle') }}
+          </h2>
+          <div class="financial-list__heading" aria-hidden="true">
             <span>{{ t('expenses.overview.category') }}</span>
-            <span class="annual-heading">{{ t('expenses.overview.annualAmount') }}</span>
-            <span class="monthly-heading">{{ t('expenses.overview.monthlyAmount') }}</span>
-            <span class="mobile-amount-heading">{{ tableAmountHeading }}</span>
+            <span>{{ amountHeading }}</span>
           </div>
-          <div class="category-rows">
+          <div class="financial-list__rows">
             <div
               v-for="category in enabledCategories"
               :key="category.id"
-              class="category-row"
-              :style="{ '--category-color': expenseCategoryColor(category.id) }"
+              class="financial-list__row"
+              :style="{ '--financial-list-item-accent': expenseCategoryColor(category.id) }"
               role="link"
               tabindex="0"
               @click="openCategory(category.id)"
               @keydown.enter.self="openCategory(category.id)"
               @keydown.space.self.prevent="openCategory(category.id)"
             >
-              <div class="category-main">
-                <span class="category-icon"><q-icon :name="category.icon" /></span>
-                <span class="category-copy">
+              <div class="financial-list__main">
+                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+                <span class="financial-list__copy">
                   <strong>{{ t(category.nameKey) }}</strong>
                   <small>{{ categoryStatus(category.id) }}</small>
                 </span>
               </div>
 
-              <span class="category-monthly category-primary-value">
-                <strong>{{ formatCurrency(categoryTableValue(category.id)) }}</strong>
-                <small>/ {{ t(tablePeriodKey) }}</small>
+              <span class="financial-list__amount">
+                <strong>{{ formatCurrency(amount(categoryAnnualValue(category.id))) }}</strong>
+                <small>/ {{ periodUnit }}</small>
               </span>
 
-              <span class="category-monthly">
-                <strong>{{ formatCurrency(categoryAnnualValue(category.id) / 12) }}</strong>
-                <small>/ {{ t('dashboard.month') }}</small>
-              </span>
-
-              <q-btn flat round dense icon="more_vert" color="grey-7" @click.stop>
+              <q-btn
+                flat
+                round
+                dense
+                icon="more_vert"
+                class="financial-list__menu"
+                :aria-label="t('common.moreActions', { name: t(category.nameKey) })"
+                @click.stop
+              >
                 <q-menu>
                   <q-list dense>
                     <q-item clickable v-close-popup @click="openCategory(category.id)">
                       <q-item-section avatar><q-icon name="visibility" /></q-item-section>
                       <q-item-section>{{ t('expenses.overview.viewDetails') }}</q-item-section>
+                    </q-item>
+                    <q-item
+                      v-if="!readOnly"
+                      clickable
+                      v-close-popup
+                      @click.stop="configureCategory(category.id)"
+                    >
+                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
+                      <q-item-section>{{ t('expenses.overview.configure') }}</q-item-section>
                     </q-item>
                     <q-item
                       v-if="!readOnly"
@@ -134,7 +149,7 @@
             </div>
           </div>
 
-          <div v-if="!readOnly" class="category-actions">
+          <div v-if="!readOnly" class="financial-list__footer">
             <q-btn
               flat
               no-caps
@@ -149,7 +164,18 @@
       </template>
     </main>
 
-    <q-dialog v-model="editingCategories" :maximized="$q.screen.lt.sm">
+    <ExpenseCategoryDialog
+      v-if="configuringCategoryId"
+      v-model="configurationOpen"
+      :workspace-id="workspaceId"
+      :category-id="configuringCategoryId"
+      :members="members"
+      :financial-year="financialYearsStore.get(workspaceId, currentYear)"
+      :read-only="readOnly"
+      @saved="refreshProjection"
+    />
+
+    <q-dialog v-model="editingCategories" persistent :maximized="$q.screen.lt.sm">
       <q-card class="category-dialog">
         <q-btn
           flat
@@ -158,17 +184,30 @@
           icon="close"
           class="dialog-close"
           :aria-label="t('common.cancel')"
-          @click="editingCategories = false"
+          :disable="saving"
+          @click="requestCloseCategoryEditor"
         />
         <ExpensePlanSetup
+          ref="categorySetup"
           adding
-          :excluded="Object.keys(expensesStore.config?.categories || {})"
+          :excluded="unavailableCategoryIds"
           :saving="saving"
           @save="addCategories"
-          @cancel="editingCategories = false"
+          @cancel="requestCloseCategoryEditor"
         />
       </q-card>
     </q-dialog>
+
+    <AppConfirmDialog
+      v-model="discardCategoriesDialog"
+      persistent
+      :title="t('expenses.planning.discardTitle')"
+      :message="t('expenses.planning.discardCopy')"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('expenses.planning.discardAction')"
+      confirm-color="negative"
+      @confirm="discardCategorySelection"
+    />
 
     <AppConfirmDialog
       v-model="deleteDialog"
@@ -184,10 +223,19 @@
       :loading="saving"
       @confirm="deleteCategory"
     />
+    <ExpenseTrackingManager
+      v-if="manageTracking"
+      v-model="manageTracking"
+      :workspace-id="workspaceId"
+      :members="members"
+    />
   </q-page>
 </template>
 
 <script setup>
+import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager.vue'
+import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
+const manageTracking = ref(false)
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -197,6 +245,7 @@ import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
+import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import {
   isExhaustedRemainingEstimate,
   expensePlanningAnnualAmount,
@@ -204,10 +253,7 @@ import {
 import { expenseCategories } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { CHART_COLORS, EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
-import {
-  currentFinancialYear,
-  financialYearFlowValue,
-} from '../../functions/shared/positions/annual-projection.js'
+import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
@@ -229,26 +275,19 @@ const saving = ref(false)
 const loadingItems = ref(false)
 const loadingCategoryEditor = ref(false)
 const editingCategories = ref(false)
+const categorySetup = ref(null)
+const discardCategoriesDialog = ref(false)
+const configurationOpen = ref(false)
+const configuringCategoryId = ref('')
 const deleteDialog = ref(false)
 const deletingCategory = ref(null)
-const tablePeriod = ref('annual')
+const { period, isMonthly, periodOptions, periodUnit, amount } = useFlowPeriod()
 const currentYear = financialYearForWorkspace(
   String(route.params.workspaceId),
   currentFinancialYear(),
 )
-const tablePeriodOptions = computed(() => [
-  { label: t('dashboard.costOfLife.annual'), value: 'annual' },
-  { label: t('dashboard.costOfLife.monthly'), value: 'monthly' },
-])
-const compactTable = computed(() => $q.screen.width <= 749)
-const activeTablePeriod = computed(() => (compactTable.value ? tablePeriod.value : 'annual'))
-const tablePeriodKey = computed(() =>
-  activeTablePeriod.value === 'monthly' ? 'dashboard.month' : 'dashboard.year',
-)
-const tableAmountHeading = computed(() =>
-  activeTablePeriod.value === 'monthly'
-    ? t('expenses.overview.monthlyAmount')
-    : t('expenses.overview.annualAmount'),
+const amountHeading = computed(() =>
+  isMonthly.value ? t('expenses.overview.monthlyAmount') : t('expenses.overview.annualAmount'),
 )
 
 const workspaceId = computed(() => String(route.params.workspaceId))
@@ -271,24 +310,29 @@ const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
 const enabledCategories = computed(() =>
   expenseCategories
     .filter((category) => expensesStore.config?.categories?.[category.id]?.enabled)
     .sort((left, right) => categoryAnnualValue(right.id) - categoryAnnualValue(left.id)),
 )
+const unavailableCategoryIds = computed(() =>
+  expenseCategories
+    .filter((category) =>
+      categoryItems(category.id).some(
+        (item) => !item.archived && !isExhaustedRemainingEstimate(item),
+      ),
+    )
+    .map((category) => category.id),
+)
 const financialYearError = computed(() =>
   financialYearsStore.errorFor(workspaceId.value, currentYear),
-)
-const appliedAnnualAmount = computed(() =>
-  financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
 )
 const totals = computed(() => {
   const annualCostOfLife = expensePlanningAnnualAmount(
     enabledCategories.value.flatMap((category) => categoryItems(category.id)),
     selectedMemberId.value,
   )
-  return { annualCostOfLife, monthlyCostOfLife: annualCostOfLife / 12 }
+  return { annualCostOfLife }
 })
 const overviewMetrics = computed(() => {
   const valueFor = (necessity) =>
@@ -301,11 +345,11 @@ const overviewMetrics = computed(() => {
   return [
     {
       label: t('expenses.overview.essentialExpenses'),
-      value: formatCurrency(valueFor('essential')),
+      value: formatCurrency(amount(valueFor('essential'))),
     },
     {
       label: t('expenses.overview.lifestyleExpenses'),
-      value: formatCurrency(valueFor('lifestyle')),
+      value: formatCurrency(amount(valueFor('lifestyle'))),
     },
   ]
 })
@@ -345,10 +389,6 @@ const pageLoading = computed(
     expensesStore.categoryLoading ||
     financialYearsStore.loading,
 )
-const scopeLabel = computed(() => {
-  if (selectedMemberId.value === 'all') return t('dashboard.allMembers')
-  return members.value.find((member) => member.id === selectedMemberId.value)?.name || ''
-})
 
 watch(workspaceId, () => loadPage(), { immediate: true })
 watch(
@@ -385,11 +425,6 @@ function categoryAnnualValue(categoryId) {
   return expensePlanningAnnualAmount(categoryItems(categoryId), selectedMemberId.value)
 }
 
-function categoryTableValue(categoryId) {
-  const annualValue = categoryAnnualValue(categoryId)
-  return activeTablePeriod.value === 'monthly' ? annualValue / 12 : annualValue
-}
-
 function categoryStatus(categoryId) {
   if (simpleExpense(categoryId)) return t('expenses.simpleTotal')
   const count = categoryItems(categoryId).filter(
@@ -415,6 +450,15 @@ function openCategory(categoryId) {
   })
 }
 
+function configureCategory(categoryId) {
+  configuringCategoryId.value = categoryId
+  configurationOpen.value = true
+}
+
+async function refreshProjection() {
+  await financialYearsStore.load(workspaceId.value, currentYear, true)
+}
+
 async function openCategoryEditor() {
   if (loadingCategoryEditor.value) return
   loadingCategoryEditor.value = true
@@ -430,13 +474,25 @@ async function openCategoryEditor() {
   }
 }
 
+// The pending selection lives in ExpensePlanSetup; closing with one asks first.
+function requestCloseCategoryEditor() {
+  if (saving.value) return
+  if (categorySetup.value?.selected.length) discardCategoriesDialog.value = true
+  else editingCategories.value = false
+}
+
+function discardCategorySelection() {
+  discardCategoriesDialog.value = false
+  editingCategories.value = false
+}
+
 async function completeSetup(selected) {
   await runSaving(() => expensesStore.completeSetup(workspaceId.value, selected))
 }
 
-async function addCategories(estimates) {
+async function addCategories(categoryIds) {
   const saved = await runSaving(() =>
-    expensesStore.planMutation(workspaceId.value, 'addExpenseCategory', { estimates }),
+    expensesStore.planMutation(workspaceId.value, 'addExpenseCategory', { categoryIds }),
   )
   if (saved) editingCategories.value = false
 }
@@ -476,7 +532,6 @@ async function runSaving(operation) {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
-@use '@/css/foundation/breakpoints' as bp;
 
 .expenses-page {
   @include financial-page;
@@ -499,66 +554,8 @@ async function runSaving(operation) {
 }
 
 @include financial-context-actions;
-@include financial-overview-list(minmax(13rem, 1fr) 10rem 9rem 5rem);
-
-.mobile-table-period,
-.mobile-amount-heading {
-  display: none;
-}
-
-.category-monthly {
-  display: grid;
-  justify-items: end;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.category-monthly strong,
-.category-row :deep(.simple-value .value-copy strong) {
-  color: var(--color-ink);
-  font-size: 1rem;
-  font-weight: var(--font-weight-bold);
-}
-
-.category-monthly small,
-.category-row :deep(.simple-value .value-copy small) {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-
-.category-icon {
-  background: color-mix(in srgb, var(--category-color) 12%, var(--color-surface));
-  color: var(--category-color);
-}
 
 .category-dialog {
   @include financial-category-dialog-card;
-}
-
-@media (max-width: bp.$overview-stack-max) {
-  .mobile-table-period {
-    display: flex;
-    justify-content: flex-end;
-    padding: 0.55rem 0.65rem 0;
-  }
-
-  .category-table-heading {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-
-  .annual-heading,
-  .monthly-heading {
-    display: none;
-  }
-
-  .mobile-amount-heading {
-    display: inline;
-    grid-column: 2;
-  }
-
-  .category-monthly:not(.category-primary-value) {
-    display: none;
-  }
 }
 </style>

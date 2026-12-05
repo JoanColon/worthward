@@ -26,7 +26,7 @@ describe('atomic financial model mutations', () => {
   it('keeps January-June after a July archive and a later ordinary August edit', async () => {
     const item = (id, amount) => ({
       id, categoryId: 'housing', subcategoryId: 'home_services', itemName: id, notes: '',
-      entryMode: 'detailed', estimateStatus: 'known', estimate: { amount, frequency: 'monthly' },
+      entryMode: 'detailed', estimate: { amount, frequency: 'monthly' },
       monthlyAmounts: monthlyAmounts(amount), variability: 'variable', recurrence: 'recurring', necessity: 'essential', ownership,
     })
     const first = item('first', 120)
@@ -131,7 +131,6 @@ describe('atomic financial model mutations', () => {
         subcategoryId: 'mortgage_rent',
         itemName: 'Main home',
         entryMode: 'detailed',
-        estimateStatus: 'known',
         notes: '',
         estimate: { amount: 10, frequency: 'monthly' },
         variability: 'fixed',
@@ -440,7 +439,6 @@ describe('atomic financial model mutations', () => {
       subcategoryId: 'mortgage_rent',
       itemName: 'Main home',
       entryMode: 'detailed',
-      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 10, frequency: 'monthly' },
       variability: 'fixed',
@@ -487,7 +485,6 @@ describe('atomic financial model mutations', () => {
       subcategoryId: 'property_taxes',
       itemName: 'Property taxes',
       entryMode: 'detailed',
-      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 90, frequency: 'yearly' },
       variability: 'fixed',
@@ -535,7 +532,6 @@ describe('atomic financial model mutations', () => {
       subcategoryId: 'streaming',
       itemName: 'Netflix',
       entryMode: 'detailed',
-      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 18, frequency: 'monthly' },
       monthlyAmounts: monthlyAmounts(18),
@@ -727,7 +723,6 @@ describe('atomic financial model mutations', () => {
         categoryId: 'housing',
         subcategoryId: 'mortgage_rent',
         itemName: 'Housing',
-        estimateStatus: 'known',
         notes: '',
         estimate: { amount: 1000, frequency: 'monthly' },
         monthlyAmounts: monthlyAmounts(1000),
@@ -740,6 +735,8 @@ describe('atomic financial model mutations', () => {
     })
 
     expect(result.expense.entryMode).toBe('simple')
+    // Sent unclassified, created with its subcategory default.
+    expect(result.expense.necessity).toBe('essential')
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
@@ -900,7 +897,6 @@ describe('atomic financial model mutations', () => {
       subcategoryId: 'mortgage_rent',
       itemName: 'Mortgage payment',
       entryMode: 'detailed',
-      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 600, frequency: 'monthly' },
       monthlyAmounts: monthlyAmounts(600),

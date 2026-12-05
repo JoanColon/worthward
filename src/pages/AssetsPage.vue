@@ -42,32 +42,38 @@
           :label="t('assets.totalAssets')"
           :formatted-total="formatCurrency(total)"
           :metrics="overviewMetrics"
-          :scope-label="scopeLabel"
           :chart-title="t('assets.overview.breakdownTitle')"
           :total-label="t('assets.overview.currentValue')"
           :empty-label="t('assets.overview.breakdownEmpty')"
           :entries="breakdownEntries"
         />
 
-        <section class="category-list" :aria-label="t('assets.enabledCategories')">
-          <div class="category-table-heading" aria-hidden="true">
+        <section
+          class="financial-list financial-list--assets"
+          aria-labelledby="asset-categories-title"
+        >
+          <h2 id="asset-categories-title" class="app-card-title financial-list__title">
+            {{ t('assets.overview.categoriesTitle') }}
+          </h2>
+          <div class="financial-list__heading" aria-hidden="true">
             <span>{{ t('assets.overview.category') }}</span>
             <span>{{ t('assets.overview.currentValue') }}</span>
           </div>
-          <div class="category-rows">
+          <div class="financial-list__rows">
             <div
               v-for="category in enabledCategories"
               :key="category.id"
-              class="category-row"
+              class="financial-list__row"
+              :style="{ '--financial-list-item-accent': categoryColor(category.id) }"
               role="link"
               tabindex="0"
               @click="openCategory(category.id)"
               @keydown.enter.self="openCategory(category.id)"
               @keydown.space.self.prevent="openCategory(category.id)"
             >
-              <div class="category-main">
-                <span class="category-icon"><q-icon :name="category.icon" /></span>
-                <span class="category-copy">
+              <div class="financial-list__main">
+                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+                <span class="financial-list__copy">
                   <strong>{{ t(category.nameKey) }}</strong>
                   <small>{{ categoryStatus(category.id) }}</small>
                 </span>
@@ -87,7 +93,7 @@
                 round
                 dense
                 icon="more_vert"
-                color="grey-7"
+                class="financial-list__menu"
                 :aria-label="t('assets.moreActions', { name: t(category.nameKey) })"
                 @click.stop
               >
@@ -122,7 +128,7 @@
             </div>
           </div>
 
-          <div v-if="!readOnly" class="category-actions">
+          <div v-if="!readOnly" class="financial-list__footer">
             <q-btn
               flat
               no-caps
@@ -234,7 +240,7 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { assetCategories } from '@/config/asset-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
-import { CHART_SERIES_COLORS } from '@/config/chart-theme'
+import { financialCategoryColor } from '@/config/chart-theme'
 import {
   currentFinancialMonth,
   currentFinancialYear,
@@ -252,6 +258,7 @@ import {
   cloneOwnershipAllocation,
   isValidOwnershipAllocation,
 } from '../../functions/shared/core/ownership.js'
+import { positiveCompositionShares } from '@/utils/flow-period'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
@@ -324,30 +331,20 @@ const overviewMetrics = computed(() => {
     },
   ]
 })
-const breakdownEntries = computed(() => {
-  const entries = enabledCategories.value
-    .map((category) => ({
+const breakdownEntries = computed(() =>
+  positiveCompositionShares(
+    enabledCategories.value.map((category) => ({
       id: category.id,
       name: t(category.nameKey),
       value: categoryNumericValue(category.id),
-      color:
-        CHART_SERIES_COLORS.assets[
-          assetCategories.findIndex(({ id }) => id === category.id) %
-            CHART_SERIES_COLORS.assets.length
-        ],
-    }))
-    .filter(({ value }) => value > 0)
-  const chartTotal = entries.reduce((sum, entry) => sum + entry.value, 0)
-  return entries.map((entry) => ({
-    ...entry,
-    percentage: chartTotal > 0 ? (entry.value / chartTotal) * 100 : 0,
-  }))
-})
-const scopeLabel = computed(() =>
-  selectedMemberId.value === 'all'
-    ? t('dashboard.allMembers')
-    : members.value.find((member) => member.id === selectedMemberId.value)?.name || '',
+      color: categoryColor(category.id),
+    })),
+  ),
 )
+
+function categoryColor(categoryId) {
+  return financialCategoryColor('assets', categoryId)
+}
 
 onMounted(() => loadAssets(workspaceId.value))
 watch(workspaceId, (value) => loadAssets(value))
@@ -524,7 +521,6 @@ async function persist(action) {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
-@use '@/css/foundation/breakpoints' as bp;
 
 .assets-page {
   @include financial-page;
@@ -534,56 +530,21 @@ async function persist(action) {
   @include financial-shell(wide);
 }
 
-@include financial-overview-list;
-
-.loading-state {
-  min-height: 20rem;
-}
-
-.error-state {
-  min-height: 24rem;
-}
-
-.error-state h1 {
-  margin-top: 1rem;
-  font-size: 2rem;
-}
-
-.error-state p {
-  max-width: 32rem;
-  margin: 0.75rem 0 1.25rem;
-  color: var(--color-copy);
-}
-
-.category-row {
-  width: 100%;
-  color: var(--color-ink);
-}
-
-.category-row:hover {
-  background: var(--color-surface-soft);
-}
+@include financial-page-states;
 
 .category-menu {
   min-width: 10rem;
-}
-
-.category-icon {
-  background: var(--color-green-soft);
-  color: var(--color-success-dark);
 }
 
 .category-dialog {
   @include financial-category-dialog-card;
 }
 
-.ownership-dialog-card h2 {
-  margin-bottom: 1.25rem;
+.ownership-dialog-card {
+  @include financial-simple-dialog(34rem);
 }
 
-@media (max-width: bp.$sm-max) {
-  .category-row :deep(.simple-value) {
-    justify-self: end;
-  }
+.ownership-dialog-card h2 {
+  margin-bottom: 1.25rem;
 }
 </style>

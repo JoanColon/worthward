@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildAnnualExpenseSchedule,
   calculateAnnualExpenseScheduleAmount,
   calculateAnnualExpenseAmount,
   buildMonthlyExpenseSchedule,
+  describeExpenseQuickEstimate,
+  distributeAnnualExpenseSchedule,
   normalizeExpenseClassification,
   normalizeExpenseEstimateModel,
   EXPENSE_FREQUENCIES,
@@ -10,6 +13,46 @@ import {
 } from '../../../functions/shared/expenses/calculations.js'
 
 describe('expense calculations', () => {
+  it('distributes annual quick estimates in cents without changing their total', () => {
+    const schedule = distributeAnnualExpenseSchedule(100)
+    expect(schedule).toMatchObject({ january: 8.34, april: 8.34, may: 8.33, december: 8.33 })
+    expect(calculateAnnualExpenseScheduleAmount(schedule)).toBe(100)
+  })
+
+  it('supports annual spread and one-month quick distributions', () => {
+    expect(buildAnnualExpenseSchedule(1200, 'spread')).toEqual(
+      buildMonthlyExpenseSchedule({ amount: 100, frequency: 'monthly' }),
+    )
+    expect(buildAnnualExpenseSchedule(1200, 'march')).toMatchObject({
+      january: 0,
+      march: 1200,
+      december: 0,
+    })
+  })
+
+  it('describes quick schedules without rewriting custom or one-month calendars', () => {
+    const march = {
+      estimate: { amount: 1200, frequency: 'yearly', startMonth: 'march' },
+      monthlyAmounts: buildAnnualExpenseSchedule(1200, 'march'),
+    }
+    expect(describeExpenseQuickEstimate(march)).toMatchObject({
+      unit: 'yearly',
+      amount: 1200,
+      distribution: 'march',
+      custom: false,
+    })
+    expect(describeExpenseQuickEstimate(march, 'monthly')).toMatchObject({
+      unit: 'monthly',
+      amount: 100,
+      distribution: 'march',
+    })
+    const custom = {
+      estimate: { amount: 1200, frequency: 'irregular' },
+      monthlyAmounts: { ...buildAnnualExpenseSchedule(1200, 'spread'), december: 200 },
+    }
+    expect(describeExpenseQuickEstimate(custom)).toMatchObject({ custom: true })
+  })
+
   it('exposes only the supported expense frequencies', () => {
     expect(EXPENSE_FREQUENCIES).toEqual([
       'monthly',
@@ -119,6 +162,19 @@ describe('expense calculations', () => {
     expect(updated.july).toBe(550)
     expect(updated.august).toBe(800)
     expect(updated.september).toBe(550)
+  })
+
+  it('redistributes an annual spread when the caller supplies the spread baseline', () => {
+    const spreadBaseline = (estimate) => buildAnnualExpenseSchedule(estimate.amount, 'spread')
+
+    const updated = updateMonthlyExpenseSchedule(
+      buildAnnualExpenseSchedule(2400, 'spread'),
+      { amount: 2400, frequency: 'yearly' },
+      { amount: 3000, frequency: 'yearly' },
+      spreadBaseline,
+    )
+
+    expect(updated).toEqual(buildAnnualExpenseSchedule(3000, 'spread'))
   })
 
   it('preserves exceptions when the baseline frequency changes', () => {

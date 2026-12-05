@@ -2,7 +2,7 @@
  * Canonical expense-model normalization and calculations for frequencies, monthly schedules, classifications, and monthly projected amounts.
  */
 import { CALENDAR_MONTH_IDS } from '../core/calendar-months.js'
-import { normalizeNonNegativeMoneyOrNull } from '../core/money.js'
+import { normalizeNonNegativeMoneyOrNull, roundMoneyOrZero } from '../core/money.js'
 
 export const EXPENSE_FREQUENCIES = Object.freeze([
   'monthly',
@@ -60,11 +60,71 @@ export function buildMonthlyExpenseSchedule(estimate) {
   )
 }
 
-/** Preserves manual month overrides while replacing amounts that still match the old estimate. */
-export function updateMonthlyExpenseSchedule(amounts, previousEstimate, nextEstimate) {
+/** Splits an annual expense into twelve months while preserving the exact annual cents total. */
+export function distributeAnnualExpenseSchedule(value) {
+  const amount = normalizeNonNegativeMoneyOrNull(value)
+  if (amount === null) return null
+  const annualCents = Math.round(amount * 100)
+  const monthlyCents = Math.floor(annualCents / CALENDAR_MONTH_IDS.length)
+  const remainder = annualCents % CALENDAR_MONTH_IDS.length
+  return Object.fromEntries(
+    CALENDAR_MONTH_IDS.map((month, index) => [
+      month,
+      roundMoneyOrZero((monthlyCents + (index < remainder ? 1 : 0)) / 100),
+    ]),
+  )
+}
+
+/** Builds a quick annual schedule, either spread exactly or paid in one selected month. */
+export function buildAnnualExpenseSchedule(value, distribution = 'spread') {
+  const amount = normalizeNonNegativeMoneyOrNull(value)
+  if (amount === null) return null
+  if (distribution === 'spread') return distributeAnnualExpenseSchedule(amount)
+  if (!CALENDAR_MONTH_IDS.includes(distribution)) return null
+  return Object.fromEntries(
+    CALENDAR_MONTH_IDS.map((month) => [month, month === distribution ? amount : 0]),
+  )
+}
+
+/** Describes an existing schedule for quick entry without rewriting its temporal distribution. */
+export function describeExpenseQuickEstimate(expense, preferredUnit = null) {
+  const schedule = normalizeMonthlyExpenseSchedule(expense?.monthlyAmounts)
+  if (!schedule) return null
+  const annualAmount = calculateAnnualExpenseScheduleAmount(schedule)
+  const uniformAmount = schedule[CALENDAR_MONTH_IDS[0]]
+  const isUniform = CALENDAR_MONTH_IDS.every((month) => schedule[month] === uniformAmount)
+  const spread = distributeAnnualExpenseSchedule(annualAmount)
+  const isSpread = CALENDAR_MONTH_IDS.every((month) => schedule[month] === spread[month])
+  const nonZeroMonths = CALENDAR_MONTH_IDS.filter((month) => schedule[month] !== 0)
+  let paymentMonth = null
+  if (nonZeroMonths.length === 1 && schedule[nonZeroMonths[0]] === annualAmount) {
+    paymentMonth = nonZeroMonths[0]
+  }
+  const inferredUnit = isUniform && expense?.estimate?.frequency === 'monthly' ? 'monthly' : 'yearly'
+  const unit = preferredUnit || inferredUnit
+  return {
+    unit,
+    amount: unit === 'monthly' ? roundMoneyOrZero(annualAmount / 12) : annualAmount,
+    annualAmount,
+    distribution: isSpread ? 'spread' : paymentMonth,
+    custom: !isUniform && !isSpread && !paymentMonth,
+    uniform: isUniform,
+  }
+}
+
+/**
+ * Preserves manual month overrides while replacing amounts that still match the old estimate.
+ * `buildBaseline` lets callers describe distributions an estimate cannot, such as an annual spread.
+ */
+export function updateMonthlyExpenseSchedule(
+  amounts,
+  previousEstimate,
+  nextEstimate,
+  buildBaseline = buildMonthlyExpenseSchedule,
+) {
   const current = normalizeMonthlyExpenseSchedule(amounts)
-  const previousBaseline = buildMonthlyExpenseSchedule(previousEstimate)
-  const nextBaseline = buildMonthlyExpenseSchedule(nextEstimate)
+  const previousBaseline = buildBaseline(previousEstimate)
+  const nextBaseline = buildBaseline(nextEstimate)
   if (!nextBaseline) return null
   if (!current || !previousBaseline) return nextBaseline
   return Object.fromEntries(

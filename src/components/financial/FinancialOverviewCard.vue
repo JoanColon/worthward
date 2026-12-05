@@ -6,8 +6,8 @@
     :formatted-total="formattedTotal"
     :supporting-text="supportingText"
     :metrics="metrics"
-    :badge-label="scopeLabel"
   >
+    <template v-if="$slots.period" #period><slot name="period" /></template>
     <ExpenseBreakdownChart
       :title="chartTitle"
       :total-label="totalLabel"
@@ -22,6 +22,8 @@
 import ExpenseBreakdownChart from '@/components/expenses/ExpenseBreakdownChart.vue'
 import FinancialKpiOverview from '@/components/financial/FinancialKpiOverview.vue'
 
+// Level 1 overview: primary KPI, two secondary KPIs and the composition donut.
+// The member scope is shown by the global header selector, not repeated here.
 defineProps({
   tone: {
     type: String,
@@ -33,7 +35,6 @@ defineProps({
   formattedTotal: { type: String, required: true },
   supportingText: { type: String, default: '' },
   metrics: { type: Array, default: () => [] },
-  scopeLabel: { type: String, default: '' },
   chartTitle: { type: String, required: true },
   totalLabel: { type: String, required: true },
   emptyLabel: { type: String, required: true },

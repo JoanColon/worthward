@@ -3,9 +3,11 @@
 ## Estado
 
 Fase reabierta el 4 de diciembre de 2026 tras detectar desviaciones visibles frente a los PNG de
-referencia. La implementación transversal y las validaciones técnicas están hechas, pero la fase no
-se considera terminada hasta completar una comparación visual sistemática. La primera corrección
-de fidelidad se aplicó a Home: iconos, KPI patrimonial, gráfico y selector Annual / Monthly.
+referencia. La primera corrección de fidelidad se aplicó a Home. El 5 de diciembre de 2026 se
+implementó `references/ui-refinement/PROMPT_CODEX.md` (level 1 V3 + level 2): overview compartido
+con container query, selector Annual / Monthly único en Income y Expenses, barras de distribución de
+nivel 2 y listado `.financial-list` común. Lint (salvo un archivo preexistente), tests y build pasan.
+La fase sigue abierta hasta revisar las diez rutas con datos reales (fixture demo no disponible).
 
 ## Objetivo
 
@@ -75,6 +77,9 @@ motor financiero, persistencia, Firebase, autorización, billing o rutas.
 - [x] Revisar por código consumidores fuera de alcance que heredan cambios globales.
 - [x] Actualizar `docs/DESIGN_SYSTEM.md`.
 - [x] Ejecutar lint, tests y build.
+- [x] Implementar level 1 V3 y level 2 según `PROMPT_CODEX.md` (5 de diciembre de 2026).
+- [x] Selector Annual / Monthly único por pantalla en Income, Expenses y sus categorías.
+- [x] Validar componentes compartidos en `/design-system` a 360, 390, 430, 844×390, 1024 y 1440 px.
 - [ ] Comparar cada ruta incluida directamente con su PNG, no solo con el sistema de tokens.
 - [x] Corregir la composición de Home señalada en `home-top.png`.
 - [ ] Guardar capturas finales y registrar diferencias justificadas (fixture demo no disponible).
@@ -97,7 +102,41 @@ motor financiero, persistencia, Firebase, autorización, billing o rutas.
 - La sesión local ya abierta permitió revisar visualmente rutas representativas con datos, pero no
   sustituye la matriz reproducible de 360, 390, 430, landscape, tablet y 1440 px.
 
-## Validación ejecutada
+## Divergencias justificadas respecto a las referencias (5 de diciembre de 2026)
+
+- Expenses nivel 1 conserva el chip Tracker de la cabecera. La nota "Applied this year" se retiró
+  a petición del usuario (5 de diciembre de 2026); el importe aplicado sigue en Planning (Monthly). El overview usa la etiqueta neutra "Cost of Life" en
+  lugar de "Annual expense estimate", incompatible con Monthly.
+- Expenses nivel 2 conserva el layout funcional de Planning (expansiones, toggles de tracking
+  existentes, archivados, breakdown); no se copia el aviso ni la lista de la maqueta. El overview usa
+  "Category cost", "Cost by subcategory" y muestra "% of total Expenses" bajo el KPI.
+- En nivel 2 de Expenses el icono de cabecera mantiene el color de la categoría por ID; las barras
+  usan el rojo semántico de familia como en la maqueta.
+- El badge de scope de miembro se retira del overview de nivel 1: el selector global de la cabecera
+  ya lo muestra.
+- El quick edit de Income edita siempre el importe anual aunque se muestre Monthly (antes, en mobile,
+  editaba el valor mensual mostrado). Corresponde a "no cambio de frecuencia de edición".
+- El breakpoint de composición sigue el ancho de la card (40rem) en lugar de 900 px de viewport;
+  844×390 usa por tanto la composición desktop, como permite el README de level-2.
+- El selector de periodo mide 40 px de alto total, idéntico al de Home; no alcanza 44 px.
+- Labels de nivel 2 de Assets ("Total") y Liabilities ("Total") se mantienen sin cambiar copy.
+
+## Validación ejecutada (5 de diciembre de 2026)
+
+- `npm test`: 72 archivos pasaron, uno omitido; 551 tests pasaron y 11 se omitieron. Incluye
+  `test/utils/flow-period.test.js` (periodo, invariancia de porcentajes, barra única al 100%, total
+  inválido, negativos).
+- `npm run build`: correcto; permanece el warning existente de chunks grandes.
+- `npm run lint:check`: Prettier falla solo en `src/pages/PlanPage.vue` (preexistente, fuera de
+  alcance). ESLint de la SPA y lint de Functions pasan ejecutados por separado. Se formatearon
+  `AssetCategoryPage.vue` y `LiabilityCategoryPage.vue`, que estaban en el diff.
+- Navegador (Chrome headless, `/design-system`): sin overflow horizontal a 360, 390, 430, 844×390,
+  1024 y 1440 px, en Annual y Monthly; composición apilada < 40rem de card y en dos columnas por
+  encima. No se capturaron rutas con datos: requieren emuladores y el fixture demo ausente.
+- No verificado en navegador: rutas reales con datos, scopes por miembro, demo, Pro, importes > 1M
+  en filas reales y drawer de desktop a 1024 px.
+
+## Validación anterior (4 de diciembre de 2026)
 
 - `npm test`: 67 archivos pasaron, uno omitido; 509 tests pasaron y 8 se omitieron.
 - `npm run build`: build SPA correcto; permanece el warning existente de chunks mayores de 500 kB.
@@ -111,5 +150,6 @@ motor financiero, persistencia, Firebase, autorización, billing o rutas.
 
 ## Siguiente paso
 
-Reponer un fixture demo local aprobado, sembrar los emuladores y completar la matriz de capturas
-mobile/desktop antes de cerrar y mover el plan a `completed/`.
+Reponer un fixture demo local aprobado, sembrar los emuladores y completar la matriz de capturas de
+las diez rutas (Annual/Monthly, scopes, demo, Pro, valores largos) antes de cerrar y mover el plan a
+`completed/`.

@@ -91,9 +91,21 @@ migración masiva.
 Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directamente estas
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.
 
-En Expenses, `entryMode: simple | detailed` y `estimateStatus: known | unknown` son obligatorios.
-`archived` e `isRemainingEstimate` son opcionales y solo admiten `true`. Unknown y archived tienen
-estimación y calendario a cero. Las identidades con tracking o revisión no pueden eliminarse.
+En Expenses, `entryMode: simple | detailed` es obligatorio. `necessity: essential | lifestyle` se
+garantiza al crear o editar; `null` solo persiste en gastos históricos no editados. `archived` e `isRemainingEstimate` son
+opcionales y solo admiten `true`; un residual añade `remainingEstimateLevel: category | subcategory`
+para distinguir su alcance. Un archivado tiene estimación y calendario a cero. Las identidades con
+tracking o revisión no pueden eliminarse.
+
+`modelConfig/expenses` es server-owned: onboarding y alta de categorías pasan por
+`mutateFinancialModel`. El onboarding crea a cero únicamente las categorías seleccionadas. La
+configuración completa de una categoría se confirma mediante `saveExpenseCategoryConfiguration`:
+ítems, residuales y proyección anual se escriben en la misma transacción. Breakdown conserva el ID
+origen como residual; el request contiene el estado esperado de los ítems y de su configuración, sin
+persistir versiones de preview. Continuar el desglose de un residual de categoría usa
+`breakdownExpense` con solo los ítems nuevos, en una única transacción; un residual de
+subcategoría continúa con `subcategoryBreakdowns` y permanece en su subcategoría. Archive pone estimación y doce meses a cero; Restore elimina
+`archived` manteniendo cero. No se añaden periodos de actividad ni copias del importe anterior.
 
 ## Ownership
 
@@ -109,6 +121,13 @@ miembros inexistentes.
 
 ## Tracking y reconciliación
 
+`modelConfig/expenseTracking` conserva `schemaVersion: 2`, `enabledSubcategories` y auditoría.
+Es server-owned: `configureExpenseTracking` dentro de `mutateFinancialModel` modifica una selección
+de forma aditiva/transaccional, sin reemplazar preferencias concurrentes. Si falta el modelo, crea
+General y actualiza configuración/proyección en la misma transacción; `breakdownExpense` acepta
+`enableSubcategoryId` para coordinar desglose y activación. Habilitar/deshabilitar un modelo ya
+elegible escribe solo preferencias, no estimaciones ni snapshots. No se persiste elegibilidad por ítem.
+
 `workspaces/{id}/expenseTracking/{YYYY-MM}` usa exclusivamente `schemaVersion: 2`, `entries`,
 `reconciliation` y auditoría. Cada registro conserva `id`, `itemId`, importe, fecha, notas y ownership.
 El periodo procede del ID; los totales y la jerarquía se derivan, no se persisten.
@@ -117,6 +136,13 @@ El periodo procede del ID; los totales y la jerarquía se derivan, no se persist
 `status: reviewed | pending`, `reviewedAt` y `reviewedBy`. Ausencia de decisión significa modelo sin
 revisar. Cambiar registros mantiene la decisión y marca pending; borrar la última entrada no borra
 la revisión. Un tracked sin entradas sigue aplicando cero después de una corrección.
+
+El request `setReconciliation` requiere `expected`, construido por `expenseReviewState` con los
+inputs del snapshot, registros, decisiones y elegibilidad del periodo. No incluye resultados
+derivados ni se persiste. El backend rechaza `stale-review-preview` si no coincide con lo leído en
+la transacción. `confirmedZeroItemIds` acredita la confirmación explícita de cada decisión tracked
+sin entradas en ese request; tampoco se persiste. No cambia el esquema v2 ni los contratos de
+`financialYears`. Las acciones agrupadas envían un único mapa de decisiones por ítem.
 
 Solo `mutateExpenseTracking` escribe el documento mensual y su mes de `financialYears` en una misma
 transacción. Rules rechaza toda escritura directa. El backend verifica onboarding, membership,
@@ -144,6 +170,11 @@ exclusivamente por ítem. Los agregados usan `effective`; history deriva coverag
 ítem. Toda mutación y reconstrucción conserva Expenses de los meses anteriores al corriente,
 independientemente de `positionStatus`. Las correcciones de Tracker conservan el estimado del snapshot
 y actualizan actual/effective del mes solicitado.
+
+La ausencia de un ítem en el snapshot se distingue de una estimación numérica a cero. La respuesta
+del callable de Tracker transporta `date` y `reviewedAt` como ISO UTC; el cliente los hidrata a
+Timestamp. Firestore sigue guardando Timestamp y no requiere una segunda lectura después de
+confirmar una mutación.
 
 ## `achievements/{milestoneId}`
 

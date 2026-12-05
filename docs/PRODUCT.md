@@ -83,6 +83,30 @@ No existe un wizard obligatorio. Si una cuenta todavía no tiene workspaces, `We
 explorar el demo o crear uno. Después, las pantallas permiten completar el modelo progresivamente.
 Los estados vacíos deben orientar sin bloquear el acceso al producto.
 
+En Expenses, el onboarding propio solicita seleccionar al menos una categoría y crea las elegidas a
+cero. El plan puede completarse progresivamente mediante un único configurador por categoría: una
+estimación rápida puede desglosarse en subcategorías y, opcionalmente, en ítems antes de confirmar el
+borrador. No bloquea los demás módulos. Planning distingue las estimaciones vigentes de los importes
+aplicados del año; véase [la especificación de Expenses](redesign/expenses/PRODUCT_SPEC.md).
+
+Manage tracking centraliza la activación selectiva desde Expenses, Planning y Tracker. Reutiliza el
+breakdown cuando hay una estimación simple y permite General con cualquier importe numérico, incluido
+cero. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y revisiones.
+El registro diario selecciona automáticamente un único ítem elegible; el histórico permite corregir
+entradas archivadas o desactivadas sin cambiar su identidad. El resumen compara registros y
+estimaciones del mismo mes y conjunto de ítems, incluyendo histórico desactivado con registros.
+Una observación sin ítem en el snapshot marca la cobertura como incompleta; Difference no significa
+dinero disponible.
+
+Monthly Review presenta únicamente ítems relevantes, agrupados por categoría y subcategoría,
+incluyendo registros y decisiones históricas de ítems archivados o desactivados. Permite mantener
+la estimación, usar lo registrado o sumarlo a la estimación del mes; una decisión explícita de
+mantener la estimación también cuenta como revisada. Las acciones agrupadas son decisiones por ítem
+y omiten los ítems sin registros al usar lo registrado. Aplicar cero sin entradas requiere una
+confirmación individual. Los cambios se previsualizan antes de una confirmación atómica; no cambian
+estimaciones futuras. Corregir registros conserva la decisión, aplica el nuevo importe y vuelve a
+dejar la revisión pendiente. Véase [el contrato de Review](DATA_MODEL.md).
+
 ## Free y Pro
 
 Free permite un primer workspace, gestión financiera manual, Plan y What If. Pro habilita

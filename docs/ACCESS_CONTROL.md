@@ -123,6 +123,8 @@ límite vigente de miembros; una comprobación previa nunca concede capacidad de
 Rules deniega:
 
 - escritura cliente de modelos fuente, `expenseTracking` y `financialYears`;
+- escritura cliente de `modelConfig/expenses`, cuya configuración se confirma con el modelo y la
+  proyección mediante callable;
 - acceso cliente a invitaciones y compras;
 - escritura en el demo;
 - acceso no contemplado mediante fallback final.
@@ -135,6 +137,16 @@ onboarding, referencias y ownership dentro de la transacción. Registrar requier
 activo, no residual y de subcategoría habilitada. Corregir una entrada existente conserva su `itemId`
 y permite archivo/desactivación. Ninguna de estas operaciones concede Pro y el demo se rechaza antes
 de cualquier escritura.
+
+La revisión individual o agrupada usa esa misma frontera: valida todos los IDs antes de escribir,
+compara los inputs esperados del preview dentro de la transacción y exige confirmación explícita
+para aplicar tracked sin entradas. El scope de visualización no limita la decisión a un miembro:
+la decisión afecta al ítem completo y el reconciliador distribuye su importe por ownership.
+No se añaden capacidades comerciales ni permisos especiales para Monthly Review.
+
+Las preferencias de Tracker también son server-owned. Rules rechaza create/update de
+`modelConfig/expenseTracking`; `configureExpenseTracking` usa la misma validación de membership,
+workspace activo y demo de las operaciones transaccionales del modelo. No añade un gate Pro.
 
 ## Demo
 

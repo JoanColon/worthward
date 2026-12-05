@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-const { getCategoryExpenses, getExpensesConfig } = vi.hoisted(() => ({
+const { getCategoryExpenses, getExpensesConfig, mutateExpensePlanning } = vi.hoisted(() => ({
   getCategoryExpenses: vi.fn(),
   getExpensesConfig: vi.fn(),
+  mutateExpensePlanning: vi.fn(),
 }))
+
+vi.mock('@/services/firebase/financial-model-mutations.service', () => ({ mutateExpensePlanning }))
 
 vi.mock('@/services/firebase/expenses.service', () => ({
   createExpense: vi.fn(),
@@ -24,6 +27,7 @@ describe('expenses store', () => {
     setActivePinia(createPinia())
     getCategoryExpenses.mockReset()
     getExpensesConfig.mockReset()
+    mutateExpensePlanning.mockReset()
     getExpensesConfig.mockResolvedValue({
       schemaVersion: 1,
       setupCompleted: true,
@@ -81,5 +85,64 @@ describe('expenses store', () => {
 
     expect(getExpensesConfig).toHaveBeenCalledTimes(3)
     expect(store.error).toBeNull()
+  })
+
+  it('updates config and categories from one committed onboarding response, including zero', async () => {
+    const store = useExpensesStore()
+    await store.loadConfig('workspace-a')
+    const config = { setupCompleted: true, categories: { food: { enabled: true } } }
+    const expenses = [{ id: 'zero', categoryId: 'food', estimate: { amount: 0 } }]
+    mutateExpensePlanning.mockResolvedValue({ config, expenses })
+    const categoryIds = ['food']
+    await store.completeSetup('workspace-a', categoryIds)
+    expect(mutateExpensePlanning).toHaveBeenCalledWith(
+      'workspace-a',
+      'setupExpenses',
+      { categoryIds },
+      undefined,
+    )
+    expect(store.itemsForCategory('food')).toEqual(expenses)
+    expect(store.config).toEqual(config)
+  })
+
+  it('does not repopulate the store when reset while an operation is pending', async () => {
+    const store = useExpensesStore()
+    await store.loadConfig('workspace-a')
+    let resolve
+    mutateExpensePlanning.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    const pending = store.planMutation('workspace-a', 'archiveExpense', null, 'item')
+    store.reset()
+    resolve({ config: { categories: {} }, expenses: [] })
+    await pending
+    expect(store.config).toBeNull()
+  })
+
+  it('does not let an older category read overwrite the committed plan', async () => {
+    const store = useExpensesStore()
+    await store.loadConfig('workspace-a')
+    let resolve
+    getCategoryExpenses.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    const loading = store.loadCategory('workspace-a', 'food')
+    await vi.waitFor(() => expect(resolve).toBeTypeOf('function'))
+    const expenses = [{ id: 'fresh', categoryId: 'food' }]
+    mutateExpensePlanning.mockResolvedValue({
+      config: { categories: { food: { enabled: true } } },
+      expenses,
+    })
+    await store.planMutation('workspace-a', 'breakdownExpense', {}, 'original')
+    resolve([{ id: 'stale', categoryId: 'food' }])
+    await loading
+    expect(store.itemsForCategory('food')).toEqual(expenses)
+    expect(store.categoryLoading).toBe(false)
   })
 })

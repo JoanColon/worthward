@@ -89,11 +89,7 @@ function normalizeExpenseItem(expense) {
   if (!['simple', 'detailed'].includes(expense.entryMode)) {
     throw new Error('A valid expense entry mode is required')
   }
-  if (!['known', 'unknown'].includes(expense.estimateStatus)) {
-    throw new Error('A valid expense estimate status is required')
-  }
   normalized.entryMode = expense.entryMode
-  normalized.estimateStatus = expense.estimateStatus
   if (expense.archived === true) normalized.archived = true
   if (expense.isRemainingEstimate === true) normalized.isRemainingEstimate = true
 

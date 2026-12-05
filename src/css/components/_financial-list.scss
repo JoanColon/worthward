@@ -1,0 +1,229 @@
+// Editable financial lists below level 1 and level 2 overviews.
+// One independent card: optional title, column heading and compact rows separated
+// by inset dividers. Rows keep navigation, quick edit, menus and demo gating in
+// the page; this file only owns presentation.
+
+.financial-list {
+  --financial-list-padding: var(--financial-card-padding);
+  --financial-list-accent: var(--color-copy);
+
+  container: financial-list / inline-size;
+  margin-top: var(--page-section-gap);
+  padding: var(--financial-list-padding) var(--financial-list-padding) var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
+}
+
+.financial-list--assets,
+.financial-list--income {
+  --financial-list-accent: var(--color-success-dark);
+}
+
+.financial-list--liabilities,
+.financial-list--expenses {
+  --financial-list-accent: var(--color-danger);
+}
+
+.financial-list__title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-overview-title);
+  letter-spacing: -0.015em;
+}
+
+.financial-list__heading {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  color: var(--color-copy);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.financial-list__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 4rem;
+  margin-inline: calc(var(--financial-list-padding) * -1);
+  padding: var(--space-3) var(--financial-list-padding);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+// Row with a visible action between the amount and the menu.
+.financial-list__row--action {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+
+.financial-list__row + .financial-list__row::before,
+.financial-list__add::before {
+  position: absolute;
+  top: 0;
+  right: var(--financial-list-padding);
+  left: var(--financial-list-padding);
+  border-top: 1px solid var(--color-line);
+  content: '';
+}
+
+.financial-list__row:hover {
+  background: var(--color-surface-soft);
+}
+
+.financial-list__row:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.financial-list__row--static {
+  cursor: default;
+}
+
+.financial-list__row--static:hover {
+  background: transparent;
+}
+
+.financial-list__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.financial-list__icon {
+  --icon-accent: var(--financial-list-item-accent, var(--financial-list-accent));
+
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.125rem;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: var(--radius-button);
+  background: color-mix(in srgb, var(--icon-accent) 12%, var(--color-surface));
+  color: var(--icon-accent);
+  font-size: 1.125rem;
+}
+
+.financial-list__icon--round {
+  border-radius: 50%;
+}
+
+.financial-list__copy {
+  min-width: 0;
+}
+
+.financial-list__copy strong,
+.financial-list__copy small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.financial-list__copy strong {
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+}
+
+.financial-list__copy small {
+  margin-top: 0.125rem;
+  color: var(--color-copy);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.financial-list__amount {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.financial-list__amount strong,
+.financial-list .financial-list__row .simple-value .value-copy strong,
+.financial-list .financial-list__row .simple-value {
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.financial-list__amount small,
+.financial-list .financial-list__row .simple-value .value-copy small {
+  margin-top: 0.125rem;
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+.financial-list .financial-list__row .simple-value,
+.financial-list .financial-list__row .simple-value.with-period {
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  padding: var(--space-1) var(--space-2);
+}
+
+.financial-list__menu.q-btn {
+  min-width: 2rem;
+  min-height: var(--touch-target-min);
+  margin-right: calc(var(--space-2) * -1);
+  color: var(--color-copy);
+}
+
+.financial-list__footer {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-2);
+}
+
+.financial-list--expenses .financial-list__footer {
+  justify-content: flex-start;
+}
+
+.financial-list__footer .q-btn {
+  min-height: var(--touch-target-min);
+}
+
+.financial-list__add {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(100% + var(--financial-list-padding) * 2);
+  min-height: var(--touch-target-min);
+  margin: 0 calc(var(--financial-list-padding) * -1);
+  padding: var(--space-3) var(--financial-list-padding) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.financial-list__add:hover {
+  color: var(--color-primary-dark);
+}
+
+.financial-list__add:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.financial-list__add .q-icon {
+  font-size: 1.125rem;
+}
+
+@container financial-list (min-width: 40rem) {
+  .financial-list__row {
+    padding-block: 0.875rem;
+  }
+}

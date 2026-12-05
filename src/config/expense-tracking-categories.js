@@ -1,4 +1,4 @@
-import { expenseCategories, getExpenseCategory } from './expense-categories'
+import { expenseCategories } from './expense-categories'
 
 const trackingIcons = {
   groceries: 'shopping_cart',
@@ -24,32 +24,6 @@ export const expenseTrackingCategories = expenseCategories.flatMap((category) =>
 )
 
 export const expenseTrackingCategoryIds = expenseTrackingCategories.map(({ id }) => id)
-
-export function groupedExpenseTrackingCategories(subcategories = expenseTrackingCategories) {
-  return subcategories.reduce((groups, subcategory) => {
-    const category = getExpenseCategory(subcategory.categoryId)
-    if (!category) return groups
-    const group = groups.find(({ id }) => id === category.id)
-    if (group) group.subcategories.push(subcategory)
-    else groups.push({ ...category, subcategories: [subcategory] })
-    return groups
-  }, [])
-}
-
-export function reviewExpenseTrackingCategories(
-  currentSubcategoryIds = [],
-  trackingMonth = null,
-  itemSubcategories = {},
-) {
-  const visible = new Set(currentSubcategoryIds)
-  for (const entry of trackingMonth?.entries || []) {
-    if (itemSubcategories[entry.itemId]) visible.add(itemSubcategories[entry.itemId])
-  }
-  for (const itemId of Object.keys(trackingMonth?.reconciliation || {})) {
-    if (itemSubcategories[itemId]) visible.add(itemSubcategories[itemId])
-  }
-  return expenseTrackingCategories.filter(({ id }) => visible.has(id))
-}
 
 function quickAmountsFor(id) {
   return (

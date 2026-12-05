@@ -4,6 +4,7 @@ import {
   mutateExpenseTracking,
 } from '../../functions/features/expense-tracking/service.js'
 import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
+import { expenseReviewState, expenseReviewPreview } from '../../functions/shared/expenses/review.js'
 
 const ownership = {
   mode: 'single',
@@ -11,6 +12,53 @@ const ownership = {
 }
 
 describe('atomic expense tracking mutations', () => {
+  it('confirms a mixed review atomically, matches preview and preserves every other month', async () => {
+    const month = { schemaVersion: 2, entries: [{ id: 'entry', itemId: 'car-1', amount: 135, date: timestamp(new Date('2026-10-10T12:00:00Z')), ownership, notes: '' }], reconciliation: {} }
+    const db = createFirestore({ month })
+    const expected = db.expected()
+    const decisions = { 'car-1': 'tracked', 'car-2': 'model' }
+    expect(expenseReviewPreview(expected, decisions).preview).toBe(215)
+    const before = structuredClone(db.year)
+    const result = await mutateExpenseTracking(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'setReconciliation', decisions, expected })
+    expect(result.month.reconciliation['car-2']).toMatchObject({ decision: 'model', status: 'reviewed' })
+    const year = db.writes.find(({ path }) => path.endsWith('financialYears/2026')).data
+    expect(year.months['10'].expenses.categories.transportation.subcategories.fuel_charging.effective).toBe(215)
+    for (const id of Object.keys(before.months).filter((id) => id !== '10')) expect(year.months[id]).toEqual(before.months[id])
+    expect(db.writes).toHaveLength(2)
+  })
+
+  it('requires explicit zero confirmation and otherwise writes nothing', async () => {
+    const db = createFirestore()
+    const input = { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'setReconciliation', decisions: { 'car-1': 'tracked' }, expected: db.expected() }
+    await expect(mutateExpenseTracking(db.firestore, input)).rejects.toThrow('Confirm no expenses')
+    expect(db.writes).toEqual([])
+    const result = await mutateExpenseTracking(db.firestore, { ...input, confirmedZeroItemIds: ['car-1'] })
+    expect(result.month.reconciliation['car-1']).toMatchObject({ decision: 'tracked', status: 'reviewed' })
+    expect(db.writes[1].data.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1'].effective).toBe(0)
+  })
+
+  it.each(['records', 'estimate', 'decision', 'archive'])('rejects a stale preview after %s change without partial writes', async (kind) => {
+    const month = { schemaVersion: 2, entries: [], reconciliation: {} }
+    const db = createFirestore({ month })
+    const expected = db.expected()
+    if (kind === 'records') month.entries.push({ id: 'new', itemId: 'car-1', amount: 25, ownership, date: timestamp(new Date('2026-10-10T12:00:00Z')), notes: '' })
+    if (kind === 'estimate') db.year.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1'].estimated = 150
+    if (kind === 'decision') month.reconciliation['car-2'] = { decision: 'combined', status: 'reviewed' }
+    if (kind === 'archive') db.expenses[0].archived = true
+    await expect(mutateExpenseTracking(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'setReconciliation', decisions: { 'car-1': 'model', 'car-2': 'combined' }, expected })).rejects.toThrow('stale-review-preview')
+    expect(db.writes).toEqual([])
+  })
+
+  it('keeps a custom snapshot estimate while reviewing archived inactive history', async () => {
+    const month = { schemaVersion: 2, entries: [{ id: 'entry', itemId: 'car-1', amount: 135, date: timestamp(new Date('2026-10-10T12:00:00Z')), ownership, notes: '' }], reconciliation: {} }
+    const db = createFirestore({ month, enabledSubcategories: [], itemChanges: { archived: true } })
+    const snapshot = db.year.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1']
+    snapshot.estimated = 77
+    const expected = db.expected()
+    const result = await mutateExpenseTracking(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'setReconciliation', decisions: { 'car-1': 'combined' }, expected })
+    expect(result.month.reconciliation['car-1'].status).toBe('reviewed')
+    expect(db.writes[1].data.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1']).toMatchObject({ estimated: 77, effective: 212 })
+  })
   it.each([
     { entryMode: 'simple' },
     { archived: true },
@@ -140,9 +188,32 @@ describe('atomic expense tracking mutations', () => {
       }),
     ).rejects.toThrow('does not exist')
   })
+
+  it.each(['model', 'tracked', 'combined'])('corrects archived inactive history and keeps %s pending, including deletion of the last entry', async (decision) => {
+    const month = { schemaVersion: 2, entries: [{ id: 'entry-a', itemId: 'car-1', amount: 25, date: timestamp(new Date('2026-10-10T12:00:00Z')), ownership, notes: '' }], reconciliation: { 'car-1': { decision, status: 'reviewed' } } }
+    for (const operation of ['updateEntry', 'deleteEntry']) {
+      const { firestore, writes } = createFirestore({ month, itemChanges: { archived: true }, enabledSubcategories: [] })
+      const result = await mutateExpenseTracking(firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation, entryId: 'entry-a', entry: { itemId: 'car-1', amount: 35, date: '2026-10-11', notes: 'Corrected', ownership } })
+      expect(result.month.reconciliation['car-1']).toMatchObject({ decision, status: 'pending' })
+      expect(result.month.entries).toHaveLength(operation === 'deleteEntry' ? 0 : 1)
+      expect(writes).toHaveLength(2)
+    }
+  })
+
+  it('rejects reassignment of a historical entry even to another active item', async () => {
+    const { firestore, writes } = createFirestore({ month: { schemaVersion: 2, entries: [{ id: 'entry-a', itemId: 'car-1', amount: 25, ownership }], reconciliation: {} } })
+    await expect(mutateExpenseTracking(firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'updateEntry', entryId: 'entry-a', entry: { itemId: 'car-2', amount: 35, date: '2026-10-11', ownership } })).rejects.toThrow('cannot change')
+    expect(writes).toEqual([])
+  })
+
+  it('rejects new records after deactivation', async () => {
+    const { firestore, writes } = createFirestore({ enabledSubcategories: [] })
+    await expect(mutateExpenseTracking(firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'createEntry', entry: { itemId: 'car-1', amount: 35, date: '2026-10-11', ownership } })).rejects.toThrow('not eligible')
+    expect(writes).toEqual([])
+  })
 })
 
-function createFirestore({ month = null, itemChanges = {}, setupCompleted = true } = {}) {
+function createFirestore({ month = null, itemChanges = {}, setupCompleted = true, enabledSubcategories = ['fuel_charging'] } = {}) {
   const writes = []
   const expenses = [
     { ...modelExpense('car-1', 120), ...itemChanges },
@@ -183,7 +254,7 @@ function createFirestore({ month = null, itemChanges = {}, setupCompleted = true
       return documentSnapshot({ setupCompleted, categories: { transportation: { enabled: true } } })
     }
     if (target.path === 'workspaces/workspace-a/modelConfig/expenseTracking') {
-      return documentSnapshot({ enabledSubcategories: ['fuel_charging'] })
+      return documentSnapshot({ enabledSubcategories })
     }
     if (target.path === 'workspaces/workspace-a/modelExpenses') {
       return querySnapshot(expenses)
@@ -193,6 +264,9 @@ function createFirestore({ month = null, itemChanges = {}, setupCompleted = true
 
   return {
     writes,
+    year: financialYear,
+    expenses,
+    expected: () => expenseReviewState({ financialMonth: financialYear.months['10'], trackingMonth: month, modelItems: expenses, config: { setupCompleted, categories: { transportation: { enabled: true } } }, enabledSubcategories }),
     firestore: {
       collection(name) {
         return reference(name, 'collection')
@@ -219,7 +293,6 @@ function modelExpense(id, amount) {
     estimate: { amount, frequency: 'monthly' },
     ownership,
     entryMode: 'detailed',
-    estimateStatus: 'known',
   }
 }
 

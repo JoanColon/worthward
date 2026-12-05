@@ -15,6 +15,8 @@ src/css/
     _typography.scss               roles tipográficos globales
     _base.scss                     fundamentos del documento
   components/                      contratos visuales compartidos
+    _financial-overview.scss       overview de nivel 1/2 (FinancialKpiOverview)
+    _financial-list.scss           listados editables de nivel 1/2 (.financial-list)
   themes/_expense-categories.scss  paleta del dominio de gastos
   _mixins.scss                     patrones financieros reutilizables
 ```
@@ -80,6 +82,21 @@ identidad se usa en overview, detalle y Tracker:
 
 No se derivan IDs desde labels traducidas. Cualquier categoría adicional usa el fallback `other`.
 
+### Categorías de Assets, Liabilities e Income
+
+`ASSET_CATEGORY_COLORS`, `LIABILITY_CATEGORY_COLORS` e `INCOME_CATEGORY_COLORS` también se indexan por
+ID persistido y se resuelven con `financialCategoryColor(domain, id)`, que aplica el fallback del
+dominio. El mismo color identifica la categoría en el donut y en el icono de su fila de nivel 1.
+
+| Dominio     | Asignación                                                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Assets      | `real_estate` #25866F, `investment` #345F8D, `cash` #42968C, `business` #8271B8, `vehicle_valuable` #5799AC, `other` #64966B              |
+| Liabilities | `mortgage` #BB6268, `car_loan` #C18A32, `student_loan` #AD789F, `personal_loan` #8271B8, `credit_card_debt` #98464E, `other_debt` #93651F |
+| Income      | `employment` #25866F, `business` #42968C, `rental` #345F8D, `investments` #8271B8, `pensions_benefits` #5799AC, `other` #8291A0           |
+
+Las barras de nivel 2 no usan estos colores: usan el color semántico de familia (verde para Assets e
+Income, rojo para Liabilities y Expenses).
+
 ### Espaciado y geometría
 
 La escala canónica es `--space-1` a `--space-10`, en múltiplos de 4 px. En mobile la página usa 12
@@ -132,9 +149,12 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
   jerarquía de cards.
 - `AppConfirmDialog`: confirmación, sizing, cancelar/cerrar y loading.
 - `AppFormDialog`: card, form, body scrollable y footer de acciones; el dominio conserva estado.
-- `AppPeriodSwitch`: selector segmentado pequeño; no sustituye navegación con tabs.
+- `AppPeriodSwitch`: selector segmentado; no sustituye navegación con tabs. `size="large"` es el
+  selector Annual / Monthly aprobado en Home y el único usado en Income, Expenses y sus categorías.
 - `AppEmptyState`: estado vacío y acción contextual.
-- `FinancialKpiOverview`: composición KPI/chart responsive.
+- `FinancialKpiOverview`: composición KPI/chart responsive con slot `period`; base de
+  `FinancialOverviewCard` (nivel 1) y `FinancialCategoryOverviewCard` (nivel 2).
+- `.financial-list`: listado editable independiente de nivel 1 y 2 (`_financial-list.scss`).
 - `DashboardCard`: composición de compatibilidad construida sobre `AppCard`.
 
 Componentes de ownership, posiciones, milestones y editores permanecen en sus dominios. Crea una
@@ -158,14 +178,48 @@ la misma estructura y respetar `--app-visual-viewport-height`.
 puede tener color local si codifica una categoría propia. Ejes, tooltips y valores deben usar las
 utilidades de formato y soportar valores largos/negativos.
 
-Nivel 1 usa donuts de composición con leyenda visible. Mobile coloca KPI principal a la izquierda,
-secundarios a la derecha y el donut debajo; desktop agrupa KPI a la izquierda y gráfico/leyenda a la
-derecha. `FinancialKpiOverview` y `FinancialOverviewCard` son los puntos de reutilización.
+### Overview de nivel 1 y 2 (UI Refinement, level 1 V3 + level 2)
 
-Nivel 2 usa `FinancialCategoryOverviewCard`: header, KPI de 32–36 px, información complementaria y
-barras horizontales en una sola superficie. Cada fila de barra muestra label e importe encima de
-un track de 9–11 px. `FinancialCategoryBreakdown` calcula únicamente proporciones de presentación;
-los importes y totales proceden del motor y stores existentes.
+`FinancialKpiOverview` es la única superficie de overview. Su card es un container query
+(`financial-overview`); la composición depende del ancho real de la card (incluido el drawer de
+desktop y landscape), no del viewport:
+
+- **Card < 40rem (mobile):** cabecera con icono de 36 px y título de 17 px; selector de periodo, si
+  existe, a ancho completo debajo (12 px tras la cabecera, 16 px hasta el KPI); KPI principal
+  centrado con su etiqueta debajo; secundarios en dos columnas, valor encima de la etiqueta y
+  divisor vertical, a 16 px del principal; divisor horizontal de 1
+  px (12 px arriba, 16 px abajo) antes del gráfico.
+- **Card ≥ 40rem (desktop):** resumen a la izquierda (45%, mínimo 14rem) y gráfico a la derecha
+  (55%) con divisor vertical y 24 px de separación; 20 px de padding vertical y 16 px entre cabecera
+  y contenido; selector compacto de 200 px arriba a la derecha.
+
+Tipografía de KPI: idéntica a "Your financial position" de Home mediante los tokens
+`--font-size-hero-kpi*` (principal 38 px en mobile y `clamp(3rem, 5.7vh, 4.1rem)` en desktop;
+secundarios 19 px y `clamp(1.5rem, 2.7vh, 1.85rem)`; etiquetas 14/15 px y 13/15 px). Home y los
+overviews consumen los mismos tokens.
+
+Padding de card: `--financial-card-padding` (16 px mobile, 24 px desde 900 px). Sin cards internas.
+
+Nivel 1 (`FinancialOverviewCard`) usa el donut de `ExpenseBreakdownChart` en modo `embedded`: 128–152
+px en mobile y 144–200 px en desktop, leyenda con wrap sin truncamiento y la expansión existente
+"Show N more categories". Los porcentajes del donut proceden de `positiveCompositionShares`. Se
+conservan todos los KPI reales: Financial assets/Real estate, Modeled monthly payments/Debt-to-assets,
+Available income/Reinvested y Essential/Lifestyle. El scope de miembro se muestra en el selector de la
+cabecera global y no se repite en la card.
+
+Nivel 2 (`FinancialCategoryOverviewCard`) reparte la card ancha en un tercio para el KPI y dos tercios
+para la distribución, con 16 px de padding superior y 20 px inferior y 16 px entre cabecera y contenido. Las barras no
+llevan título visible (el título queda como nombre accesible de la sección). Su línea de apoyo usa la escala de etiqueta del KPI de Home.
+Muestra un único KPI con su línea existente (recuento de
+elementos en Assets/Liabilities, "Monthly average" en Monthly) y `FinancialCategoryBreakdown`:
+etiqueta completa encima, porcentaje a la derecha, track neutro `--color-chart-track` y barra de 7 px
+(`--financial-distribution-bar-height`). `distributionShares` usa el total del motor como
+denominador (nunca el máximo), mantiene una barra al 100% con un único elemento, no muestra
+porcentajes sin un total positivo (estado vacío existente) y acota negativos solo en presentación. Por
+defecto no hay límite de elementos; `initialLimit` muestra las N primeras barras y un toggle "Show N
+more…" (Expenses nivel 2 usa 3). Los porcentajes ocultos siguen calculándose sobre el total. Expenses muestra "% of total Expenses" como
+línea de apoyo bajo el KPI (precedida de "Monthly average ·" en Monthly) y conserva el acento de su
+categoría en el icono de cabecera.
 
 Cost of Life presenta Available income, Cost of Life y Savings capacity con la misma jerarquía,
 divisores sutiles y una barra de composición. La proporción se deriva de `costRatio` y `savingsRate`
@@ -174,13 +228,37 @@ déficit y tasas negativas.
 
 ## Patrones de páginas financieras
 
-Las páginas de nivel 1 reutilizan `AppPageHeader`, `FinancialOverviewCard`, `AppPeriodSwitch` y el
-listado financiero de `financial-overview-list`. La cabecera de tabla queda fuera de la superficie
-de filas; cada fila conserva navegación, quick edit, menú, estado demo y gating vigente.
+Las páginas de nivel 1 reutilizan `AppPageHeader`, `FinancialOverviewCard` y `.financial-list`: una
+card independiente con título integrado ("Asset categories", …), cabecera de columnas, filas
+compactas separadas por divisores interiores, icono de 34 px con el color de la categoría y acción de
+edición de categorías centrada. Cada fila conserva navegación, quick edit, menú, estado demo y gating.
 
-Las páginas de nivel 2 reutilizan `FinancialCategoryOverviewCard` y las composiciones de detalle de
-`_mixins.scss`. No crean una card independiente para el total. Los detalles de Expenses reciben el
-color mediante ID y las acciones de tracking conservan su frontera funcional.
+Las páginas de nivel 2 de Assets, Liabilities e Income usan la misma `.financial-list` sin título,
+con iconos redondos (`financial-list__icon--round`) y la acción de añadir como última fila
+(`financial-list__add`). Los estados de carga/error comparten el mixin `financial-page-states`.
+Expenses nivel 2 conserva el layout de consulta de Planning dentro de una `.financial-list` que
+asume el padding horizontal. La configuración se abre en un único `QDialog` con navegación interna,
+borrador común y footer estable; no se encadenan diálogos. Las subcategorías con varios ítems usan la
+misma fila que las de un solo ítem: recuento de ítems como subtítulo e importe con unidad a la derecha,
+más el chevron de expansión.
+
+Objetivos táctiles: filas, menús, quick edit y acciones de lista tienen 44 px. El selector de
+periodo reproduce el de Home (40 px de alto total).
+
+### Periodo Annual / Monthly
+
+Income y Expenses (nivel 1 y 2) tienen un único `AppPeriodSwitch size="large"` por pantalla, en el
+slot `period` del overview. Controla todos los importes de flujo de la pantalla: KPI, secundarios,
+filas, subcategorías e ítems. `useFlowPeriod` comparte el periodo en memoria entre estas pantallas
+durante la sesión, sin persistencia, y `flowPeriodAmount` define Monthly como el importe anual del
+modelo y año seleccionados dividido entre 12: no es gasto real de Tracker. Los porcentajes se calculan
+siempre sobre valores anuales y son invariantes. "Monthly average" aparece bajo el KPI solo en
+Monthly; la cabecera de columna cambia entre "Annual amount" y "Monthly average". Nivel 1 mantiene
+la unidad `/ year` o `/ month` bajo cada importe; nivel 2 la omite porque la cabecera basta.
+
+El quick edit de Income captura siempre el importe anual (`/ year`) aunque se muestre Monthly: el
+periodo no cambia la frecuencia de edición ni persiste importes. Assets y Liabilities son stocks y no tienen
+selector; las cuotas mensuales existentes conservan su unidad.
 
 Desktop mantiene navegación lateral, grids, anchuras máximas y breakpoints existentes. Mobile
 mantiene la navegación inferior y safe areas; la acción central de Tracker puede estar destacada,
@@ -219,5 +297,7 @@ npm run build
 
 Revisa `/design-system`, teclado, scroll de diálogos, loading/disabled y anchos 360, 390, 430,
 844×390, 768, 1024 y 1440 px. Para Home y niveles 1/2 compara 390×844 y 1440×900 con las referencias.
+`/design-system` incluye overview de nivel 1 con periodo, `.financial-list` y overview de nivel 2 con
+un único elemento al 100% y estado vacío.
 Incluye valores largos, negativos, ingresos cero, empty states, scopes por miembro, demo y Pro. No
 existe regresión visual automatizada; no afirmes equivalencia exacta sin capturas.

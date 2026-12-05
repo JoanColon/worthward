@@ -20,7 +20,7 @@
     :cancel-label="t('common.cancel')"
     width="56rem"
     :disabled="saving"
-    @cancel="$emit('cancel')"
+    @cancel="requestCancel"
     @submit="confirm"
   >
     <p class="app-body">{{ t('expenses.planning.breakdownCopy') }}</p>
@@ -46,6 +46,7 @@
         flat
         round
         icon="edit"
+        class="touch-icon"
         :aria-label="t('common.edit')"
         :disable="saving"
         @click="editingIndex = index"
@@ -54,6 +55,7 @@
         flat
         round
         icon="close"
+        class="touch-icon"
         :aria-label="t('common.delete')"
         :disable="saving"
         @click="items.splice(index, 1)"
@@ -136,7 +138,7 @@
       />
     </template>
     <template #actions>
-      <q-btn flat no-caps :label="t('common.cancel')" :disable="saving" @click="$emit('cancel')" />
+      <q-btn flat no-caps :label="t('common.cancel')" :disable="saving" @click="requestCancel" />
       <q-btn
         unelevated
         no-caps
@@ -147,14 +149,26 @@
         :disable="stale || !preview || (preview.annual.delta > 0 && !confirmedIncrease)"
       />
     </template>
+    <AppConfirmDialog
+      v-model="discardDialog"
+      persistent
+      :title="t('expenses.planning.discardTitle')"
+      :message="t('expenses.planning.discardCopy')"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('expenses.planning.discardAction')"
+      confirm-color="negative"
+      @confirm="confirmDiscard"
+    />
   </AppFormDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import ExpenseForm from './ExpenseForm.vue'
+import { defaultExpenseNecessity } from '@/config/expense-categories'
 import { formatCurrency } from '@/utils/formatters'
 import { CALENDAR_MONTH_IDS } from '../../../functions/shared/core/calendar-months.js'
 import {
@@ -173,12 +187,14 @@ const props = defineProps({
   saving: Boolean,
   stale: Boolean,
   existingItems: { type: Array, default: () => [] },
+  initialSubcategoryId: { type: String, default: '' },
 })
 const emit = defineEmits(['save', 'cancel', 'refresh'])
 const { t } = useI18n()
 const items = ref([])
 const editingIndex = ref(null)
 const confirmedIncrease = ref(false)
+const discardDialog = ref(false)
 const preview = computed(() =>
   items.value.length ? calculateExpenseBreakdown(props.source, items.value) : null,
 )
@@ -193,6 +209,7 @@ const overlappingGeneralItems = computed(() =>
   props.existingItems.filter(
     (item) =>
       !item.archived &&
+      !item.isRemainingEstimate &&
       item.itemName.toLowerCase() === 'general' &&
       items.value.some((entry) => entry.subcategoryId === item.subcategoryId),
   ),
@@ -219,8 +236,9 @@ function subcategoryName(id) {
 }
 function addKnown() {
   const estimate = { amount: 0, frequency: 'monthly' }
+  const subcategoryId = props.initialSubcategoryId || props.category.suggestions[0].id
   items.value.push({
-    subcategoryId: props.category.suggestions[0].id,
+    subcategoryId,
     itemName: '',
     notes: '',
     estimate,
@@ -228,7 +246,8 @@ function addKnown() {
     ownership: props.source.ownership,
     variability: props.source.variability,
     recurrence: props.source.recurrence,
-    necessity: props.source.necessity,
+    // A new item takes its subcategory's default, not the classification of the source estimate.
+    necessity: defaultExpenseNecessity(props.category.id, subcategoryId),
     liabilityId: null,
   })
   editingIndex.value = items.value.length - 1
@@ -241,6 +260,15 @@ function cancelItem() {
   if (!items.value[editingIndex.value]?.itemName.trim()) items.value.splice(editingIndex.value, 1)
   editingIndex.value = null
 }
+function requestCancel() {
+  if (props.saving) return
+  if (items.value.length) discardDialog.value = true
+  else emit('cancel')
+}
+function confirmDiscard() {
+  discardDialog.value = false
+  emit('cancel')
+}
 function confirm() {
   if (preview.value && !props.stale && (!preview.value.annual.delta || confirmedIncrease.value))
     emit('save', items.value)
@@ -250,6 +278,10 @@ function confirm() {
 <style scoped>
 .expense-breakdown {
   max-width: calc(100vw - 2rem);
+}
+.touch-icon {
+  min-width: var(--touch-target-min);
+  min-height: var(--touch-target-min);
 }
 .preview-summary {
   display: grid;

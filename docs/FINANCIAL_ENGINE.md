@@ -63,13 +63,28 @@ Clasificaciones actuales:
 
 - variabilidad: `fixed` o `variable`;
 - recurrencia: `recurring` u `occasional`;
-- necesidad: `essential`, `lifestyle` o sin clasificar.
+- necesidad: `essential` o `lifestyle`. Los gastos nuevos o editados siempre la tienen (default de
+  la taxonomía compartida; véase DECISIONS). Solo datos históricos no editados pueden carecer de
+  ella: se leen como sin clasificar, fuera de ambos totales, sin reasignarse durante la agregación.
+
+En un modelo completamente clasificado, Essential + Lifestyle = Cost of Life para el mismo periodo y
+scope de ownership.
 
 Cost of Life es la suma de los flujos de gasto del periodo y no un campo editable paralelo.
 Mandatory/discretionary se presenta mediante las clasificaciones disponibles; no inventes una
 equivalencia distinta si el código usa `essential/lifestyle`.
 
 ## Posiciones y año financiero
+
+Planning presenta el calendario fuente vigente mediante `expensePlanningAnnualAmount`, asignando
+ownership mes a mes antes de sumar. Lo distingue de Applied this year, que procede de
+`financialYears` y puede incluir snapshots anteriores distintos del modelo actual. No cambia los
+selectores usados por Dashboard, Plan, Progress o milestones.
+
+Breakdown y su preview delegan en `calculateExpenseBreakdown`: para cada mes, el residual es
+`max(0, original - nuevos importes)`. El calendario explícito es autoritativo y no se aproxima.
+El importe orientativo del residual mantiene la frecuencia original y se deriva de la suma restante
+dividida por su multiplicador anual; los redondeos de esa etiqueta no sustituyen el calendario.
 
 Implementación: `functions/shared/positions/annual-projection.js`,
 `functions/features/financial-years/` y `financial-years-store.js`.
@@ -108,6 +123,23 @@ El tracking registra gasto observado por mes y por ítem. Reconciliar selecciona
 Sin decisión se aplica modelo; tracked confirmado sin entradas aplica cero. Corregir registros
 mantiene la decisión, aplica el importe corregido y marca pending, incluso al borrar la última
 entrada. El callable escribe fuente y proyección atómicamente.
+
+El resumen de registro diario compara el estimado del snapshot con los registros del mismo conjunto:
+ítems activos monitorizados más ítems con observaciones en ese periodo, incluso desactivados o
+archivados. No incluye estimaciones residuales sin registros. Aplica el scope por miembro a cada
+lado mediante sus distribuciones respectivas. Una observación sin ítem en el snapshot marca la
+cobertura como incompleta; una estimación presente con valor cero sigue siendo un cero numérico.
+Este resumen no modifica effective, el modelo ni las decisiones de Review.
+
+Review selecciona ítems elegibles monitorizados, con registros o con decisiones existentes; compara
+Estimated/Recorded/Applied del mismo conjunto, periodo y scope. Usa el snapshot, no el estado actual
+del modelo. Ausencia de registros no es cero confirmado. El adaptador
+`functions/shared/expenses/review.js` llama siempre a `reconcileExpenseItems` para los resultados
+guardados, opciones y drafts. La diferencia respecto al aplicado anterior es distinta de la
+diferencia respecto al estimado; la cobertura incompleta se deriva de observaciones sin snapshot.
+El preview identifica aparte el total aplicado de todo el mes. La variación anual es exclusivamente
+la variación de ese mes, no se multiplica por doce ni altera meses futuros. La validación esperada
+de inputs dentro de la transacción evita confirmar importes calculados sobre una vista obsoleta.
 
 Expenses de todos los meses anteriores al corriente se conserva como snapshot, aunque la posición
 no esté cerrada. La frontera de reconstrucción se calcula en servidor usando Europe/Madrid y no se

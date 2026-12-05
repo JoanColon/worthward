@@ -85,22 +85,86 @@
 
       <section class="preview-section">
         <span class="app-section-label">Financial patterns</span>
-        <h2 class="app-section-title">KPI, chart and legend</h2>
+        <h2 class="app-section-title">Level 1: KPI, period and composition</h2>
         <FinancialOverviewCard
-          tone="assets"
-          icon="account_balance_wallet"
-          label="Total assets"
-          formatted-total="€12,345,678.90"
-          supporting-text="Current position"
+          tone="income"
+          icon="payments"
+          label="Total income"
+          :formatted-total="flowPeriod === 'monthly' ? '€1,028,807' : '€12,345,678'"
+          :supporting-text="flowPeriod === 'monthly' ? 'Monthly average' : ''"
           :metrics="[
-            { label: 'Financial assets', value: '€9,870,000', supporting: '79.9% of assets' },
-            { label: 'Real estate', value: '€2,475,679', supporting: '20.1% of assets' },
+            { label: 'Available income', value: '€9,870,000', help: 'Explains the metric' },
+            { label: 'Reinvested', value: '€2,475,678' },
           ]"
-          scope-label="All members"
-          chart-title="Asset allocation"
-          total-label="Current value"
-          empty-label="No asset data"
+          chart-title="Income by category"
+          total-label="Year"
+          empty-label="No income data"
           :entries="chartEntries"
+        >
+          <template #period>
+            <AppPeriodSwitch
+              v-model="flowPeriod"
+              variant="light"
+              size="large"
+              :options="flowPeriods"
+              aria-label="Display period"
+            />
+          </template>
+        </FinancialOverviewCard>
+        <section class="financial-list financial-list--income" aria-labelledby="ds-list-title">
+          <h2 id="ds-list-title" class="app-card-title financial-list__title">Income categories</h2>
+          <div class="financial-list__heading" aria-hidden="true">
+            <span>Category</span><span>Annual amount</span>
+          </div>
+          <div
+            v-for="entry in chartEntries"
+            :key="entry.id"
+            class="financial-list__row financial-list__row--static"
+            :style="{ '--financial-list-item-accent': entry.color }"
+          >
+            <div class="financial-list__main">
+              <span class="financial-list__icon"><q-icon name="payments" /></span>
+              <span class="financial-list__copy">
+                <strong>{{ entry.name }}</strong
+                ><small>2 sources</small>
+              </span>
+            </div>
+            <span class="financial-list__amount">
+              <strong>€{{ Math.round(entry.value).toLocaleString('en-US') }}</strong>
+              <small>/ year</small>
+            </span>
+            <q-btn
+              flat
+              round
+              dense
+              icon="more_vert"
+              class="financial-list__menu"
+              aria-label="More"
+            />
+          </div>
+        </section>
+
+        <h2 class="app-section-title">Level 2: KPI and distribution</h2>
+        <FinancialCategoryOverviewCard
+          tone="liabilities"
+          icon="home"
+          label="Total balance"
+          formatted-total="€103,977"
+          supporting-text="1 mortgage"
+          chart-title="Balance by liability"
+          empty-label="Add liabilities to see this breakdown."
+          :entries="[{ id: 'only', name: 'Main residence mortgage', value: 103977 }]"
+          :total="103977"
+        />
+        <FinancialCategoryOverviewCard
+          tone="assets"
+          icon="show_chart"
+          label="Total value"
+          formatted-total="€0"
+          chart-title="Value by asset"
+          empty-label="Add assets to see this breakdown."
+          :entries="[]"
+          :total="0"
         />
         <div class="result-grid">
           <AppCard compact>
@@ -133,13 +197,20 @@
 
 <script setup>
 import { ref } from 'vue'
+import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
+import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 
 const periods = ['Monthly', 'Annual']
 const selectedPeriod = ref(periods[1])
+const flowPeriod = ref('annual')
+const flowPeriods = [
+  { value: 'annual', label: 'Annual' },
+  { value: 'monthly', label: 'Monthly' },
+]
 const chartEntries = [
   { id: 'cash', name: 'Cash', value: 1800000, percentage: 14.6, color: '#25866f' },
   {

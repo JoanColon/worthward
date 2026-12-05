@@ -1,0 +1,44 @@
+import { roundMoneyOrZero } from '../core/money.js'
+import { trackingTotal } from './tracking.js'
+import { currentFinancialDate } from '../positions/annual-projection.js'
+import { moneyForOwnershipScope } from '../core/ownership.js'
+
+/** Activation is a subcategory preference; item eligibility is never persisted separately. */
+export function isExpenseTrackingEligible(item, config) {
+  return item?.entryMode === 'detailed' && item.archived !== true &&
+    item.isRemainingEstimate !== true && config?.categories?.[item.categoryId]?.enabled === true
+}
+
+export function trackingEntryDate(period, date = new Date()) {
+  const today = currentFinancialDate(date)
+  return today.startsWith(period) ? today : `${period}-01`
+}
+
+export function validTrackingEntryDate(date, period) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || date.slice(0, 7) !== period) return false
+  const parsed = new Date(`${date}T12:00:00.000Z`)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
+}
+
+/** Compare only snapshot items in enabled groups or with observations this month, including disabled history. */
+export function expenseTrackerSummary({ financialMonth, modelItems, enabledSubcategories, entries = [], memberId = 'all' }) {
+  const recordedIds = new Set(entries.map((entry) => entry.itemId))
+  const enabled = new Set(enabledSubcategories)
+  const modelById = new Map(modelItems.map((item) => [item.id, item]))
+  let estimated = 0
+  const included = new Set()
+  for (const category of Object.values(financialMonth?.expenses?.categories || {})) {
+    for (const [subcategoryId, subcategory] of Object.entries(category.subcategories || {})) {
+      for (const [id, snapshot] of Object.entries(subcategory.items || {})) {
+        const model = modelById.get(id)
+        if (!recordedIds.has(id) && (!enabled.has(subcategoryId) || !model || model.archived || model.isRemainingEstimate || model.entryMode !== 'detailed')) continue
+        included.add(id)
+        estimated += memberId === 'all' ? snapshot.estimated || 0 : snapshot.estimatedMemberValues?.[memberId] || 0
+      }
+    }
+  }
+  const recorded = trackingTotal(entries.map((entry) => ({ ...entry, amount: moneyForOwnershipScope(entry.amount, entry.ownership, memberId) })))
+  const incomplete = [...recordedIds].some((id) => !included.has(id))
+  estimated = roundMoneyOrZero(estimated)
+  return { recorded, estimated, difference: incomplete ? null : roundMoneyOrZero(estimated - recorded), incomplete, itemCount: included.size }
+}

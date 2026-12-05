@@ -78,23 +78,40 @@ const visibleLegendEntries = computed(() =>
 let chart = null
 let resizeObserver = null
 
-onMounted(() => {
-  chart = init(chartElement.value)
-  resizeObserver = new ResizeObserver(() => chart?.resize())
-  resizeObserver.observe(chartElement.value)
-  renderChart()
-})
-
-onBeforeUnmount(() => {
+function disposeChart() {
   resizeObserver?.disconnect()
+  resizeObserver = null
   chart?.dispose()
-})
+  chart = null
+}
 
-watch(
-  () => [props.entries, locale.value],
-  () => nextTick(renderChart),
-  { deep: true },
-)
+// The chart element only exists while there are entries (v-if), so the
+// instance is created, re-bound or disposed whenever that DOM changes.
+async function syncChart() {
+  await nextTick()
+  const element = chartElement.value
+
+  if (!element || !props.entries.length) {
+    disposeChart()
+    return
+  }
+
+  if (chart && chart.getDom() !== element) disposeChart()
+
+  if (!chart) {
+    chart = init(element)
+    resizeObserver = new ResizeObserver(() => chart?.resize())
+    resizeObserver.observe(element)
+  }
+
+  renderChart()
+}
+
+onMounted(syncChart)
+
+onBeforeUnmount(disposeChart)
+
+watch(() => [props.entries, locale.value], syncChart, { deep: true, flush: 'post' })
 
 function renderChart() {
   if (!chart) return
@@ -252,9 +269,8 @@ function escapeHtml(value) {
 }
 
 .legend-row span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .legend-row small {
@@ -277,6 +293,78 @@ function escapeHtml(value) {
   font-size: 2rem;
 }
 
+/* Embedded in FinancialKpiOverview: donut and wrapping legend (level 1 V3). */
+.breakdown-card.embedded {
+  --donut-size: clamp(8rem, 36cqi, 9.5rem);
+}
+
+.embedded .breakdown-content {
+  display: grid;
+  grid-template-columns: var(--donut-size) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.embedded .chart-wrap {
+  width: var(--donut-size);
+  height: var(--donut-size);
+}
+
+.embedded .breakdown-legend {
+  gap: 0;
+}
+
+.embedded .legend-row {
+  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.375rem;
+  margin: 0.4375rem 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.embedded .legend-row i {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.embedded .legend-row small {
+  min-width: 0;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.embedded .legend-toggle {
+  justify-content: flex-start;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.embedded .empty-state {
+  min-height: 0;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+}
+
+@container financial-overview (min-width: 40rem) {
+  .breakdown-card.embedded {
+    --donut-size: clamp(9rem, 19cqi, 12.5rem);
+  }
+
+  .embedded .breakdown-content {
+    gap: var(--space-5);
+  }
+
+  .embedded .legend-row,
+  .embedded .legend-row small {
+    font-size: 0.8125rem;
+  }
+}
+
 @media (max-width: bp.$content-compact-max) {
   .breakdown-card:not(.embedded) {
     padding: var(--space-4);
@@ -292,12 +380,12 @@ function escapeHtml(value) {
     height: 10.5rem;
   }
 
-  .legend-row {
+  .breakdown-card:not(.embedded) .legend-row {
     gap: 0.4rem;
     font-size: 0.72rem;
   }
 
-  .legend-row small {
+  .breakdown-card:not(.embedded) .legend-row small {
     min-width: 2.6rem;
     font-size: 0.74rem;
   }

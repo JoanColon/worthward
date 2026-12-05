@@ -107,8 +107,8 @@ export const useExpensesStore = defineStore('expenses', () => {
     return request
   }
 
-  async function completeSetup(workspaceId, selectedCategoryIds) {
-    return planMutation(workspaceId, 'setupExpenses', { estimates: selectedCategoryIds })
+  async function completeSetup(workspaceId, categoryIds) {
+    return planMutation(workspaceId, 'setupExpenses', { categoryIds })
   }
 
   async function planMutation(workspaceId, operation, planning, itemId) {
