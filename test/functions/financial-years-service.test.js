@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
 import {
   closePreviousFinancialPositionMonth,
   rebuildFinancialYear,
@@ -11,6 +12,30 @@ import { financialYearMonthValue } from '../../functions/shared/positions/annual
 function documentSnapshot(data) {
   return { exists: data != null, data: () => data ?? undefined }
 }
+
+describe('permanent Expenses snapshot boundary', () => {
+  it('uses the server month even when a rebuild requests an earlier position month, and freezes the previous year', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    try {
+      const config = { categories: { food: { enabled: true } } }
+      const expense = { id: 'food-a', categoryId: 'food', subcategoryId: 'groceries', itemName: 'Groceries', notes: '', entryMode: 'detailed', estimateStatus: 'known', estimate: { amount: 200, frequency: 'monthly' }, ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] } }
+      const original = updateFinancialYearProjection({}, { year: 2026, sections: ['expenses'], config: { expenses: config }, expenses: [expense] })
+      const { firestore, writes } = createFirestore({ financialYear: original, configs: { expenses: config }, models: { expenses: [{ ...expense, estimate: { amount: 50, frequency: 'monthly' } }] } })
+      await rebuildFinancialYear(firestore, 'workspace-a', 2026, { sections: ['expenses'], positionMonth: '01' })
+      const august = writes.at(-1).data
+      expect(august.months['01'].expenses).toEqual(original.months['01'].expenses)
+      expect(financialYearMonthValue(august, '08', 'expenses')).toBe(50)
+      vi.setSystemTime(new Date('2027-01-15T12:00:00Z'))
+      await rebuildFinancialYear(firestore, 'workspace-a', 2026, { sections: ['expenses'] })
+      expect(writes.at(-1).data.months).toEqual(august.months)
+      await rebuildFinancialYear(firestore, 'workspace-a', 2027, { sections: ['expenses'] })
+      expect(financialYearMonthValue(writes.at(-1).data, '01', 'expenses')).toBe(50)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 function createFirestore({
   workspace = {},
@@ -488,7 +513,7 @@ describe('financial year persistence', () => {
     expect(writes[0].data.months['01'].income).toBeDefined()
     expect(writes[0].data.months['01'].expenses).toBeDefined()
     expect(writes[0].data.totals).toBeUndefined()
-    expect(writes[0].data.schemaVersion).toBe(1)
+    expect(writes[0].data.schemaVersion).toBe(2)
   })
 
   it('backfills the first known asset value, then preserves closed months', async () => {

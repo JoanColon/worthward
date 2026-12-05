@@ -525,15 +525,17 @@ export default {
     year: 'year',
     month: 'month',
     costOfLife: {
-      title: 'Your life currently costs',
+      title: 'Cost of Life',
       subtitle: 'From income and expenses',
       incomeRatio: 'of your annual income',
       income: 'Available income',
-      lifeCosts: 'Life costs',
+      lifeCosts: 'Cost of Life',
       available: 'Available',
       savingsCapacity: 'Savings capacity',
       cashFlow: 'Free cash flow',
       savingsRate: 'Savings rate',
+      spent: '{percentage}% spent',
+      savingsRateValue: '{percentage}% savings rate',
       period: 'Display period',
       annual: 'Annual',
       monthly: 'Monthly',
@@ -623,6 +625,7 @@ export default {
     planSummary: {
       title: 'Plan',
       subtitle: 'Put your money to work',
+      scenarioSubtitle: '{name}: {amount} allocated per month',
       whatIfLabel: 'What if…',
       allocatedMonthly: '{amount} allocated per month',
       projectedValue: '{amount} projected in {years} years',
@@ -2154,6 +2157,72 @@ export default {
     },
   },
   expenses: {
+    planning: {
+      annualPlan: 'Annual expense estimate',
+      annualBySubcategory: 'Annual estimate by subcategory',
+      appliedYear:
+        'Applied this year: {amount}. This includes preserved previous months and may differ from your current estimates.',
+      setupTitle: 'How much does your life cost?',
+      setupCopy:
+        "Start with a few monthly estimates. They don't need to be exact — you can refine them at any time.",
+      emptySetup:
+        'Add at least one monthly estimate to create your expense plan. Zero is a valid estimate.',
+      createPlan: 'Create my expense plan',
+      addCategory: 'Add category',
+      addSubcategory: 'Add subcategory',
+      addItem: 'Add item',
+      addKnown: 'Add a known expense',
+      overviewTab: 'Overview',
+      monthlyTab: 'Monthly',
+      settingsTab: 'Settings',
+      applied: 'Applied',
+      simpleCopy: 'Want a more detailed picture? You can start with just the expenses you know.',
+      breakdown: 'Break down expenses',
+      breakdownCopy:
+        "You don't need to know every detail. Break down what you know and we'll keep the rest of your estimate under Other.",
+      continueBreakdown: 'Continue breakdown',
+      remainingCopy: 'Remaining estimate — Part of your expenses is still grouped under Other.',
+      saveBreakdown: 'Save breakdown',
+      original: 'Original estimate',
+      allocated: 'Known expenses',
+      remaining: 'Remaining estimate',
+      newTotal: 'New total',
+      newGroupTotal:
+        'New annual subcategory estimate: {amount}. Existing items will not be adjusted.',
+      categoryTotal: 'New annual category estimate: {amount}.',
+      breakdownCurrentImpact:
+        'Increase from this month to December: {amount}. Previous months stay unchanged.',
+      preview: 'Review your breakdown',
+      historyKept:
+        'Previous months stay unchanged. These schedules apply to the current and future months.',
+      unchanged: 'Your total cost of life remains unchanged.',
+      increase: 'Your annual cost of life will increase by {amount}.',
+      confirmIncrease: 'I understand this increases my estimate.',
+      stalePreview:
+        'Your expense plan changed while you were reviewing this breakdown. Review the updated amounts before confirming.',
+      reviewChanges: 'Review changes',
+      generalWarning:
+        'You already have a general estimate of {amount} per year. If your new item is included in this estimate, adjust the existing amount to avoid counting it twice.',
+      archiveCopy: 'Stop future expenses and keep your history.',
+      archive: 'Archive item',
+      archiveConfirmation:
+        'This item’s active estimate will be set to zero and it will be hidden from new tracking entries. Previous months and recorded expenses will be kept. Review the impact on the current month before confirming.',
+      currentFutureImpact:
+        'Planned expenses from this month to December will decrease by {amount}. Recorded and applied amounts may differ.',
+      archivedItems: 'Archived items ({count})',
+      restore: 'Restore item',
+      restoreCopy:
+        'This item will be restored with a zero estimate. Your history stays unchanged. Set a new estimate when you are ready.',
+      deleteHint:
+        'Delete is only available for mistakes without tracking records, reviews or financial links. Otherwise, archive the item.',
+    },
+    redesign: {
+      reviewed: 'Reviewed',
+      pending: 'Changed since review — your previous choice still applies. Review again.',
+      setupRequired:
+        'Start with an expense plan to understand how your everyday spending compares to your estimated cost of life.',
+      setupAction: 'Set up my expenses',
+    },
     title: 'Expenses',
     totalCostOfLife: 'Your Cost of Life',
     annualExpenses: 'Annual expenses',

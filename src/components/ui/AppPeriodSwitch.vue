@@ -1,6 +1,6 @@
 <template>
   <div
-    class="app-period-switch"
+    class="app-period-switch q--avoid-card-border"
     :class="[`app-period-switch--${variant}`, `app-period-switch--${size}`]"
     role="group"
     :aria-label="ariaLabel"
@@ -66,10 +66,10 @@ function select(value) {
   flex: 0 0 auto;
   overflow: hidden;
   padding: var(--segmented-control-padding);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-line);
   border-radius: var(--segmented-control-radius);
-  background: var(--color-surface-soft);
-  box-shadow: var(--shadow-control);
+  background: var(--color-surface-muted);
+  box-shadow: none;
 }
 
 button {
@@ -129,9 +129,11 @@ button:disabled {
 
 .app-period-switch--compact button.selected,
 .app-period-switch--light button.selected {
-  background: var(--color-ink);
-  color: var(--color-inverse);
-  box-shadow: var(--shadow-control);
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+  box-shadow:
+    var(--shadow-control-selected),
+    inset 0 0 0 1px var(--color-line);
 }
 
 .app-period-switch--small button {

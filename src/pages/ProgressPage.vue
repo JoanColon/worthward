@@ -559,7 +559,7 @@ const breakdownItems = computed(() => {
       key: item.key,
       label: item.label,
       value: signedCurrency(item.value),
-      color: item.value >= 0 ? CHART_COLORS.success : '#c44750',
+      color: item.value >= 0 ? CHART_COLORS.success : CHART_COLORS.danger,
       positive: item.value > 0,
       negative: item.value < 0,
     }))
@@ -578,7 +578,7 @@ const breakdownItems = computed(() => {
         'expenses',
         t('progress.detail.expenses'),
         current.costOfLife,
-        '#c44750',
+        CHART_COLORS.danger,
         'receipt_long',
       ),
       valueItem(
@@ -603,7 +603,7 @@ const breakdownItems = computed(() => {
         'cost',
         t('progress.freedom.annualCost'),
         endPoint.value.costOfLife,
-        '#c44750',
+        CHART_COLORS.danger,
         'credit_card',
       ),
       {

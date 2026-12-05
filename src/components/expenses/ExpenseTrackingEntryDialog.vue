@@ -205,11 +205,7 @@ function defaultDate() {
 
 function timestampDate(value) {
   const parsed = value?.toDate ? value.toDate() : new Date(value)
-  return [
-    parsed.getFullYear(),
-    String(parsed.getMonth() + 1).padStart(2, '0'),
-    String(parsed.getDate()).padStart(2, '0'),
-  ].join('-')
+  return parsed.toISOString().slice(0, 10)
 }
 
 function submit() {

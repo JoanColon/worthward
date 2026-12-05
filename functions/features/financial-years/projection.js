@@ -4,10 +4,7 @@
 import { allocateMoneyByOwnership } from '../../shared/core/ownership.js'
 import { roundMoneyOrZero as moneyOrZero } from '../../shared/core/money.js'
 import { calculateExpenseAmountForMonth } from '../../shared/expenses/calculations.js'
-import {
-  reconcileExpenseMemberValues,
-  reconcileModeledAndTrackedExpense,
-} from '../../shared/expenses/reconciliation.js'
+import { reconcileExpenseItems } from '../../shared/expenses/reconciliation.js'
 import { calculateIncomeAmountForMonth } from '../../shared/income/calculations.js'
 import { isLiabilityPaymentDueInMonth } from './position-calculations.js'
 
@@ -41,6 +38,7 @@ function updateFinancialYearProjection(
     trackingMonths = {},
     sections = [],
     positionFromMonths = {},
+    expenseFromMonth = '01',
     positionObservedMonth = '01',
     workspaceEntitlement,
   },
@@ -51,6 +49,7 @@ function updateFinancialYearProjection(
   const liabilityStartMonth = positionFromMonths.liabilities || '01'
   assertMonth(assetStartMonth)
   assertMonth(liabilityStartMonth)
+  assertExpenseBoundary(expenseFromMonth)
   const affected = new Set(sections)
   const months = Object.fromEntries(
     MONTHS.map((monthName, monthIndex) => {
@@ -65,7 +64,7 @@ function updateFinancialYearProjection(
         affected.has('liabilities') && monthKey >= liabilityStartMonth && !closed ?
           buildPositionMonth(config.liabilities?.categories || {}, liabilities, 'balance') :
           canonicalSection(previous.liabilities)
-      const expensesValue = affected.has('expenses') && !closed ?
+      const expensesValue = affected.has('expenses') && monthKey >= expenseFromMonth && !closed ?
         buildExpenseMonth(
             config.expenses?.categories || {},
             expenses,
@@ -111,7 +110,7 @@ function updateFinancialYearProjection(
 
   const result = {
     ...financialYearMetadata(financialYear),
-    schemaVersion: 1,
+    schemaVersion: 2,
     year,
     projectionState,
     months,
@@ -225,6 +224,10 @@ function buildExpenseMonth(
   monthIndex = 0,
   workspaceEntitlement,
 ) {
+  const trackingEntries = Array.isArray(trackingMonth?.entries) ? trackingMonth.entries : []
+  const reconciliation = trackingMonth?.reconciliation || {}
+  const expenseIds = new Set(expenses.map(({ id }) => id))
+  assertTrackingReferences(trackingEntries, reconciliation, expenseIds)
   const grouped = groupBy(expenses, 'categoryId')
   const categories = {}
   for (const [categoryId, category] of Object.entries(categoryConfig)) {
@@ -233,11 +236,10 @@ function buildExpenseMonth(
     const subcategories = {}
     const subcategoryIds = [...new Set(categoryItems.map((item) => item.subcategoryId))]
     for (const subcategoryId of subcategoryIds) {
-      const modelItems = categoryItems.filter((item) => item.subcategoryId === subcategoryId)
-      const tracked = trackedValue(trackingMonth, subcategoryId)
-      const source = tracked.source
-      const items = Object.fromEntries(
-        modelItems.map((expense) => {
+      const sourceItems = categoryItems.filter((item) => item.subcategoryId === subcategoryId)
+      const itemIds = new Set(sourceItems.map(({ id }) => id))
+      const result = reconcileExpenseItems({
+        modelItems: sourceItems.map((expense) => {
           const estimated = effectiveExpenseMonth(
             expense,
             monthName,
@@ -246,46 +248,29 @@ function buildExpenseMonth(
             monthIndex,
             workspaceEntitlement,
           )
-          const actual = tracked.items[expense.id]
-          const estimatedMemberValues = allocate(estimated, expense.ownership)
-          return [
-            expense.id,
-            {
-              itemName: expense.itemName,
-              notes: expense.notes || '',
-              estimated,
-              actual: actual?.total ?? null,
-              effective: reconciledExpenseValue(estimated, actual?.total || 0, source),
-              source,
-              necessity: expense.necessity ?? null,
-              memberValues: reconciledMemberValues(
-                estimatedMemberValues,
-                actual?.memberValues || {},
-                source,
-              ),
-              estimatedMemberValues,
-              actualMemberValues: actual?.memberValues || {},
-            },
-          ]
+          return {
+            id: expense.id,
+            itemName: expense.itemName,
+            notes: expense.notes || '',
+            estimated,
+            necessity: expense.necessity ?? null,
+            estimatedMemberValues: allocate(estimated, expense.ownership),
+          }
         }),
-      )
-      const estimated = moneyOrZero(
-        Object.values(items).reduce((sum, item) => sum + item.estimated, 0),
-      )
-      const estimatedMemberValues = Object.values(items).reduce(
-        (sum, item) => addMaps(sum, item.estimatedMemberValues),
-        {},
-      )
+        entries: trackingEntries.filter(({ itemId }) => itemIds.has(itemId)),
+        reconciliation: Object.fromEntries(
+          Object.entries(reconciliation).filter(([itemId]) => itemIds.has(itemId)),
+        ),
+      })
       subcategories[subcategoryId] = {
-        estimated,
-        actual: tracked.actual,
-        effective: reconciledExpenseValue(estimated, tracked.total, source),
-        source,
+        estimated: result.estimated,
+        actual: result.actual,
+        effective: result.effective,
         necessity: null,
-        memberValues: reconciledMemberValues(estimatedMemberValues, tracked.memberValues, source),
-        estimatedMemberValues,
-        actualMemberValues: tracked.actualMemberValues,
-        items,
+        memberValues: result.memberValues,
+        estimatedMemberValues: result.estimatedMemberValues,
+        actualMemberValues: result.actualMemberValues,
+        items: result.items,
       }
     }
     categories[categoryId] = { subcategories }
@@ -394,102 +379,46 @@ function incomeMonth(calculation, monthIndex) {
 }
 
 /**
- * Returns tracked value, member allocation, and reconciliation source for a subcategory.
- */
-function trackedValue(month, id) {
-  const category = month?.categories?.[id]
-  const decision = month?.reconciliation?.[id]?.decision
-  const source = ['tracked', 'combined'].includes(decision) ? decision : 'model'
-  const applied = source !== 'model'
-  const hasActual = Boolean(category) || applied
-  const items = Array.isArray(category?.items) ?
-    category.items.filter((item) => item && typeof item === 'object') :
-    []
-  const total = moneyOrZero(items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0))
-  const memberValues = items.reduce(
-    (sum, item) => addMaps(sum, allocate(item.amount, item.ownership)),
-    {},
-  )
-  const itemValues = {}
-  for (const entry of items) {
-    if (!entry.itemId) continue
-    const target = (itemValues[entry.itemId] ||= { total: 0, memberValues: {} })
-    target.total = moneyOrZero(target.total + (Number(entry.amount) || 0))
-    target.memberValues = addMaps(target.memberValues, allocate(entry.amount, entry.ownership))
-  }
-  return {
-    applied,
-    source,
-    actual: hasActual ? total : null,
-    total,
-    memberValues,
-    actualMemberValues: hasActual ? memberValues : {},
-    items: itemValues,
-  }
-}
-
-/**
- * Returns expense value after the selected reconciliation decision.
- */
-function reconciledExpenseValue(estimated, actual, source) {
-  return reconcileModeledAndTrackedExpense(estimated, actual, source).effective
-}
-
-/**
- * Returns member values after the selected reconciliation decision.
- */
-function reconciledMemberValues(estimated, actual, source) {
-  return reconcileExpenseMemberValues(estimated, actual, source)
-}
-
-/**
  * Reconciles one tracking period into an existing financial-year expense month.
  */
 function applyTrackingMonth(financialYear, monthKey, trackingMonth) {
   const previous = financialYear?.months?.[monthKey]
   if (!previous) return financialYear
+  const entries = Array.isArray(trackingMonth?.entries) ? trackingMonth.entries : []
+  const reconciliation = trackingMonth?.reconciliation || {}
+  const existingIds = new Set(
+    Object.values(previous.expenses?.categories || {}).flatMap((category) =>
+      Object.values(category.subcategories || {}).flatMap((subcategory) =>
+        Object.keys(subcategory.items || {}),
+      ),
+    ),
+  )
+  assertTrackingReferences(entries, reconciliation, existingIds)
   const categories = {}
   for (const [categoryId, category] of Object.entries(previous.expenses?.categories || {})) {
     const subcategories = {}
     for (const [id, item] of Object.entries(category.subcategories || {})) {
-      const tracked = trackedValue(trackingMonth, id)
-      const source = tracked.source
-      const items = Object.fromEntries(
-        Object.entries(item.items || {}).map(([itemId, modelItem]) => {
-          const actual = tracked.items[itemId]
-          return [
-            itemId,
-            {
-              ...modelItem,
-              actual: actual?.total ?? null,
-              effective: reconciledExpenseValue(
-                modelItem.estimated,
-                actual?.total || 0,
-                source,
-              ),
-              source,
-              memberValues: reconciledMemberValues(
-                modelItem.estimatedMemberValues || modelItem.memberValues,
-                actual?.memberValues || {},
-                source,
-              ),
-              actualMemberValues: actual?.memberValues || {},
-            },
-          ]
-        }),
-      )
+      const itemIds = new Set(Object.keys(item.items || {}))
+      const result = reconcileExpenseItems({
+        modelItems: Object.entries(item.items || {}).map(([itemId, modelItem]) => ({
+          ...modelItem,
+          id: itemId,
+          estimatedMemberValues: modelItem.estimatedMemberValues || modelItem.memberValues || {},
+        })),
+        entries: entries.filter(({ itemId }) => itemIds.has(itemId)),
+        reconciliation: Object.fromEntries(
+          Object.entries(reconciliation).filter(([itemId]) => itemIds.has(itemId)),
+        ),
+      })
       subcategories[id] = {
         ...item,
-        actual: tracked.actual,
-        effective: reconciledExpenseValue(item.estimated, tracked.total, source),
-        source,
-        memberValues: reconciledMemberValues(
-          item.estimatedMemberValues || item.memberValues,
-          tracked.memberValues,
-          source,
-        ),
-        actualMemberValues: tracked.actualMemberValues,
-        items,
+        estimated: result.estimated,
+        actual: result.actual,
+        effective: result.effective,
+        memberValues: result.memberValues,
+        estimatedMemberValues: result.estimatedMemberValues,
+        actualMemberValues: result.actualMemberValues,
+        items: result.items,
       }
     }
     categories[categoryId] = { subcategories }
@@ -508,6 +437,15 @@ function applyTrackingMonth(financialYear, monthKey, trackingMonth) {
     year: financialYear.year,
     projectionState: { ...(financialYear.projectionState || {}) },
     months,
+  }
+}
+
+function assertTrackingReferences(entries, reconciliation, itemIds) {
+  if (entries.some((entry) => !itemIds.has(entry.itemId))) {
+    throw new Error('Tracked expense references an unknown item')
+  }
+  if (Object.keys(reconciliation).some((itemId) => !itemIds.has(itemId))) {
+    throw new Error('Expense reconciliation references an unknown item')
   }
 }
 
@@ -593,6 +531,12 @@ function assertYear(year) {
 function assertMonth(month) {
   if (!/^(0[1-9]|1[0-2])$/.test(month)) {
     throw new Error('A valid projection month is required')
+  }
+}
+
+function assertExpenseBoundary(month) {
+  if (!/^(0[1-9]|1[0-3])$/.test(month)) {
+    throw new Error('A valid expense projection boundary is required')
   }
 }
 

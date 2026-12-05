@@ -6,7 +6,7 @@ const defaults = {
   liabilities: { schemaVersion: 1, setupCompleted: false, categories: {} },
   income: { schemaVersion: 1, setupCompleted: false, categories: {} },
   expenses: { schemaVersion: 1, setupCompleted: false, categories: {} },
-  expenseTracking: { schemaVersion: 1, enabledSubcategories: null },
+  expenseTracking: { schemaVersion: 2, enabledSubcategories: null },
   whatIf: {
     schemaVersion: 2,
     discretionaryReductionPercent: 0,

@@ -112,7 +112,7 @@ Rules permite:
 - preferencias propias con whitelist de campos;
 - lectura de workspaces por membership y lectura autenticada del demo;
 - lectura de modelos y años por membership/demo;
-- tracking y achievements para miembros de workspace activo;
+- achievements para miembros de workspace activo;
 - What If para miembros;
 - Strategy solo con entitlement Pro no expirado.
 
@@ -122,13 +122,19 @@ límite vigente de miembros; una comprobación previa nunca concede capacidad de
 
 Rules deniega:
 
-- escritura cliente de modelos fuente y `financialYears`;
+- escritura cliente de modelos fuente, `expenseTracking` y `financialYears`;
 - acceso cliente a invitaciones y compras;
 - escritura en el demo;
 - acceso no contemplado mediante fallback final.
 
 Rules no replica todo el schema financiero. Functions valida relaciones, atomicidad, modelos
 avanzados y operaciones privilegiadas.
+
+Tracker se muta mediante `mutateExpenseTracking`, que verifica membership, workspace activo,
+onboarding, referencias y ownership dentro de la transacción. Registrar requiere un ítem detallado
+activo, no residual y de subcategoría habilitada. Corregir una entrada existente conserva su `itemId`
+y permite archivo/desactivación. Ninguna de estas operaciones concede Pro y el demo se rechaza antes
+de cualquier escritura.
 
 ## Demo
 

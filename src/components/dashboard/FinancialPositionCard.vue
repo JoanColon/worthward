@@ -2,7 +2,6 @@
   <DashboardCard
     class="financial-position-card"
     :title="t('dashboard.financialPosition.title')"
-    :subtitle="t('dashboard.financialPosition.subtitle')"
     icon="bar_chart"
     icon-tone="green"
   >
@@ -85,9 +84,9 @@ const { t } = useI18n()
   .net-worth strong {
     color: var(--color-ink);
     font-size: clamp(3rem, 5.5vw, 5rem);
-    font-weight: 780;
+    font-weight: var(--font-weight-bold);
     line-height: 0.95;
-    letter-spacing: -0.065em;
+    letter-spacing: -0.0625rem;
     white-space: nowrap;
   }
 
@@ -241,18 +240,36 @@ const { t } = useI18n()
   }
 
   @media (max-width: 599px) {
+    .app-card__header {
+      margin-bottom: var(--space-4);
+    }
+
+    .app-card__icon {
+      font-size: 1.5rem;
+    }
+
     .position-layout {
-      gap: 0.65rem;
+      gap: var(--space-3);
+    }
+
+    .net-worth {
+      text-align: center;
     }
 
     .net-worth strong {
-      font-size: clamp(2.35rem, 12vw, 3.2rem);
+      font-size: 2.375rem;
+      line-height: 1;
+    }
+
+    .net-worth span {
+      margin-top: var(--space-1);
+      font-size: 0.875rem;
     }
 
     .position-breakdown {
       width: 100%;
       gap: 0;
-      margin-top: 0.75rem;
+      margin: var(--space-3) 0 0;
     }
 
     .breakdown-row {
@@ -263,7 +280,17 @@ const { t } = useI18n()
     }
 
     .breakdown-copy strong {
-      font-size: 1.15rem;
+      font-size: 1.1875rem;
+      font-weight: var(--font-weight-bold);
+    }
+
+    .breakdown-copy small {
+      font-size: 0.8125rem;
+    }
+
+    .metric-dot {
+      width: 0.625rem;
+      height: 0.625rem;
     }
 
     .metric-divider {

@@ -2,6 +2,7 @@ import { setGlobalOptions } from 'firebase-functions'
 import { initializeApp } from 'firebase-admin/app'
 
 export { mutateFinancialModel } from './features/financial-model/callable.js'
+export { mutateExpenseTracking } from './features/expense-tracking/callable.js'
 export { deleteAccount } from './features/accounts/callable.js'
 export { verifyGooglePlaySubscription } from './features/billing/callable.js'
 export { reconcileGooglePlaySubscriptions } from './features/billing/reconcile.schedule.js'
@@ -21,10 +22,7 @@ export {
   updateWorkspaceSettings,
 } from './features/workspaces/callable.js'
 export { closeMonthlyFinancialPositions } from './features/financial-years/close-month.schedule.js'
-export {
-  onExpenseTrackingWritten,
-  onModelConfigWritten,
-} from './features/financial-years/triggers.js'
+export { onModelConfigWritten } from './features/financial-years/triggers.js'
 
 setGlobalOptions({ maxInstances: 10 })
 

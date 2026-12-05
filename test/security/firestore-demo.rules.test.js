@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest'
+import { createRequire } from 'node:module'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { mutateExpenseTracking } from '../../functions/features/expense-tracking/service.js'
+import { mutateFinancialModel } from '../../functions/features/financial-model/service.js'
+import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
+import { currentMonth, currentYear } from '../../functions/features/financial-years/service.js'
+import { expensePlanningPreviewState } from '../../functions/shared/expenses/planning.js'
+import { buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
 import {
   assertFails,
   assertSucceeds,
@@ -10,6 +17,11 @@ import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'fire
 const DEMO_WORKSPACE_ID = 'worthward_demo'
 const hasEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST)
 let environment
+let adminApp
+let adminFirestore
+const requireFunctions = createRequire(new URL('../../functions/package.json', import.meta.url))
+const { initializeApp, deleteApp } = requireFunctions('firebase-admin/app')
+const { getFirestore } = requireFunctions('firebase-admin/firestore')
 
 describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
   beforeAll(async () => {
@@ -22,6 +34,8 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         rules: readFileSync('firestore.rules', 'utf8'),
       },
     })
+    adminApp = initializeApp({ projectId: 'worthward-rules-test' }, 'expense-transaction-tests')
+    adminFirestore = getFirestore(adminApp)
   })
 
   beforeEach(async () => {
@@ -34,7 +48,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         milestoneTracking: { active: true },
       })
       await setDoc(doc(firestore, 'workspaces', DEMO_WORKSPACE_ID, 'financialYears', '2026'), {
-        schemaVersion: 1,
+        schemaVersion: 2,
       })
       await setDoc(doc(firestore, 'workspaces', DEMO_WORKSPACE_ID, 'achievements', 'safety_1'), {
         status: 'achieved',
@@ -46,7 +60,9 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         currentValue: 1000,
       })
       await setDoc(doc(firestore, 'workspaces', DEMO_WORKSPACE_ID, 'expenseTracking', '2026-11'), {
-        total: 100,
+        schemaVersion: 2,
+        entries: [],
+        reconciliation: {},
       })
       await setDoc(doc(firestore, 'workspaces', 'ordinary'), {
         memberIds: ['member'],
@@ -60,7 +76,95 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     })
   })
 
-  afterAll(async () => environment?.cleanup())
+  afterAll(async () => {
+    await environment?.cleanup()
+    if (adminApp) await deleteApp(adminApp)
+  })
+
+  test.each(['createEntry', 'setReconciliation'])(
+    'serializes Delete against %s without orphan references',
+    async (operation) => {
+      const workspaceRef = adminFirestore.collection('workspaces').doc('ordinary')
+      const ownership = { mode: 'single', shares: [{ memberId: 'member', percentage: 100 }] }
+      const item = {
+        id: 'car-1',
+        categoryId: 'transportation',
+        subcategoryId: 'fuel_charging',
+        itemName: 'Car 1',
+        notes: '',
+        entryMode: 'detailed',
+        estimateStatus: 'known',
+        estimate: { amount: 120, frequency: 'monthly' },
+        monthlyAmounts: Object.fromEntries(
+          [
+            'january',
+            'february',
+            'march',
+            'april',
+            'may',
+            'june',
+            'july',
+            'august',
+            'september',
+            'october',
+            'november',
+            'december',
+          ].map((month) => [month, 120]),
+        ),
+        variability: 'variable',
+        recurrence: 'recurring',
+        necessity: 'essential',
+        ownership,
+      }
+      const config = {
+        schemaVersion: 1,
+        setupCompleted: true,
+        categories: { transportation: { enabled: true } },
+      }
+      const year = currentYear()
+      const period = `${year}-${currentMonth()}`
+      const financialYear = updateFinancialYearProjection(
+        {},
+        { year, config: { expenses: config }, expenses: [item], sections: ['expenses'] },
+      )
+      await Promise.all([
+        workspaceRef.collection('modelExpenses').doc(item.id).set(item),
+        workspaceRef.collection('modelConfig').doc('expenses').set(config),
+        workspaceRef
+          .collection('modelConfig')
+          .doc('expenseTracking')
+          .set({ schemaVersion: 2, enabledSubcategories: ['fuel_charging'] }),
+        workspaceRef.collection('financialYears').doc(String(year)).set(financialYear),
+      ])
+      const results = await Promise.allSettled([
+        mutateFinancialModel(adminFirestore, {
+          workspaceId: 'ordinary',
+          userId: 'member',
+          section: 'expenses',
+          operation: 'delete',
+          itemId: item.id,
+        }),
+        mutateExpenseTracking(adminFirestore, {
+          workspaceId: 'ordinary',
+          userId: 'member',
+          period,
+          operation,
+          entry: { itemId: item.id, amount: 135, date: `${period}-10`, notes: '', ownership },
+          decisions: { [item.id]: 'tracked' },
+        }),
+      ])
+      expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+      const [model, tracking] = await Promise.all([
+        workspaceRef.collection('modelExpenses').doc(item.id).get(),
+        workspaceRef.collection('expenseTracking').doc(period).get(),
+      ])
+      const referenced =
+        (tracking.data()?.entries || []).some(({ itemId }) => itemId === item.id) ||
+        Object.hasOwn(tracking.data()?.reconciliation || {}, item.id)
+      expect(model.exists).toBe(referenced)
+    },
+    30000,
+  )
 
   test('denies unauthenticated demo reads', async () => {
     const firestore = environment.unauthenticatedContext().firestore()
@@ -69,6 +173,74 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
       getDoc(doc(firestore, 'workspaces', DEMO_WORKSPACE_ID, 'modelAssets', 'cash')),
     )
   })
+
+  test('makes expense onboarding server-owned and serializes concurrent setup and breakdown', async () => {
+    const workspaceRef = adminFirestore.collection('workspaces').doc('ordinary')
+    const year = currentYear()
+    await workspaceRef
+      .collection('financialYears')
+      .doc(String(year))
+      .set(updateFinancialYearProjection({}, { year, sections: ['expenses'] }))
+    const member = environment.authenticatedContext('member').firestore()
+    await assertFails(
+      setDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'expenses'), {
+        schemaVersion: 1,
+        setupCompleted: true,
+        categories: { food: { enabled: true } },
+        updatedAt: serverTimestamp(),
+        updatedBy: 'member',
+      }),
+    )
+    const input = {
+      workspaceId: 'ordinary',
+      userId: 'member',
+      section: 'expenses',
+      operation: 'setupExpenses',
+      planning: { estimates: [{ categoryId: 'food', amount: 450, itemName: 'Food' }] },
+    }
+    const setup = await Promise.allSettled([
+      mutateFinancialModel(adminFirestore, input),
+      mutateFinancialModel(adminFirestore, input),
+    ])
+    expect(setup.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    const config = (await workspaceRef.collection('modelConfig').doc('expenses').get()).data()
+    const items = (await workspaceRef.collection('modelExpenses').get()).docs.map((document) => ({
+      id: document.id,
+      ...document.data(),
+    }))
+    expect(items).toHaveLength(1)
+    const source = items[0]
+    const estimate = { amount: 120, frequency: 'monthly' }
+    const known = {
+      ...source,
+      subcategoryId: 'restaurants_takeaway',
+      itemName: 'Restaurants',
+      estimate,
+      monthlyAmounts: buildMonthlyExpenseSchedule(estimate),
+    }
+    delete known.id
+    delete known.createdAt
+    delete known.updatedAt
+    const breakdown = {
+      ...input,
+      operation: 'breakdownExpense',
+      itemId: source.id,
+      planning: { expected: expensePlanningPreviewState(items, config), items: [known] },
+    }
+    const results = await Promise.allSettled([
+      mutateFinancialModel(adminFirestore, breakdown),
+      mutateFinancialModel(adminFirestore, breakdown),
+    ])
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    expect(results.find(({ status }) => status === 'rejected').reason.message).toContain(
+      'stale-preview',
+    )
+    const after = await workspaceRef.collection('modelExpenses').get()
+    expect(after.size).toBe(2)
+    expect(
+      after.docs.find((document) => document.id === source.id).data().monthlyAmounts.july,
+    ).toBe(330)
+  }, 30000)
 
   test('allows authenticated reads only for supported demo documents', async () => {
     const firestore = environment.authenticatedContext('viewer').firestore()
@@ -193,16 +365,14 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
   })
 
-  test('allows canonical tracking and achievement documents', async () => {
+  test('rejects direct canonical tracking writes and allows achievement documents', async () => {
     const member = environment.authenticatedContext('member').firestore()
 
-    await assertSucceeds(
+    await assertFails(
       setDoc(doc(member, 'workspaces', 'ordinary', 'expenseTracking', '2026-11'), {
-        year: 2026,
-        month: 11,
-        categories: {},
+        schemaVersion: 2,
+        entries: [],
         reconciliation: {},
-        total: 0,
         updatedAt: serverTimestamp(),
         updatedBy: 'member',
       }),

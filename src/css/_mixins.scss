@@ -792,10 +792,13 @@
   }
 
   .category-list {
-    @include dashboard-card;
-    overflow: hidden;
     margin-top: var(--space-4);
     margin-bottom: 0.75rem;
+  }
+
+  .category-rows {
+    @include dashboard-card;
+    overflow: hidden;
   }
 
   .category-table-heading {
@@ -803,7 +806,6 @@
     grid-template-columns: $columns;
     gap: 0.4rem;
     padding: 0.7rem 0.75rem;
-    border-bottom: 1px solid var(--color-line);
     color: var(--color-copy);
     font-size: 0.84rem;
     font-weight: var(--font-weight-semibold);
@@ -818,8 +820,8 @@
     grid-template-columns: $columns;
     align-items: center;
     gap: 0.4rem;
-    min-height: 5rem;
-    padding: 0.55rem 0.75rem;
+    min-height: 4.5rem;
+    padding: 0.75rem;
     border-bottom: 1px solid var(--color-line);
     cursor: pointer;
     transition: background-color 150ms ease;
@@ -853,7 +855,7 @@
     flex: 0 0 auto;
     width: 2.7rem;
     height: 2.7rem;
-    border-radius: 50%;
+    border-radius: var(--radius-md);
     font-size: 1.3rem;
   }
 
@@ -869,10 +871,9 @@
   .category-actions {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 0.75rem;
     padding: 0.8rem 0.75rem;
-    border-top: 1px solid var(--color-line);
   }
 
   .ownership-dialog-card {

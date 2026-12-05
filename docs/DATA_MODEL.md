@@ -91,6 +91,10 @@ migración masiva.
 Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directamente estas
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.
 
+En Expenses, `entryMode: simple | detailed` y `estimateStatus: known | unknown` son obligatorios.
+`archived` e `isRemainingEstimate` son opcionales y solo admiten `true`. Unknown y archived tienen
+estimación y calendario a cero. Las identidades con tracking o revisión no pueden eliminarse.
+
 ## Ownership
 
 El ownership puede representar el conjunto o shares por miembro. Una asignación compartida debe:
@@ -105,21 +109,24 @@ miembros inexistentes.
 
 ## Tracking y reconciliación
 
-`workspaces/{id}/expenseTracking/{YYYY-MM}` conserva gasto registrado y reconciliación mensual. Sus
-ítems retienen ownership, categoría, subcategoría y relación opcional con el modelo. Es información
-de periodo distinta del modelo anual estimado.
+`workspaces/{id}/expenseTracking/{YYYY-MM}` usa exclusivamente `schemaVersion: 2`, `entries`,
+`reconciliation` y auditoría. Cada registro conserva `id`, `itemId`, importe, fecha, notas y ownership.
+El periodo procede del ID; los totales y la jerarquía se derivan, no se persisten.
 
-Rules restringe el ID de periodo y el envelope superior (`year`, `month`, `categories`,
-`reconciliation`, `total` y auditoría). Los consumidores tratan colecciones internas históricas
-malformadas como vacías para evitar reintentos permanentes, sin convertirlas en datos financieros
-válidos.
+`reconciliation[itemId]` contiene `decision: model | tracked | combined`,
+`status: reviewed | pending`, `reviewedAt` y `reviewedBy`. Ausencia de decisión significa modelo sin
+revisar. Cambiar registros mantiene la decisión y marca pending; borrar la última entrada no borra
+la revisión. Un tracked sin entradas sigue aplicando cero después de una corrección.
 
-Los clientes pueden escribir tracking si son miembros de un workspace activo; normalizadores y
-Rules protegen las fronteras aplicables. El demo no admite estas escrituras.
+Solo `mutateExpenseTracking` escribe el documento mensual y su mes de `financialYears` en una misma
+transacción. Rules rechaza toda escritura directa. El backend verifica onboarding, membership,
+existencia del ítem, ownership y elegibilidad; permite corregir registros históricos existentes de
+ítems archivados o desactivados. Delete y Tracker leen los mismos ítems dentro de sus transacciones,
+evitando referencias huérfanas concurrentes. El demo permanece read-only.
 
 ## `financialYears/{YYYY}`
 
-Vista materializada de solo lectura para clientes, actualmente `schemaVersion: 1`:
+Vista materializada de solo lectura para clientes, actualmente `schemaVersion: 2`:
 
 - estado anual y metadatos de proyección;
 - doce meses;
@@ -131,6 +138,12 @@ Vista materializada de solo lectura para clientes, actualmente `schemaVersion: 1
 
 El año actual se crea bajo demanda y se actualiza al cambiar las fuentes. Años y meses cerrados
 preservan historia. No debe mantenerse otra colección paralela de posiciones históricas.
+
+En Expenses se mantienen `estimated`, `actual`, `effective` y sus mapas por miembro, con `source`
+exclusivamente por ítem. Los agregados usan `effective`; history deriva coverage desde fuentes por
+ítem. Toda mutación y reconstrucción conserva Expenses de los meses anteriores al corriente,
+independientemente de `positionStatus`. Las correcciones de Tracker conservan el estimado del snapshot
+y actualizan actual/effective del mes solicitado.
 
 ## `achievements/{milestoneId}`
 

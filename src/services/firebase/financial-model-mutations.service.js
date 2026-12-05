@@ -39,3 +39,13 @@ async function call(payload) {
   const result = await mutateFinancialModel(payload)
   return result.data
 }
+
+export function mutateExpensePlanning(workspaceId, operation, planning, itemId) {
+  return call({
+    workspaceId,
+    section: 'expenses',
+    operation,
+    ...(planning ? { planning } : {}),
+    ...(itemId ? { itemId } : {}),
+  })
+}

@@ -1,5 +1,7 @@
 <template>
   <FinancialKpiOverview
+    class="financial-category-overview"
+    :style="accentColor ? { '--financial-accent': accentColor } : undefined"
     :tone="tone"
     :icon="icon"
     :label="label"
@@ -13,6 +15,7 @@
       :empty-label="emptyLabel"
       :entries="entries"
       :total="total"
+      :accent-color="accentColor"
     />
   </FinancialKpiOverview>
 </template>
@@ -37,5 +40,6 @@ defineProps({
   emptyLabel: { type: String, required: true },
   entries: { type: Array, default: () => [] },
   total: { type: Number, default: 0 },
+  accentColor: { type: String, default: '' },
 })
 </script>

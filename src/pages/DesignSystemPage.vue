@@ -1,5 +1,5 @@
 <template>
-  <q-page class="design-system-page">
+  <div class="design-system-page">
     <main class="design-system-shell">
       <AppPageHeader
         title="Worthward design system"
@@ -128,7 +128,7 @@
         </div>
       </section>
     </main>
-  </q-page>
+  </div>
 </template>
 
 <script setup>
@@ -141,15 +141,15 @@ import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 const periods = ['Monthly', 'Annual']
 const selectedPeriod = ref(periods[1])
 const chartEntries = [
-  { id: 'cash', name: 'Cash', value: 1800000, percentage: 14.6, color: '#36cdb0' },
+  { id: 'cash', name: 'Cash', value: 1800000, percentage: 14.6, color: '#25866f' },
   {
     id: 'investments',
     name: 'Investments with a long translated label',
     value: 7540000,
     percentage: 61.1,
-    color: '#8b4df4',
+    color: '#8271b8',
   },
-  { id: 'real-estate', name: 'Real estate', value: 3005678.9, percentage: 24.3, color: '#0870d8' },
+  { id: 'real-estate', name: 'Real estate', value: 3005678.9, percentage: 24.3, color: '#345f8d' },
 ]
 const tableColumns = [
   { name: 'name', label: 'Position', field: 'name', align: 'left' },

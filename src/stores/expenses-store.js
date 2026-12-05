@@ -1,17 +1,14 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { expenseCategoryIds } from '@/config/expense-categories'
 import {
   createExpense as createExpenseDocument,
   getCategoryExpenses,
   getExpensesConfig,
   deleteExpense as deleteExpenseDocument,
   deleteExpenseCategory as deleteExpenseCategoryDocuments,
-  saveExpensesSetup,
   updateExpense as updateExpenseDocument,
-  updateExpensesCategories,
 } from '@/services/firebase/expenses.service'
-import { buildExpenseModelCategories } from '@/domain/financial/expense-model-categories'
+import { mutateExpensePlanning } from '@/services/firebase/financial-model-mutations.service'
 
 export const useExpensesStore = defineStore('expenses', () => {
   const config = ref(null)
@@ -110,29 +107,28 @@ export const useExpensesStore = defineStore('expenses', () => {
     return request
   }
 
-  async function completeSetup(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildExpenseModelCategories(
-      expenseCategoryIds,
-      selectedCategoryIds,
-      {},
-      memberIds,
-    )
-    await saveExpensesSetup(workspaceId, categories)
-    if (!isCurrentWorkspace(workspaceId)) return
-    config.value = { setupCompleted: true, categories }
-    loadedWorkspaceId.value = workspaceId
+  async function completeSetup(workspaceId, selectedCategoryIds) {
+    return planMutation(workspaceId, 'setupExpenses', { estimates: selectedCategoryIds })
   }
 
-  async function saveCategorySelection(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildExpenseModelCategories(
-      expenseCategoryIds,
-      selectedCategoryIds,
-      config.value?.categories || {},
-      memberIds,
+  async function planMutation(workspaceId, operation, planning, itemId) {
+    const requestId = configRequestId
+    const result = await mutateExpensePlanning(workspaceId, operation, planning, itemId)
+    if (!isCurrentWorkspace(workspaceId) || requestId !== configRequestId) return result
+    // In-flight category reads must not replace the freshly committed plan with older data.
+    categoryRequestIds.clear()
+    categoryRequests.clear()
+    categoryLoadingKeys.clear()
+    categoryLoading.value = false
+    config.value = result.config
+    expensesByCategory.value = Object.fromEntries(
+      Object.keys(result.config.categories).map((categoryId) => [
+        categoryId,
+        result.expenses.filter((item) => item.categoryId === categoryId),
+      ]),
     )
-    await updateExpensesCategories(workspaceId, categories)
-    if (!isCurrentWorkspace(workspaceId)) return
-    config.value = { ...(config.value || {}), setupCompleted: true, categories }
+    loadedCategoryIds.value = new Set(Object.keys(result.config.categories))
+    return result
   }
 
   async function addExpense(workspaceId, expense, memberIds) {
@@ -225,7 +221,7 @@ export const useExpensesStore = defineStore('expenses', () => {
     loadConfig,
     loadCategory,
     completeSetup,
-    saveCategorySelection,
+    planMutation,
     addExpense,
     editExpense,
     deleteExpense,

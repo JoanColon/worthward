@@ -234,7 +234,9 @@ function categoryValues(history, month, projection, section, memberId, multiplie
 function expenseCoverage(expenses) {
   return coverageFromSources(
     Object.values(expenses?.categories || {}).flatMap((category) =>
-      Object.values(category?.subcategories || {}).map(({ source }) => source || 'model'),
+      Object.values(category?.subcategories || {}).flatMap((subcategory) =>
+        Object.values(subcategory?.items || {}).map(({ source }) => source || 'model'),
+      ),
     ),
   )
 }
@@ -243,7 +245,9 @@ function annualExpenseCoverage(financialYear) {
   return coverageFromSources(
     Object.values(financialYear?.months || {}).flatMap((month) =>
       Object.values(month?.expenses?.categories || {}).flatMap((category) =>
-        Object.values(category?.subcategories || {}).map(({ source }) => source || 'model'),
+        Object.values(category?.subcategories || {}).flatMap((subcategory) =>
+          Object.values(subcategory?.items || {}).map(({ source }) => source || 'model'),
+        ),
       ),
     ),
   )

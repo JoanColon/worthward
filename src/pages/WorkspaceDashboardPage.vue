@@ -299,8 +299,8 @@ const activeScenario = computed(
 const planData = computed(() => {
   const hasSavedStrategy = Boolean(
     workspaceHasPro.value &&
-      activeScenario.value &&
-      activeScenario.value.id !== defaultStrategyScenario.id,
+    activeScenario.value &&
+    activeScenario.value.id !== defaultStrategyScenario.id,
   )
   const hasWhatIfInputs = dashboardData.value.income > 0 && dashboardData.value.annualCost > 0
 
@@ -802,6 +802,7 @@ function liabilityCategoryName(categoryId) {
 
   .dashboard-grid {
     grid-template-rows: auto auto;
+    align-items: stretch;
     gap: clamp(0.65rem, 1.4vh, 0.9rem);
   }
 
@@ -826,6 +827,7 @@ function liabilityCategoryName(categoryId) {
 
   .dashboard-grid {
     grid-template-columns: 1fr;
+    margin-top: var(--space-3);
   }
 
   .financial-position-card {
@@ -834,6 +836,20 @@ function liabilityCategoryName(categoryId) {
 
   .plan-summary {
     display: none;
+  }
+}
+
+@media (max-width: 599px) {
+  .workspace-dashboard-page :deep(.app-page-title--hero) {
+    font-size: 1.625rem;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+  }
+
+  .workspace-dashboard-page :deep(.app-page-subtitle) {
+    margin-top: var(--space-1);
+    font-size: 0.875rem;
+    line-height: 1.4;
   }
 }
 

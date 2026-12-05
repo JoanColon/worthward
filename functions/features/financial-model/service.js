@@ -2,6 +2,10 @@
  * Owns atomic mutations of editable financial-model documents. It validates canonical shapes and relationships, updates Firestore transactionally, and keeps the current financial-year projection consistent.
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore'
+import { getExpenseCategory, getExpenseSubcategory } from '../../shared/expenses/categories.js'
+import { buildMonthlyExpenseSchedule } from '../../shared/expenses/calculations.js'
+import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
+import { calculateExpenseBreakdown, expensePlanningPreviewState, sameExpensePreview } from '../../shared/expenses/planning.js'
 import { updateFinancialYearProjection } from '../financial-years/projection.js'
 import { calculatePositionsAt } from '../financial-years/position-calculations.js'
 import { calculateAnniversaryRealEstateValuation } from '../../shared/assets/real-estate.js'
@@ -57,6 +61,7 @@ function financialModelMutationInput(data = {}, userId) {
     relations: data.relations,
     valueSource: data.valueSource,
     resumeMode: data.resumeMode,
+    ...(data.planning !== undefined ? { planning: data.planning } : {}),
   }
 }
 
@@ -76,6 +81,7 @@ async function mutateFinancialModel(
     relations = null,
     valueSource = null,
     resumeMode = null,
+    planning = null,
   },
 ) {
   assertText(workspaceId, 'A workspace is required')
@@ -83,8 +89,12 @@ async function mutateFinancialModel(
   assertText(userId, 'Authentication is required')
   const definition = sectionDefinitions[section]
   if (!definition) throw new Error('A valid financial section is required')
-  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation)) {
+  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense'].includes(operation)) {
     throw new Error('A valid model operation is required')
+  }
+  if (['setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense'].includes(operation)) {
+    if (section !== 'expenses') throw new Error('An expense operation is required')
+    return mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning })
   }
 
   const year = currentYear()
@@ -157,10 +167,12 @@ async function mutateFinancialModel(
       (section === 'liabilities' &&
         ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation)) ?
         transaction.get(
-            workspaceReference
-              .collection('expenseTracking')
-              .where(FieldPath.documentId(), '>=', `${year}-01`)
-              .where(FieldPath.documentId(), '<=', `${year}-12`),
+            section === 'expenses' && ['delete', 'deleteCategory'].includes(operation) ?
+              workspaceReference.collection('expenseTracking') :
+              workspaceReference
+                .collection('expenseTracking')
+                .where(FieldPath.documentId(), '>=', `${year}-01`)
+                .where(FieldPath.documentId(), '<=', `${year}-12`),
           ) :
         null,
       section === 'assets' && operation === 'delete' ?
@@ -201,6 +213,12 @@ async function mutateFinancialModel(
     let response
 
     if (operation === 'create') {
+      if (section === 'expenses' && existingItems.some((candidate) => candidate.categoryId === requestedItem.categoryId && candidate.entryMode === 'simple')) {
+        throw new Error('Break down the category estimate before adding items')
+      }
+      if (section === 'expenses' && requestedItem.entryMode === 'simple' && existingItems.some((candidate) => candidate.categoryId === requestedItem.categoryId)) {
+        throw new Error('A detailed category cannot become a simple estimate')
+      }
       assertAdvancedModelAccess(workspace, { item: requestedItem, relations })
       assertCategoryEnabled(config, requestedItem.categoryId, section)
       assertOwnershipMembers(requestedItem.ownership, workspace.memberIds)
@@ -235,6 +253,9 @@ async function mutateFinancialModel(
         categoryId: previousCategoryId,
         subcategoryId: previous.subcategoryId,
       })
+      if (section === 'expenses' && (updated.entryMode !== previous.entryMode || Boolean(updated.isRemainingEstimate) !== Boolean(previous.isRemainingEstimate))) {
+        throw new Error('Use the explicit breakdown operation to change an expense structure')
+      }
       assertAdvancedModelAccess(workspace, { previous, item: updated, relations })
       if (
         section === 'liabilities' &&
@@ -359,6 +380,10 @@ async function mutateFinancialModel(
 
     if (operation === 'delete') {
       if (!existingItem) throw new Error(`${capitalize(definition.result)} not found`)
+      if (section === 'expenses') {
+        assertExpenseItemsUnreferenced([existingItem], trackingSnapshot)
+        if (existingItem.liabilityId) throw new Error('A linked expense cannot be deleted')
+      }
       assertAdvancedModelDeletionAccess(workspace, [existingItem])
       const deletedItem = existingItem
       nextItems = existingItems.filter((candidate) => candidate.id !== itemReference.id)
@@ -381,6 +406,12 @@ async function mutateFinancialModel(
         (candidate) => candidate.categoryId === categoryId,
       )
       const categoryItemIds = new Set(categoryItems.map(({ id }) => id))
+      if (section === 'expenses') {
+        assertExpenseItemsUnreferenced(categoryItems, trackingSnapshot)
+        if (categoryItems.some(({ liabilityId }) => liabilityId)) {
+          throw new Error('A category with linked expenses cannot be deleted')
+        }
+      }
       assertAdvancedModelDeletionAccess(workspace, categoryItems)
       assertDeleteCategoryWriteLimit(
         section,
@@ -474,6 +505,7 @@ async function mutateFinancialModel(
       }
     }
     if (section === 'expenses' || syncedExpenses) {
+      projectionInput.expenseFromMonth = month
       projectionInput.trackingMonths = Object.fromEntries(
         documents(trackingSnapshot).map((tracking) => [tracking.id, tracking]),
       )
@@ -718,6 +750,8 @@ function madridToday() {
  * Returns canonical expense derived from the supplied input.
  */
 function canonicalExpense(item, category) {
+  const subcategory = getExpenseSubcategory(item.subcategoryId)
+  if (!subcategory || subcategory.categoryId !== category) throw new Error('A valid expense subcategory is required')
   assertCanonicalText(item.categoryId, 'A valid expense category is required')
   assertCanonicalText(item.subcategoryId, 'A valid expense subcategory is required')
   assertCanonicalText(item.itemName, 'An item name is required')
@@ -743,8 +777,31 @@ function canonicalExpense(item, category) {
   if (item.necessity != null && !['essential', 'lifestyle'].includes(item.necessity)) {
     throw new Error('A valid expense necessity is required')
   }
-  if (item.entryMode != null && !['simple', 'detailed'].includes(item.entryMode)) {
+  if (!['simple', 'detailed'].includes(item.entryMode)) {
     throw new Error('A valid expense entry mode is required')
+  }
+  if (!['known', 'unknown'].includes(item.estimateStatus)) {
+    throw new Error('A valid expense estimate status is required')
+  }
+  if (item.archived != null && item.archived !== true) {
+    throw new Error('A valid expense archive state is required')
+  }
+  if (item.isRemainingEstimate != null && item.isRemainingEstimate !== true) {
+    throw new Error('A valid remaining estimate state is required')
+  }
+  if (item.archived === true) {
+    if (item.estimate.amount !== 0 || Object.values(item.monthlyAmounts || {}).some(Number)) {
+      throw new Error('An archived expense must have a zero estimate')
+    }
+  }
+  if (item.isRemainingEstimate === true && item.entryMode !== 'detailed') {
+    throw new Error('A remaining estimate must be detailed')
+  }
+  if (item.isRemainingEstimate === true && item.subcategoryId !== (category === 'other' ? 'other' : `${category}_other`)) {
+    throw new Error('A remaining estimate must belong to Other')
+  }
+  if (item.estimateStatus === 'unknown' && (item.estimate.amount !== 0 || Object.values(item.monthlyAmounts || {}).some(Number))) {
+    throw new Error('An unknown estimate must have zero amounts')
   }
   if (item.liabilityId != null) {
     assertCanonicalText(item.liabilityId, 'A valid linked mortgage is required')
@@ -899,6 +956,7 @@ function syncMortgageAssetRelation(
  */
 function synchronizeExpenseCandidate(section, candidate, liabilities) {
   if (section !== 'expenses' || !candidate?.liabilityId) return
+  assertMortgageExpenseEligibility(candidate)
   const mortgage = liabilities.find(({ id }) => id === candidate.liabilityId)
   if (
     resolveModelValueSource({
@@ -941,6 +999,7 @@ function syncMortgageExpenseRelation(
   if (selectedExpenseId && !selected) throw new Error('The linked mortgage expense does not exist')
   if (selected) {
     const expense = selected.data()
+    assertMortgageExpenseEligibility(expense)
     if (expense.categoryId !== 'housing' || expense.subcategoryId !== 'mortgage_rent') {
       throw new Error('Only a mortgage expense can be linked to a mortgage')
     }
@@ -1261,6 +1320,21 @@ function documents(snapshot) {
   return (snapshot?.docs || []).map((document) => ({ id: document.id, ...document.data() }))
 }
 
+function assertExpenseItemsUnreferenced(items, trackingSnapshot) {
+  const itemIds = new Set(items.map(({ id }) => id))
+  const referenced = documents(trackingSnapshot).some((month) =>
+    (month.entries || []).some(({ itemId }) => itemIds.has(itemId)) ||
+    Object.keys(month.reconciliation || {}).some((itemId) => itemIds.has(itemId)),
+  )
+  if (referenced) throw new Error('Archive this expense because it has tracking history')
+}
+
+function assertMortgageExpenseEligibility(expense) {
+  if (expense.entryMode !== 'detailed' || expense.archived === true || expense.isRemainingEstimate === true) {
+    throw new Error('A mortgage-controlled expense must be an active detailed item')
+  }
+}
+
 /**
  * Validates non negative money and throws a descriptive error when its contract is not satisfied.
  */
@@ -1331,3 +1405,116 @@ function assertText(value, message) {
 }
 
 export { financialModelMutationInput, mutateFinancialModel }
+
+/** Planning uses the same canonical model and projection boundary as ordinary edits. */
+async function mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning }) {
+  const year = currentYear()
+  const month = currentMonth()
+  const workspaceRef = firestore.collection('workspaces').doc(workspaceId)
+  const configRef = workspaceRef.collection('modelConfig').doc('expenses')
+  const itemsRef = workspaceRef.collection('modelExpenses')
+  const yearRef = workspaceRef.collection('financialYears').doc(String(year))
+  return firestore.runTransaction(async (transaction) => {
+    const [workspaceSnapshot, configSnapshot, itemsSnapshot, yearSnapshot, trackingSnapshot, liabilitiesSnapshot] = await Promise.all([
+      transaction.get(workspaceRef), transaction.get(configRef), transaction.get(itemsRef), transaction.get(yearRef),
+      transaction.get(workspaceRef.collection('expenseTracking').where(FieldPath.documentId(), '>=', `${year}-01`).where(FieldPath.documentId(), '<=', `${year}-12`)),
+      transaction.get(workspaceRef.collection('modelLiabilities')),
+    ])
+    const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
+    if (!yearSnapshot.exists || !yearSnapshot.data()?.months) throw new Error('The current financial year must exist before changing the financial model')
+    const config = { ...(configSnapshot.data() || {}), categories: { ...(configSnapshot.data()?.categories || {}) } }
+    const items = documents(itemsSnapshot)
+    const liabilities = documents(liabilitiesSnapshot)
+    let nextItems = [...items]
+    const writes = []
+    let preview = null
+    let configChanged = false
+    if (['setupExpenses', 'addExpenseCategory'].includes(operation)) {
+      if (operation === 'setupExpenses' && (config.setupCompleted || items.length)) throw new Error('Expenses have already been configured')
+      if (operation === 'addExpenseCategory' && !config.setupCompleted) throw new Error('Complete expense onboarding first')
+      const estimates = planning?.estimates
+      if (!Array.isArray(estimates) || !estimates.length || estimates.length > 11 || new Set(estimates.map((entry) => entry.categoryId)).size !== estimates.length) {
+        throw new Error('Add at least one monthly estimate; zero is valid')
+      }
+      for (const entry of estimates) {
+        const category = getExpenseCategory(entry.categoryId)
+        if (!category || entry.amount === '' || entry.amount == null) throw new Error('A category and monthly estimate are required')
+        assertNonNegativeMoney(entry.amount, 'A valid monthly estimate is required')
+        if (items.some((candidate) => candidate.categoryId === category.id) || config.categories[category.id]?.enabled) throw new Error('This category already exists')
+        const estimate = { amount: entry.amount, frequency: 'monthly' }
+        const expense = validatedCanonicalItem('expenses', {
+          categoryId: category.id, subcategoryId: category.id === 'other' ? 'other' : `${category.id}_other`,
+          itemName: entry.itemName, notes: '', estimate, monthlyAmounts: buildMonthlyExpenseSchedule(estimate),
+          variability: 'variable', recurrence: 'recurring', necessity: null,
+          ownership: createEqualMemberOwnership(workspace.memberIds), entryMode: 'simple', estimateStatus: 'known', liabilityId: null,
+        })
+        const ref = itemsRef.doc()
+        const data = withAuditFields(expense, userId, true)
+        nextItems.push({ id: ref.id, ...data })
+        writes.push({ ref, data })
+        config.categories[category.id] = { enabled: true }
+      }
+      config.setupCompleted = true
+      config.schemaVersion = 1
+      configChanged = true
+    } else {
+      if (!config.setupCompleted) throw new Error('Complete expense onboarding first')
+      const source = items.find((candidate) => candidate.id === itemId)
+      if (!source) throw new Error('Expense not found')
+      if (source.liabilityId) throw new Error('Manage this expense from its linked mortgage')
+      let updated = cleanItem(source)
+      if (operation === 'breakdownExpense') {
+        assertCategoryEnabled(config, source.categoryId, 'expenses')
+        if (source.archived || (source.entryMode !== 'simple' && !source.isRemainingEstimate)) throw new Error('Breakdown requires a category or remaining estimate')
+        const state = expensePlanningPreviewState(items.filter((candidate) => candidate.categoryId === source.categoryId), config)
+        if (!sameExpensePreview(planning?.expected, state)) throw new Error('stale-preview')
+        if (!Array.isArray(planning?.items) || !planning.items.length || planning.items.length > 100) throw new Error('Add at least one known expense')
+        const knownItems = planning.items.map((entry) => {
+          const candidate = validatedCanonicalItem('expenses', { ...cleanItem(source), ...entry,
+            categoryId: source.categoryId, entryMode: 'detailed', estimateStatus: 'known',
+            archived: undefined, isRemainingEstimate: undefined, liabilityId: null,
+          })
+          delete candidate.archived
+          delete candidate.isRemainingEstimate
+          assertOwnershipMembers(candidate.ownership, workspace.memberIds)
+          return candidate
+        })
+        preview = calculateExpenseBreakdown(source, knownItems)
+        // Keep the original estimate frequency and exact residual calendar, never redistribute it.
+        updated = { ...updated, entryMode: 'detailed', isRemainingEstimate: true,
+          subcategoryId: source.categoryId === 'other' ? 'other' : `${source.categoryId}_other`,
+          monthlyAmounts: preview.remaining,
+          estimate: preview.remainingEstimate,
+        }
+        for (const expense of knownItems) {
+          const ref = itemsRef.doc()
+          const data = withAuditFields(expense, userId, true)
+          nextItems.push({ id: ref.id, ...data })
+          writes.push({ ref, data })
+        }
+      } else {
+        if (operation === 'restoreExpense' && !source.archived) throw new Error('This expense is not archived')
+        updated.estimate = { ...source.estimate, amount: 0 }
+        updated.monthlyAmounts = Object.fromEntries(MONTHS.map((name) => [name, 0]))
+        if (operation === 'archiveExpense') updated.archived = true
+        else delete updated.archived
+      }
+      updated = validatedCanonicalItem('expenses', updated)
+      const data = { ...source, ...withAuditFields(updated, userId, false) }
+      delete data.id
+      if (!updated.archived) delete data.archived
+      nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
+      writes.push({ ref: itemsRef.doc(itemId), data })
+    }
+    const financialYear = updateFinancialYearProjection(yearSnapshot.data(), {
+      year, config: { expenses: config }, expenses: nextItems, liabilities,
+      sections: ['expenses'], expenseFromMonth: month,
+      trackingMonths: Object.fromEntries(documents(trackingSnapshot).map((tracking) => [tracking.id, tracking])),
+      workspaceEntitlement: workspace.entitlement,
+    })
+    writes.forEach(({ ref, data }) => transaction.set(ref, data))
+    if (configChanged) transaction.set(configRef, { ...config, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
+    transaction.set(yearRef, { ...financialYear, status: 'active', generatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+    return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), preview }
+  })
+}

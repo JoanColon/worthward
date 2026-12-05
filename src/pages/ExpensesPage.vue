@@ -20,7 +20,7 @@
         />
       </section>
 
-      <ExpenseCategorySetup
+      <ExpensePlanSetup
         v-else-if="!expensesStore.setupCompleted"
         :saving="saving"
         @save="completeSetup"
@@ -46,7 +46,7 @@
         <FinancialOverviewCard
           tone="expenses"
           icon="account_balance_wallet"
-          :label="t('expenses.overview.annualCost')"
+          :label="t('expenses.planning.annualPlan')"
           :formatted-total="formatCurrency(totals.annualCostOfLife)"
           :supporting-text="
             t('expenses.overview.monthlyAverage', {
@@ -60,6 +60,10 @@
           :empty-label="t('expenses.overview.breakdownEmpty')"
           :entries="breakdownEntries"
         />
+
+        <p class="app-caption">
+          {{ t('expenses.planning.appliedYear', { amount: formatCurrency(appliedAnnualAmount) }) }}
+        </p>
 
         <section class="category-list" :aria-label="t('expenses.enabledCategories')">
           <div class="mobile-table-period">
@@ -82,6 +86,7 @@
               v-for="category in enabledCategories"
               :key="category.id"
               class="category-row"
+              :style="{ '--category-color': expenseCategoryColor(category.id) }"
               role="link"
               tabindex="0"
               @click="openCategory(category.id)"
@@ -96,25 +101,10 @@
                 </span>
               </div>
 
-              <SimpleValueEditor
-                :value="categoryTableValue(category.id)"
-                :formatted-value="formatCurrency(categoryTableValue(category.id))"
-                :formatted-period="t(tablePeriodKey)"
-                :saving="isCategorySaving(category.id)"
-                :disabled="readOnly || !canQuickEdit(category.id)"
-                :aria-label="
-                  t('expenses.quickEdit.editLabel', {
-                    category: t(category.nameKey),
-                    value: formatCurrency(categoryAnnualValue(category.id)),
-                  })
-                "
-                :title="t('expenses.quickEdit.simpleTitle', { category: t(category.nameKey) })"
-                :input-label="t('expenses.quickEdit.inputLabel')"
-                :input-suffix="`/ ${t('dashboard.year')}`"
-                :invalid-message="t('expenses.quickEdit.invalid')"
-                @click="handleValueClick($event, category.id)"
-                @save="saveSimpleExpense(category, $event)"
-              />
+              <span class="category-monthly category-primary-value">
+                <strong>{{ formatCurrency(categoryTableValue(category.id)) }}</strong>
+                <small>/ {{ t(tablePeriodKey) }}</small>
+              </span>
 
               <span class="category-monthly">
                 <strong>{{ formatCurrency(categoryAnnualValue(category.id) / 12) }}</strong>
@@ -150,7 +140,7 @@
               no-caps
               icon="tune"
               color="primary"
-              :label="t('expenses.editCategories')"
+              :label="t('expenses.planning.addCategory')"
               :loading="loadingCategoryEditor"
               @click="openCategoryEditor"
             />
@@ -170,26 +160,15 @@
           :aria-label="t('common.cancel')"
           @click="editingCategories = false"
         />
-        <ExpenseCategorySetup
-          edit-mode
-          :initial-selected="expensesStore.enabledCategories"
-          :initial-selected-subcategories="selectedSubcategoryIds"
+        <ExpensePlanSetup
+          adding
+          :excluded="Object.keys(expensesStore.config?.categories || {})"
           :saving="saving"
-          @save="requestCategorySave"
+          @save="addCategories"
           @cancel="editingCategories = false"
         />
       </q-card>
     </q-dialog>
-
-    <AppConfirmDialog
-      v-model="confirmDisable"
-      :title="t('expenses.setup.disableTitle')"
-      :message="t('expenses.setup.disableDescription')"
-      :cancel-label="t('common.cancel')"
-      :confirm-label="t('expenses.setup.disableAction')"
-      :loading="saving"
-      @confirm="savePendingCategories"
-    />
 
     <AppConfirmDialog
       v-model="deleteDialog"
@@ -213,25 +192,22 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import ExpenseCategorySetup from '@/components/expenses/ExpenseCategorySetup.vue'
+import ExpensePlanSetup from '@/components/expenses/ExpensePlanSetup.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
-import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
+import {
+  isExhaustedRemainingEstimate,
+  expensePlanningAnnualAmount,
+} from '../../functions/shared/expenses/planning.js'
 import { expenseCategories } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
-import { CHART_COLORS, CHART_SERIES_COLORS } from '@/config/chart-theme'
+import { CHART_COLORS, EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
 import {
   currentFinancialYear,
-  financialYearFlowCategoryValue,
   financialYearFlowValue,
 } from '../../functions/shared/positions/annual-projection.js'
-import { calculateExpenseOverviewMetrics } from '../../functions/shared/positions/overview-metrics.js'
-import {
-  createEqualMemberOwnership,
-  createSingleMemberOwnership,
-} from '../../functions/shared/core/ownership.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
@@ -252,10 +228,7 @@ const workspaceStore = useWorkspaceStore()
 const saving = ref(false)
 const loadingItems = ref(false)
 const loadingCategoryEditor = ref(false)
-const savingCategoryIds = ref(new Set())
 const editingCategories = ref(false)
-const confirmDisable = ref(false)
-const pendingSelection = ref(null)
 const deleteDialog = ref(false)
 const deletingCategory = ref(null)
 const tablePeriod = ref('annual')
@@ -304,31 +277,35 @@ const enabledCategories = computed(() =>
     .filter((category) => expensesStore.config?.categories?.[category.id]?.enabled)
     .sort((left, right) => categoryAnnualValue(right.id) - categoryAnnualValue(left.id)),
 )
-const selectedSubcategoryIds = computed(() => [
-  ...new Set(
-    expenseCategories.flatMap((category) =>
-      expensesStore.itemsForCategory(category.id).map(({ subcategoryId }) => subcategoryId),
-    ),
-  ),
-])
 const financialYearError = computed(() =>
   financialYearsStore.errorFor(workspaceId.value, currentYear),
 )
-const totals = computed(() => ({
-  annualCostOfLife: financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
-  monthlyCostOfLife:
-    financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value) / 12,
-}))
+const appliedAnnualAmount = computed(() =>
+  financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
+)
+const totals = computed(() => {
+  const annualCostOfLife = expensePlanningAnnualAmount(
+    enabledCategories.value.flatMap((category) => categoryItems(category.id)),
+    selectedMemberId.value,
+  )
+  return { annualCostOfLife, monthlyCostOfLife: annualCostOfLife / 12 }
+})
 const overviewMetrics = computed(() => {
-  const metrics = calculateExpenseOverviewMetrics(financialYear.value, selectedMemberId.value)
+  const valueFor = (necessity) =>
+    expensePlanningAnnualAmount(
+      enabledCategories.value
+        .flatMap((category) => categoryItems(category.id))
+        .filter((item) => item.necessity === necessity && !item.archived),
+      selectedMemberId.value,
+    )
   return [
     {
       label: t('expenses.overview.essentialExpenses'),
-      value: formatCurrency(metrics.essential),
+      value: formatCurrency(valueFor('essential')),
     },
     {
       label: t('expenses.overview.lifestyleExpenses'),
-      value: formatCurrency(metrics.lifestyle),
+      value: formatCurrency(valueFor('lifestyle')),
     },
   ]
 })
@@ -338,11 +315,7 @@ const breakdownEntries = computed(() => {
       id: category.id,
       name: t(category.nameKey),
       value: categoryAnnualValue(category.id),
-      color:
-        CHART_SERIES_COLORS.categories[
-          expenseCategories.findIndex(({ id }) => id === category.id) %
-            CHART_SERIES_COLORS.categories.length
-        ],
+      color: EXPENSE_CATEGORY_COLORS[category.id] || EXPENSE_CATEGORY_COLORS.other,
     }))
     .filter(({ value }) => value > 0)
   const categorizedTotal = entries.reduce((sum, entry) => sum + entry.value, 0)
@@ -361,6 +334,10 @@ const breakdownEntries = computed(() => {
     percentage: total > 0 ? (entry.value / total) * 100 : 0,
   }))
 })
+
+function expenseCategoryColor(categoryId) {
+  return EXPENSE_CATEGORY_COLORS[categoryId] || EXPENSE_CATEGORY_COLORS.other
+}
 const pageLoading = computed(
   () =>
     loadingItems.value ||
@@ -405,12 +382,7 @@ async function loadPage(force = false) {
 }
 
 function categoryAnnualValue(categoryId) {
-  return financialYearFlowCategoryValue(
-    financialYear.value,
-    'expenses',
-    categoryId,
-    selectedMemberId.value,
-  )
+  return expensePlanningAnnualAmount(categoryItems(categoryId), selectedMemberId.value)
 }
 
 function categoryTableValue(categoryId) {
@@ -420,12 +392,9 @@ function categoryTableValue(categoryId) {
 
 function categoryStatus(categoryId) {
   if (simpleExpense(categoryId)) return t('expenses.simpleTotal')
-  const subcategories =
-    financialYear.value?.months?.['01']?.expenses?.categories?.[categoryId]?.subcategories || {}
-  const count = Object.values(subcategories).reduce(
-    (total, subcategory) => total + Object.keys(subcategory.items || {}).length,
-    0,
-  )
+  const count = categoryItems(categoryId).filter(
+    (item) => !item.archived && !isExhaustedRemainingEstimate(item),
+  ).length
   const key = count === 1 ? 'expenses.itemName' : 'expenses.itemNamePlural'
   return t('expenses.itemSummary', { count, items: t(key) })
 }
@@ -439,66 +408,11 @@ function simpleExpense(categoryId) {
   return items.length === 1 && items[0].entryMode === 'simple' ? items[0] : null
 }
 
-function canQuickEdit(categoryId) {
-  const items = categoryItems(categoryId)
-  const editableScope = selectedMemberId.value === 'all' || memberIds.value.length === 1
-  return editableScope && (items.length === 0 || Boolean(simpleExpense(categoryId)))
-}
-
-function isCategorySaving(categoryId) {
-  return savingCategoryIds.value.has(categoryId)
-}
-
-async function saveSimpleExpense(category, displayedValue) {
-  if (isCategorySaving(category.id) || !canQuickEdit(category.id)) return
-
-  const annualValue = activeTablePeriod.value === 'monthly' ? displayedValue * 12 : displayedValue
-  const existing = simpleExpense(category.id)
-  const defaultSubcategory = category.suggestions[0]
-  const payload = {
-    ...(existing || {}),
-    categoryId: category.id,
-    subcategoryId: existing?.subcategoryId || defaultSubcategory.id,
-    itemName: existing?.itemName || t(category.nameKey),
-    notes: existing?.notes || '',
-    estimate: { amount: annualValue / 12, frequency: 'monthly' },
-    monthlyAmounts: null,
-    variability: 'variable',
-    recurrence: 'recurring',
-    necessity: null,
-    ownership:
-      existing?.ownership ||
-      (memberIds.value.length === 1
-        ? createSingleMemberOwnership(memberIds.value[0])
-        : createEqualMemberOwnership(memberIds.value)),
-    entryMode: 'simple',
-  }
-
-  savingCategoryIds.value = new Set(savingCategoryIds.value).add(category.id)
-  try {
-    if (existing) {
-      await expensesStore.editExpense(workspaceId.value, existing.id, payload, memberIds.value)
-    } else {
-      await expensesStore.addExpense(workspaceId.value, payload, memberIds.value)
-    }
-  } catch {
-    $q.notify({ type: 'negative', message: t('expenses.errors.save'), position: 'top' })
-  } finally {
-    const next = new Set(savingCategoryIds.value)
-    next.delete(category.id)
-    savingCategoryIds.value = next
-  }
-}
-
 function openCategory(categoryId) {
   router.push({
     name: 'expense-category',
     params: { workspaceId: workspaceId.value, category: categoryId },
   })
-}
-
-function handleValueClick(event, categoryId) {
-  if (canQuickEdit(categoryId)) event.stopPropagation()
 }
 
 async function openCategoryEditor() {
@@ -517,78 +431,14 @@ async function openCategoryEditor() {
 }
 
 async function completeSetup(selected) {
-  await runSaving(() => expensesStore.completeSetup(workspaceId.value, selected, memberIds.value))
+  await runSaving(() => expensesStore.completeSetup(workspaceId.value, selected))
 }
 
-function requestCategorySave(selection) {
-  const selected = selection.categoryIds
-  const removedWithData = expensesStore.enabledCategories.some(
-    (categoryId) => !selected.includes(categoryId) && categoryHasData(categoryId),
+async function addCategories(estimates) {
+  const saved = await runSaving(() =>
+    expensesStore.planMutation(workspaceId.value, 'addExpenseCategory', { estimates }),
   )
-  if (removedWithData) {
-    pendingSelection.value = selection
-    confirmDisable.value = true
-    return
-  }
-  saveCategorySelection(selection)
-}
-
-async function savePendingCategories() {
-  confirmDisable.value = false
-  await saveCategorySelection(pendingSelection.value)
-  pendingSelection.value = null
-}
-
-async function saveCategorySelection(selection) {
-  const saved = await runSaving(async () => {
-    await expensesStore.saveCategorySelection(
-      workspaceId.value,
-      selection.categoryIds,
-      memberIds.value,
-    )
-    await createSelectedSubcategoryExpenses(selection.subcategoryIds)
-  })
   if (saved) editingCategories.value = false
-}
-
-async function createSelectedSubcategoryExpenses(subcategoryIds) {
-  const ownership =
-    memberIds.value.length === 1
-      ? createSingleMemberOwnership(memberIds.value[0])
-      : createEqualMemberOwnership(memberIds.value)
-
-  for (const category of expenseCategories) {
-    const existingSubcategoryIds = new Set(
-      expensesStore.itemsForCategory(category.id).map(({ subcategoryId }) => subcategoryId),
-    )
-    for (const suggestion of category.suggestions) {
-      if (!subcategoryIds.includes(suggestion.id) || existingSubcategoryIds.has(suggestion.id)) {
-        continue
-      }
-      await expensesStore.addExpense(
-        workspaceId.value,
-        {
-          categoryId: category.id,
-          subcategoryId: suggestion.id,
-          itemName: 'general',
-          notes: '',
-          estimate: { amount: 0, frequency: suggestion.defaults.frequency },
-          monthlyAmounts: null,
-          variability: suggestion.defaults.variability,
-          recurrence: suggestion.defaults.recurrence,
-          necessity: suggestion.defaults.necessity,
-          ownership,
-          entryMode: 'detailed',
-        },
-        memberIds.value,
-      )
-      existingSubcategoryIds.add(suggestion.id)
-    }
-  }
-}
-
-function categoryHasData(categoryId) {
-  return categoryAnnualValue(categoryId) > 0
 }
 
 function requestDelete(category) {
@@ -612,6 +462,7 @@ async function runSaving(operation) {
   saving.value = true
   try {
     await operation()
+    await financialYearsStore.load(workspaceId.value, currentYear, true)
     $q.notify({ type: 'positive', message: t('expenses.saved'), position: 'top' })
     return true
   } catch {
@@ -677,8 +528,8 @@ async function runSaving(operation) {
 }
 
 .category-icon {
-  background: var(--color-red-soft);
-  color: var(--color-danger);
+  background: color-mix(in srgb, var(--category-color) 12%, var(--color-surface));
+  color: var(--category-color);
 }
 
 .category-dialog {
@@ -706,7 +557,7 @@ async function runSaving(operation) {
     grid-column: 2;
   }
 
-  .category-monthly {
+  .category-monthly:not(.category-primary-value) {
     display: none;
   }
 }

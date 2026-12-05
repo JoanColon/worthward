@@ -1,4 +1,4 @@
-import { collection, getDocs, query, serverTimestamp, where, writeBatch } from 'firebase/firestore'
+import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
 import { getExpenseCategory, getExpenseSubcategory } from '@/config/expense-categories'
 import {
@@ -11,20 +11,13 @@ import {
   cloneOwnershipAllocation,
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
-import { canonicalCategories } from '@/domain/financial/model-categories'
-import { currentUserId } from '@/services/firebase/current-user'
 import {
   createFinancialModelItem,
   deleteFinancialModelCategory,
   deleteFinancialModelItem,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
-import { getModelConfig, modelConfigRef } from '@/services/firebase/model-config.service'
-import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
-
-function configRef(workspaceId) {
-  return modelConfigRef(workspaceId, 'expenses')
-}
+import { getModelConfig } from '@/services/firebase/model-config.service'
 
 function modelExpensesRef(workspaceId) {
   return collection(db, 'workspaces', workspaceId, 'modelExpenses')
@@ -42,44 +35,6 @@ export async function getCategoryExpenses(workspaceId, categoryId) {
     id: expenseDocument.id,
     ...expenseDocument.data(),
   }))
-}
-
-export async function saveExpensesSetup(workspaceId, categories) {
-  assertMutableWorkspaceId(workspaceId)
-  const userId = currentUserId()
-  const batch = writeBatch(db)
-  batch.set(
-    configRef(workspaceId),
-    {
-      schemaVersion: 1,
-      setupCompleted: true,
-      categories: canonicalExpenseCategories(categories),
-      createdAt: serverTimestamp(),
-      createdBy: userId,
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    },
-    { merge: true },
-  )
-  await batch.commit()
-}
-
-export async function updateExpensesCategories(workspaceId, categories) {
-  assertMutableWorkspaceId(workspaceId)
-  const userId = currentUserId()
-  const batch = writeBatch(db)
-  batch.set(
-    configRef(workspaceId),
-    {
-      schemaVersion: 1,
-      setupCompleted: true,
-      categories: canonicalExpenseCategories(categories),
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    },
-    { merge: true },
-  )
-  await batch.commit()
 }
 
 export async function createExpense(workspaceId, expense, memberIds) {
@@ -131,9 +86,16 @@ function normalizeExpenseItem(expense) {
       subcategoryId === 'mortgage_rent' ? normalizeOptionalId(expense.liabilityId) : null,
   }
 
-  if (expense.entryMode === 'simple' || expense.entryMode === 'detailed') {
-    normalized.entryMode = expense.entryMode
+  if (!['simple', 'detailed'].includes(expense.entryMode)) {
+    throw new Error('A valid expense entry mode is required')
   }
+  if (!['known', 'unknown'].includes(expense.estimateStatus)) {
+    throw new Error('A valid expense estimate status is required')
+  }
+  normalized.entryMode = expense.entryMode
+  normalized.estimateStatus = expense.estimateStatus
+  if (expense.archived === true) normalized.archived = true
+  if (expense.isRemainingEstimate === true) normalized.isRemainingEstimate = true
 
   return normalized
 }
@@ -141,16 +103,6 @@ function normalizeExpenseItem(expense) {
 function normalizeOptionalId(value) {
   const id = String(value || '').trim()
   return id || null
-}
-
-function canonicalExpenseCategories(categories) {
-  return Object.fromEntries(
-    Object.entries(canonicalCategories(categories)).map(([categoryId, category]) => {
-      const canonical = { ...category }
-      delete canonical.manualValue
-      return [categoryId, canonical]
-    }),
-  )
 }
 
 function assertValidOwnership(ownership, memberIds) {

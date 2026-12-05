@@ -11,8 +11,8 @@ const publicFunctionNames = [
   'deleteWorkspace',
   'ensureFinancialYear',
   'getWorkspaceInvite',
+  'mutateExpenseTracking',
   'mutateFinancialModel',
-  'onExpenseTrackingWritten',
   'onModelConfigWritten',
   'readInvestmentPortfolioSheet',
   'reconcileGooglePlaySubscriptions',
@@ -32,12 +32,6 @@ describe('Firebase Functions public entry points', () => {
     expect(firebaseFunctions.onModelConfigWritten.__endpoint.eventTrigger).toMatchObject({
       eventFilterPathPatterns: {
         document: 'workspaces/{workspaceId}/modelConfig/{section}',
-      },
-      retry: true,
-    })
-    expect(firebaseFunctions.onExpenseTrackingWritten.__endpoint.eventTrigger).toMatchObject({
-      eventFilterPathPatterns: {
-        document: 'workspaces/{workspaceId}/expenseTracking/{period}',
       },
       retry: true,
     })
@@ -67,7 +61,6 @@ describe('Firebase Functions public entry points', () => {
         ![
           'closeMonthlyFinancialPositions',
           'reconcileGooglePlaySubscriptions',
-          'onExpenseTrackingWritten',
           'onModelConfigWritten',
         ].includes(name),
     )

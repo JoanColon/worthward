@@ -36,15 +36,17 @@ export function groupedExpenseTrackingCategories(subcategories = expenseTracking
   }, [])
 }
 
-export function reviewExpenseTrackingCategories(currentSubcategoryIds = [], trackingMonth = null) {
+export function reviewExpenseTrackingCategories(
+  currentSubcategoryIds = [],
+  trackingMonth = null,
+  itemSubcategories = {},
+) {
   const visible = new Set(currentSubcategoryIds)
-  for (const [subcategoryId, category] of Object.entries(trackingMonth?.categories || {})) {
-    if (category?.items?.length) visible.add(subcategoryId)
+  for (const entry of trackingMonth?.entries || []) {
+    if (itemSubcategories[entry.itemId]) visible.add(itemSubcategories[entry.itemId])
   }
-  for (const [subcategoryId, reconciliation] of Object.entries(
-    trackingMonth?.reconciliation || {},
-  )) {
-    if (['tracked', 'combined'].includes(reconciliation?.decision)) visible.add(subcategoryId)
+  for (const itemId of Object.keys(trackingMonth?.reconciliation || {})) {
+    if (itemSubcategories[itemId]) visible.add(itemSubcategories[itemId])
   }
   return expenseTrackingCategories.filter(({ id }) => visible.has(id))
 }

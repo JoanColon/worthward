@@ -41,7 +41,7 @@ function flowMonth({
           subcategories: {
             living: {
               effective: expenses,
-              source,
+              items: { living: { effective: expenses, source } },
               memberValues: { alice: expenses * 0.25, bob: expenses * 0.75 },
             },
           },
@@ -399,8 +399,8 @@ describe('financial history series', () => {
         categories: {
           living: {
             subcategories: {
-              housing: { effective: 1_000, source: 'tracked' },
-              food: { effective: 500, source: 'model' },
+              housing: { effective: 1_000, items: { rent: { source: 'tracked' } } },
+              food: { effective: 500, items: { groceries: { source: 'model' } } },
             },
           },
         },

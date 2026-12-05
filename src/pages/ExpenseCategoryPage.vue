@@ -31,9 +31,6 @@
           :back-label="t('expenses.backToExpenses')"
           :back-to="expensesRoute"
         >
-          <template #title-prefix>
-            <span class="category-title-icon"><q-icon :name="category.icon" /></span>
-          </template>
           <template #actions>
             <nav class="context-actions header-actions" :aria-label="t('expenses.overview.tools')">
               <router-link :to="trackerRoute" class="tracker-chip">
@@ -47,272 +44,158 @@
         <FinancialCategoryOverviewCard
           tone="expenses"
           :icon="category.icon"
-          :label="t('expenses.annualCategoryCost')"
+          :label="t('expenses.planning.annualPlan')"
           :formatted-total="formatCurrency(categoryTotal)"
           :secondary-value="formatCurrency(categoryTotal / 12)"
           :secondary-label="t('expenses.overview.averagePerMonth')"
           :badge-label="categoryPercentage"
-          :chart-title="t('expenses.categoryDetail.breakdownTitle')"
+          :chart-title="t('expenses.planning.annualBySubcategory')"
           :empty-label="t('expenses.categoryDetail.breakdownEmpty')"
           :entries="breakdownEntries"
           :total="categoryTotal"
+          :accent-color="categoryColor"
         />
 
         <section class="subcategory-section">
-          <div v-if="subcategoryRows.length" class="subcategory-list">
-            <div class="detail-table-heading" aria-hidden="true">
-              <span>{{ t('expenses.categoryDetail.subcategory') }}</span>
-              <span>{{ t('expenses.overview.annualAmount') }}</span>
-              <span>{{ t('expenses.overview.monthlyAmount') }}</span>
-              <span>{{ t('expenses.categoryDetail.tracking') }}</span>
-            </div>
-            <article
-              v-for="subcategory in subcategoryRows"
-              :key="subcategory.id"
-              class="subcategory-row"
-              :class="{ selected: activeSubcategoryId === subcategory.id }"
-              role="button"
-              tabindex="0"
-              :aria-expanded="subcategoryDialog && activeSubcategoryId === subcategory.id"
-              @click="selectSubcategory(subcategory.id)"
-              @keydown.enter.self="selectSubcategory(subcategory.id)"
-              @keydown.space.self.prevent="selectSubcategory(subcategory.id)"
-            >
-              <div class="subcategory-main">
-                <span class="subcategory-icon"><q-icon :name="subcategory.icon" /></span>
-                <span>
-                  <strong>{{ subcategory.name }}</strong>
-                  <small>{{
-                    t('expenses.itemSummary', {
-                      count: subcategory.itemCount,
-                      items: t(
-                        subcategory.itemCount === 1
-                          ? 'expenses.itemName'
-                          : 'expenses.itemNamePlural',
-                      ),
-                    })
-                  }}</small>
-                </span>
-              </div>
-              <span class="subcategory-annual">
-                <strong>{{ formatCurrency(subcategory.annualValue) }}</strong>
-                <small>/ {{ t('dashboard.year') }}</small>
-              </span>
-              <span class="subcategory-monthly">
-                <strong>{{ formatCurrency(subcategory.annualValue / 12) }}</strong>
-                <small>/ {{ t('dashboard.month') }}</small>
-              </span>
-              <span
-                v-if="subcategory.trackingEligible"
-                class="tracking-toggle"
-                @click.stop
-                @keydown.stop
-              >
-                <q-toggle
-                  :model-value="subcategory.tracked"
-                  color="negative"
-                  :disable="readOnly || Boolean(trackingSavingId)"
-                  :aria-label="
-                    t('expenses.categoryDetail.toggleTracking', { subcategory: subcategory.name })
-                  "
-                  @update:model-value="toggleTracking(subcategory, $event)"
-                />
-                <q-spinner
-                  v-if="trackingSavingId === subcategory.id"
-                  color="negative"
-                  size="1rem"
-                />
-              </span>
-              <span v-else class="tracking-unavailable">—</span>
-              <q-btn flat round dense icon="more_vert" color="grey-7" @click.stop>
-                <q-menu>
-                  <q-list dense>
-                    <q-item clickable v-close-popup @click="selectSubcategory(subcategory.id)">
-                      <q-item-section avatar><q-icon name="visibility" /></q-item-section>
-                      <q-item-section>{{ t('expenses.overview.viewDetails') }}</q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-menu>
-              </q-btn>
-            </article>
-
-            <div v-if="!readOnly" class="subcategory-actions">
-              <q-btn
-                flat
-                no-caps
-                color="primary"
-                icon="add"
-                :label="t('expenses.addExpense')"
-                @click="addExpense()"
-              />
-              <q-btn
-                flat
-                no-caps
-                color="primary"
-                icon="tune"
-                :label="t('expenses.categoryDetail.editSubcategories')"
-                :loading="loadingCategoryEditor"
-                @click="openSubcategoryEditor"
-              />
-            </div>
+          <div v-if="categorySimple" class="q-py-md">
+            <p class="app-body">{{ t('expenses.planning.simpleCopy') }}</p>
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              :label="t('expenses.categoryDetail.editEstimate')"
+              @click="edit(categorySimple)"
+            />
+            <q-btn
+              v-if="!readOnly"
+              flat
+              no-caps
+              color="primary"
+              :label="t('expenses.planning.breakdown')"
+              @click="startBreakdown(categorySimple)"
+            />
           </div>
-
-          <AppEmptyState
-            v-else
-            :icon="category.icon"
-            :title="t('expenses.categoryDetail.noSubcategoriesTitle')"
-            :description="t('expenses.categoryDetail.noSubcategoriesDescription')"
-            :action-label="readOnly ? undefined : t('expenses.categoryDetail.editSubcategories')"
-            tone="negative"
-            @action="openSubcategoryEditor"
-          />
-        </section>
-
-        <q-dialog
-          v-model="subcategoryDialog"
-          :position="$q.screen.lt.sm ? 'bottom' : 'standard'"
-          @hide="closeSubcategoryDialog"
-        >
-          <q-card v-if="activeSubcategory" class="item-panel">
-            <header class="item-panel-heading">
-              <div>
-                <span class="subcategory-icon"><q-icon :name="activeSubcategory.icon" /></span>
-                <div>
-                  <h2>{{ activeSubcategory.name }}</h2>
-                  <div class="item-panel-meta">
-                    <strong>{{ formatCurrency(activeSubcategory.annualValue) }}</strong>
-                    <span>/ {{ t('dashboard.year') }}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{{
-                      t('expenses.itemSummary', {
-                        count: activeSubcategory.itemCount,
-                        items: t(
-                          activeSubcategory.itemCount === 1
-                            ? 'expenses.itemName'
-                            : 'expenses.itemNamePlural',
-                        ),
-                      })
-                    }}</span>
+          <template v-else>
+            <p v-if="remainingExpense" class="app-body">
+              {{ t('expenses.planning.remainingCopy') }}
+              <q-btn
+                v-if="!readOnly"
+                flat
+                no-caps
+                color="primary"
+                :label="t('expenses.planning.continueBreakdown')"
+                @click="startBreakdown(remainingExpense)"
+              />
+            </p>
+            <q-list separator>
+              <template v-for="subcategory in subcategoryRows" :key="subcategory.id">
+                <q-item
+                  v-if="subcategory.items.length === 1"
+                  clickable
+                  @click="edit(subcategory.items[0])"
+                >
+                  <q-item-section avatar><q-icon :name="subcategory.icon" /></q-item-section>
+                  <q-item-section
+                    ><q-item-label class="app-row-title">{{ subcategory.name }}</q-item-label>
+                    <q-item-label caption>{{
+                      subcategory.items[0].itemName
+                    }}</q-item-label></q-item-section
+                  >
+                  <q-item-section side
+                    ><span class="app-row-value">{{ formatCurrency(subcategory.annualValue) }}</span
+                    ><span class="app-caption">/ {{ t('dashboard.year') }}</span></q-item-section
+                  >
+                  <q-item-section v-if="subcategory.trackingEligible" side @click.stop>
+                    <q-toggle
+                      :model-value="subcategory.tracked"
+                      :disable="readOnly || Boolean(trackingSavingId)"
+                      :aria-label="
+                        t('expenses.categoryDetail.toggleTracking', {
+                          subcategory: subcategory.name,
+                        })
+                      "
+                      @update:model-value="toggleTracking(subcategory, $event)"
+                    />
+                  </q-item-section>
+                </q-item>
+                <q-expansion-item
+                  v-else
+                  :label="subcategory.name"
+                  :caption="formatCurrency(subcategory.annualValue)"
+                  :icon="subcategory.icon"
+                >
+                  <q-item
+                    v-for="item in subcategory.items"
+                    :key="item.id"
+                    clickable
+                    @click="edit(item)"
+                  >
+                    <q-item-section>{{ item.itemName }}</q-item-section
+                    ><q-item-section side>{{
+                      formatCurrency(itemAnnualValue(item))
+                    }}</q-item-section>
+                  </q-item>
+                  <div class="row items-center q-px-md">
+                    <q-btn
+                      v-if="!readOnly"
+                      flat
+                      no-caps
+                      icon="add"
+                      color="primary"
+                      :label="t('expenses.planning.addItem')"
+                      @click="addExpense(subcategory.id)"
+                    />
+                    <q-toggle
+                      v-if="subcategory.trackingEligible"
+                      :model-value="subcategory.tracked"
+                      :label="t('expenses.categoryDetail.tracking')"
+                      :disable="readOnly || Boolean(trackingSavingId)"
+                      @update:model-value="toggleTracking(subcategory, $event)"
+                    />
                   </div>
-                </div>
-              </div>
-              <div class="item-panel-actions">
-                <q-btn
-                  flat
-                  round
-                  dense
-                  icon="close"
-                  :aria-label="t('common.close')"
-                  v-close-popup
-                />
-              </div>
-            </header>
-
-            <div v-if="activeItems.length" class="expense-list">
-              <article
-                v-for="item in activeItems"
-                :key="item.id"
-                class="expense-row"
-                :class="{ 'expense-row--static': readOnly }"
-                :role="readOnly ? undefined : 'button'"
-                :tabindex="readOnly ? undefined : 0"
-                v-on="expenseRowListeners(item)"
-              >
-                <span class="expense-icon"><q-icon :name="activeSubcategory.icon" /></span>
-                <span class="expense-copy">
-                  <strong>{{ item.itemName }}</strong>
-                  <small>{{
-                    item.entryMode === 'simple' ? t('expenses.simpleTotal') : activeSubcategory.name
-                  }}</small>
-                </span>
-                <strong class="expense-value">
-                  {{ formatCurrency(itemAnnualValue(item)) }}
-                  <small>/ {{ t('dashboard.year') }}</small>
-                </strong>
-                <q-btn
+                </q-expansion-item>
+              </template>
+            </q-list>
+            <q-expansion-item
+              v-if="!readOnly && !allExpenses.some((item) => item.entryMode === 'simple')"
+              icon="add"
+              :label="t('expenses.planning.addSubcategory')"
+              class="q-mt-md"
+            >
+              <q-list>
+                <q-item
+                  v-for="subcategory in availableSubcategories"
+                  :key="subcategory.id"
+                  clickable
+                  @click="addExpense(subcategory.id, true)"
+                >
+                  <q-item-section>{{ t(subcategory.nameKey) }}</q-item-section
+                  ><q-item-section side><q-icon name="add" /></q-item-section>
+                </q-item>
+              </q-list>
+            </q-expansion-item>
+          </template>
+          <q-expansion-item
+            v-if="archivedExpenses.length"
+            icon="archive"
+            :label="t('expenses.planning.archivedItems', { count: archivedExpenses.length })"
+            class="q-mt-md"
+          >
+            <q-item v-for="item in archivedExpenses" :key="item.id" clickable @click="edit(item)">
+              <q-item-section>{{ item.itemName }}</q-item-section>
+              <q-item-section side
+                ><q-btn
                   v-if="!readOnly"
                   flat
-                  round
-                  dense
-                  icon="more_vert"
-                  color="grey-7"
-                  @click.stop
-                >
-                  <q-menu>
-                    <q-list dense>
-                      <q-item v-if="!readOnly" clickable v-close-popup @click="edit(item)">
-                        <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                        <q-item-section>{{ t('common.edit') }}</q-item-section>
-                      </q-item>
-                      <q-item
-                        v-if="!readOnly"
-                        clickable
-                        v-close-popup
-                        class="text-negative"
-                        @click="requestDelete(item)"
-                      >
-                        <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-                        <q-item-section>{{ t('common.delete') }}</q-item-section>
-                      </q-item>
-                    </q-list>
-                  </q-menu>
-                </q-btn>
-              </article>
-            </div>
-            <div v-else class="item-empty">
-              <p>{{ t('expenses.categoryDetail.noItems') }}</p>
-            </div>
-
-            <footer v-if="!readOnly" class="item-panel-footer">
-              <q-btn
-                flat
-                no-caps
-                color="primary"
-                :icon="simpleExpense ? 'edit' : 'add'"
-                :label="
-                  simpleExpense
-                    ? t('expenses.categoryDetail.editEstimate')
-                    : t('expenses.addExpense')
-                "
-                @click="simpleExpense ? edit(simpleExpense) : addExpense(activeSubcategory.id)"
-              />
-            </footer>
-          </q-card>
-        </q-dialog>
+                  no-caps
+                  :label="t('expenses.planning.restore')"
+                  @click.stop="requestLifecycle(item, 'restoreExpense')"
+              /></q-item-section>
+            </q-item>
+          </q-expansion-item>
+        </section>
       </template>
     </main>
-
-    <q-dialog v-model="editingCategories" :maximized="$q.screen.lt.sm">
-      <q-card class="category-dialog">
-        <q-btn
-          flat
-          round
-          dense
-          icon="close"
-          class="dialog-close"
-          :aria-label="t('common.cancel')"
-          @click="editingCategories = false"
-        />
-        <ExpenseCategorySetup
-          edit-mode
-          :initial-selected="expensesStore.enabledCategories"
-          :initial-selected-subcategories="selectedSubcategoryIds"
-          :saving="categorySaving"
-          @save="requestCategorySave"
-          @cancel="editingCategories = false"
-        />
-      </q-card>
-    </q-dialog>
-
-    <AppConfirmDialog
-      v-model="confirmDisable"
-      :title="t('expenses.setup.disableTitle')"
-      :message="t('expenses.setup.disableDescription')"
-      :cancel-label="t('common.cancel')"
-      :confirm-label="t('expenses.setup.disableAction')"
-      :loading="categorySaving"
-      @confirm="savePendingCategories"
-    />
 
     <q-dialog v-model="expenseDialog" persistent :maximized="$q.screen.lt.sm">
       <ExpenseForm
@@ -324,11 +207,57 @@
         :financial-year="financialYear"
         :saving="formSaving"
         :mortgages="availableMortgages"
+        :read-only="readOnly"
+        :warning="itemWarning"
+        :fixed-subcategory="Boolean(addingSubcategoryId)"
+        :sibling-expenses="
+          activeExpenses.filter((item) => item.subcategoryId === addingSubcategoryId)
+        "
+        @breakdown="startBreakdown(editingExpense)"
+        @add-item="addExpense(editingExpense.subcategoryId)"
+        @archive="requestLifecycle(editingExpense, 'archiveExpense')"
+        @restore="requestLifecycle(editingExpense, 'restoreExpense')"
         @save="saveExpense"
         @cancel="closeExpenseDialog"
         @delete="requestDelete(editingExpense)"
       />
     </q-dialog>
+
+    <q-dialog v-model="breakdownDialog" persistent :maximized="$q.screen.lt.sm">
+      <ExpenseBreakdownDialog
+        v-if="breakdownSource"
+        :source="breakdownSource"
+        :category="category"
+        :members="members"
+        :saving="formSaving"
+        :stale="stalePreview"
+        :existing-items="allExpenses"
+        @save="saveBreakdown"
+        @refresh="refreshBreakdown"
+        @cancel="breakdownDialog = false"
+      />
+    </q-dialog>
+    <AppConfirmDialog
+      v-model="lifecycleDialog"
+      :title="
+        t(
+          lifecycleOperation === 'archiveExpense'
+            ? 'expenses.planning.archive'
+            : 'expenses.planning.restore',
+        )
+      "
+      :message="lifecycleMessage"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="
+        t(
+          lifecycleOperation === 'archiveExpense'
+            ? 'expenses.planning.archive'
+            : 'expenses.planning.restore',
+        )
+      "
+      :loading="formSaving"
+      @confirm="saveLifecycle"
+    />
 
     <AppConfirmDialog
       v-model="deleteDialog"
@@ -349,26 +278,19 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import ExpenseCategorySetup from '@/components/expenses/ExpenseCategorySetup.vue'
+import ExpenseBreakdownDialog from '@/components/expenses/ExpenseBreakdownDialog.vue'
 import ExpenseForm from '@/components/expenses/ExpenseForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
-import AppEmptyState from '@/components/ui/AppEmptyState.vue'
-import { expenseCategories, getExpenseCategory } from '@/config/expense-categories'
+import { getExpenseCategory } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
-import {
-  currentFinancialYear,
-  financialYearFlowCategoryValue,
-  financialYearFlowValue,
-  financialYearExpenseModelItemValue,
-  financialYearSubcategoryValue,
-} from '../../functions/shared/positions/annual-projection.js'
+import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import {
   createEqualMemberOwnership,
   createSingleMemberOwnership,
@@ -383,6 +305,14 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
+import {
+  expensePlanningPreviewState,
+  expensePlanningAnnualAmount,
+  isExhaustedRemainingEstimate,
+} from '../../functions/shared/expenses/planning.js'
+import { CALENDAR_MONTH_IDS } from '../../functions/shared/core/calendar-months.js'
+import { calculateAnnualExpenseScheduleAmount } from '../../functions/shared/expenses/calculations.js'
+import { EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()
@@ -397,19 +327,19 @@ const liabilitiesStore = useLiabilitiesStore()
 const preparing = ref(false)
 const pageError = ref(null)
 const expenseDialog = ref(false)
-const subcategoryDialog = ref(false)
-const editingCategories = ref(false)
-const loadingCategoryEditor = ref(false)
-const categorySaving = ref(false)
-const confirmDisable = ref(false)
-const pendingSelection = ref(null)
 const editingExpense = ref(null)
 const deletingExpense = ref(null)
 const deleteDialog = ref(false)
 const formSaving = ref(false)
-const activeSubcategoryId = ref(null)
 const addingSubcategoryId = ref(null)
-const expenseReturnSubcategoryId = ref(null)
+const addingGeneral = ref(false)
+const breakdownDialog = ref(false)
+const breakdownSource = ref(null)
+const breakdownExpected = ref(null)
+const stalePreview = ref(false)
+const lifecycleDialog = ref(false)
+const lifecycleItem = ref(null)
+const lifecycleOperation = ref('archiveExpense')
 const trackingSavingId = ref(null)
 let preparationId = 0
 const currentYear = financialYearForWorkspace(
@@ -430,6 +360,9 @@ const trackerRoute = computed(() => ({
   query: { view: 'record' },
 }))
 const category = computed(() => getExpenseCategory(categoryId.value))
+const categoryColor = computed(
+  () => EXPENSE_CATEGORY_COLORS[categoryId.value] || EXPENSE_CATEGORY_COLORS.other,
+)
 const categoryConfig = computed(() => expensesStore.config?.categories?.[categoryId.value])
 const workspace = computed(
   () => workspaceStore.workspaces.find((item) => item.id === workspaceId.value) || null,
@@ -441,24 +374,51 @@ const selectedMemberId = computed({
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
 const allExpenses = computed(() => expensesStore.itemsForCategory(categoryId.value))
-const selectedSubcategoryIds = computed(() => [
-  ...new Set(
-    expenseCategories.flatMap((expenseCategory) =>
-      expensesStore.itemsForCategory(expenseCategory.id).map(({ subcategoryId }) => subcategoryId),
-    ),
+const activeExpenses = computed(() =>
+  allExpenses.value.filter((item) => !item.archived && !isExhaustedRemainingEstimate(item)),
+)
+const categorySimple = computed(() =>
+  activeExpenses.value.find((item) => item.entryMode === 'simple'),
+)
+const remainingExpense = computed(() =>
+  activeExpenses.value.find((item) => item.isRemainingEstimate),
+)
+const archivedExpenses = computed(() => allExpenses.value.filter((item) => item.archived))
+const availableSubcategories = computed(() =>
+  category.value.suggestions.filter(
+    (subcategory) => !activeExpenses.value.some((item) => item.subcategoryId === subcategory.id),
   ),
-])
-const activeSubcategory = computed(
-  () => subcategoryRows.value.find(({ id }) => id === activeSubcategoryId.value) || null,
 )
-const activeItems = computed(() =>
-  allExpenses.value
-    .filter(({ subcategoryId }) => subcategoryId === activeSubcategoryId.value)
-    .sort((left, right) => itemAnnualValue(right) - itemAnnualValue(left)),
-)
-const simpleExpense = computed(
-  () => activeItems.value.find(({ entryMode }) => entryMode === 'simple') || null,
-)
+const itemWarning = computed(() => {
+  if (editingExpense.value || !addingSubcategoryId.value) return ''
+  const general = activeExpenses.value.find(
+    (item) =>
+      item.subcategoryId === addingSubcategoryId.value && item.itemName.toLowerCase() === 'general',
+  )
+  return general
+    ? t('expenses.planning.generalWarning', {
+        amount: formatCurrency(calculateAnnualExpenseScheduleAmount(general.monthlyAmounts)),
+      })
+    : ''
+})
+const lifecycleMessage = computed(() => {
+  const item = lifecycleItem.value
+  const monthIndex =
+    Number(
+      new Intl.DateTimeFormat('en', { month: '2-digit', timeZone: 'Europe/Madrid' }).format(
+        new Date(),
+      ),
+    ) - 1
+  const amount = CALENDAR_MONTH_IDS.slice(monthIndex).reduce(
+    (sum, month) => sum + (item?.monthlyAmounts?.[month] || 0),
+    0,
+  )
+  return lifecycleOperation.value === 'archiveExpense'
+    ? t('expenses.planning.archiveConfirmation') +
+        ' ' +
+        t('expenses.planning.currentFutureImpact', { amount: formatCurrency(amount) })
+    : t('expenses.planning.restoreCopy')
+})
 const availableMortgages = computed(() => {
   const unavailableIds = new Set(
     allExpenses.value
@@ -482,15 +442,13 @@ const pageLoading = computed(
     trackingStore.loading,
 )
 const categoryTotal = computed(() =>
-  financialYearFlowCategoryValue(
-    financialYear.value,
-    'expenses',
-    categoryId.value,
-    selectedMemberId.value,
-  ),
+  expensePlanningAnnualAmount(allExpenses.value, selectedMemberId.value),
 )
 const totalExpenses = computed(() =>
-  financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
+  expensePlanningAnnualAmount(
+    expensesStore.enabledCategories.flatMap((id) => expensesStore.itemsForCategory(id)),
+    selectedMemberId.value,
+  ),
 )
 const categoryPercentage = computed(() => {
   const percentage = totalExpenses.value > 0 ? (categoryTotal.value / totalExpenses.value) * 100 : 0
@@ -501,19 +459,11 @@ const categoryPercentage = computed(() => {
   })
 })
 const subcategoryRows = computed(() => {
-  const storedIds = new Set(allExpenses.value.map(({ subcategoryId }) => subcategoryId))
-  for (const month of Object.values(financialYear.value?.months || {})) {
-    for (const subcategoryId of Object.keys(
-      month?.expenses?.categories?.[categoryId.value]?.subcategories || {},
-    )) {
-      storedIds.add(subcategoryId)
-    }
-  }
   const trackedIds = new Set(trackingStore.enabledSubcategories)
   return category.value.suggestions
-    .filter(({ id }) => storedIds.has(id))
+    .filter(({ id }) => activeExpenses.value.some((item) => item.subcategoryId === id))
     .map((subcategory) => {
-      const items = allExpenses.value.filter(
+      const items = activeExpenses.value.filter(
         ({ subcategoryId }) => subcategoryId === subcategory.id,
       )
       const trackingDefinition = expenseTrackingCategories.find(({ id }) => id === subcategory.id)
@@ -521,15 +471,12 @@ const subcategoryRows = computed(() => {
         ...subcategory,
         name: t(subcategory.nameKey),
         icon: trackingDefinition?.icon || category.value.icon,
-        annualValue: financialYearSubcategoryValue(
-          financialYear.value,
-          'expenses',
-          categoryId.value,
-          subcategory.id,
-          selectedMemberId.value,
-        ),
+        annualValue: expensePlanningAnnualAmount(items, selectedMemberId.value),
+        items,
         itemCount: items.length,
-        trackingEligible: items.some(({ entryMode }) => entryMode !== 'simple'),
+        trackingEligible: items.some(
+          (item) => item.entryMode === 'detailed' && !item.isRemainingEstimate,
+        ),
         tracked: trackedIds.has(subcategory.id),
       }
     })
@@ -540,7 +487,7 @@ const breakdownEntries = computed(() =>
 )
 const expenseDefaults = computed(() => {
   return {
-    itemName: '',
+    itemName: addingGeneral.value ? 'General' : '',
     subcategoryId: addingSubcategoryId.value || undefined,
     notes: '',
     monthlyAmounts: null,
@@ -554,13 +501,7 @@ const expenseDefaults = computed(() => {
 watch([workspaceId, categoryId], () => preparePage(), { immediate: true })
 
 function itemAnnualValue(item) {
-  return financialYearExpenseModelItemValue(
-    financialYear.value,
-    categoryId.value,
-    item.subcategoryId,
-    item.id,
-    selectedMemberId.value,
-  )
+  return expensePlanningAnnualAmount([item], selectedMemberId.value)
 }
 
 async function preparePage(force = false) {
@@ -581,16 +522,15 @@ async function preparePage(force = false) {
       await router.replace(expensesRoute.value)
       return
     }
-    await expensesStore.loadCategory(workspaceId.value, categoryId.value, force)
+    await Promise.all(
+      expensesStore.enabledCategories.map((id) =>
+        expensesStore.loadCategory(workspaceId.value, id, force),
+      ),
+    )
     if (categoryId.value === 'housing' && liabilitiesStore.config?.categories?.mortgage) {
       await liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force)
     }
-    if (
-      activeSubcategoryId.value &&
-      !subcategoryRows.value.some(({ id }) => id === activeSubcategoryId.value)
-    ) {
-      activeSubcategoryId.value = null
-    }
+    if (categorySimple.value) edit(categorySimple.value)
   } catch (error) {
     pageError.value = error
   } finally {
@@ -598,181 +538,86 @@ async function preparePage(force = false) {
   }
 }
 
-function selectSubcategory(subcategoryId) {
-  activeSubcategoryId.value = subcategoryId
-  subcategoryDialog.value = true
-}
-
-function closeSubcategoryDialog() {
-  activeSubcategoryId.value = null
-}
-
-function addExpense(subcategoryId = null) {
-  if (readOnly.value) return
-  expenseReturnSubcategoryId.value = subcategoryDialog.value
-    ? subcategoryId || activeSubcategoryId.value
-    : null
-  subcategoryDialog.value = false
+function addExpense(subcategoryId = null, general = false) {
+  if (readOnly.value || categorySimple.value) return
   addingSubcategoryId.value = subcategoryId
+  addingGeneral.value = general
   editingExpense.value = null
   expenseDialog.value = true
 }
-
 function edit(item) {
-  if (readOnly.value) return
-  expenseReturnSubcategoryId.value = subcategoryDialog.value
-    ? activeSubcategoryId.value || item.subcategoryId
-    : null
-  subcategoryDialog.value = false
   addingSubcategoryId.value = null
   editingExpense.value = item
   expenseDialog.value = true
 }
-function expenseRowListeners(item) {
-  if (readOnly.value) return {}
-  const activate = () => edit(item)
-  return {
-    click: activate,
-    keydown: (event) => {
-      if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
-      if (event.key === ' ') event.preventDefault()
-      activate()
-    },
-  }
-}
-
 function closeExpenseDialog() {
   expenseDialog.value = false
   editingExpense.value = null
   addingSubcategoryId.value = null
-  restoreSubcategoryContext()
 }
-
-function restoreSubcategoryContext() {
-  const subcategoryId = expenseReturnSubcategoryId.value
-  expenseReturnSubcategoryId.value = null
-  if (!subcategoryId || !subcategoryRows.value.some(({ id }) => id === subcategoryId)) return
-  nextTick(() => {
-    activeSubcategoryId.value = subcategoryId
-    subcategoryDialog.value = true
-  })
+function startBreakdown(item) {
+  if (!item || readOnly.value || item.liabilityId) return
+  closeExpenseDialog()
+  breakdownSource.value = item
+  breakdownExpected.value = expensePlanningPreviewState(allExpenses.value, expensesStore.config)
+  stalePreview.value = false
+  breakdownDialog.value = true
 }
-
-async function openSubcategoryEditor() {
-  if (readOnly.value) return
-  if (loadingCategoryEditor.value) return
-  loadingCategoryEditor.value = true
-  try {
-    await Promise.allSettled(
-      Object.keys(expensesStore.config?.categories || {}).map((expenseCategoryId) =>
-        expensesStore.loadCategory(workspaceId.value, expenseCategoryId),
-      ),
-    )
-    editingCategories.value = true
-  } finally {
-    loadingCategoryEditor.value = false
-  }
-}
-
-function requestCategorySave(selection) {
-  const removedWithData = expensesStore.enabledCategories.some(
-    (expenseCategoryId) =>
-      !selection.categoryIds.includes(expenseCategoryId) && categoryHasData(expenseCategoryId),
-  )
-  if (removedWithData) {
-    pendingSelection.value = selection
-    confirmDisable.value = true
+async function refreshBreakdown() {
+  await expensesStore.loadConfig(workspaceId.value, true)
+  await expensesStore.loadCategory(workspaceId.value, categoryId.value, true)
+  const updated = allExpenses.value.find((item) => item.id === breakdownSource.value.id)
+  if (
+    !updated ||
+    updated.archived ||
+    (updated.entryMode !== 'simple' && !updated.isRemainingEstimate)
+  ) {
+    breakdownDialog.value = false
     return
   }
-  saveCategorySelection(selection)
+  breakdownSource.value = updated
+  breakdownExpected.value = expensePlanningPreviewState(allExpenses.value, expensesStore.config)
+  stalePreview.value = false
 }
-
-async function savePendingCategories() {
-  confirmDisable.value = false
-  await saveCategorySelection(pendingSelection.value)
-  pendingSelection.value = null
-}
-
-async function saveCategorySelection(selection) {
-  if (!selection || categorySaving.value) return
-  categorySaving.value = true
-  const saved = await persistCategoryChanges(async () => {
-    await expensesStore.saveCategorySelection(
-      workspaceId.value,
-      selection.categoryIds,
-      memberIds.value,
-    )
-    await createSelectedSubcategoryExpenses(selection.subcategoryIds)
-  })
-  categorySaving.value = false
-  if (!saved) return
-
-  editingCategories.value = false
-  if (!selection.categoryIds.includes(categoryId.value)) {
-    await router.replace(expensesRoute.value)
-  }
-}
-
-async function createSelectedSubcategoryExpenses(subcategoryIds) {
-  const ownership =
-    memberIds.value.length === 1
-      ? createSingleMemberOwnership(memberIds.value[0])
-      : createEqualMemberOwnership(memberIds.value)
-
-  for (const expenseCategory of expenseCategories) {
-    const existingSubcategoryIds = new Set(
-      expensesStore.itemsForCategory(expenseCategory.id).map(({ subcategoryId }) => subcategoryId),
-    )
-    for (const suggestion of expenseCategory.suggestions) {
-      if (!subcategoryIds.includes(suggestion.id) || existingSubcategoryIds.has(suggestion.id)) {
-        continue
-      }
-      await expensesStore.addExpense(
-        workspaceId.value,
-        {
-          categoryId: expenseCategory.id,
-          subcategoryId: suggestion.id,
-          itemName: 'general',
-          notes: '',
-          estimate: { amount: 0, frequency: suggestion.defaults.frequency },
-          monthlyAmounts: null,
-          variability: suggestion.defaults.variability,
-          recurrence: suggestion.defaults.recurrence,
-          necessity: suggestion.defaults.necessity,
-          ownership,
-          entryMode: 'detailed',
-        },
-        memberIds.value,
-      )
-      existingSubcategoryIds.add(suggestion.id)
-    }
-  }
-}
-
-function categoryHasData(expenseCategoryId) {
-  return (
-    financialYearFlowCategoryValue(
-      financialYear.value,
-      'expenses',
-      expenseCategoryId,
-      selectedMemberId.value,
-    ) > 0
-  )
-}
-
-async function persistCategoryChanges(operation) {
+async function saveBreakdown(items) {
+  formSaving.value = true
   try {
-    await operation()
-    $q.notify({ type: 'positive', message: t('expenses.saved'), position: 'top' })
-    return true
+    await expensesStore.planMutation(
+      workspaceId.value,
+      'breakdownExpense',
+      { expected: breakdownExpected.value, items },
+      breakdownSource.value.id,
+    )
+    breakdownDialog.value = false
+    await financialYearsStore.load(workspaceId.value, currentYear, true)
   } catch (error) {
-    $q.notify({
-      type: 'negative',
-      message: t('expenses.errors.save'),
-      caption: error?.message,
-      position: 'top',
-    })
-    return false
+    if (error.message?.includes('stale-preview')) stalePreview.value = true
+    else $q.notify({ type: 'negative', message: t('expenses.errors.save'), caption: error.message })
+  } finally {
+    formSaving.value = false
+  }
+}
+function requestLifecycle(item, operation) {
+  lifecycleItem.value = item
+  lifecycleOperation.value = operation
+  lifecycleDialog.value = true
+  expenseDialog.value = false
+}
+async function saveLifecycle() {
+  if (formSaving.value) return
+  formSaving.value = true
+  const saved = await persist(() =>
+    expensesStore.planMutation(
+      workspaceId.value,
+      lifecycleOperation.value,
+      null,
+      lifecycleItem.value.id,
+    ),
+  )
+  formSaving.value = false
+  if (saved) {
+    lifecycleDialog.value = false
+    closeExpenseDialog()
   }
 }
 
@@ -807,7 +652,11 @@ async function saveExpense(payload) {
       ? expensesStore.editExpense(
           workspaceId.value,
           id,
-          { ...payload, entryMode: editingExpense.value?.entryMode || 'detailed' },
+          {
+            ...payload,
+            entryMode: editingExpense.value.entryMode,
+            estimateStatus: payload.estimateStatus,
+          },
           memberIds.value,
         )
       : expensesStore.addExpense(
@@ -821,16 +670,11 @@ async function saveExpense(payload) {
 }
 
 function requestDelete(item) {
-  if (!item) return
-  if (!expenseReturnSubcategoryId.value && subcategoryDialog.value) {
-    expenseReturnSubcategoryId.value = activeSubcategoryId.value || item.subcategoryId
-  }
+  if (!item || readOnly.value) return
   deletingExpense.value = item
-  subcategoryDialog.value = false
   expenseDialog.value = false
   deleteDialog.value = true
 }
-
 async function deleteExpense() {
   if (!deletingExpense.value || formSaving.value) return
   formSaving.value = true
@@ -841,19 +685,17 @@ async function deleteExpense() {
   if (saved) {
     deleteDialog.value = false
     deletingExpense.value = null
-    restoreSubcategoryContext()
+    closeExpenseDialog()
   }
 }
-
 function cancelDeleteExpense() {
   deleteDialog.value = false
-  deletingExpense.value = null
-  restoreSubcategoryContext()
 }
 
 async function persist(operation) {
   try {
     await operation()
+    await financialYearsStore.load(workspaceId.value, currentYear, true)
     $q.notify({ type: 'positive', message: t('expenses.saved'), position: 'top' })
     return true
   } catch (error) {
@@ -874,6 +716,7 @@ async function persist(operation) {
 
 .expense-category-page {
   @include financial-page;
+  --category-color: v-bind(categoryColor);
 }
 
 .category-shell {
@@ -887,7 +730,6 @@ async function persist(operation) {
   text-align: center;
 }
 
-.category-title-icon,
 .subcategory-icon {
   display: grid;
   flex: 0 0 auto;
@@ -895,8 +737,8 @@ async function persist(operation) {
   width: 3rem;
   height: 3rem;
   border-radius: 50%;
-  background: var(--color-red-soft);
-  color: var(--color-financial-expenses);
+  background: color-mix(in srgb, var(--category-color) 12%, var(--color-surface));
+  color: var(--category-color);
   font-size: 1.4rem;
 }
 
@@ -1156,12 +998,6 @@ async function persist(operation) {
 }
 
 @media (max-width: bp.$content-compact-max) {
-  .category-title-icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    font-size: 1.15rem;
-  }
-
   .item-panel-heading h2 {
     font-size: 1.25rem;
   }

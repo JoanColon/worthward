@@ -1,7 +1,7 @@
 <template>
   <section class="quick-links" :aria-label="t('dashboard.quickLinks.title')">
     <div class="quick-links-header">
-      <h2>{{ t('dashboard.quickLinks.title') }}</h2>
+      <h2 class="app-card-title">{{ t('dashboard.quickLinks.title') }}</h2>
       <button type="button" class="configure-link" @click="openDialog">
         {{ t('dashboard.quickLinks.configure') }}
       </button>
@@ -195,9 +195,9 @@ async function save() {
 .quick-links {
   min-height: 4.5rem;
   margin-top: 1.15rem;
-  padding: 1rem 1.25rem;
+  padding: calc(var(--card-padding) + var(--space-1));
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
@@ -207,13 +207,6 @@ async function save() {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-h2 {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1rem;
-  letter-spacing: -0.02em;
 }
 
 .configure-link {
@@ -395,7 +388,7 @@ h2 {
     min-height: 0;
     height: auto;
     margin-top: 0.75rem;
-    padding: 0 0.8rem !important;
+    padding: var(--card-padding);
   }
 
   .quick-links-header {

@@ -125,7 +125,7 @@ service cloud.firestore {
             && data.keys().hasOnly([
               'schemaVersion', 'enabledSubcategories', 'updatedAt', 'updatedBy'
             ])
-            && data.schemaVersion == 1
+            && data.schemaVersion == 2
             && data.enabledSubcategories is list
             && data.enabledSubcategories.size() <= 100
           )
@@ -154,22 +154,6 @@ service cloud.firestore {
             && data.scenarios.size() <= 10
           )
         );
-    }
-
-    function validExpenseTracking(period, data) {
-      return period.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
-        && data.keys().hasOnly([
-          'year', 'month', 'categories', 'reconciliation', 'total', 'updatedAt', 'updatedBy'
-        ])
-        && data.year is int
-        && data.month is int
-        && data.month >= 1
-        && data.month <= 12
-        && data.categories is map
-        && data.reconciliation is map
-        && data.total is number
-        && data.total >= 0
-        && hasValidAuditFields(data);
     }
 
     function validMilestoneId(milestoneId) {
@@ -275,6 +259,7 @@ service cloud.firestore {
             || isWorkspaceMemberById(workspaceId)
           );
         allow create, update: if canWriteWorkspaceData(workspaceId)
+          && configId != 'expenses'
           && validModelConfig(configId, request.resource.data)
           && (
             configId != 'whatIfStrategies'
@@ -289,9 +274,7 @@ service cloud.firestore {
             isDemoWorkspaceId(workspaceId)
             || isWorkspaceMemberById(workspaceId)
           );
-        allow create, update: if canWriteWorkspaceData(workspaceId)
-          && validExpenseTracking(period, request.resource.data);
-        allow delete: if false;
+        allow write: if false;
       }
 
       // Model items are read here but mutated through the callable function so

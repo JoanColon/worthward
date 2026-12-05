@@ -124,13 +124,19 @@ function initials(name) {
 }
 
 .compact .member-option {
-  min-width: 2.5rem;
+  min-width: 2.25rem;
 }
 
 .compact .member-avatar {
-  width: 2.35rem !important;
-  height: 2.35rem !important;
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  border-width: 1px;
+  border-color: var(--color-line);
   font-size: 0.72rem;
+}
+
+.compact .member-option.selected .member-avatar {
+  border-width: 2px;
 }
 
 .compact .member-name {
@@ -157,8 +163,8 @@ function initials(name) {
   }
 
   .member-avatar {
-    width: 2.15rem !important;
-    height: 2.15rem !important;
+    width: 2.25rem !important;
+    height: 2.25rem !important;
     font-size: 0.7rem;
   }
 
@@ -177,7 +183,7 @@ function initials(name) {
   }
 
   .member-avatar :deep(.q-icon) {
-    font-size: 1.1rem !important;
+    font-size: 1.125rem !important;
   }
 
   .member-name {

@@ -1,12 +1,24 @@
 <template>
-  <section class="category-breakdown" :aria-label="title">
-    <header class="breakdown-heading">
-      <h2>{{ title }}</h2>
-    </header>
+  <section
+    class="category-breakdown"
+    :aria-label="title"
+    :style="{ '--category-accent': barColor }"
+  >
+    <h2 class="app-card-title breakdown-title">{{ title }}</h2>
 
-    <div ref="chartElement" class="breakdown-chart" :style="{ height: `${chartHeight}px` }" />
+    <div v-if="visibleEntries.length" class="breakdown-bars">
+      <article v-for="entry in visibleEntries" :key="entry.id || entry.name" class="breakdown-row">
+        <div class="breakdown-row__copy">
+          <span>{{ entry.name }}</span>
+          <strong>{{ formatCurrency(entry.value) }}</strong>
+        </div>
+        <span class="breakdown-track" aria-hidden="true">
+          <i :style="{ width: `${entryPercentage(entry)}%` }" />
+        </span>
+      </article>
+    </div>
 
-    <div v-if="!entries.length" class="empty-copy">
+    <div v-else class="empty-copy">
       <q-icon name="bar_chart" />
       <span>{{ emptyLabel }}</span>
     </div>
@@ -14,15 +26,9 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { BarChart } from 'echarts/charts'
-import { AriaComponent, GridComponent, TooltipComponent } from 'echarts/components'
-import { init, use } from 'echarts/core'
-import { CanvasRenderer } from 'echarts/renderers'
-import { useI18n } from 'vue-i18n'
+import { computed } from 'vue'
 import { CHART_COLORS } from '@/config/chart-theme'
-
-use([BarChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer])
+import { formatCurrency } from '@/utils/formatters'
 
 const props = defineProps({
   tone: {
@@ -34,146 +40,24 @@ const props = defineProps({
   emptyLabel: { type: String, required: true },
   entries: { type: Array, default: () => [] },
   total: { type: Number, default: 0 },
-  maxEntries: { type: Number, default: 4 },
+  maxEntries: { type: Number, default: 6 },
+  accentColor: { type: String, default: '' },
 })
 
-const { locale } = useI18n()
-const chartElement = ref(null)
-const barColor = computed(() =>
-  ['liabilities', 'expenses'].includes(props.tone) ? CHART_COLORS.danger : CHART_COLORS.primary,
+const barColor = computed(
+  () =>
+    props.accentColor ||
+    (props.tone === 'liabilities'
+      ? CHART_COLORS.danger
+      : props.tone === 'expenses'
+        ? CHART_COLORS.danger
+        : CHART_COLORS.success),
 )
 const visibleEntries = computed(() => props.entries.slice(0, props.maxEntries))
-const chartHeight = computed(() => {
-  if (!visibleEntries.value.length) return 132
-  return visibleEntries.value.length * 36 + 8
-})
-let chart = null
-let resizeObserver = null
-
-onMounted(() => {
-  chart = init(chartElement.value)
-  resizeObserver = new ResizeObserver(() => {
-    chart?.resize()
-    renderChart()
-  })
-  resizeObserver.observe(chartElement.value)
-  renderChart()
-})
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-  chart?.dispose()
-})
-
-watch(
-  () => [visibleEntries.value, props.total, props.tone, locale.value, chartHeight.value],
-  () =>
-    nextTick(() => {
-      chart?.resize()
-      renderChart()
-    }),
-  { deep: true },
-)
-
-function renderChart() {
-  if (!chart) return
-  if (!visibleEntries.value.length) {
-    chart.clear()
-    return
-  }
-
-  const compact = chartElement.value?.clientWidth < 520
-  chart.setOption(
-    {
-      animationDuration: 300,
-      aria: { enabled: true, label: { description: props.title } },
-      grid: {
-        left: compact ? 4 : 8,
-        right: compact ? 42 : 50,
-        top: 4,
-        bottom: 4,
-        containLabel: true,
-      },
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: CHART_COLORS.ink,
-        borderWidth: 0,
-        textStyle: { color: CHART_COLORS.inverse },
-        formatter: ({ data, marker }) =>
-          `${marker}<strong>${escapeHtml(data.name)}</strong><br/>${formatPercentage(data.value)}`,
-      },
-      xAxis: { type: 'value', min: 0, max: 100, show: false },
-      yAxis: {
-        type: 'category',
-        inverse: true,
-        data: visibleEntries.value.map(({ name }) => name),
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: {
-          width: compact ? 92 : 140,
-          overflow: 'truncate',
-          margin: compact ? 8 : 12,
-          color: CHART_COLORS.ink,
-          fontSize: compact ? 11 : 12,
-          fontWeight: 500,
-        },
-      },
-      series: [
-        {
-          type: 'bar',
-          barWidth: compact ? 7 : 9,
-          showBackground: true,
-          backgroundStyle: { color: CHART_COLORS.grid, borderRadius: 999 },
-          itemStyle: { color: barColor.value, borderRadius: 999 },
-          data: visibleEntries.value.map((entry) => ({
-            name: entry.name,
-            value: entryPercentage(entry),
-          })),
-        },
-        {
-          type: 'bar',
-          barWidth: compact ? 7 : 9,
-          barGap: '-100%',
-          silent: true,
-          z: 3,
-          itemStyle: { color: 'transparent' },
-          label: {
-            show: true,
-            position: 'right',
-            distance: compact ? 7 : 10,
-            color: CHART_COLORS.copy,
-            fontSize: compact ? 10 : 11,
-            fontWeight: 600,
-            formatter: ({ data }) => formatPercentage(data.percentage),
-          },
-          data: visibleEntries.value.map((entry) => ({
-            name: entry.name,
-            value: 100,
-            percentage: entryPercentage(entry),
-          })),
-        },
-      ],
-    },
-    true,
-  )
-}
 
 function entryPercentage(entry) {
   if (props.total <= 0) return 0
   return Math.min(100, Math.max(0, (Number(entry.value || 0) / props.total) * 100))
-}
-
-function formatPercentage(value) {
-  return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value)}%`
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;')
 }
 </script>
 
@@ -181,32 +65,75 @@ function escapeHtml(value) {
 @use '@/css/foundation/breakpoints' as bp;
 
 .category-breakdown {
-  position: relative;
+  display: grid;
+  align-content: center;
   min-width: 0;
   padding: var(--space-5);
 }
 
-.breakdown-heading h2 {
-  margin: 0 0 var(--space-3);
-  color: var(--color-ink);
+.breakdown-title {
+  margin-bottom: var(--space-4);
   font-size: 1rem;
+}
+
+.breakdown-bars {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.breakdown-row {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.breakdown-row__copy {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-caption);
   line-height: 1.25;
 }
 
-.breakdown-chart {
-  width: 100%;
-  transition: height 220ms ease;
+.breakdown-row__copy span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.breakdown-row__copy strong {
+  flex: 0 0 auto;
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown-track {
+  display: block;
+  height: var(--financial-chart-bar-height);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+}
+
+.breakdown-track i {
+  display: block;
+  min-width: 0.25rem;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--category-accent);
 }
 
 .empty-copy {
-  position: absolute;
-  inset: 3rem 0 0;
   display: grid;
+  min-height: 8rem;
   place-content: center;
   justify-items: center;
   gap: var(--space-2);
   color: var(--color-muted);
-  font-size: 0.82rem;
+  font-size: var(--font-size-caption);
 }
 
 .empty-copy .q-icon {
@@ -215,7 +142,12 @@ function escapeHtml(value) {
 
 @media (max-width: bp.$content-compact-max) {
   .category-breakdown {
-    padding: var(--space-4);
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .breakdown-title {
+    margin-bottom: var(--space-3);
   }
 }
 </style>

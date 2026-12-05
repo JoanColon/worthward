@@ -90,6 +90,7 @@ async function rebuildFinancialYear(
         assets: positionStartMonth(latest, 'assets', positionMonth),
         liabilities: positionStartMonth(latest, 'liabilities', positionMonth),
       },
+      expenseFromMonth: year < currentYear() ? '13' : year === currentYear() ? currentMonth() : '01',
       positionObservedMonth: positionMonth,
       workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     }

@@ -20,6 +20,15 @@
         />
       </section>
 
+      <section v-else-if="!expensesStore.setupCompleted" class="state">
+        <p>{{ t('expenses.redesign.setupRequired') }}</p>
+        <q-btn
+          color="primary"
+          no-caps
+          :to="expensesRoute"
+          :label="t('expenses.redesign.setupAction')"
+        />
+      </section>
       <template v-else>
         <ExpensesSectionNav :workspace-id="activeWorkspaceId" :active="tab">
           <template #header="{ openInfo }">
@@ -164,14 +173,12 @@ import {
   groupedExpenseTrackingCategories,
   reviewExpenseTrackingCategories,
 } from '@/config/expense-tracking-categories'
-import { resolveExpenseTrackingValue } from '@/domain/financial/expense-tracking'
 import {
   financialMonthForWorkspace,
   financialYearForWorkspace,
   isDemoWorkspaceId,
 } from '@/domain/access/demo-workspace'
 import { FINANCIAL_YEAR_TIME_ZONE } from '../../functions/shared/positions/annual-projection.js'
-import { normalizeNonNegativeMoneyOrNull } from '../../functions/shared/core/money.js'
 import { authUser } from '@/services/auth'
 import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
 import { useExpensesStore } from '@/stores/expenses-store'
@@ -213,50 +220,66 @@ const workspace = computed(
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map(({ id }) => id))
 const allExpenseItems = computed(() =>
-  expensesStore.enabledCategories
-    .flatMap((categoryId) => expensesStore.itemsForCategory(categoryId))
-    .filter(({ entryMode }) => entryMode !== 'simple'),
+  Object.keys(expensesStore.config?.categories || {}).flatMap((categoryId) =>
+    expensesStore.itemsForCategory(categoryId),
+  ),
 )
 const enabledCategories = computed(() => {
   const enabled = new Set(trackingStore.enabledSubcategories)
   return availableTrackingCategories.value.filter(({ id }) => enabled.has(id))
 })
 const availableTrackingCategories = computed(() => {
-  const usedSubcategories = new Set(allExpenseItems.value.map(({ subcategoryId }) => subcategoryId))
+  const usedSubcategories = new Set(
+    allExpenseItems.value.filter(isEligibleForNewEntry).map(({ subcategoryId }) => subcategoryId),
+  )
   return expenseTrackingCategories.filter(({ id }) => usedSubcategories.has(id))
 })
 const activeExpenseItems = computed(() =>
   allExpenseItems.value.filter(
-    ({ subcategoryId }) => subcategoryId === activeSubcategory.value?.id,
+    (item) =>
+      item.subcategoryId === activeSubcategory.value?.id &&
+      (editingItem.value ? item.id === editingItem.value.itemId : isEligibleForNewEntry(item)),
   ),
 )
 const activeTrackedItems = computed(() =>
-  activeSubcategory.value ? trackingStore.itemsFor(activeSubcategory.value.id) : [],
+  activeSubcategory.value ? trackingStore.itemsFor(itemIdsFor(activeSubcategory.value.id)) : [],
 )
 const activeTrackedTotal = computed(() =>
-  activeSubcategory.value ? trackingStore.totalFor(activeSubcategory.value.id) : 0,
+  activeSubcategory.value ? trackingStore.totalFor(itemIdsFor(activeSubcategory.value.id)) : 0,
 )
 const activeExpenseBreakdown = computed(() =>
-  activeExpenseItems.value.map((item) => ({
-    ...item,
-    trackedTotal: trackingStore.totalForItem(activeSubcategory.value?.id, item.id),
-  })),
+  allExpenseItems.value
+    .filter((item) => item.subcategoryId === activeSubcategory.value?.id)
+    .map((item) => ({
+      ...item,
+      trackedTotal: trackingStore.totalForItem(item.id),
+    })),
 )
 const reviewGroups = computed(() =>
   groupedExpenseTrackingCategories(
     reviewExpenseTrackingCategories(
       enabledCategories.value.map(({ id }) => id),
       trackingStore.month,
+      Object.fromEntries(allExpenseItems.value.map((item) => [item.id, item.subcategoryId])),
     ),
   ).map((group) => ({
     ...group,
-    subcategories: group.subcategories.map((subcategory) => ({
-      ...subcategory,
-      itemCount: trackingStore.itemsFor(subcategory.id).length,
-      trackedTotal: trackingStore.totalFor(subcategory.id),
-      modelValue: modelValue(subcategory),
-      decision: decisionFor(subcategory.id),
-    })),
+    subcategories: group.subcategories.flatMap((subcategory) =>
+      Object.entries(
+        financialYear.value?.months?.[period.value.slice(5, 7)]?.expenses?.categories?.[group.id]
+          ?.subcategories?.[subcategory.id]?.items || {},
+      ).map(([itemId, item]) => ({
+        ...subcategory,
+        id: itemId,
+        subcategoryId: subcategory.id,
+        itemName: item.itemName,
+        itemCount: trackingStore.itemsFor([itemId]).length,
+        trackedTotal: trackingStore.totalForItem(itemId),
+        modelValue: item.estimated,
+        decision: trackingStore.month?.reconciliation?.[itemId]?.decision || 'model',
+        status: trackingStore.month?.reconciliation?.[itemId]?.status || null,
+      })),
+    ),
   })),
 )
 const activeReviewGroup = computed(
@@ -265,7 +288,8 @@ const activeReviewGroup = computed(
 const hasDraftChanges = computed(() =>
   Boolean(
     activeReviewGroup.value?.subcategories.some(
-      (subcategory) => draftDecisionFor(subcategory) !== subcategory.decision,
+      (subcategory) =>
+        draftDecisionFor(subcategory) !== subcategory.decision || subcategory.status !== 'reviewed',
     ),
   ),
 )
@@ -276,13 +300,11 @@ const reviewModelTotal = computed(() =>
     0,
   ),
 )
-const monthlySpent = computed(() => Number(trackingStore.month?.total || 0))
+const monthlySpent = computed(() => trackingStore.total())
 const monthlyRemaining = computed(() => reviewModelTotal.value - monthlySpent.value)
-const canMutateActiveSubcategory = computed(
-  () => !readOnly.value && isTrackingEnabled(activeSubcategory.value?.id),
-)
+const canMutateActiveSubcategory = computed(() => !readOnly.value)
 const categoriesWithTrackedItems = computed(() =>
-  enabledCategories.value.filter(({ id }) => trackingStore.itemsFor(id).length),
+  enabledCategories.value.filter(({ id }) => trackingStore.itemsFor(itemIdsFor(id)).length),
 )
 const pageLoading = computed(() => preparing.value || trackingStore.loading)
 const expensesRoute = computed(() => ({
@@ -330,7 +352,7 @@ async function loadPage(force = false) {
     ])
     if (requestId !== loadRequestId) return
     await Promise.all(
-      expensesStore.enabledCategories.map((categoryId) =>
+      Object.keys(expensesStore.config?.categories || {}).map((categoryId) =>
         expensesStore.loadCategory(activeWorkspaceId.value, categoryId),
       ),
     )
@@ -348,15 +370,20 @@ function openAdd(subcategory) {
   entryDialog.value = true
 }
 
+function isEligibleForNewEntry(item) {
+  return (
+    item.entryMode === 'detailed' &&
+    item.archived !== true &&
+    item.isRemainingEstimate !== true &&
+    expensesStore.config?.categories?.[item.categoryId]?.enabled === true
+  )
+}
+
 function openEdit(item) {
   if (!canMutateActiveSubcategory.value) return
   editingItem.value = item
   reviewDialog.value = false
   entryDialog.value = true
-}
-
-function isTrackingEnabled(subcategoryId) {
-  return trackingStore.enabledSubcategories.includes(subcategoryId)
 }
 
 function openReviewGroup(group) {
@@ -370,7 +397,8 @@ function openReviewGroup(group) {
 }
 
 function openSubcategory(subcategory) {
-  activeSubcategory.value = subcategory
+  activeSubcategory.value =
+    expenseTrackingCategories.find(({ id }) => id === subcategory.subcategoryId) || subcategory
   editingItem.value = null
 }
 
@@ -383,15 +411,15 @@ function setDraftDecision(subcategory, decision) {
 }
 
 async function saveDraftDecisions() {
-  if (!activeReviewGroup.value || !hasDraftChanges.value || decisionSaving.value) return
+  if (readOnly.value || !activeReviewGroup.value || !hasDraftChanges.value || decisionSaving.value)
+    return
   const decisions = Object.fromEntries(
-    activeReviewGroup.value.subcategories
-      .filter((subcategory) => draftDecisionFor(subcategory) !== subcategory.decision)
-      .map((subcategory) => [subcategory.id, draftDecisionFor(subcategory)]),
+    activeReviewGroup.value.subcategories.map((item) => [item.id, draftDecisionFor(item)]),
   )
   decisionSaving.value = true
   try {
     await trackingStore.saveReconciliations(activeWorkspaceId.value, period.value, decisions)
+    await financialYearsStore.load(activeWorkspaceId.value, selectedYear.value, true)
     reviewDialog.value = false
     $q.notify({ type: 'positive', message: t('expenseTracker.sourcesUpdated'), position: 'top' })
   } catch {
@@ -449,53 +477,19 @@ async function deleteEntry() {
   }
 }
 
-function modelValue(subcategory) {
-  return resolvedValue(subcategory).model
-}
-
-function currentModelValue(subcategory) {
-  return (
-    normalizeNonNegativeMoneyOrNull(
-      financialYear.value?.months?.[period.value.slice(5, 7)]?.expenses?.categories?.[
-        subcategory.categoryId
-      ]?.subcategories?.[subcategory.id]?.estimated,
-    ) || 0
-  )
-}
-
-function decisionFor(subcategoryId) {
-  const subcategory = expenseTrackingCategories.find(({ id }) => id === subcategoryId)
-  return subcategory ? resolvedValue(subcategory).source : 'model'
-}
-
-function reconciliationFor(subcategoryId) {
-  return trackingStore.month?.reconciliation?.[subcategoryId] || null
-}
-
-function resolvedValue(subcategory) {
-  const decision = reconciliationFor(subcategory.id)?.decision
-  const hasActual =
-    trackingStore.itemsFor(subcategory.id).length > 0 ||
-    decision === 'tracked' ||
-    decision === 'combined'
-  return resolveExpenseTrackingValue(
-    currentModelValue(subcategory),
-    hasActual ? trackingStore.totalFor(subcategory.id) : null,
-    decision,
-  )
-}
-
 async function applyAllTracked() {
   if (decisionSaving.value) return
   decisionSaving.value = true
   try {
-    const subcategoryIds = categoriesWithTrackedItems.value.map(({ id }) => id)
-    await trackingStore.saveReconciliations(
-      activeWorkspaceId.value,
-      period.value,
-      subcategoryIds,
-      'tracked',
+    const decisions = Object.fromEntries(
+      categoriesWithTrackedItems.value.flatMap(({ id }) =>
+        itemIdsFor(id)
+          .filter((itemId) => trackingStore.totalForItem(itemId) > 0)
+          .map((itemId) => [itemId, 'tracked']),
+      ),
     )
+    await trackingStore.saveReconciliations(activeWorkspaceId.value, period.value, decisions)
+    await financialYearsStore.load(activeWorkspaceId.value, selectedYear.value, true)
     applyAllDialog.value = false
     $q.notify({ type: 'positive', message: t('expenseTracker.sourcesUpdated'), position: 'top' })
   } catch {
@@ -513,6 +507,7 @@ function requestApplyAllTracked() {
 async function persist(operation, notify = true) {
   try {
     await operation()
+    await financialYearsStore.load(activeWorkspaceId.value, selectedYear.value, true)
     if (notify) {
       $q.notify({ type: 'positive', message: t('expenseTracker.saved'), position: 'top' })
     }
@@ -535,6 +530,12 @@ function currentPeriod() {
   }).formatToParts(new Date())
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   return `${values.year}-${values.month}`
+}
+
+function itemIdsFor(subcategoryId) {
+  return allExpenseItems.value
+    .filter((item) => item.subcategoryId === subcategoryId)
+    .map(({ id }) => id)
 }
 </script>
 

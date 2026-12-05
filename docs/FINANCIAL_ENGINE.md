@@ -102,9 +102,17 @@ futura; un elemento manual no cambia hasta reanudarse explícitamente.
 Implementación: `functions/shared/expenses/reconciliation.js`,
 `src/domain/financial/expense-tracking.js` y servicios/stores de tracking.
 
-El tracking registra gasto observado por mes. La reconciliación compara el periodo registrado con
-el modelo y puede actualizar la estimación; no convierte automáticamente toda transacción en un
-nuevo gasto de modelo. Un pago relacionado con un gasto existente lo confirma, no lo duplica.
+El tracking registra gasto observado por mes y por ítem. Reconciliar selecciona `model`, `tracked` o
+`combined` para ese mes sin cambiar la estimación fuente o futura. Una única función
+`reconcileExpenseItems` calcula importes y ownership tanto en build como en `applyTrackingMonth`.
+Sin decisión se aplica modelo; tracked confirmado sin entradas aplica cero. Corregir registros
+mantiene la decisión, aplica el importe corregido y marca pending, incluso al borrar la última
+entrada. El callable escribe fuente y proyección atómicamente.
+
+Expenses de todos los meses anteriores al corriente se conserva como snapshot, aunque la posición
+no esté cerrada. La frontera de reconstrucción se calcula en servidor usando Europe/Madrid y no se
+persiste como periodo de actividad. Reconstruir un año previo existente conserva toda su sección de
+Expenses. Una corrección histórica de Tracker usa el estimado materializado de ese mes.
 
 Preserva por separado:
 

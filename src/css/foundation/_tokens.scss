@@ -2,36 +2,37 @@
   color-scheme: light;
 
   // Core surfaces and content
-  --color-page: #f5f7f9;
+  --color-page: #f4f6f8;
   --color-surface: #ffffff;
   --color-surface-soft: #f8fafb;
-  --color-surface-muted: #edf2f6;
+  --color-surface-muted: #edf1f5;
   --color-surface-raised: rgb(255 255 255 / 94%);
-  --color-ink: #0b1633;
-  --color-ink-soft: #334964;
-  --color-copy: #526987;
-  --color-muted: #63758d;
-  --color-line: #e3e9ef;
+  --color-ink: #172b40;
+  --color-ink-soft: #3d5268;
+  --color-copy: #52677c;
+  --color-muted: #607387;
+  --color-line: #e1e6eb;
   --color-line-strong: #d1dae3;
 
   // Brand and semantic colours
-  --color-primary: #0870d8;
-  --color-primary-dark: #0558ad;
-  --color-success: #16815f;
-  --color-success-dark: #0c6b4d;
-  --color-purple: #8754ed;
-  --color-danger: #c44750;
-  --color-danger-dark: #a63f46;
-  --color-warning: #e58b43;
-  --color-warning-dark: #a95b1b;
-  --color-blue-soft: #e7f2ff;
-  --color-green-soft: #e4f8f0;
-  --color-purple-soft: #f1e9ff;
-  --color-red-soft: #ffe8ea;
-  --color-warning-soft: #fff1df;
-  --color-chart-cash: #36cdb0;
-  --color-chart-investments: #8b4df4;
-  --color-chart-lifestyle: #ff9b73;
+  --color-primary: #345f8d;
+  --color-primary-dark: #284b73;
+  --color-success: #25866f;
+  --color-success-dark: #1d6d59;
+  --color-purple: #8271b8;
+  --color-purple-dark: #67549e;
+  --color-danger: #bb6268;
+  --color-danger-dark: #98464e;
+  --color-warning: #c18a32;
+  --color-warning-dark: #93651f;
+  --color-blue-soft: #e7edf4;
+  --color-green-soft: #e4f2ed;
+  --color-purple-soft: #f0ecf7;
+  --color-red-soft: #f7e9ea;
+  --color-warning-soft: #f8f0e1;
+  --color-chart-cash: #25866f;
+  --color-chart-investments: #345f8d;
+  --color-chart-lifestyle: #c18a32;
   --color-danger-on-dark: #ffb8ba;
 
   // Financial roles remain distinct from UI validation states.
@@ -42,10 +43,10 @@
   --color-financial-neutral: var(--color-primary);
 
   // Translucent states
-  --color-primary-border: rgb(8 112 216 / 35%);
-  --color-primary-focus: rgb(8 112 216 / 22%);
-  --color-primary-glow: rgb(8 112 216 / 12%);
-  --color-ink-border: rgb(82 105 135 / 18%);
+  --color-primary-border: rgb(52 95 141 / 35%);
+  --color-primary-focus: rgb(52 95 141 / 22%);
+  --color-primary-glow: rgb(52 95 141 / 12%);
+  --color-ink-border: rgb(82 103 124 / 18%);
   --color-inverse: #ffffff;
   --color-inverse-muted: rgb(255 255 255 / 72%);
   --color-inverse-line: rgb(255 255 255 / 20%);
@@ -56,19 +57,19 @@
   --font-family-display: Georgia, 'Times New Roman', serif;
   --font-weight-medium: 600;
   --font-weight-semibold: 650;
-  --font-weight-bold: 750;
+  --font-weight-bold: 700;
   --line-height-body: 1.55;
   // Semantic type roles. Components consume these instead of owning a scale.
   --font-size-page-title: clamp(1.75rem, calc(1.6rem + 0.55vw), 2.125rem);
-  --font-size-page-title-hero: clamp(2rem, calc(1.7rem + 1.35vw), 3rem);
+  --font-size-page-title-hero: clamp(2rem, calc(1.8rem + 1vw), 2.75rem);
   --font-size-page-subtitle: clamp(0.875rem, calc(0.84rem + 0.12vw), 0.9375rem);
   --font-size-section-title: clamp(1.25rem, calc(1.12rem + 0.45vw), 1.5rem);
   --font-size-section-label: 0.75rem;
-  --font-size-card-title: clamp(1rem, calc(0.94rem + 0.3vw), 1.25rem);
+  --font-size-card-title: clamp(1.0625rem, calc(1rem + 0.3vw), 1.25rem);
   --font-size-card-subtitle: clamp(0.8125rem, calc(0.78rem + 0.12vw), 0.875rem);
   --font-size-kpi-label: clamp(0.875rem, calc(0.82rem + 0.2vw), 1rem);
-  --font-size-kpi-value: clamp(2.75rem, calc(2.2rem + 2.4vw), 4.35rem);
-  --font-size-kpi-value-overview: clamp(2.5rem, calc(2.4rem + 0.4vw), 2.75rem);
+  --font-size-kpi-value: clamp(2.25rem, calc(2rem + 1.6vw), 3.75rem);
+  --font-size-kpi-value-overview: clamp(2rem, calc(1.9rem + 0.8vw), 2.75rem);
   --font-size-kpi-value-overview-secondary: clamp(1.25rem, calc(1.2rem + 0.25vw), 1.375rem);
   --font-size-kpi-value-secondary: clamp(1.5rem, calc(1.32rem + 0.75vw), 1.75rem);
   --font-size-kpi-supporting: clamp(0.8125rem, calc(0.78rem + 0.15vw), 0.95rem);
@@ -97,7 +98,7 @@
   --button-font-weight: 650;
   // Segmented selectors share geometry and state styling across features.
   --segmented-control-padding: 0.1875rem;
-  --segmented-control-radius: 999px;
+  --segmented-control-radius: 0.625rem;
   --segmented-option-min-width: 3.5rem;
   --segmented-option-height: 1.75rem;
   --segmented-option-padding: 0.25rem 0.65rem;
@@ -109,13 +110,14 @@
   // Financial charts use one bar weight per responsive composition.
   --financial-chart-bar-height: 0.6875rem;
   --financial-chart-bar-height-compact: 0.5625rem;
-  --radius-sm: 0.85rem;
-  --radius-md: 1.15rem;
-  --radius-lg: 1.35rem;
-  --radius-card: 1.5rem;
-  --shadow-card: 0 12px 38px rgb(34 55 78 / 7%);
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-card: 1rem;
+  --shadow-card: 0 0.25rem 1rem rgb(23 43 64 / 4%);
   --shadow-dialog: 0 24px 70px rgb(11 22 51 / 18%);
-  --shadow-control: 0 2px 10px rgb(24 43 68 / 10%);
+  --shadow-control: 0 1px 3px rgb(23 43 64 / 7%);
+  --shadow-control-selected: 0 1px 3px rgb(23 43 64 / 12%);
   // Layout widths: use one of these instead of page-specific values.
   --layout-width-standard: 72rem;
   --layout-width-wide: 80rem;
@@ -132,8 +134,8 @@
   --card-padding: clamp(1rem, 1.5vw, 1.5rem);
   --card-header-gap: clamp(0.75rem, 1.2vw, 1rem);
   --card-title-subtitle-gap: 0.25rem;
-  --financial-kpi-overview-height: 15.5rem;
-  --icon-size-card: clamp(2.65rem, 2.3rem + 1vw, 3.5rem);
+  --financial-kpi-overview-height: 17rem;
+  --icon-size-card: clamp(2.375rem, 2.2rem + 0.6vw, 3rem);
   --icon-size-kpi: clamp(2.7rem, 2.3rem + 1.3vw, 3.75rem);
   --icon-size-kpi-overview: clamp(2rem, calc(1.9rem + 0.35vw), 2.25rem);
   --touch-target-min: 2.75rem;
@@ -146,6 +148,6 @@
     --page-bottom-padding: calc(var(--mobile-nav-height) + 1rem + env(safe-area-inset-bottom));
     --page-section-gap: 0.75rem;
     --card-padding: 1rem;
-    --radius-card: var(--radius-md);
+    --radius-card: 1rem;
   }
 }

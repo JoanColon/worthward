@@ -7,21 +7,17 @@ import {
   endAt,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   setDoc,
   startAt,
   Timestamp,
 } from 'firebase/firestore'
-import { db } from '@/firebase/firebase'
+import { httpsCallable } from 'firebase/functions'
+import { db, functions } from '@/firebase/firebase'
 import { expenseTrackingCategoryIds } from '@/config/expense-tracking-categories'
 import {
-  addTrackedItem,
-  deleteTrackedItem,
   emptyExpenseTrackingMonth,
   normalizeTrackingMonth,
-  setTrackingDecision,
-  updateTrackedItem,
 } from '@/domain/financial/expense-tracking'
 import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import {
@@ -32,6 +28,8 @@ import { currentUserId } from '@/services/firebase/current-user'
 import { getModelConfig, modelConfigRef } from '@/services/firebase/model-config.service'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
+const mutateExpenseTracking = httpsCallable(functions, 'mutateExpenseTracking')
+
 function trackingRef(workspaceId, period) {
   return doc(db, 'workspaces', workspaceId, 'expenseTracking', period)
 }
@@ -39,9 +37,7 @@ function trackingRef(workspaceId, period) {
 export async function getExpenseTrackingMonth(workspaceId, period) {
   assertPeriod(period)
   const snapshot = await getDoc(trackingRef(workspaceId, period))
-  return snapshot.exists()
-    ? normalizeTrackingMonth(snapshot.data(), period)
-    : emptyExpenseTrackingMonth(period)
+  return snapshot.exists() ? normalizeTrackingMonth(snapshot.data()) : emptyExpenseTrackingMonth()
 }
 
 export async function getExpenseTrackingYear(workspaceId, year) {
@@ -62,15 +58,12 @@ export async function getExpenseTrackingYear(workspaceId, year) {
     ),
   )
   const savedMonths = new Map(
-    snapshot.docs.map((document) => [
-      document.id,
-      normalizeTrackingMonth(document.data(), document.id),
-    ]),
+    snapshot.docs.map((document) => [document.id, normalizeTrackingMonth(document.data())]),
   )
   return Object.fromEntries(
     periods.map((period) => [
       period.slice(5),
-      savedMonths.get(period) || emptyExpenseTrackingMonth(period),
+      savedMonths.get(period) || emptyExpenseTrackingMonth(),
     ]),
   )
 }
@@ -90,7 +83,7 @@ export async function saveExpenseTrackingPreferences(workspaceId, categoryIds) {
   await setDoc(
     modelConfigRef(workspaceId, 'expenseTracking'),
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       enabledSubcategories,
       updatedAt: serverTimestamp(),
       updatedBy: userId,
@@ -108,18 +101,9 @@ export async function createTrackedExpense(
   memberIds,
   expenseItems = [],
 ) {
-  const userId = currentUserId()
   assertSubcategory(subcategoryId)
-  const item = normalizeItem(
-    { ...input, id: doc(collection(db, 'workspaces', workspaceId, 'expenseTracking')).id },
-    memberIds,
-    period,
-    subcategoryId,
-    expenseItems,
-  )
-  return mutateMonth(workspaceId, period, userId, (month) =>
-    addTrackedItem(month, subcategoryId, item),
-  )
+  const item = normalizeItem(input, memberIds, period, subcategoryId, expenseItems)
+  return callMutation({ workspaceId, period, operation: 'createEntry', entry: item })
 }
 
 export async function updateTrackedExpense(
@@ -131,72 +115,41 @@ export async function updateTrackedExpense(
   memberIds,
   expenseItems = [],
 ) {
-  const userId = currentUserId()
   assertSubcategory(subcategoryId)
-  const changes = normalizeItem(
-    { ...input, id: itemId },
-    memberIds,
+  const changes = normalizeItem(input, memberIds, period, subcategoryId, expenseItems)
+  return callMutation({
+    workspaceId,
     period,
-    subcategoryId,
-    expenseItems,
-  )
-  return mutateMonth(workspaceId, period, userId, (month) =>
-    updateTrackedItem(month, subcategoryId, itemId, changes),
-  )
+    operation: 'updateEntry',
+    entryId: itemId,
+    entry: changes,
+  })
 }
 
 export async function removeTrackedExpense(workspaceId, period, subcategoryId, itemId) {
-  const userId = currentUserId()
   assertSubcategory(subcategoryId)
-  return mutateMonth(workspaceId, period, userId, (month) =>
-    deleteTrackedItem(month, subcategoryId, itemId),
-  )
+  return callMutation({ workspaceId, period, operation: 'deleteEntry', entryId: itemId })
 }
 
-export async function saveTrackingReconciliation(workspaceId, period, subcategoryId, decision) {
-  const userId = currentUserId()
-  assertSubcategory(subcategoryId)
-  return mutateMonth(workspaceId, period, userId, (month) =>
-    setTrackingDecision(month, subcategoryId, decision),
-  )
+export async function saveTrackingReconciliation(workspaceId, period, itemId, decision) {
+  return callMutation({
+    workspaceId,
+    period,
+    operation: 'setReconciliation',
+    decisions: { [itemId]: decision },
+  })
 }
 
-export async function saveTrackingReconciliations(
-  workspaceId,
-  period,
-  subcategoryIdsOrDecisions,
-  decision,
-) {
-  const userId = currentUserId()
-  const decisions = Array.isArray(subcategoryIdsOrDecisions)
-    ? Object.fromEntries(
-        subcategoryIdsOrDecisions.map((subcategoryId) => [subcategoryId, decision]),
-      )
-    : subcategoryIdsOrDecisions
-  const entries = Object.entries(decisions || {})
-  entries.forEach(([subcategoryId]) => assertSubcategory(subcategoryId))
-  return mutateMonth(workspaceId, period, userId, (month) =>
-    entries.reduce(
-      (next, [subcategoryId, selectedDecision]) =>
-        setTrackingDecision(next, subcategoryId, selectedDecision),
-      month,
-    ),
-  )
+export async function saveTrackingReconciliations(workspaceId, period, decisions) {
+  return callMutation({ workspaceId, period, operation: 'setReconciliation', decisions })
 }
 
-async function mutateMonth(workspaceId, period, userId, mutation) {
+async function callMutation(payload) {
+  const { workspaceId, period } = payload
   assertMutableWorkspaceId(workspaceId)
   assertPeriod(period)
-  const documentRef = trackingRef(workspaceId, period)
-  return runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(documentRef)
-    const current = snapshot.exists()
-      ? normalizeTrackingMonth(snapshot.data(), period)
-      : emptyExpenseTrackingMonth(period)
-    const next = mutation(current)
-    transaction.set(documentRef, { ...next, updatedAt: serverTimestamp(), updatedBy: userId })
-    return next
-  })
+  await mutateExpenseTracking(payload)
+  return getExpenseTrackingMonth(workspaceId, period)
 }
 
 function normalizeItem(input, memberIds, period, subcategoryId, expenseItems) {
@@ -211,36 +164,27 @@ function normalizeItem(input, memberIds, period, subcategoryId, expenseItems) {
     throw new Error('A valid item from the selected subcategory is required')
   }
   return {
-    id: input.id,
     itemId,
     amount,
-    date: dateTimestamp(input.date, period),
+    date: calendarDate(input.date, period),
     notes: String(input.notes || '').trim(),
     ownership: cloneOwnershipAllocation(input.ownership),
   }
 }
 
-function dateTimestamp(value, period) {
-  if (value instanceof Timestamp) {
-    const date = value.toDate()
-    const timestampPeriod = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-    if (timestampPeriod !== period) {
-      throw new Error('A valid date inside the selected month is required')
-    }
-    return value
-  }
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''))
-  if (!match) throw new Error('A valid date is required')
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)
-  const normalized = [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-')
-  if (Number.isNaN(date.getTime()) || normalized !== value || !normalized.startsWith(period)) {
+function calendarDate(value, period) {
+  const text =
+    value instanceof Timestamp ? value.toDate().toISOString().slice(0, 10) : String(value || '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error('A valid date is required')
+  const date = new Date(`${text}T12:00:00.000Z`)
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== text ||
+    text.slice(0, 7) !== period
+  ) {
     throw new Error('A valid date inside the selected month is required')
   }
-  return Timestamp.fromDate(date)
+  return text
 }
 
 function normalizeEnabledCategories(categoryIds) {

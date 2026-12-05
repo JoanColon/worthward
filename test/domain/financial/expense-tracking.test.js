@@ -10,248 +10,136 @@ import {
   deleteTrackedItem,
   emptyExpenseTrackingMonth,
   normalizeTrackingMonth,
-  resolveExpenseTrackingValue,
-  setTrackingDecision,
+  setItemTrackingDecision,
+  trackingTotal,
   updateTrackedItem,
 } from '../../../src/domain/financial/expense-tracking'
 
-const item = (id, amount) => ({ id, amount, notes: '', ownership: { mode: 'single', shares: [] } })
+const entry = (id, itemId, amount) => ({
+  id,
+  itemId,
+  amount,
+  notes: '',
+  ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] },
+})
 
-describe('expense tracking month', () => {
+describe('canonical expense tracking month', () => {
   it('makes every configured expense suggestion available for tracking', () => {
-    const suggestionIds = expenseCategories.flatMap(({ suggestions }) =>
-      suggestions.map(({ id }) => id),
+    expect(expenseTrackingCategoryIds).toEqual(
+      expenseCategories.flatMap(({ suggestions }) => suggestions.map(({ id }) => id)),
     )
-
-    expect(expenseTrackingCategoryIds).toEqual(suggestionIds)
-  })
-
-  it('provides model defaults for every trackable subcategory', () => {
     expect(expenseTrackingCategories).toHaveLength(expenseTrackingCategoryIds.length)
-    expect(
-      expenseTrackingCategories.every(
-        ({ defaults }) => defaults.frequency && defaults.variability && defaults.recurrence,
-      ),
-    ).toBe(true)
   })
 
-  it('adds Other as the final subcategory of every expense category without duplicating it', () => {
+  it('keeps one category-specific Other suggestion at the end of each category', () => {
     for (const category of expenseCategories) {
-      const otherSuggestions = category.suggestions.filter(
+      const other = category.suggestions.filter(
         ({ nameKey }) => nameKey === 'expenses.suggestions.other',
       )
-
-      expect(otherSuggestions).toHaveLength(1)
-      expect(category.suggestions.at(-1)).toEqual(otherSuggestions[0])
-      expect(otherSuggestions[0].id).toBe(
-        category.id === 'other' ? 'other' : `${category.id}_other`,
-      )
+      expect(other).toHaveLength(1)
+      expect(category.suggestions.at(-1)).toEqual(other[0])
     }
   })
 
-  it('uses the shared Other label for category-specific tracking subcategories', () => {
-    expect(
-      expenseTrackingCategories
-        .filter(({ id }) => id.endsWith('_other'))
-        .every(({ nameKey }) => nameKey === 'expenses.suggestions.other'),
-    ).toBe(true)
-  })
-
-  it('exposes the additional expense subcategories to the tracker', () => {
-    expect(
-      expenseTrackingCategories
-        .filter(({ id }) =>
-          [
-            'cleaning',
-            'coffee_snacks',
-            'taxi_ride_sharing',
-            'subscriptions',
-            'pets',
-            'babysitter',
-          ].includes(id),
-        )
-        .map(({ id, categoryId }) => ({ id, categoryId })),
-    ).toEqual([
-      { id: 'cleaning', categoryId: 'housing' },
-      { id: 'taxi_ride_sharing', categoryId: 'transportation' },
-      { id: 'coffee_snacks', categoryId: 'food' },
-      { id: 'subscriptions', categoryId: 'personal' },
-      { id: 'pets', categoryId: 'personal' },
-      { id: 'babysitter', categoryId: 'education_childcare' },
-    ])
-  })
-
-  it('keeps stored historical categories visible after they leave the current model', () => {
-    const categories = reviewExpenseTrackingCategories(['groceries'], {
-      categories: {
-        health_insurance: { items: [item('historical', 80)] },
-      },
+  it('creates only the canonical persisted fields', () => {
+    expect(emptyExpenseTrackingMonth()).toEqual({
+      schemaVersion: 2,
+      entries: [],
+      reconciliation: {},
     })
-
-    expect(categories.map(({ id }) => id)).toEqual(['groceries', 'health_insurance'])
   })
 
-  it('keeps an archived explicit tracked zero visible without entries', () => {
-    const categories = reviewExpenseTrackingCategories([], {
-      reconciliation: {
-        health_insurance: { decision: 'tracked' },
+  it('adds, edits and deletes flat entries while deriving totals', () => {
+    let month = addTrackedItem(emptyExpenseTrackingMonth(), entry('a', 'groceries', 10.2))
+    month = addTrackedItem(month, entry('b', 'coffee', 4.35))
+    month = updateTrackedItem(month, 'a', { amount: 7.25 })
+    expect(trackingTotal(month.entries)).toBe(11.6)
+    month = deleteTrackedItem(month, 'b')
+    expect(month.entries).toEqual([expect.objectContaining({ id: 'a', amount: 7.25 })])
+  })
+
+  it('stores model, tracked and combined as explicit reviewed item decisions', () => {
+    let month = emptyExpenseTrackingMonth()
+    for (const decision of ['model', 'tracked', 'combined']) {
+      month = setItemTrackingDecision(month, decision, decision, {
+        reviewedAt: 'timestamp',
+        reviewedBy: 'member-a',
+      })
+    }
+    expect(month.reconciliation).toEqual({
+      model: {
+        decision: 'model',
+        status: 'reviewed',
+        reviewedAt: 'timestamp',
+        reviewedBy: 'member-a',
       },
+      tracked: expect.objectContaining({ decision: 'tracked', status: 'reviewed' }),
+      combined: expect.objectContaining({ decision: 'combined', status: 'reviewed' }),
     })
-
-    expect(categories.map(({ id }) => id)).toEqual(['health_insurance'])
   })
 
-  it('adds items and keeps category and month totals synchronized', () => {
-    let month = emptyExpenseTrackingMonth('2026-10')
-    month = addTrackedItem(month, 'groceries', item('a', 10.2))
-    month = addTrackedItem(month, 'groceries', item('b', 4.35))
-    month = addTrackedItem(month, 'entertainment', item('c', 12))
-
-    expect(month.categories.groceries.total).toBe(14.55)
-    expect(month.categories.entertainment.total).toBe(12)
-    expect(month.total).toBe(26.55)
+  it('keeps the previous decision and marks it pending after add, edit and delete', () => {
+    let month = setItemTrackingDecision(emptyExpenseTrackingMonth(), 'groceries', 'tracked')
+    month = addTrackedItem(month, entry('a', 'groceries', 10))
+    expect(month.reconciliation.groceries).toMatchObject({ decision: 'tracked', status: 'pending' })
+    month = setItemTrackingDecision(month, 'groceries', 'combined')
+    month = updateTrackedItem(month, 'a', { amount: 12 })
+    expect(month.reconciliation.groceries).toMatchObject({
+      decision: 'combined',
+      status: 'pending',
+    })
+    month = setItemTrackingDecision(month, 'groceries', 'model')
+    month = deleteTrackedItem(month, 'a')
+    expect(month.reconciliation.groceries).toMatchObject({ decision: 'model', status: 'pending' })
   })
 
-  it('recalculates totals when an item is edited', () => {
-    const initial = addTrackedItem(
-      addTrackedItem(emptyExpenseTrackingMonth('2026-10'), 'groceries', item('a', 10)),
-      'groceries',
-      item('b', 5),
+  it('does not allow a historical entry to change item identity', () => {
+    const month = addTrackedItem(emptyExpenseTrackingMonth(), entry('a', 'groceries', 10))
+    expect(() => updateTrackedItem(month, 'a', { itemId: 'restaurants' })).toThrow(
+      'cannot change its item',
     )
-    const updated = updateTrackedItem(initial, 'groceries', 'a', { amount: 7.25 })
-
-    expect(updated.categories.groceries.total).toBe(12.25)
-    expect(updated.total).toBe(12.25)
-    expect(updated.categories.groceries.items.find(({ id }) => id === 'a').amount).toBe(7.25)
   })
 
-  it('removes empty categories and updates the month total', () => {
-    const initial = addTrackedItem(
-      addTrackedItem(emptyExpenseTrackingMonth('2026-10'), 'groceries', item('a', 10)),
-      'entertainment',
-      item('b', 8),
+  it('rejects missing entries and unsupported schemas', () => {
+    expect(() => updateTrackedItem(emptyExpenseTrackingMonth(), 'missing', {})).toThrow()
+    expect(() => deleteTrackedItem(emptyExpenseTrackingMonth(), 'missing')).toThrow()
+    expect(() => normalizeTrackingMonth({ schemaVersion: 1 })).toThrow(
+      'Unsupported expense tracking schema',
     )
-    const withoutGroceries = deleteTrackedItem(initial, 'groceries', 'a')
-
-    expect(withoutGroceries.categories.groceries).toBeUndefined()
-    expect(withoutGroceries.total).toBe(8)
   })
 
-  it('repairs stale stored totals when a month is loaded', () => {
-    const normalized = normalizeTrackingMonth(
+  it('normalizes only canonical reconciliation state', () => {
+    expect(
+      normalizeTrackingMonth({
+        schemaVersion: 2,
+        entries: [],
+        reconciliation: { groceries: { decision: 'tracked', status: 'reviewed' } },
+      }),
+    ).toEqual({
+      schemaVersion: 2,
+      entries: [],
+      reconciliation: { groceries: { decision: 'tracked', status: 'reviewed' } },
+    })
+    expect(() =>
+      normalizeTrackingMonth({
+        schemaVersion: 2,
+        entries: [],
+        reconciliation: { groceries: { decision: 'tracked' } },
+      }),
+    ).toThrow('review status')
+  })
+
+  it('keeps historical categories visible by resolving entry and decision item IDs', () => {
+    const categories = reviewExpenseTrackingCategories(
+      ['groceries'],
       {
-        year: 2026,
-        month: 10,
-        total: 999,
-        categories: { groceries: { total: 999, items: [item('a', 2.5), item('b', 3)] } },
-      },
-      '2026-10',
-    )
-
-    expect(normalized.categories.groceries.total).toBe(5.5)
-    expect(normalized.total).toBe(5.5)
-  })
-
-  it('normalizes tracked decisions without model snapshots', () => {
-    const month = normalizeTrackingMonth(
-      {
-        categories: { groceries: { items: [item('a', 450)] } },
+        entries: [entry('a', 'insurance-item', 80)],
         reconciliation: {
-          groceries: { decision: 'tracked', modelTotal: 500 },
-          electricity: { decision: 'combined' },
-          invalid: { decision: 'model', modelTotal: 20 },
+          'archived-item': { decision: 'tracked', status: 'reviewed' },
         },
       },
-      '2026-10',
+      { 'insurance-item': 'health_insurance', 'archived-item': 'health_insurance' },
     )
-
-    expect(month.reconciliation).toEqual({
-      groceries: { decision: 'tracked' },
-      electricity: { decision: 'combined' },
-    })
-  })
-
-  it('sets and clears a decision without changing tracked totals', () => {
-    const initial = addTrackedItem(
-      emptyExpenseTrackingMonth('2026-10'),
-      'groceries',
-      item('a', 450),
-    )
-    const tracked = setTrackingDecision(initial, 'groceries', 'tracked')
-    const restored = setTrackingDecision(tracked, 'groceries', 'model')
-
-    expect(tracked.reconciliation.groceries).toEqual({ decision: 'tracked' })
-    expect(tracked.total).toBe(450)
-    expect(restored.reconciliation).toEqual({})
-    expect(restored.total).toBe(450)
-  })
-
-  it('allows an explicit tracked actual of zero', () => {
-    const tracked = setTrackingDecision(
-      emptyExpenseTrackingMonth('2026-10'),
-      'groceries',
-      'tracked',
-    )
-
-    expect(tracked.reconciliation.groceries).toEqual({ decision: 'tracked' })
-    expect(normalizeTrackingMonth(tracked, '2026-10').reconciliation.groceries).toEqual({
-      decision: 'tracked',
-    })
-  })
-
-  it('stores a combined decision', () => {
-    const combined = setTrackingDecision(
-      emptyExpenseTrackingMonth('2026-10'),
-      'groceries',
-      'combined',
-    )
-
-    expect(combined.reconciliation.groceries).toEqual({ decision: 'combined' })
-    expect(normalizeTrackingMonth(combined, '2026-10').reconciliation.groceries).toEqual({
-      decision: 'combined',
-    })
-  })
-
-  it('rejects edits and deletes for missing items', () => {
-    const month = emptyExpenseTrackingMonth('2026-10')
-    expect(() => updateTrackedItem(month, 'groceries', 'missing', { amount: 1 })).toThrow()
-    expect(() => deleteTrackedItem(month, 'groceries', 'missing')).toThrow()
-  })
-
-  it('clears a tracked decision when its last entry is deleted', () => {
-    const initial = setTrackingDecision(
-      addTrackedItem(emptyExpenseTrackingMonth('2026-10'), 'groceries', item('a', 10)),
-      'groceries',
-      'tracked',
-    )
-
-    expect(deleteTrackedItem(initial, 'groceries', 'a').reconciliation).toEqual({})
-  })
-
-  it('resolves effective values from the monthly decision', () => {
-    expect(resolveExpenseTrackingValue(500, 472, 'tracked')).toEqual({
-      model: 500,
-      actual: 472,
-      effective: 472,
-      source: 'tracked',
-    })
-    expect(resolveExpenseTrackingValue(600, 472, 'model')).toEqual({
-      model: 600,
-      actual: 472,
-      effective: 600,
-      source: 'model',
-    })
-    expect(resolveExpenseTrackingValue(600, 472, 'combined')).toEqual({
-      model: 600,
-      actual: 472,
-      effective: 1072,
-      source: 'combined',
-    })
-    expect(resolveExpenseTrackingValue(600, null, 'tracked')).toEqual({
-      model: 600,
-      actual: null,
-      effective: 600,
-      source: 'model',
-    })
+    expect(categories.map(({ id }) => id)).toEqual(['groceries', 'health_insurance'])
   })
 })

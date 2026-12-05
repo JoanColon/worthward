@@ -67,20 +67,20 @@ usen una fecha de suspensión autoritativa sin escribir masivamente cada modelo.
 
 ### Proyección anual
 
-`ensureFinancialYear` crea o asegura únicamente el año actual. Triggers reconstruyen secciones
-afectadas por configuración y tracking. El schedule mensual cierra posiciones observadas. Los
-clientes solo leen `financialYears`.
+`ensureFinancialYear` crea o asegura únicamente el año actual. El trigger de configuración reconstruye
+las secciones afectadas. `mutateExpenseTracking` actualiza fuente mensual y proyección en una
+transacción, usando el mismo reconciliador puro que el builder anual; ya no hay trigger de Tracker.
+El schedule mensual cierra posiciones observadas. Los clientes solo leen `financialYears`.
 
 ### Escrituras directas controladas por Rules
 
-- `expenseTracking`: miembros de un workspace activo;
 - `modelConfig/whatIf`: miembros, incluido Free;
 - `modelConfig/whatIfStrategies`: miembros con entitlement Pro vigente;
 - `achievements` y `milestoneTracking`: miembros de un workspace activo;
 - preferencias del usuario: exclusivamente el propio usuario y campos permitidos.
 
-Las escrituras directas validan IDs y envelopes en Rules. Los triggers siguen normalizando sus
-entradas defensivamente porque datos legacy o escrituras Admin pueden no haber pasado por Rules.
+Las escrituras directas validan IDs y envelopes en Rules. Los documentos de Tracker son
+server-owned y solo admiten el contrato canónico v2.
 
 El cierre mensual procesa workspaces con concurrencia acotada, registra progreso y fallos por
 workspace e intenta sincronizar portfolios sin convertir Google Sheets en requisito del cierre. Los

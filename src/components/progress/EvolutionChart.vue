@@ -131,7 +131,7 @@ function bridgeOptions() {
     const next = running + item.value
     bases.push(Math.min(running, next))
     values.push(Math.abs(item.value))
-    colors.push(item.value >= 0 ? CHART_COLORS.success : '#c44750')
+    colors.push(item.value >= 0 ? CHART_COLORS.success : CHART_COLORS.danger)
     running = next
   }
   bases.push(0)

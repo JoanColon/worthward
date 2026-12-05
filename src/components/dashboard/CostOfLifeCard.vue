@@ -2,7 +2,6 @@
   <DashboardCard
     class="cost-card"
     :title="t('dashboard.costOfLife.title')"
-    :subtitle="t('dashboard.costOfLife.subtitle')"
     icon="account_balance_wallet"
     icon-tone="blue"
   >
@@ -12,51 +11,60 @@
         class="period-switch desktop-period-switch"
         :aria-label="t('dashboard.costOfLife.period')"
         :options="periodOptions"
-        variant="compact"
-        :size="$q.screen.lt.sm ? 'small' : 'default'"
+        variant="light"
+        size="default"
       />
     </template>
 
-    <template #default>
-      <AppPeriodSwitch
-        v-model="period"
-        class="period-switch body-period-switch"
-        :aria-label="t('dashboard.costOfLife.period')"
-        :options="periodOptions"
-        variant="compact"
-        :size="$q.screen.lt.sm ? 'small' : 'default'"
-      />
+    <AppPeriodSwitch
+      v-model="period"
+      class="period-switch body-period-switch"
+      :aria-label="t('dashboard.costOfLife.period')"
+      :options="periodOptions"
+      variant="light"
+      size="default"
+    />
 
-      <div class="cost-equation">
-        <button type="button" class="equation-card income" @click="emit('open-income')">
-          <div class="equation-icon"><q-icon name="payments" /></div>
-          <strong>{{ formatCurrency(values.income) }}</strong>
-          <span>{{ t('dashboard.costOfLife.income') }}</span>
-          <small>{{ periodLabel }}</small>
-        </button>
+    <div class="cost-equation">
+      <button type="button" class="equation-kpi income" @click="emit('open-income')">
+        <svg class="equation-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <strong>{{ formatCurrency(values.income) }}</strong>
+        <span>{{ t('dashboard.costOfLife.income') }}</span>
+      </button>
 
-        <div
-          class="equation-card costs"
-          role="button"
-          tabindex="0"
-          @click="emit('open-expenses')"
-          @keydown.enter.self="emit('open-expenses')"
-          @keydown.space.self.prevent="emit('open-expenses')"
-        >
-          <div class="equation-icon"><q-icon name="credit_card" /></div>
-          <strong>{{ formatCurrency(values.cost) }}</strong>
-          <span>{{ t('dashboard.costOfLife.lifeCosts') }}</span>
-          <small>{{ periodLabel }}</small>
-        </div>
+      <button type="button" class="equation-kpi costs" @click="emit('open-expenses')">
+        <svg class="equation-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="M2 9h20M5 15h5" />
+        </svg>
+        <strong>{{ formatCurrency(values.cost) }}</strong>
+        <span>{{ t('dashboard.costOfLife.lifeCosts') }}</span>
+      </button>
 
-        <div class="equation-card available">
-          <div class="equation-icon"><q-icon name="savings" /></div>
-          <strong>{{ formatCurrency(values.savingsCapacity) }}</strong>
-          <span>{{ t('dashboard.costOfLife.savingsCapacity') }}</span>
-          <small>{{ periodLabel }}</small>
-        </div>
+      <div class="equation-kpi available">
+        <svg class="equation-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 9c2-5 12-5 14 0l3 1v6h-3l-1 4h-3v-3H9v3H6l-1-4H2v-5zM10 7h5" />
+        </svg>
+        <strong :class="{ 'app-tone-negative': values.savingsCapacity < 0 }">
+          {{ formatCurrency(values.savingsCapacity) }}
+        </strong>
+        <span>{{ t('dashboard.costOfLife.savingsCapacity') }}</span>
       </div>
-    </template>
+    </div>
+
+    <div class="cash-flow-composition">
+      <div class="cash-flow-bar" role="img" :aria-label="`${spentLabel}. ${savingsLabel}`">
+        <i class="cash-flow-bar__cost" :style="{ width: `${barCostPercentage}%` }" />
+        <i class="cash-flow-bar__savings" :style="{ width: `${barSavingsPercentage}%` }" />
+      </div>
+      <div class="cash-flow-legend">
+        <span>{{ spentLabel }}</span>
+        <span>{{ savingsLabel }}</span>
+      </div>
+    </div>
   </DashboardCard>
 </template>
 
@@ -70,7 +78,7 @@ import { formatCurrency } from '@/utils/formatters'
 
 const props = defineProps({ data: { type: Object, required: true } })
 const emit = defineEmits(['open-expenses', 'open-income'])
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const $q = useQuasar()
 const period = ref($q.screen.lt.md ? 'monthly' : 'annual')
 const periodOptions = computed(() => [
@@ -78,27 +86,37 @@ const periodOptions = computed(() => [
   { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
 ])
 
-const values = computed(() => {
-  if (period.value === 'monthly') {
-    return {
-      income: props.data.monthlyIncome,
-      cost: props.data.monthlyCost,
-      savingsCapacity: props.data.monthlySavingsCapacity,
-    }
-  }
-
-  return {
-    income: props.data.income,
-    cost: props.data.annualCost,
-    savingsCapacity: props.data.savingsCapacity,
-  }
-})
-
-const periodLabel = computed(() =>
-  period.value === 'annual'
-    ? t('dashboard.costOfLife.perYear')
-    : t('dashboard.costOfLife.perMonth'),
+const values = computed(() =>
+  period.value === 'monthly'
+    ? {
+        income: props.data.monthlyIncome,
+        cost: props.data.monthlyCost,
+        savingsCapacity: props.data.monthlySavingsCapacity,
+      }
+    : {
+        income: props.data.income,
+        cost: props.data.annualCost,
+        savingsCapacity: props.data.savingsCapacity,
+      },
 )
+const costPercentage = computed(() => Number(props.data.costRatio) || 0)
+const savingsPercentage = computed(() => Number(props.data.savingsRate) || 0)
+const barCostPercentage = computed(() => Math.min(100, Math.max(0, costPercentage.value)))
+const barSavingsPercentage = computed(() =>
+  values.value.income > 0 ? Math.min(100, Math.max(0, savingsPercentage.value)) : 0,
+)
+const spentLabel = computed(() =>
+  t('dashboard.costOfLife.spent', { percentage: formatPercentage(costPercentage.value) }),
+)
+const savingsLabel = computed(() =>
+  t('dashboard.costOfLife.savingsRateValue', {
+    percentage: formatPercentage(savingsPercentage.value),
+  }),
+)
+
+function formatPercentage(value) {
+  return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value)
+}
 </script>
 
 <style lang="scss">
@@ -110,7 +128,17 @@ const periodLabel = computed(() =>
   .period-switch {
     position: static;
     width: 100%;
-    margin: -0.25rem 0 1rem;
+    margin: 0 0 var(--space-4);
+  }
+
+  .period-switch button {
+    min-height: 2rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+
+  .period-switch button.selected {
+    font-weight: var(--font-weight-bold);
   }
 
   .desktop-period-switch {
@@ -120,101 +148,124 @@ const periodLabel = computed(() =>
   .cost-equation {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: center;
-    gap: 0.7rem;
+    align-items: stretch;
   }
 
-  .equation-card {
-    display: grid;
-    justify-items: center;
+  .equation-kpi {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     min-width: 0;
-    min-height: 9.75rem;
-    padding: 1rem 0.65rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
+    min-height: 0;
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--color-ink);
     text-align: center;
   }
 
-  button.equation-card {
+  .equation-kpi + .equation-kpi {
+    border-left: 1px solid var(--color-line);
+  }
+
+  button.equation-kpi {
     cursor: pointer;
   }
 
-  button.equation-card:hover {
-    border-color: var(--color-ink-border);
-  }
-
-  button.equation-card:focus-visible {
+  button.equation-kpi:focus-visible {
     @include focus-ring;
-  }
-
-  .equation-card.income {
-    background: linear-gradient(145deg, #eefbf6, #e5f8f0);
-  }
-
-  .equation-card.costs {
-    position: relative;
-    background: linear-gradient(145deg, #fff4f4, #ffeded);
-    cursor: pointer;
-  }
-
-  .equation-card.costs:hover {
-    border-color: var(--color-ink-border);
-  }
-
-  .equation-card.costs:focus-visible {
-    @include focus-ring;
-  }
-
-  .equation-card.available {
-    background: linear-gradient(145deg, #f2f8ff, #eaf4ff);
   }
 
   .equation-icon {
-    display: grid;
-    place-items: center;
-    width: 3rem;
-    height: 3rem;
-    margin-bottom: 0.55rem;
-    border-radius: 50%;
-    font-size: 1.45rem;
+    flex: 0 0 1.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-bottom: var(--space-2);
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
   }
 
   .income .equation-icon {
-    background: #d6f5e8;
-    color: var(--color-success-dark);
+    color: var(--color-success);
   }
 
   .costs .equation-icon {
-    background: #ffdfe0;
     color: var(--color-danger);
   }
 
   .available .equation-icon {
-    background: #dcecff;
     color: var(--color-primary);
   }
 
-  .equation-card strong {
-    overflow: hidden;
+  .equation-kpi strong {
     max-width: 100%;
-    font-size: clamp(1.35rem, 2.35vw, 2.1rem);
-    line-height: 1.05;
-    letter-spacing: -0.045em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--color-ink);
+    font-size: 1.4375rem;
+    line-height: 1;
+    letter-spacing: -0.04375rem;
+    overflow-wrap: anywhere;
   }
 
-  .equation-card span {
-    margin-top: 0.35rem;
+  .equation-kpi strong.app-tone-negative {
+    color: var(--color-danger-dark);
+  }
+
+  .equation-kpi span {
+    max-width: 8rem;
+    min-height: 2rem;
+    margin-top: var(--space-1);
     color: var(--color-copy);
-    font-size: 1rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
   }
 
-  .equation-card small {
-    margin-top: 0.15rem;
-    color: var(--color-muted);
-    font-size: 0.75rem;
+  .cash-flow-composition {
+    margin-top: var(--space-3);
+  }
+
+  .cash-flow-bar {
+    display: flex;
+    height: 0.625rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-surface-muted);
+  }
+
+  .cash-flow-bar i {
+    display: block;
+    min-width: 0;
+  }
+
+  .cash-flow-bar__cost {
+    flex: 0 0 auto;
+    background: var(--color-danger);
+  }
+
+  .cash-flow-bar__savings {
+    flex: 0 0 auto;
+    border-left: 2px solid var(--color-surface);
+    background: var(--color-primary);
+  }
+
+  .cash-flow-legend {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+    font-size: var(--font-size-caption);
+  }
+
+  .cash-flow-legend span:first-child {
+    color: var(--color-danger-dark);
+  }
+
+  .cash-flow-legend span:last-child {
+    color: var(--color-primary-dark);
+    text-align: right;
   }
 
   @media (min-width: 1024px) {
@@ -230,177 +281,23 @@ const periodLabel = computed(() =>
     .body-period-switch {
       display: none;
     }
-
-    .cost-equation {
-      flex: 1;
-      min-height: 0;
-      gap: 0.55rem;
-    }
-
-    .equation-card {
-      align-content: center;
-      height: auto;
-      min-height: 9.75rem;
-      padding: 0.35rem 0.45rem 1.25rem;
-    }
-
-    .equation-icon {
-      width: 3.75rem;
-      height: 3.75rem;
-      margin-bottom: 0.7rem;
-      font-size: 1.7rem;
-    }
-
-    .equation-card strong {
-      font-size: clamp(1.9rem, 3vw, 2.55rem);
-    }
-
-    .equation-card span {
-      margin-top: 0.35rem;
-      font-size: 0.95rem;
-    }
-
-    .equation-card small {
-      margin-top: 0.2rem;
-      font-size: 0.76rem;
-    }
   }
 
   @media (max-width: 599px) {
     .app-card__header {
-      align-items: flex-start;
-      flex-wrap: nowrap;
-      margin-bottom: 0.8rem;
-    }
-
-    .app-card__heading {
-      flex: 1 1 auto;
-      gap: 0.55rem;
-      min-width: 0;
-    }
-
-    .app-card__actions {
-      flex: 0 0 auto;
+      margin-bottom: var(--space-4);
     }
 
     .desktop-period-switch {
-      display: flex;
-      width: auto;
-      min-width: 0;
-      margin: 0;
-    }
-
-    .body-period-switch {
       display: none;
     }
 
-    .app-card__icon {
-      flex-basis: 2.35rem;
-      width: 2.35rem;
-      height: 2.35rem;
+    .body-period-switch {
+      display: flex;
     }
 
-    .app-card__header h2 {
-      font-size: 0.88rem;
-      letter-spacing: -0.025em;
-      white-space: nowrap;
-    }
-
-    .app-card__header p {
-      font-size: 0.68rem;
-    }
-
-    .equation-card {
-      min-height: 7.2rem;
-      padding: 0.65rem 0.25rem;
-    }
-
-    .equation-icon {
-      width: 2.8rem;
-      height: 2.8rem;
-      margin-bottom: 0.3rem;
-      font-size: 1.3rem;
-    }
-
-    .equation-card strong {
-      font-size: clamp(1.15rem, 5vw, 1.5rem);
-    }
-
-    .equation-card span {
-      margin-top: 0.25rem;
-      font-size: 0.68rem;
-      line-height: 1.1;
-    }
-
-    .equation-card small {
-      margin-top: 0.25rem;
-      font-size: 0.6rem;
-    }
-  }
-
-  @media (min-width: 600px) {
-    @container (max-width: 34rem) {
-      .desktop-period-switch {
-        display: none;
-      }
-
-      .body-period-switch {
-        display: flex;
-      }
-
-      .equation-card {
-        height: auto;
-        min-height: 9.75rem;
-        padding: 1rem 0.45rem;
-      }
-
-      .equation-icon {
-        width: 3rem;
-        height: 3rem;
-        font-size: 1.45rem;
-      }
-
-      .equation-card strong {
-        font-size: clamp(1.35rem, 7cqi, 2rem);
-      }
-    }
-
-    @container (max-width: 30rem) {
-      .cost-equation {
-        grid-template-columns: 1fr;
-      }
-
-      .equation-card {
-        grid-template-columns: auto minmax(0, 1fr);
-        grid-template-areas:
-          'icon value'
-          'icon label'
-          'icon period';
-        align-items: center;
-        justify-items: start;
-        min-height: 0;
-        column-gap: 0.8rem;
-        padding: 0.85rem;
-        text-align: left;
-      }
-
-      .equation-icon {
-        grid-area: icon;
-        margin: 0;
-      }
-
-      .equation-card strong {
-        grid-area: value;
-      }
-
-      .equation-card span {
-        grid-area: label;
-        margin-top: 0.1rem;
-      }
-
-      .equation-card small {
-        grid-area: period;
-      }
+    .equation-kpi {
+      padding-inline: var(--space-1);
     }
   }
 }

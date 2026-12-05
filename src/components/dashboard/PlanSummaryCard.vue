@@ -25,18 +25,6 @@
     >
       <q-carousel-slide name="plan" class="summary-slide">
         <div v-if="data.state === 'strategy'" class="plan-result strategy-plan-result">
-          <div class="strategy-context">
-            <div class="strategy-summary">
-              <strong>{{ data.name }}</strong>
-              <span>
-                {{
-                  t('dashboard.planSummary.allocatedMonthly', {
-                    amount: formatCurrency(data.monthlyAmount),
-                  })
-                }}
-              </span>
-            </div>
-          </div>
           <ul class="strategy-outcomes" :aria-label="t('plan.outcomes.label')">
             <li v-for="outcome in data.outcomes" :key="outcome.id" :class="outcome.id">
               <span><i aria-hidden="true" />{{ outcome.label }}</span>
@@ -106,7 +94,7 @@ import DashboardCard from './DashboardCard.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { formatCurrency } from '@/utils/formatters'
 
-defineProps({
+const props = defineProps({
   data: { type: Object, required: true },
   progressData: { type: Array, required: true },
   planRoute: { type: Object, required: true },
@@ -120,17 +108,25 @@ const slides = computed(() => [
   { value: 'plan', label: t('dashboard.planSummary.title') },
   { value: 'progress', label: t('progress.title') },
 ])
+const planSubtitle = computed(() =>
+  props.data.state === 'strategy'
+    ? t('dashboard.planSummary.scenarioSubtitle', {
+        name: props.data.name,
+        amount: formatCurrency(props.data.monthlyAmount),
+      })
+    : t('dashboard.planSummary.subtitle'),
+)
 const activeCard = computed(() =>
   activeSlide.value === 'progress'
     ? {
         title: t('progress.title'),
-        subtitle: t('dashboard.progressSummary.subtitle'),
+        subtitle: '',
         icon: 'trending_up',
         iconTone: 'purple',
       }
     : {
         title: t('dashboard.planSummary.title'),
-        subtitle: t('dashboard.planSummary.subtitle'),
+        subtitle: planSubtitle.value,
         icon: 'track_changes',
         iconTone: 'blue',
       },
@@ -142,7 +138,7 @@ const activeCard = computed(() =>
   display: flex;
   flex-direction: column;
 
-  .card-icon .q-icon {
+  .app-card__icon .q-icon {
     display: grid;
     place-items: center;
     width: 100%;
@@ -184,34 +180,6 @@ const activeCard = computed(() =>
     text-align: left;
   }
 
-  .strategy-context {
-    display: grid;
-    gap: 0.2rem;
-  }
-
-  .strategy-summary {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.6rem;
-  }
-
-  .strategy-summary strong {
-    overflow: hidden;
-    color: var(--color-ink);
-    font-size: 1rem;
-    line-height: 1.15;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .strategy-summary span {
-    flex: 0 0 auto;
-    color: var(--color-copy);
-    font-size: 0.72rem;
-    font-weight: 650;
-  }
-
   .result-label {
     color: var(--color-primary);
     font-size: 0.78rem;
@@ -247,7 +215,7 @@ const activeCard = computed(() =>
     display: grid;
     width: 100%;
     gap: 0.35rem;
-    margin: 0.55rem 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
@@ -362,8 +330,8 @@ const activeCard = computed(() =>
     align-items: center;
     gap: 0.55rem;
     min-width: 0;
-    min-height: 5rem;
-    padding: 0.65rem;
+    min-height: 3.25rem;
+    padding: 0.5rem;
     border-radius: var(--radius-sm);
     background: var(--color-surface-soft);
   }
@@ -387,9 +355,9 @@ const activeCard = computed(() =>
   .progress-metric-icon {
     display: grid;
     place-items: center;
-    flex: 0 0 2rem;
-    width: 2rem;
-    height: 2rem;
+    flex: 0 0 1.625rem;
+    width: 1.625rem;
+    height: 1.625rem;
     border-radius: 50%;
     background: var(--color-surface-raised);
     color: var(--color-primary);
@@ -436,28 +404,31 @@ const activeCard = computed(() =>
 
   @media (min-width: 1024px) {
     box-sizing: border-box;
-    height: 24rem;
+    height: auto;
     padding-bottom: 0.75rem;
 
     .summary-carousel {
-      min-height: 0;
-      height: auto;
+      flex: 0 0 8.75rem;
+      min-height: 8.75rem;
+      height: 8.75rem;
     }
 
-    .card-header {
+    .app-card__header {
       margin-bottom: 0.65rem;
     }
 
-    .card-heading {
+    .app-card__heading {
       gap: 0.65rem;
     }
 
-    .card-heading p {
+    .app-card-subtitle {
       display: block;
-      font-size: 0.84rem;
+      max-width: 13rem;
+      font-size: 0.78rem;
+      line-height: 1.3;
     }
 
-    .card-icon {
+    .app-card__icon {
       width: 2.8rem;
       height: 2.8rem;
       flex-basis: 2.8rem;
@@ -466,38 +437,13 @@ const activeCard = computed(() =>
 
     .plan-result,
     .plan-empty {
-      min-height: 11rem;
+      min-height: 0;
     }
 
     .strategy-plan-result {
       flex: 1 1 auto;
-      justify-content: center;
-      padding: 0.45rem 0 0.25rem;
-    }
-
-    .strategy-context {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      transform: none;
-    }
-
-    .strategy-summary {
-      flex-direction: column;
-      align-items: center;
-      gap: 0.05rem;
-    }
-
-    .strategy-summary strong {
-      font-size: clamp(1.75rem, 2.7vw, 2.1rem);
-      line-height: 1.05;
-      letter-spacing: -0.035em;
-    }
-
-    .strategy-summary span {
-      margin-top: 0.15rem;
-      font-size: 0.9rem;
+      justify-content: flex-start;
+      padding: 0;
     }
 
     .result-value {
@@ -511,18 +457,18 @@ const activeCard = computed(() =>
     }
 
     .strategy-outcomes {
-      gap: 0.45rem;
-      margin-top: clamp(1rem, 2.2vh, 1.35rem);
+      gap: 0.3rem;
+      margin-top: 0;
     }
 
     .strategy-outcomes li {
-      min-height: 2.4rem;
-      padding: 0.48rem 0.65rem;
-      font-size: 0.82rem;
+      min-height: 1.9rem;
+      padding: 0.32rem 0.55rem;
+      font-size: 0.75rem;
     }
 
     .strategy-outcomes strong {
-      font-size: 0.84rem;
+      font-size: 0.76rem;
     }
 
     .secondary-result {
@@ -539,8 +485,12 @@ const activeCard = computed(() =>
     .summary-action {
       margin-top: auto;
       min-height: 1.25rem;
-      padding-top: 0.45rem;
+      padding-top: 0.3rem;
       font-size: 0.84rem;
+    }
+
+    .progress-metrics {
+      gap: 0.4rem;
     }
   }
 
@@ -548,18 +498,6 @@ const activeCard = computed(() =>
     .strategy-plan-result {
       justify-content: flex-start;
       padding-top: 0.75rem;
-    }
-
-    .strategy-summary strong {
-      max-width: 100%;
-      font-size: clamp(1.35rem, 8cqi, 1.8rem);
-    }
-
-    .strategy-summary span {
-      max-width: 100%;
-      line-height: 1.25;
-      text-align: center;
-      white-space: normal;
     }
 
     .strategy-outcomes strong {

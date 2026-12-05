@@ -18,7 +18,7 @@
   grid-column: 1 / -1;
   grid-row: 1;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -34,7 +34,7 @@
   flex: 0 0 var(--icon-size-kpi-overview);
   width: var(--icon-size-kpi-overview);
   height: var(--icon-size-kpi-overview);
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   font-size: 1rem;
 }
 
@@ -48,6 +48,11 @@
 .financial-kpi-overview--expenses .financial-kpi-overview__icon {
   background: var(--color-red-soft);
   color: var(--color-danger);
+}
+
+.financial-category-overview[style] .financial-kpi-overview__icon {
+  background: color-mix(in srgb, var(--financial-accent) 12%, var(--color-surface));
+  color: var(--financial-accent);
 }
 
 .financial-kpi-overview__tools {
@@ -185,6 +190,18 @@
     margin-top: var(--space-3);
   }
 
+  .financial-category-overview .financial-kpi-overview__body {
+    gap: var(--space-4);
+  }
+
+  .financial-category-overview .financial-kpi-overview__summary {
+    display: block;
+  }
+
+  .financial-category-overview .financial-kpi-overview__value {
+    font-size: clamp(2rem, 9vw, 2.25rem);
+  }
+
   .financial-kpi-overview__summary,
   .financial-kpi-overview__detail {
     grid-column: auto;
@@ -206,8 +223,17 @@
 }
 
 @media (max-width: bp.$xs-max) {
-  .financial-kpi-overview__badge {
+  .financial-kpi-overview:not(.financial-category-overview) .financial-kpi-overview__badge {
     display: none;
+  }
+
+  .financial-category-overview .financial-kpi-overview__heading {
+    flex-wrap: wrap;
+  }
+
+  .financial-category-overview .financial-kpi-overview__tools {
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 
   .financial-kpi-overview__body {

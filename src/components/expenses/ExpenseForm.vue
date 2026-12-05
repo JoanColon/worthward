@@ -7,260 +7,346 @@
     @submit="submit"
     @cancel="$emit('cancel')"
   >
-    <div class="dialog-field">
-      <label>{{ t('expenses.form.subcategory') }}</label>
-      <q-select
-        v-model="subcategoryId"
-        outlined
-        :dense="$q.screen.lt.sm"
-        hide-bottom-space
-        emit-value
-        map-options
-        :options="subcategoryOptions"
-        :disable="Boolean(expense)"
-        :rules="[(value) => Boolean(value) || t('expenses.validation.typeRequired')]"
-        @update:model-value="applySuggestion"
-      >
-        <template #prepend>
-          <q-icon :name="suggestionIcon" />
-        </template>
-      </q-select>
-    </div>
-
-    <div class="dialog-field">
-      <label>{{ t('expenses.form.expenseName') }}</label>
-      <q-input
-        v-model="itemName"
-        outlined
-        :dense="$q.screen.lt.sm"
-        hide-bottom-space
-        :placeholder="t('expenses.form.expenseNamePlaceholder')"
-        :rules="[(value) => Boolean(value?.trim()) || t('expenses.validation.itemNameRequired')]"
-      />
-    </div>
-
-    <div class="form-grid">
-      <div class="dialog-field">
-        <label>{{
-          isIrregular ? t('expenses.form.totalAnnualAmount') : t('expenses.form.amount')
-        }}</label>
-        <q-input
-          v-model.number="amount"
-          type="number"
-          min="0"
-          step="0.01"
-          outlined
-          :dense="$q.screen.lt.sm"
-          hide-bottom-space
-          :prefix="currencySymbol"
-          :disable="managedByMortgage"
-          :rules="[(value) => value >= 0 || t('expenses.validation.amount')]"
-        />
-      </div>
-      <div class="dialog-field">
-        <label>{{ t('expenses.form.frequency') }}</label>
-        <q-select
-          v-model="frequency"
-          outlined
-          :dense="$q.screen.lt.sm"
-          hide-bottom-space
-          emit-value
-          map-options
-          :options="frequencyOptions"
-          :disable="managedByMortgage"
-        />
-      </div>
-      <div v-if="showsMonthSelector" class="dialog-field full-row">
-        <label>{{ monthSelectorLabel }}</label>
-        <q-select
-          v-model="startMonth"
-          outlined
-          :dense="$q.screen.lt.sm"
-          hide-bottom-space
-          emit-value
-          map-options
-          :options="monthOptions"
-          :disable="managedByMortgage"
-        />
-      </div>
-    </div>
-
-    <div class="annual-summary" aria-live="polite">
-      <span><q-icon name="calendar_month" /> {{ t('expenses.form.annualExpectedCost') }}</span>
-      <strong>{{ formatCurrency(annualExpectedCost) }} / {{ t('dashboard.year') }}</strong>
-    </div>
-
-    <div v-if="isIrregular" class="irregular-schedule-notice" aria-live="polite">
-      <q-icon :name="irregularScheduleValid ? 'check_circle' : 'info'" />
-      <div>
-        <strong>{{ t('expenses.form.fillMonthlySchedule') }}</strong>
-        <span>
-          {{
-            t('expenses.form.irregularAllocation', {
-              allocated: formatCurrency(scheduleTotal),
-              total: formatCurrency(normalizedEstimate?.amount || 0),
-            })
-          }}
-        </span>
-      </div>
-    </div>
-
-    <div v-if="managedByMortgage" class="linked-mortgage-notice">
-      <q-icon name="account_balance" color="primary" size="1.4rem" />
-      <div>
-        <strong>{{ t('expenses.form.managedByMortgage') }}</strong>
-        <span>{{ linkedMortgage?.itemName || t('expenses.form.linkedMortgageUnavailable') }}</span>
-      </div>
-    </div>
-
-    <div v-if="members.length > 1" class="ownership-section">
-      <h3>{{ t('expenses.ownership.label') }}</h3>
-      <OwnershipEditor
-        v-model="ownership"
-        :members="members"
-        hide-label
-        @validity="ownershipValid = $event"
-      />
-    </div>
-
-    <q-expansion-item
-      v-if="monthlyAmounts && !managedByMortgage"
-      v-model="scheduleOpen"
-      icon="calendar_month"
-      :label="t('expenses.form.monthlySchedule')"
-      :caption="monthlyScheduleSummary"
-      class="form-expansion monthly-schedule-section"
-    >
-      <q-markup-table flat bordered dense class="monthly-schedule">
-        <thead>
-          <tr>
-            <th class="text-left">{{ t('income.form.month') }}</th>
-            <th class="text-right">{{ t('expenses.form.modelAmount') }}</th>
-            <th class="text-right">{{ t('expenses.form.actualAmount') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="month in CALENDAR_MONTH_IDS" :key="month">
-            <td>{{ t(`income.months.${month}`) }}</td>
-            <td class="model-amount-cell">
-              <q-btn
-                flat
-                dense
-                no-caps
-                class="model-amount-value"
-                :label="formatCurrency(monthAmount(month))"
-                :aria-label="t('expenses.form.editMonth', { month: t(`income.months.${month}`) })"
-              >
-                <q-popup-edit
-                  :model-value="monthlyAmounts[month]"
-                  buttons
-                  :label-set="t('common.save')"
-                  :label-cancel="t('common.cancel')"
-                  @save="setMonthAmount(month, $event)"
-                >
-                  <template #default="scope">
-                    <q-input
-                      v-model="scope.value"
-                      autofocus
-                      dense
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      :prefix="currencySymbol"
-                      :label="
-                        t('expenses.form.amountForMonth', {
-                          month: t(`income.months.${month}`),
-                        })
-                      "
-                      @keyup.enter="scope.set"
-                    />
-                  </template>
-                </q-popup-edit>
-              </q-btn>
-            </td>
-            <td class="text-right actual-amount">
-              {{ actualAmount(month) == null ? '—' : formatCurrency(actualAmount(month)) }}
-            </td>
-          </tr>
-        </tbody>
-      </q-markup-table>
-    </q-expansion-item>
-
-    <q-expansion-item
-      v-model="moreOptionsOpen"
-      icon="tune"
-      :label="t('expenses.form.moreOptions')"
-      :caption="moreOptionsSummary"
-      class="form-expansion more-options"
-    >
-      <div class="more-options-fields">
-        <div class="dialog-field">
-          <label>{{ t('expenses.form.variability') }}</label>
+    <q-tabs v-model="tab" dense align="left" no-caps class="q-mb-md">
+      <q-tab name="overview" :label="t('expenses.planning.overviewTab')" />
+      <q-tab name="monthly" :label="t('expenses.planning.monthlyTab')" />
+      <q-tab name="settings" :label="t('expenses.planning.settingsTab')" />
+    </q-tabs>
+    <p v-if="warning" class="app-body" role="note">{{ warning }}</p>
+    <fieldset :disabled="formLocked" :inert="formLocked || undefined" class="financial-fields">
+      <div v-show="tab === 'overview'">
+        <div v-if="expense?.entryMode !== 'simple'" class="dialog-field">
+          <label>{{ t('expenses.form.subcategory') }}</label>
           <q-select
-            v-model="variability"
+            v-model="subcategoryId"
             outlined
             :dense="$q.screen.lt.sm"
             hide-bottom-space
             emit-value
             map-options
-            :options="variabilityOptions"
-            :disable="managedByMortgage"
-          />
+            :options="subcategoryOptions"
+            :disable="Boolean(expense) || fixedSubcategory"
+            :rules="[(value) => Boolean(value) || t('expenses.validation.typeRequired')]"
+            @update:model-value="applySuggestion"
+          >
+            <template #prepend>
+              <q-icon :name="suggestionIcon" />
+            </template>
+          </q-select>
         </div>
+
         <div class="dialog-field">
-          <label>{{ t('expenses.form.recurrence') }}</label>
-          <q-select
-            v-model="recurrence"
-            outlined
-            :dense="$q.screen.lt.sm"
-            hide-bottom-space
-            emit-value
-            map-options
-            :options="recurrenceOptions"
-            :disable="managedByMortgage"
-          />
-        </div>
-        <div class="dialog-field">
-          <label>{{ t('expenses.form.necessity') }}</label>
-          <q-select
-            v-model="necessity"
-            outlined
-            :dense="$q.screen.lt.sm"
-            hide-bottom-space
-            clearable
-            emit-value
-            map-options
-            :options="necessityOptions"
-          />
-          <p class="field-hint">{{ t('expenses.form.necessityHint') }}</p>
-        </div>
-        <div class="dialog-field">
-          <label>{{ t('expenses.form.notes') }}</label>
+          <label>{{ t('expenses.form.expenseName') }}</label>
           <q-input
-            v-model="notes"
+            v-model="itemName"
             outlined
             :dense="$q.screen.lt.sm"
             hide-bottom-space
-            autogrow
-            type="textarea"
-            :placeholder="t('expenses.form.notesPlaceholder')"
+            :placeholder="t('expenses.form.expenseNamePlaceholder')"
+            :rules="[
+              (value) => Boolean(value?.trim()) || t('expenses.validation.itemNameRequired'),
+            ]"
+          />
+        </div>
+
+        <div class="form-grid">
+          <div class="dialog-field">
+            <label>{{
+              isIrregular ? t('expenses.form.totalAnnualAmount') : t('expenses.form.amount')
+            }}</label>
+            <q-input
+              v-model.number="amount"
+              type="number"
+              min="0"
+              step="0.01"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              :prefix="currencySymbol"
+              :disable="managedByMortgage"
+              :rules="[(value) => value >= 0 || t('expenses.validation.amount')]"
+            />
+          </div>
+          <div class="dialog-field">
+            <label>{{ t('expenses.form.frequency') }}</label>
+            <q-select
+              v-model="frequency"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              emit-value
+              map-options
+              :options="frequencyOptions"
+              :disable="managedByMortgage"
+            />
+          </div>
+          <div v-if="showsMonthSelector" class="dialog-field full-row">
+            <label>{{ monthSelectorLabel }}</label>
+            <q-select
+              v-model="startMonth"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              emit-value
+              map-options
+              :options="monthOptions"
+              :disable="managedByMortgage"
+            />
+          </div>
+        </div>
+
+        <div class="annual-summary" aria-live="polite">
+          <span><q-icon name="calendar_month" /> {{ t('expenses.form.annualExpectedCost') }}</span>
+          <strong>{{ formatCurrency(annualExpectedCost) }} / {{ t('dashboard.year') }}</strong>
+        </div>
+        <p v-if="siblingExpenses.length && !expense" class="app-body" aria-live="polite">
+          {{
+            t('expenses.planning.newGroupTotal', { amount: formatCurrency(projectedGroupTotal) })
+          }}
+        </p>
+
+        <div v-if="isIrregular" class="irregular-schedule-notice" aria-live="polite">
+          <q-icon :name="irregularScheduleValid ? 'check_circle' : 'info'" />
+          <div>
+            <strong>{{ t('expenses.form.fillMonthlySchedule') }}</strong>
+            <span>
+              {{
+                t('expenses.form.irregularAllocation', {
+                  allocated: formatCurrency(scheduleTotal),
+                  total: formatCurrency(normalizedEstimate?.amount || 0),
+                })
+              }}
+            </span>
+          </div>
+        </div>
+
+        <div v-if="managedByMortgage" class="linked-mortgage-notice">
+          <q-icon name="account_balance" color="primary" size="1.4rem" />
+          <div>
+            <strong>{{ t('expenses.form.managedByMortgage') }}</strong>
+            <span>{{
+              linkedMortgage?.itemName || t('expenses.form.linkedMortgageUnavailable')
+            }}</span>
+          </div>
+        </div>
+
+        <div v-if="expense && !readOnly && !expense.archived" class="q-mt-md">
+          <template v-if="expense.entryMode === 'simple' || expense.isRemainingEstimate">
+            <p class="app-body">
+              {{
+                t(
+                  expense.isRemainingEstimate
+                    ? 'expenses.planning.remainingCopy'
+                    : 'expenses.planning.simpleCopy',
+                )
+              }}
+            </p>
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              :disable="Boolean(expense.liabilityId) || saving"
+              :label="
+                t(
+                  expense.isRemainingEstimate
+                    ? 'expenses.planning.continueBreakdown'
+                    : 'expenses.planning.breakdown',
+                )
+              "
+              @click="$emit('breakdown')"
+            />
+          </template>
+          <q-btn
+            v-else
+            flat
+            no-caps
+            color="primary"
+            icon="add"
+            :label="t('expenses.planning.addItem')"
+            :disable="saving"
+            @click="$emit('add-item')"
           />
         </div>
       </div>
-    </q-expansion-item>
-    <template #actions>
+
+      <div v-if="members.length > 1" v-show="tab === 'settings'" class="ownership-section">
+        <h3>{{ t('expenses.ownership.label') }}</h3>
+        <OwnershipEditor
+          v-model="ownership"
+          :members="members"
+          hide-label
+          @validity="ownershipValid = $event"
+        />
+      </div>
+
+      <q-expansion-item
+        v-if="monthlyAmounts"
+        v-show="tab === 'monthly'"
+        v-model="scheduleOpen"
+        icon="calendar_month"
+        :label="t('expenses.form.monthlySchedule')"
+        :caption="monthlyScheduleSummary"
+        class="form-expansion monthly-schedule-section"
+      >
+        <p class="app-caption">{{ t('expenses.planning.historyKept') }}</p>
+        <q-markup-table flat bordered dense class="monthly-schedule">
+          <thead>
+            <tr>
+              <th class="text-left">{{ t('income.form.month') }}</th>
+              <th class="text-right">{{ t('expenses.form.modelAmount') }}</th>
+              <th class="text-right">{{ t('expenses.form.actualAmount') }}</th>
+              <th class="text-right">{{ t('expenses.planning.applied') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="month in CALENDAR_MONTH_IDS" :key="month">
+              <td>{{ t(`income.months.${month}`) }}</td>
+              <td class="model-amount-cell">
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  class="model-amount-value"
+                  :label="formatCurrency(monthAmount(month))"
+                  :disable="managedByMortgage || readOnly || Boolean(expense?.archived)"
+                  :aria-label="t('expenses.form.editMonth', { month: t(`income.months.${month}`) })"
+                >
+                  <q-popup-edit
+                    :model-value="monthlyAmounts[month]"
+                    buttons
+                    :label-set="t('common.save')"
+                    :label-cancel="t('common.cancel')"
+                    @save="setMonthAmount(month, $event)"
+                  >
+                    <template #default="scope">
+                      <q-input
+                        v-model="scope.value"
+                        autofocus
+                        dense
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        :prefix="currencySymbol"
+                        :label="
+                          t('expenses.form.amountForMonth', {
+                            month: t(`income.months.${month}`),
+                          })
+                        "
+                        @keyup.enter="scope.set"
+                      />
+                    </template>
+                  </q-popup-edit>
+                </q-btn>
+              </td>
+              <td class="text-right actual-amount">
+                {{ actualAmount(month) == null ? '—' : formatCurrency(actualAmount(month)) }}
+              </td>
+              <td class="text-right">
+                {{
+                  financialYearMonthExpense(month)?.effective == null
+                    ? '—'
+                    : formatCurrency(financialYearMonthExpense(month).effective)
+                }}
+              </td>
+            </tr>
+          </tbody>
+        </q-markup-table>
+      </q-expansion-item>
+
+      <q-expansion-item
+        v-show="tab === 'settings'"
+        v-model="moreOptionsOpen"
+        icon="tune"
+        :label="t('expenses.form.moreOptions')"
+        :caption="moreOptionsSummary"
+        class="form-expansion more-options"
+      >
+        <div class="more-options-fields">
+          <div class="dialog-field">
+            <label>{{ t('expenses.form.variability') }}</label>
+            <q-select
+              v-model="variability"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              emit-value
+              map-options
+              :options="variabilityOptions"
+              :disable="managedByMortgage"
+            />
+          </div>
+          <div class="dialog-field">
+            <label>{{ t('expenses.form.recurrence') }}</label>
+            <q-select
+              v-model="recurrence"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              emit-value
+              map-options
+              :options="recurrenceOptions"
+              :disable="managedByMortgage"
+            />
+          </div>
+          <div class="dialog-field">
+            <label>{{ t('expenses.form.necessity') }}</label>
+            <q-select
+              v-model="necessity"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              clearable
+              emit-value
+              map-options
+              :options="necessityOptions"
+            />
+            <p class="field-hint">{{ t('expenses.form.necessityHint') }}</p>
+          </div>
+          <div class="dialog-field">
+            <label>{{ t('expenses.form.notes') }}</label>
+            <q-input
+              v-model="notes"
+              outlined
+              :dense="$q.screen.lt.sm"
+              hide-bottom-space
+              autogrow
+              type="textarea"
+              :placeholder="t('expenses.form.notesPlaceholder')"
+            />
+          </div>
+        </div>
+      </q-expansion-item>
+    </fieldset>
+    <div v-if="expense && !readOnly && tab === 'settings'" class="q-mt-lg row q-gutter-sm">
+      <p class="app-body full-width">
+        {{
+          t(expense.archived ? 'expenses.planning.restoreCopy' : 'expenses.planning.archiveCopy')
+        }}
+      </p>
       <q-btn
-        v-if="expense"
+        flat
+        no-caps
+        :icon="expense.archived ? 'unarchive' : 'archive'"
+        :label="t(expense.archived ? 'expenses.planning.restore' : 'expenses.planning.archive')"
+        :disable="Boolean(expense.liabilityId) || saving"
+        @click="$emit(expense.archived ? 'restore' : 'archive')"
+      />
+      <q-btn
         flat
         no-caps
         color="negative"
         icon="delete_outline"
         :label="t('common.delete')"
+        :disable="Boolean(expense.liabilityId) || saving"
         @click="$emit('delete')"
       />
+      <p class="app-caption full-width">{{ t('expenses.planning.deleteHint') }}</p>
+    </div>
+    <template #actions>
       <div class="primary-actions">
         <q-btn outline no-caps :label="t('common.cancel')" @click="$emit('cancel')" />
         <q-btn
+          v-if="!readOnly && !expense?.archived"
           type="submit"
           unelevated
           no-caps
@@ -301,6 +387,7 @@ import {
 } from '../../../functions/shared/core/ownership.js'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 import { resolveModelValueSource } from '../../../functions/shared/billing/model-management.js'
+import { expensePlanningAnnualAmount } from '../../../functions/shared/expenses/planning.js'
 
 const props = defineProps({
   category: { type: Object, required: true },
@@ -310,9 +397,25 @@ const props = defineProps({
   financialYear: { type: Object, default: null },
   saving: Boolean,
   mortgages: { type: Array, default: () => [] },
+  readOnly: Boolean,
+  warning: { type: String, default: '' },
+  siblingExpenses: { type: Array, default: () => [] },
+  fixedSubcategory: Boolean,
 })
-const emit = defineEmits(['save', 'cancel', 'delete'])
+const emit = defineEmits([
+  'save',
+  'cancel',
+  'delete',
+  'archive',
+  'restore',
+  'breakdown',
+  'add-item',
+])
 const { t } = useI18n()
+const tab = ref('overview')
+const formLocked = computed(
+  () => props.readOnly || props.saving || props.expense?.archived === true,
+)
 const subcategoryId = ref(null)
 const itemName = ref('')
 const notes = ref('')
@@ -390,6 +493,12 @@ const scheduleTotal = computed(
 const annualExpectedCost = computed(() =>
   isIrregular.value ? normalizedEstimate.value?.amount || 0 : scheduleTotal.value,
 )
+const projectedGroupTotal = computed(() =>
+  expensePlanningAnnualAmount([
+    ...props.siblingExpenses,
+    { monthlyAmounts: monthlyAmounts.value, ownership: ownership.value },
+  ]),
+)
 const irregularScheduleValid = computed(
   () =>
     !isIrregular.value ||
@@ -451,8 +560,9 @@ watch(() => [props.expense, props.defaults], seed, { immediate: true, deep: true
 
 function seed() {
   seeding = true
-  scheduleOpen.value = false
-  moreOptionsOpen.value = false
+  scheduleOpen.value = true
+  moreOptionsOpen.value = true
+  tab.value = 'overview'
   const initial = props.expense || props.defaults || {}
   subcategoryId.value = initial.subcategoryId || subcategoryOptions.value[0]?.value || null
   const suggestion = props.category.suggestions.find(({ id }) => id === subcategoryId.value)
@@ -474,7 +584,7 @@ function seed() {
     ownership.value,
     props.members.map((member) => member.id),
   )
-  scheduleOpen.value = frequency.value === 'irregular'
+  scheduleOpen.value = true
   seeding = false
 }
 
@@ -521,10 +631,16 @@ function applySuggestion(value) {
 }
 
 function submit() {
+  if (props.readOnly || props.expense?.archived) return
+  if (!irregularScheduleValid.value) tab.value = 'monthly'
   if (!normalizedAttributes.value) moreOptionsOpen.value = true
   if (!irregularScheduleValid.value) scheduleOpen.value = true
   if (!formValid.value) return
   emit('save', {
+    estimateStatus:
+      props.expense?.estimateStatus === 'unknown' && annualExpectedCost.value === 0
+        ? 'unknown'
+        : 'known',
     categoryId: props.category.id,
     subcategoryId: subcategoryId.value,
     itemName: itemName.value.trim(),
@@ -540,6 +656,13 @@ function submit() {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
+
+.financial-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
 
 .dialog-field {
   @include financial-dialog-field;

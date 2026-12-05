@@ -83,7 +83,7 @@ describe('server financial year projection', () => {
 
     expect(Object.keys(result.months)).toHaveLength(12)
     expect(result.totals).toBeUndefined()
-    expect(result.schemaVersion).toBe(1)
+    expect(result.schemaVersion).toBe(2)
     expect(result.months['01'].assets.total).toBeUndefined()
     expect(result.months['01'].assets.categories.cash.total).toBeUndefined()
     expect(financialYearMonthValue(result, '01', 'assets')).toBe(1000)
@@ -99,9 +99,9 @@ describe('server financial year projection', () => {
       result.months['01'].liabilities.categories.mortgage.subcategories.mortgage.items.home
         .itemName,
     ).toBe('Mortgage')
-    expect(result.months['10'].expenses.categories.food.subcategories.groceries.source).toBe(
-      'model',
-    )
+    expect(
+      result.months['10'].expenses.categories.food.subcategories.groceries.items.groceries.source,
+    ).toBe('model')
     expect(
       result.months['10'].expenses.categories.food.subcategories.groceries.items.groceries
         .necessity,
@@ -304,17 +304,14 @@ describe('server financial year projection', () => {
     const original = projection()
     original.months['10'].positionStatus = 'closed'
     const updated = applyTrackingMonth(original, '10', {
-      categories: {
-        groceries: { items: [{ itemId: 'groceries', amount: 437, ownership }] },
-      },
-      reconciliation: { groceries: { decision: 'tracked' } },
+      entries: [{ itemId: 'groceries', amount: 437, ownership }],
+      reconciliation: { groceries: { decision: 'tracked', status: 'reviewed' } },
     })
 
     expect(updated.months['10'].expenses.categories.food.subcategories.groceries).toMatchObject({
       estimated: 500,
       actual: 437,
       effective: 437,
-      source: 'tracked',
     })
     expect(updated.months['10'].positionStatus).toBe('closed')
     expect(financialYearValue(updated, 'expenses')).toBe(5937)
@@ -322,22 +319,19 @@ describe('server financial year projection', () => {
       updated.months['10'].expenses.categories.food.subcategories.groceries.items.groceries.actual,
     ).toBe(437)
     expect(financialYearValue(original, 'expenses')).toBe(6000)
-    expect(updated.schemaVersion).toBe(1)
+    expect(updated.schemaVersion).toBe(2)
   })
 
   it('adds tracked actuals to the planned amount for a combined month', () => {
     const updated = applyTrackingMonth(projection(), '10', {
-      categories: {
-        groceries: { items: [{ itemId: 'groceries', amount: 437, ownership }] },
-      },
-      reconciliation: { groceries: { decision: 'combined' } },
+      entries: [{ itemId: 'groceries', amount: 437, ownership }],
+      reconciliation: { groceries: { decision: 'combined', status: 'reviewed' } },
     })
 
     expect(updated.months['10'].expenses.categories.food.subcategories.groceries).toMatchObject({
       estimated: 500,
       actual: 437,
       effective: 937,
-      source: 'combined',
       memberValues: { 'member-a': 937 },
     })
     expect(
@@ -354,31 +348,133 @@ describe('server financial year projection', () => {
 
   it('keeps the tracked actual when a historical month uses the model', () => {
     const updated = applyTrackingMonth(projection(), '10', {
-      categories: {
-        groceries: { items: [{ itemId: 'groceries', amount: 437, ownership }] },
-      },
+      entries: [{ itemId: 'groceries', amount: 437, ownership }],
     })
 
     expect(updated.months['10'].expenses.categories.food.subcategories.groceries).toMatchObject({
       estimated: 500,
       actual: 437,
       effective: 500,
-      source: 'model',
       actualMemberValues: { 'member-a': 437 },
     })
     expect(financialYearValue(updated, 'expenses')).toBe(6000)
   })
 
-  it('treats malformed tracked item collections as empty instead of retrying forever', () => {
+  it('treats a reviewed tracked decision without entries as explicit zero', () => {
     const updated = applyTrackingMonth(projection(), '10', {
-      categories: { groceries: { items: { malformed: true } } },
-      reconciliation: { groceries: { decision: 'tracked' } },
+      entries: [],
+      reconciliation: { groceries: { decision: 'tracked', status: 'reviewed' } },
     })
 
     expect(updated.months['10'].expenses.categories.food.subcategories.groceries).toMatchObject({
       actual: 0,
       effective: 0,
-      source: 'tracked',
     })
+    expect(
+      updated.months['10'].expenses.categories.food.subcategories.groceries.items.groceries.source,
+    ).toBe('tracked')
+  })
+
+  it('reconciles each item independently without replacing an untracked sibling', () => {
+    const original = buildCompleteProjection({
+      year: 2026,
+      config: { expenses: { categories: { transportation: { enabled: true } } } },
+      expenses: [
+        {
+          id: 'car-1',
+          categoryId: 'transportation',
+          subcategoryId: 'fuel_charging',
+          itemName: 'Car 1',
+          notes: '',
+          estimate: { amount: 120, frequency: 'monthly' },
+          ownership,
+        },
+        {
+          id: 'car-2',
+          categoryId: 'transportation',
+          subcategoryId: 'fuel_charging',
+          itemName: 'Car 2',
+          notes: '',
+          estimate: { amount: 80, frequency: 'monthly' },
+          ownership,
+        },
+      ],
+    })
+    const updated = applyTrackingMonth(original, '10', {
+      entries: [{ itemId: 'car-1', amount: 135, ownership }],
+      reconciliation: {
+        'car-1': { decision: 'tracked', status: 'reviewed' },
+        'car-2': { decision: 'model', status: 'reviewed' },
+      },
+    })
+
+    const subcategory =
+      updated.months['10'].expenses.categories.transportation.subcategories.fuel_charging
+    expect(subcategory.effective).toBe(215)
+    expect(subcategory.items['car-1']).toMatchObject({ effective: 135, source: 'tracked' })
+    expect(subcategory.items['car-2']).toMatchObject({ effective: 80, source: 'model' })
+  })
+
+  it('preserves past snapshots after archive, later edits, rebuild and year change', () => {
+    const original = projection()
+    const archived = updateFinancialYearProjection(original, {
+      year: 2026,
+      sections: ['expenses'],
+      expenseFromMonth: '07',
+      config: { expenses: { categories: { food: { enabled: true } } } },
+      expenses: [{
+        id: 'groceries', categoryId: 'food', subcategoryId: 'groceries',
+        itemName: 'Weekly groceries', notes: '', estimate: { amount: 0, frequency: 'monthly' },
+        archived: true, ownership,
+      }],
+    })
+    const edited = updateFinancialYearProjection(archived, {
+      year: 2026, sections: ['expenses'], expenseFromMonth: '08',
+      config: { expenses: { categories: { food: { enabled: true } } } },
+      expenses: [{
+        id: 'groceries', categoryId: 'food', subcategoryId: 'groceries',
+        itemName: 'Weekly groceries', notes: '', estimate: { amount: 0, frequency: 'monthly' },
+        archived: true, ownership,
+      }, {
+        id: 'restaurants', categoryId: 'food', subcategoryId: 'restaurants_takeaway',
+        itemName: 'Restaurants', notes: '', estimate: { amount: 90, frequency: 'monthly' }, ownership,
+      }],
+    })
+    for (const month of ['01', '02', '03', '04', '05', '06']) {
+      expect(edited.months[month].expenses).toEqual(original.months[month].expenses)
+    }
+    expect(edited.months['07'].expenses).toEqual(archived.months['07'].expenses)
+    const priorYear = updateFinancialYearProjection(edited, {
+      year: 2026, sections: ['expenses'], expenseFromMonth: '13', expenses: [],
+    })
+    expect(priorYear.months).toEqual(edited.months)
+    const corrected = applyTrackingMonth(edited, '03', {
+      entries: [{ itemId: 'groceries', amount: 437, ownership }],
+      reconciliation: { groceries: { decision: 'tracked', status: 'pending' } },
+    })
+    expect(corrected.months['03'].expenses.categories.food.subcategories.groceries).toMatchObject({
+      estimated: 500, actual: 437, effective: 437,
+    })
+    expect(corrected.months['02']).toEqual(edited.months['02'])
+  })
+
+  it('uses the same item reconciliation in full builds and Tracker updates with different owners', () => {
+    const expense = { id: 'groceries', categoryId: 'food', subcategoryId: 'groceries', itemName: 'Food', notes: '', estimate: { amount: 120, frequency: 'monthly' }, ownership }
+    const tracking = {
+      entries: [{ itemId: 'groceries', amount: 135, ownership: { mode: 'single', shares: [{ memberId: 'member-b', percentage: 100 }] } }],
+      reconciliation: { groceries: { decision: 'combined', status: 'pending' } },
+    }
+    const input = { year: 2026, sections: ['expenses'], config: { expenses: { categories: { food: { enabled: true } } } }, expenses: [expense] }
+    const full = updateFinancialYearProjection({}, { ...input, trackingMonths: { '2026-10': tracking } })
+    const incremental = applyTrackingMonth(updateFinancialYearProjection({}, input), '10', tracking)
+    expect(incremental.months['10']).toEqual(full.months['10'])
+    expect(full.months['10'].expenses.categories.food.subcategories.groceries.memberValues).toEqual({ 'member-a': 120, 'member-b': 135 })
+  })
+
+  it('continues applying zero when deletion leaves a tracked decision pending', () => {
+    const updated = applyTrackingMonth(projection(), '10', {
+      entries: [], reconciliation: { groceries: { decision: 'tracked', status: 'pending' } },
+    })
+    expect(updated.months['10'].expenses.categories.food.subcategories.groceries).toMatchObject({ estimated: 500, actual: 0, effective: 0 })
   })
 })

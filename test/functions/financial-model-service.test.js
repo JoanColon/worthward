@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   financialModelMutationInput,
   mutateFinancialModel,
@@ -18,6 +18,40 @@ const ownership = {
 }
 
 describe('atomic financial model mutations', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-15T12:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+  it('keeps January-June after a July archive and a later ordinary August edit', async () => {
+    const item = (id, amount) => ({
+      id, categoryId: 'housing', subcategoryId: 'home_services', itemName: id, notes: '',
+      entryMode: 'detailed', estimateStatus: 'known', estimate: { amount, frequency: 'monthly' },
+      monthlyAmounts: monthlyAmounts(amount), variability: 'variable', recurrence: 'recurring', necessity: 'essential', ownership,
+    })
+    const first = item('first', 120)
+    const other = item('other', 80)
+    const original = updateFinancialYearProjection({}, { year: 2026, config: { expenses: { categories: { housing: { enabled: true } } } }, expenses: [first, other], sections: ['expenses'] })
+    vi.setSystemTime(new Date('2026-07-15T12:00:00Z'))
+    const july = createFirestore({ section: 'expenses', collection: 'modelExpenses', category: 'housing', items: [first, other], financialYear: original })
+    const archived = await mutateFinancialModel(july.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses', operation: 'update', itemId: first.id,
+      item: { ...first, archived: true, estimate: { amount: 0, frequency: 'monthly' }, monthlyAmounts: monthlyAmounts(0) },
+    })
+    const julyYear = july.writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    const august = createFirestore({ section: 'expenses', collection: 'modelExpenses', category: 'housing', items: [archived.expense, other], financialYear: julyYear })
+    await mutateFinancialModel(august.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses', operation: 'update', itemId: other.id,
+      item: { ...other, estimate: { amount: 90, frequency: 'monthly' }, monthlyAmounts: monthlyAmounts(90) },
+    })
+    const augustYear = august.writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+    for (const month of ['01', '02', '03', '04', '05', '06']) {
+      expect(augustYear.months[month].expenses).toEqual(original.months[month].expenses)
+    }
+    expect(augustYear.months['07'].expenses).toEqual(julyYear.months['07'].expenses)
+    expect(financialYearMonthValue(augustYear, '08', 'expenses')).toBe(90)
+  })
   it('forwards mortgage relationship metadata from the callable request', () => {
     expect(
       financialModelMutationInput(
@@ -96,6 +130,8 @@ describe('atomic financial model mutations', () => {
         categoryId: 'housing',
         subcategoryId: 'mortgage_rent',
         itemName: 'Main home',
+        entryMode: 'detailed',
+        estimateStatus: 'known',
         notes: '',
         estimate: { amount: 10, frequency: 'monthly' },
         variability: 'fixed',
@@ -403,6 +439,8 @@ describe('atomic financial model mutations', () => {
       categoryId: 'housing',
       subcategoryId: 'mortgage_rent',
       itemName: 'Main home',
+      entryMode: 'detailed',
+      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 10, frequency: 'monthly' },
       variability: 'fixed',
@@ -448,6 +486,8 @@ describe('atomic financial model mutations', () => {
       categoryId: 'housing',
       subcategoryId: 'property_taxes',
       itemName: 'Property taxes',
+      entryMode: 'detailed',
+      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 90, frequency: 'yearly' },
       variability: 'fixed',
@@ -494,6 +534,8 @@ describe('atomic financial model mutations', () => {
       categoryId: 'leisure',
       subcategoryId: 'streaming',
       itemName: 'Netflix',
+      entryMode: 'detailed',
+      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 18, frequency: 'monthly' },
       monthlyAmounts: monthlyAmounts(18),
@@ -685,6 +727,7 @@ describe('atomic financial model mutations', () => {
         categoryId: 'housing',
         subcategoryId: 'mortgage_rent',
         itemName: 'Housing',
+        estimateStatus: 'known',
         notes: '',
         estimate: { amount: 1000, frequency: 'monthly' },
         monthlyAmounts: monthlyAmounts(1000),
@@ -856,6 +899,8 @@ describe('atomic financial model mutations', () => {
       categoryId: 'housing',
       subcategoryId: 'mortgage_rent',
       itemName: 'Mortgage payment',
+      entryMode: 'detailed',
+      estimateStatus: 'known',
       notes: '',
       estimate: { amount: 600, frequency: 'monthly' },
       monthlyAmounts: monthlyAmounts(600),
@@ -959,6 +1004,7 @@ describe('atomic financial model mutations', () => {
   })
 
   it('switches a paused mortgage to manual without deleting its model or relation', async () => {
+    vi.setSystemTime(new Date('2026-04-15T12:00:00Z'))
     const mortgage = {
       id: 'mortgage-a',
       categoryId: 'mortgage',
@@ -1089,12 +1135,13 @@ function createFirestore({
   linkedAssets = [],
   linkedLiabilities = [],
   linkedExpenses = [],
+  financialYear: initialFinancialYear = null,
   entitlement = { tier: 'pro', expiresAt: new Date(Date.now() + 86_400_000) },
 }) {
   const writes = []
   let generatedId = 0
   const year = currentYear()
-  const financialYear = updateFinancialYearProjection({}, {
+  const financialYear = initialFinancialYear || updateFinancialYearProjection({}, {
     year,
     sections: ['assets', 'liabilities', 'income', 'expenses'],
   })

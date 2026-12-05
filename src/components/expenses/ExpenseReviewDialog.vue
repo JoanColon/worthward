@@ -67,8 +67,9 @@
               <q-icon :name="item.icon" />
             </span>
             <span class="review-category-copy">
-              <strong>{{ t(item.nameKey) }}</strong>
+              <strong>{{ item.itemName || t(item.nameKey) }}</strong>
               <small>{{ t('expenseTracker.review.itemCount', { count: item.itemCount }) }}</small>
+              <small v-if="item.status">{{ t(`expenses.redesign.${item.status}`) }}</small>
             </span>
           </button>
           <div class="review-category-values">
@@ -269,10 +270,12 @@ function itemDate(value) {
   return value?.toDate ? value.toDate() : new Date(value)
 }
 function itemDateDay(value) {
-  return new Intl.DateTimeFormat(locale.value, { day: '2-digit' }).format(itemDate(value))
+  return new Intl.DateTimeFormat(locale.value, { day: '2-digit', timeZone: 'UTC' }).format(
+    itemDate(value),
+  )
 }
 function itemDateMonth(value) {
-  return new Intl.DateTimeFormat(locale.value, { month: 'short' })
+  return new Intl.DateTimeFormat(locale.value, { month: 'short', timeZone: 'UTC' })
     .format(itemDate(value))
     .replace('.', '')
     .toUpperCase()

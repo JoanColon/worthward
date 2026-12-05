@@ -54,7 +54,7 @@
   flex: 0 0 var(--icon-size-card);
   width: var(--icon-size-card);
   height: var(--icon-size-card);
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: var(--color-surface-muted);
   color: var(--color-ink-soft);
   font-size: clamp(1.2rem, calc(1rem + 0.7vw), 1.65rem);

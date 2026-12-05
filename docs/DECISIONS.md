@@ -6,6 +6,18 @@ no sustituyen este registro.
 
 ## Decisiones vigentes
 
+### Expenses MVP — Contrato canónico y snapshots mensuales
+
+- **Estado:** motor y persistencia implementados; UX incremental según
+  [`redesign/expenses/IMPLEMENTATION_PLAN.md`](redesign/expenses/IMPLEMENTATION_PLAN.md).
+- **Decisión:** tracking plano v2, reconciliación por ítem, estados reviewed/pending y una única regla
+  financiera compartida. Tracker y proyección se escriben en la misma transacción backend.
+- **Histórico:** toda edición del modelo afecta solo al mes corriente y futuros. Expenses de meses
+  anteriores se conserva incluso sin cierre de posición. Las correcciones explícitas de Tracker
+  actualizan actual/effective sin sustituir el estimado histórico.
+- **Consecuencia:** se elimina `source` agregado de subcategoría, la escritura directa de tracking y
+  su trigger. No se mantienen formatos anteriores durante el MVP.
+
 ### D-001 — Arquitectura por workspaces
 
 - **Estado:** aceptada e implementada.

@@ -37,12 +37,20 @@ describe('expense tracking store', () => {
     getExpenseTrackingYear.mockReset()
     saveExpenseTrackingPreferences.mockReset()
     createTrackedExpense.mockReset()
-    getExpenseTrackingMonth.mockImplementation(async (_, period) => ({ period, categories: {} }))
+    getExpenseTrackingMonth.mockImplementation(async (_, period) => ({
+      schemaVersion: 2,
+      entries: [{ id: period, itemId: 'item-a', amount: 1 }],
+      reconciliation: {},
+    }))
     getExpenseTrackingPreferences.mockResolvedValue({
       enabledSubcategories: ['groceries'],
     })
     getExpenseTrackingYear.mockImplementation(async (_, year) => ({
-      '01': { year, month: 1, categories: {} },
+      '01': {
+        schemaVersion: 2,
+        entries: [{ id: String(year), itemId: 'item-a', amount: 1 }],
+        reconciliation: {},
+      },
     }))
     saveExpenseTrackingPreferences.mockImplementation(async (_, subcategoryIds) => subcategoryIds)
   })
@@ -89,7 +97,7 @@ describe('expense tracking store', () => {
     await store.loadYear('workspace-a', 2027)
 
     expect(getExpenseTrackingYear).toHaveBeenCalledTimes(2)
-    expect(store.yearMonths['01'].year).toBe(2027)
+    expect(store.yearMonths['01'].entries[0].id).toBe('2027')
   })
 
   it('ignores a completed mutation after the user has moved to another month', async () => {
@@ -105,29 +113,31 @@ describe('expense tracking store', () => {
     await store.load('workspace-a', '2026-09', true)
     const mutation = store.add('workspace-a', '2026-09', 'groceries', {}, [])
     await store.load('workspace-a', '2026-10', true)
-    resolveMutation({ period: '2026-09', categories: { groceries: { items: [{}] } } })
+    resolveMutation({
+      schemaVersion: 2,
+      entries: [{ id: '2026-09', itemId: 'item-a', amount: 1 }],
+      reconciliation: {},
+    })
     await mutation
 
-    expect(store.month.period).toBe('2026-10')
+    expect(store.month.entries[0].id).toBe('2026-10')
   })
 
   it('breaks a subcategory total down by expense item', async () => {
     getExpenseTrackingMonth.mockResolvedValue({
-      categories: {
-        streaming: {
-          items: [
-            { id: 'entry-a', itemId: 'netflix', amount: 18 },
-            { id: 'entry-b', itemId: 'spotify', amount: 12 },
-            { id: 'entry-c', itemId: 'netflix', amount: 5 },
-          ],
-        },
-      },
+      schemaVersion: 2,
+      reconciliation: {},
+      entries: [
+        { id: 'entry-a', itemId: 'netflix', amount: 18 },
+        { id: 'entry-b', itemId: 'spotify', amount: 12 },
+        { id: 'entry-c', itemId: 'netflix', amount: 5 },
+      ],
     })
     const store = useExpenseTrackingStore()
 
     await store.load('workspace-a', '2026-10', true)
 
-    expect(store.totalForItem('streaming', 'netflix')).toBe(23)
-    expect(store.totalForItem('streaming', 'spotify')).toBe(12)
+    expect(store.totalForItem('netflix')).toBe(23)
+    expect(store.totalForItem('spotify')).toBe(12)
   })
 })

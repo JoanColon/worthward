@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
+import { trackingTotal } from '@/domain/financial/expense-tracking'
 import {
   createTrackedExpense,
   getExpenseTrackingMonth,
@@ -142,30 +143,33 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     )
   }
 
-  async function saveReconciliation(workspaceId, period, subcategoryId, decision) {
+  async function saveReconciliation(workspaceId, period, itemId, decision) {
     await mutate(workspaceId, period, () =>
-      saveTrackingReconciliation(workspaceId, period, subcategoryId, decision),
+      saveTrackingReconciliation(workspaceId, period, itemId, decision),
     )
   }
 
-  async function saveReconciliations(workspaceId, period, subcategoryIdsOrDecisions, decision) {
+  async function saveReconciliations(workspaceId, period, decisions) {
     await mutate(workspaceId, period, () =>
-      saveTrackingReconciliations(workspaceId, period, subcategoryIdsOrDecisions, decision),
+      saveTrackingReconciliations(workspaceId, period, decisions),
     )
   }
 
-  function itemsFor(subcategoryId) {
-    return month.value?.categories?.[subcategoryId]?.items || []
+  function itemsFor(itemIds = []) {
+    const selected = new Set(itemIds)
+    return (month.value?.entries || []).filter(({ itemId }) => selected.has(itemId))
   }
 
-  function totalFor(subcategoryId) {
-    return month.value?.categories?.[subcategoryId]?.total || 0
+  function totalFor(itemIds = []) {
+    return trackingTotal(itemsFor(itemIds))
   }
 
-  function totalForItem(subcategoryId, itemId) {
-    return itemsFor(subcategoryId)
-      .filter((entry) => entry.itemId === itemId)
-      .reduce((total, entry) => total + Number(entry.amount || 0), 0)
+  function totalForItem(itemId) {
+    return trackingTotal((month.value?.entries || []).filter((entry) => entry.itemId === itemId))
+  }
+
+  function total() {
+    return trackingTotal(month.value?.entries || [])
   }
 
   async function mutate(workspaceId, period, operation) {
@@ -174,6 +178,9 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     try {
       const updatedMonth = await operation()
       if (loadedKey.value === key) month.value = updatedMonth
+      if (loadedYearKey.value === `${workspaceId}:${period.slice(0, 4)}`) {
+        yearMonths.value = { ...yearMonths.value, [period.slice(5, 7)]: updatedMonth }
+      }
     } finally {
       saving.value = false
     }
@@ -182,6 +189,7 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
   function reset() {
     requestId += 1
     preferencesRequestId += 1
+    yearRequestId += 1
     pendingPreferences = null
     month.value = null
     enabledSubcategories.value = []
@@ -214,6 +222,7 @@ export const useExpenseTrackingStore = defineStore('expense-tracking', () => {
     itemsFor,
     totalFor,
     totalForItem,
+    total,
     reset,
   }
 })

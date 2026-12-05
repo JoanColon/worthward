@@ -12,6 +12,7 @@
             round
             dense
             icon="menu"
+            class="app-toolbar-control"
             :aria-label="t('navigation.workspaces')"
             @click="drawerOpen = !drawerOpen"
           />
@@ -25,7 +26,7 @@
               round
               dense
               icon="home"
-              class="gt-sm"
+              class="gt-sm app-toolbar-control"
               :to="workspaceRoute(routeWorkspaceId)"
               :aria-label="t('navigation.backToWorkspaceHome')"
             >
@@ -49,7 +50,9 @@
         <q-btn
           flat
           round
+          dense
           icon="logout"
+          class="app-toolbar-control"
           :aria-label="t('navigation.signOut')"
           :loading="loggingOut"
           @click="logout"
@@ -745,6 +748,33 @@ async function finishNativeStartup() {
   gap: 0.5rem;
   padding-right: max(1rem, env(safe-area-inset-right));
   padding-left: max(1rem, env(safe-area-inset-left));
+}
+
+.app-toolbar-control {
+  width: 2.25rem;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  border: 1px solid transparent;
+  color: var(--color-ink-soft);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.app-toolbar-control:hover {
+  border-color: var(--color-line);
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
+.app-toolbar-control:focus-visible {
+  border-color: var(--color-primary-border);
+}
+
+.app-toolbar-control :deep(.q-icon) {
+  font-size: 1.25rem;
 }
 
 .welcome-header {

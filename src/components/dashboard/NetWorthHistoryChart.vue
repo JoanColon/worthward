@@ -55,7 +55,10 @@ const LIABILITY_COLORS = CHART_SERIES_COLORS.liabilities
 
 onMounted(() => {
   chart = init(chartElement.value)
-  resizeObserver = new ResizeObserver(() => chart?.resize())
+  resizeObserver = new ResizeObserver(() => {
+    chart?.resize()
+    renderChart()
+  })
   resizeObserver.observe(chartElement.value)
   renderChart()
 })
@@ -78,6 +81,8 @@ function renderChart() {
     return
   }
 
+  const compact = chartElement.value?.clientWidth < 480
+
   chart.setOption(
     {
       animationDuration: 500,
@@ -93,7 +98,12 @@ function renderChart() {
         },
       },
       color: categorySeries.value.map(({ color }) => color),
-      grid: { top: props.mode === 'breakdown' ? 64 : 20, right: 12, bottom: 38, left: 66 },
+      grid: {
+        top: props.mode === 'breakdown' ? 64 : compact ? 8 : 20,
+        right: compact ? 4 : 12,
+        bottom: compact ? 28 : 38,
+        left: compact ? 44 : 66,
+      },
       legend:
         props.mode === 'breakdown'
           ? {
@@ -123,17 +133,25 @@ function renderChart() {
         axisLine: { lineStyle: { color: CHART_COLORS.axisSoft } },
         axisTick: { show: false },
         axisLabel: {
-          color: CHART_COLORS.muted,
+          color: CHART_COLORS.copy,
           fontSize: 11,
-          hideOverlap: true,
+          fontWeight: 500,
+          hideOverlap: false,
+          interval: 0,
           margin: 12,
-          formatter: axisLabel,
+          formatter: (value, index) => axisLabel(value, index, compact),
         },
       },
       yAxis: {
         type: 'value',
+        scale: props.mode !== 'breakdown',
         splitNumber: 4,
-        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: compactCurrency },
+        axisLabel: {
+          color: CHART_COLORS.copy,
+          fontSize: 11,
+          fontWeight: 500,
+          formatter: compactCurrency,
+        },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
       series: props.mode === 'breakdown' ? breakdownChartSeries() : netWorthChartSeries(),
@@ -148,25 +166,11 @@ function netWorthChartSeries() {
       name: t('dashboard.financialPosition.netWorth'),
       type: 'line',
       data: props.points.map((point) => point.value),
-      smooth: 0.25,
-      symbol: 'circle',
-      symbolSize: props.points.length === 1 ? 9 : 6,
-      showSymbol: props.points.length < 18,
-      lineStyle: { width: 3, color: CHART_COLORS.success },
-      itemStyle: { color: CHART_COLORS.success, borderColor: CHART_COLORS.inverse, borderWidth: 2 },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(22, 129, 95, 0.24)' },
-            { offset: 1, color: 'rgba(22, 129, 95, 0.02)' },
-          ],
-        },
-      },
+      smooth: false,
+      symbol: 'none',
+      showSymbol: false,
+      lineStyle: { width: 3, color: CHART_COLORS.primary },
+      itemStyle: { color: CHART_COLORS.primary },
       emphasis: { focus: 'series' },
     },
   ]
@@ -211,7 +215,17 @@ function formatTooltip(points) {
   return `<strong>${formatPeriod(values[0]?.axisValue)}</strong><br/>${lines.join('<br/>')}`
 }
 
-function axisLabel(period, index) {
+function axisLabel(period, index, compact = false) {
+  if (compact && props.mode !== 'breakdown' && periods.value.length > 4) {
+    const lastIndex = periods.value.length - 1
+    const visibleIndexes = [
+      0,
+      Math.round(lastIndex / 3),
+      Math.round((lastIndex * 2) / 3),
+      lastIndex,
+    ]
+    if (!visibleIndexes.includes(index)) return ''
+  }
   if (periods.value.length <= 18) return shortPeriod(period)
   return period.endsWith('-01') || index === 0 ? period.slice(0, 4) : ''
 }
@@ -265,7 +279,7 @@ function compactCurrency(value) {
   gap: 0.45rem;
   padding: 1.5rem;
   border-radius: var(--radius-md);
-  background: linear-gradient(145deg, #f7fbfa, #f4f8fb);
+  background: var(--color-surface-soft);
   color: var(--color-copy);
   text-align: center;
 }

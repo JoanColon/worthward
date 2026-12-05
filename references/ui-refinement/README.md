@@ -1,0 +1,2 @@
+# Worthward — UI Refinement Phase 1
+Extract at repository root. Replace old level-1 and level-2 reference folders, not the entire ui-refinement folder. Keep existing Home and palette references. PROMPT_CODEX.md is the unified implementation prompt. Level 1 V3 is preserved byte-for-byte; Level 2 adds new responsive references. Expenses Level 2 is overview only. Current functional Expenses redesign takes precedence over both levels. HTML/PNG are illustrative, not production code. No changes to application source are included.

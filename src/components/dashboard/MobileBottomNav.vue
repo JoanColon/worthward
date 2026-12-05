@@ -95,8 +95,8 @@ function navigate(key) {
 }
 
 .nav-button.featured {
-  color: var(--color-primary);
-  font-weight: 700;
+  color: var(--color-copy);
+  font-weight: 400;
 }
 
 .nav-button.featured .q-icon {
@@ -109,7 +109,7 @@ function navigate(key) {
   border-radius: 50%;
   background: var(--color-primary);
   color: var(--color-inverse);
-  box-shadow: 0 8px 18px rgb(8 112 216 / 28%);
+  box-shadow: 0 4px 10px rgb(52 95 141 / 16%);
 }
 
 .nav-button .q-icon {
@@ -118,6 +118,7 @@ function navigate(key) {
 
 .nav-button.active {
   color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
 }
 
 .nav-button:disabled {
