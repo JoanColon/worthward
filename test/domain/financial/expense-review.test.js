@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   expenseReviewState,
   expenseReviewPreview,
-  expenseReviewBatch,
-  expenseReviewOption,
 } from '../../../functions/shared/expenses/review.js'
 import { sameExpensePreview } from '../../../functions/shared/expenses/planning.js'
 const ownership = { mode: 'single', shares: [{ memberId: 'a', percentage: 100 }] }
@@ -70,8 +68,8 @@ describe('Monthly Review canonical adapter', () => {
       deltaApplied: 15,
       deltaEstimate: 15,
     })
-    expect(expenseReviewOption(state, 'car1', 'combined')).toBe(255)
-    expect(expenseReviewOption(state, 'car1', 'model')).toBe(120)
+    expect(expenseReviewPreview(state, { car1: 'combined' }).items[0].preview).toBe(255)
+    expect(expenseReviewPreview(state, { car1: 'model' }).items[0].preview).toBe(120)
   })
   it('keeps no records distinct from an explicit tracked zero, and model can be selected', () => {
     const data = fixture()
@@ -101,14 +99,6 @@ describe('Monthly Review canonical adapter', () => {
     const data = fixture()
     data.trackingMonth.reconciliation = { car1: { decision: 'combined' } }
     expect(expenseReviewState(data).reconciliation).toEqual({ car1: { decision: 'combined' } })
-  })
-  it('batch tracked skips absent observations, counts overwritten choices and preserves individual refinements', () => {
-    const state = expenseReviewState(fixture())
-    state.reconciliation.car1 = { decision: 'combined' }
-    const preview = expenseReviewPreview(state)
-    const batch = expenseReviewBatch(preview.items, 'tracked')
-    expect(batch).toEqual({ decisions: { car1: 'tracked' }, skipped: 1, replaced: 1 })
-    expect(expenseReviewPreview(state, { ...batch.decisions, car1: 'model' }).preview).toBe(200)
   })
   it('uses the original numeric snapshot amount even when a live estimate has changed', () => {
     const data = fixture()
@@ -179,6 +169,29 @@ describe('Monthly Review canonical adapter', () => {
     expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(false)
     delete data.trackingMonth.entries[0].notes
     data.financialMonth.expenses.categories.transportation.subcategories.fuel_charging.items.car1.estimated = 150
+    expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(false)
+  })
+  it('builds the same precondition when client and backend load tracking preferences differently', () => {
+    const data = fixture()
+    const expected = expenseReviewState(data)
+    // Unknown, duplicated or reordered enabled subcategories do not take part in the summary.
+    data.enabledSubcategories = ['unknown_subcategory', 'fuel_charging', 'fuel_charging']
+    // Model items outside the month snapshot and irrelevant ineligible items are not compared.
+    data.modelItems.push(
+      { id: 'orphan', categoryId: 'food', subcategoryId: 'groceries', entryMode: 'detailed' },
+      {
+        id: 'archived',
+        categoryId: 'transportation',
+        subcategoryId: 'fuel_charging',
+        archived: true,
+      },
+    )
+    expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(true)
+  })
+  it('still invalidates the precondition when eligibility changes who takes part', () => {
+    const data = fixture()
+    const expected = expenseReviewState(data)
+    data.enabledSubcategories = []
     expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(false)
   })
 })

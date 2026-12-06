@@ -162,22 +162,26 @@ no sustituyen este registro.
 - **Registro:** respuesta confirmada del callable con fechas ISO hidratadas en cliente; no lectura
   adicional después del commit. Correcciones históricas conservan identidad y decisión.
 - **Alcance:** no nuevos gates Pro, colecciones, triggers ni formatos alternativos. La entrega de
-  Monthly Review se documenta en la decisión siguiente.
+  Monthly Summary se documenta en la decisión siguiente.
 
-### Monthly Review — Decisiones por ítem con preview transaccional
+### Monthly Summary — Selección directa del origen por ítem
 
-- **Estado:** implementado; pendiente de cierre visual mobile y revisión de la entrega de Fase 4.
-- **Decisión:** presentación progresiva por categorías/subcategorías, acciones agrupadas traducidas
-  a decisiones por ítem, drafts locales y una única confirmación atómica. Usar lo registrado en
-  grupo omite ausencias; confirmar cero requiere una acción individual explícita.
-- **Cálculo:** snapshots del periodo y reconciliador compartido para todas las opciones. Resumen
-  comparable por scope y conjunto, impacto anual limitado a la diferencia del mes seleccionado.
-- **Concurrencia:** `setReconciliation` exige inputs esperados y confirmaciones de cero en el request;
-  no persiste hashes, versiones, estados visuales ni otros agregados. Cambios concurrentes requieren
-  recarga y nueva confirmación. Las correcciones mantienen la decisión y aplican el importe
-  inmediatamente; no se congelan resultados.
-- **Reutilización:** histórico y editor de Tracker, controles de periodo y componentes comunes.
-  Sin nuevas fórmulas, colecciones, migraciones, gates Pro ni formatos legacy. No se inicia Fase 5.
+- **Estado:** implementado (Fase 2 y corrección posterior); sustituye a Monthly Review. Pendiente de
+  revisión visual.
+- **Decisión:** Planned y Tracked son selectores independientes por ítem (`model`, `tracked`,
+  `combined`); siempre queda uno activo. Las selecciones forman un borrador local y temporal (no un
+  estado funcional): Save changes envía solo las decisiones modificadas en una operación y Discard lo
+  descarta; no se escribe si no hay diferencias. Se avisa antes de salir o cambiar de mes con cambios
+  sin guardar. Los gastos se agrupan por categoría, subcategoría e ítems (una subcategoría expandida a
+  la vez, Mixed sources si difieren).
+- **Cálculo:** snapshots del periodo y reconciliador compartido. Total planned, Effective expenses y
+  Difference from planning cubren los mismos ítems y el scope de miembro.
+- **Concurrencia y cero:** `setReconciliation` mantiene valores esperados, generados desde el estado
+  persistido y limitados a los ítems relevantes. Un fallo conserva el borrador para reintentar; un
+  conflicto real informa y permite recargar el mes sin perder selecciones. Tracked sin registros se
+  confirma al guardar; se elimina la acción por lotes.
+- **Alcance:** el selector de mes del Tracker no ofrece meses futuros. Sin cambios de backend,
+  esquema ni navegación.
 
 ### Expense Tracker — Selección del origen sin revisión y correcciones parciales
 

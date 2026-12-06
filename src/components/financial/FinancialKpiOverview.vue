@@ -32,7 +32,10 @@
 
         <div v-if="metrics.length" class="financial-kpi-overview__metrics">
           <div v-for="metric in metrics" :key="metric.label" class="financial-kpi-overview__metric">
-            <strong class="app-kpi-value-secondary financial-kpi-overview__metric-value">
+            <strong
+              class="app-kpi-value-secondary financial-kpi-overview__metric-value"
+              :class="metric.tone"
+            >
               {{ metric.value }}
             </strong>
             <span class="app-kpi-supporting financial-kpi-overview__metric-label">

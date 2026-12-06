@@ -142,7 +142,7 @@ La revisión individual o agrupada usa esa misma frontera: valida todos los IDs 
 compara los inputs esperados del preview dentro de la transacción y exige confirmación explícita
 para aplicar tracked sin entradas. El scope de visualización no limita la decisión a un miembro:
 la decisión afecta al ítem completo y el reconciliador distribuye su importe por ownership.
-No se añaden capacidades comerciales ni permisos especiales para Monthly Review.
+No se añaden capacidades comerciales ni permisos especiales para Monthly Summary.
 
 Las preferencias de Tracker también son server-owned. Rules rechaza create/update de
 `modelConfig/expenseTracking`; `configureExpenseTracking` usa la misma validación de membership,

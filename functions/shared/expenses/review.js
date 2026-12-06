@@ -11,23 +11,31 @@ export function expenseReviewItems(financialMonth) {
   )
 }
 
-/** Transport-safe, deterministic optimistic precondition; nothing here is persisted. */
+/**
+ * Transport-safe, deterministic optimistic precondition; nothing here is persisted.
+ * It holds the persisted month and only the derived set of items that take part in the summary, so
+ * client and backend agree even when they load the model or tracking preferences differently
+ * (unknown or duplicated enabled subcategories, items outside the month snapshot).
+ */
 export function expenseReviewState({ financialMonth, trackingMonth, modelItems = [], config, enabledSubcategories = [] }) {
   const date = (value) => value?.toDate ? value.toDate().toISOString() : value instanceof Date ? value.toISOString() : value ?? null
-  return {
-    items: expenseReviewItems(financialMonth).map(({ id, categoryId, subcategoryId, itemName, estimated, estimatedMemberValues, necessity }) => ({ id, categoryId, subcategoryId, itemName, estimated, estimatedMemberValues, necessity: necessity ?? null })).sort((a, b) => a.id.localeCompare(b.id)),
-    entries: (trackingMonth?.entries || []).map((entry) => ({ ...entry, date: date(entry.date) })).sort((a, b) => a.id.localeCompare(b.id)),
-    reconciliation: Object.fromEntries(Object.entries(trackingMonth?.reconciliation || {}).map(([id, state]) => [id, { decision: state.decision }])),
-    eligibility: modelItems.map((item) => ({ id: item.id, categoryId: item.categoryId, subcategoryId: item.subcategoryId, eligible: isExpenseTrackingEligible(item, config) })).sort((a, b) => a.id.localeCompare(b.id)),
-    enabledSubcategories: [...enabledSubcategories].sort(),
-  }
+  const items = expenseReviewItems(financialMonth).map(({ id, categoryId, subcategoryId, itemName, estimated, estimatedMemberValues, necessity }) => ({ id, categoryId, subcategoryId, itemName, estimated, estimatedMemberValues, necessity: necessity ?? null })).sort((a, b) => a.id.localeCompare(b.id))
+  const snapshotIds = new Set(items.map(({ id }) => id))
+  const enabled = new Set(enabledSubcategories)
+  const entries = (trackingMonth?.entries || []).map((entry) => ({ ...entry, date: date(entry.date) })).sort((a, b) => a.id.localeCompare(b.id))
+  const reconciliation = Object.fromEntries(Object.entries(trackingMonth?.reconciliation || {}).map(([id, state]) => [id, { decision: state.decision }]))
+  const relevant = new Set([
+    ...modelItems.filter((item) => snapshotIds.has(item.id) && enabled.has(item.subcategoryId) && isExpenseTrackingEligible(item, config)).map(({ id }) => id),
+    ...entries.map(({ itemId }) => itemId),
+    ...Object.keys(reconciliation),
+  ])
+  return { items, entries, reconciliation, relevantIds: [...relevant].filter((id) => snapshotIds.has(id)).sort() }
 }
 
 /** Select individual relevant items, not every item in a subcategory with a single observation. */
 export function expenseReviewRelevantItems(state) {
-  const observed = new Set(state.entries.map(({ itemId }) => itemId))
-  const eligible = new Set(state.eligibility.filter((item) => item.eligible && state.enabledSubcategories.includes(item.subcategoryId)).map(({ id }) => id))
-  return state.items.filter(({ id }) => eligible.has(id) || observed.has(id) || Object.hasOwn(state.reconciliation, id))
+  const relevant = new Set(state.relevantIds)
+  return state.items.filter(({ id }) => relevant.has(id))
 }
 
 export function expenseReviewPreview(state, decisions = {}, memberId = 'all') {
@@ -60,17 +68,4 @@ export function expenseReviewPreview(state, decisions = {}, memberId = 'all') {
     deltaApplied: roundMoneyOrZero(preview - applied),
     deltaEstimate: roundMoneyOrZero(preview - estimated),
   }
-}
-
-/** Batch tracked applies only to actual observations; absence is never silently confirmed as zero. */
-export function expenseReviewBatch(items, decision, drafts = {}) {
-  const affected = decision === 'tracked' ? items.filter((item) => item.entryCount > 0) : items
-  const decisions = Object.fromEntries(affected.map(({ id }) => [id, decision]))
-  return { decisions, skipped: items.length - affected.length,
-    replaced: affected.filter((item) => (drafts[item.id] || item.savedDecision) && (drafts[item.id] || item.savedDecision) !== decision).length,
-  }
-}
-
-export function expenseReviewOption(state, itemId, decision, memberId = 'all') {
-  return expenseReviewPreview(state, { [itemId]: decision }, memberId).items.find(({ id }) => id === itemId)?.preview ?? 0
 }

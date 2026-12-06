@@ -368,15 +368,15 @@ const displayedStrategyAmount = computed(() =>
 const projection = computed(() =>
   workspaceHasPro.value
     ? simulateAllocationStrategy({
-    startingPosition: startingPosition.value,
-    scenario: {
-      ...activeScenario.value,
-      allocation: allocation.value,
-      cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-    },
-    simulatedMonthlySavings: strategyMonthlyAmount.value,
-    simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
-    debtAvailable: debtAvailable.value,
+        startingPosition: startingPosition.value,
+        scenario: {
+          ...activeScenario.value,
+          allocation: allocation.value,
+          cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
+        },
+        simulatedMonthlySavings: strategyMonthlyAmount.value,
+        simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
+        debtAvailable: debtAvailable.value,
       })
     : null,
 )

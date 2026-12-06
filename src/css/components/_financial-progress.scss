@@ -1,0 +1,43 @@
+// Recorded-versus-planned progress bar (Expense Tracker cards, overview and records dialog).
+// It shares the track and height of the distribution bars. The caller sets
+// `--financial-progress-color` and `--financial-progress-value` (0–100, already clamped).
+.financial-progress {
+  display: block;
+  height: var(--financial-distribution-bar-height);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-chart-track);
+}
+
+.financial-progress > i {
+  display: block;
+  width: calc(var(--financial-progress-value, 0) * 1%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--financial-progress-color, var(--color-primary));
+}
+
+// Spending above the plan: the bar stays full and takes the existing danger color.
+.financial-progress--over > i {
+  background: var(--color-danger);
+}
+
+// No planned amount: there is nothing to measure against, so the track is a neutral dashed line.
+.financial-progress--none {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-chart-track) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.financial-progress__label {
+  color: var(--color-muted);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.financial-progress__label--over {
+  color: var(--color-danger-dark);
+  font-weight: 600;
+}

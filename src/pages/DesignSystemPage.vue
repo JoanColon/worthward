@@ -144,6 +144,122 @@
           </div>
         </section>
 
+        <h2 class="app-section-title">Source selection list</h2>
+        <FinancialCategoryOverviewCard
+          tone="expenses"
+          icon="fact_check"
+          label="Effective expenses"
+          formatted-total="€745"
+          :metrics="[
+            { label: 'Total planned', value: '€650' },
+            { label: 'Difference from planning', value: '+€95', tone: 'app-tone-negative' },
+          ]"
+          chart-title="Tracked expenses by category"
+          empty-label="Tracked expenses will appear here by category."
+          :entries="[
+            { id: 'food', name: 'Food', value: 340 },
+            { id: 'transportation', name: 'Transportation', value: 270 },
+            { id: 'personal', name: 'Personal', value: 135 },
+          ]"
+          :total="745"
+          :initial-limit="3"
+        />
+        <section
+          class="financial-list financial-list--expenses financial-list--sources"
+          aria-labelledby="ds-sources-title"
+        >
+          <div class="financial-list__titlebar">
+            <h2 id="ds-sources-title" class="app-card-title financial-list__title">
+              Monthly summary
+            </h2>
+            <q-btn flat round dense size="sm" color="primary" icon="info_outline" aria-label="Info">
+              <q-tooltip max-width="18rem"
+                >Selections apply to the whole item and its owners.</q-tooltip
+              >
+            </q-btn>
+          </div>
+          <p class="app-body financial-list__intro">
+            Select planned expenses, tracked expenses or both. Changes apply when you save.
+          </p>
+          <div class="financial-list__heading financial-list__heading--sources" aria-hidden="true">
+            <span>Expense</span><span>Planned</span><span>Tracked</span>
+          </div>
+          <div
+            v-for="category in sourceCategories"
+            :key="category.id"
+            class="financial-list__group"
+          >
+            <q-expansion-item
+              group="ds-sources-category"
+              hide-expand-icon
+              header-class="financial-list__row financial-list__row--sources"
+            >
+              <template #header="{ expanded }">
+                <ExpenseSummaryGroupHeader
+                  :title="category.name"
+                  :caption="`${category.groups.length} subcategories`"
+                  :planned="
+                    sumOf(
+                      category.groups.flatMap(({ items }) => items),
+                      'estimated',
+                    )
+                  "
+                  :tracked="
+                    sumOf(
+                      category.groups.flatMap(({ items }) => items),
+                      'recorded',
+                    )
+                  "
+                  :icon="category.icon"
+                  :color="category.color"
+                  :expanded="expanded"
+                />
+              </template>
+              <div v-for="group in category.groups" :key="group.id" class="financial-list__group">
+                <ExpenseSummaryItem
+                  v-if="group.items.length === 1"
+                  :item="group.items[0]"
+                  :title="group.name"
+                  :variant="'sub'"
+                  @select="
+                    group.items[0].decision = toggleExpenseSource(group.items[0].decision, $event)
+                  "
+                />
+                <q-expansion-item
+                  v-else
+                  group="ds-sources-group"
+                  hide-expand-icon
+                  header-class="financial-list__row financial-list__row--sources financial-list__row--sub"
+                >
+                  <template #header="{ expanded }">
+                    <ExpenseSummaryGroupHeader
+                      :title="group.name"
+                      :caption="`${group.items.length} items · Mixed sources`"
+                      :planned="sumOf(group.items, 'estimated')"
+                      :tracked="sumOf(group.items, 'recorded')"
+                      :expanded="expanded"
+                    />
+                  </template>
+                  <ExpenseSummaryItem
+                    v-for="item in group.items"
+                    :key="item.id"
+                    :item="item"
+                    :title="item.title"
+                    @select="item.decision = toggleExpenseSource(item.decision, $event)"
+                  />
+                </q-expansion-item>
+              </div>
+            </q-expansion-item>
+          </div>
+          <div class="financial-list__actions">
+            <span class="app-caption">No unsaved changes</span>
+            <div class="financial-list__actions-buttons">
+              <q-btn outline no-caps color="primary" label="Discard" disable />
+              <q-btn unelevated no-caps color="primary" label="Save changes" disable />
+            </div>
+          </div>
+        </section>
+
         <h2 class="app-section-title">Level 2: KPI and distribution</h2>
         <FinancialCategoryOverviewCard
           tone="liabilities"
@@ -179,6 +295,27 @@
       </section>
 
       <section class="preview-section">
+        <span class="app-section-label">Expense Tracker</span>
+        <h2 class="app-section-title">Record: month, progress and cards</h2>
+        <ExpenseTrackingOverview
+          :recorded="380"
+          :planned="450"
+          :difference="70"
+          :entries="[
+            { id: 'transportation', name: 'Transportation', value: 180 },
+            { id: 'personal', name: 'Personal', value: 90 },
+            { id: 'healthcare', name: 'Healthcare', value: 60 },
+            { id: 'leisure', name: 'Leisure & Entertainment', value: 50 },
+          ]"
+        >
+          <template #period>
+            <ExpenseMonthMetric v-model="trackerPeriod" :max="trackerMaxPeriod" label="Month" />
+          </template>
+        </ExpenseTrackingOverview>
+        <ExpenseTrackingPanel :cards="trackerCards" />
+      </section>
+
+      <section class="preview-section">
         <span class="app-section-label">Data density</span>
         <h2 class="app-section-title">Table and colour roles</h2>
         <AppCard :padded="false">
@@ -203,7 +340,81 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
+import ExpenseMonthMetric from '@/components/expenses/ExpenseMonthMetric.vue'
+import ExpenseSummaryGroupHeader from '@/components/expenses/ExpenseSummaryGroupHeader.vue'
+import ExpenseSummaryItem from '@/components/expenses/ExpenseSummaryItem.vue'
+import ExpenseTrackingOverview from '@/components/expenses/ExpenseTrackingOverview.vue'
+import ExpenseTrackingPanel from '@/components/expenses/ExpenseTrackingPanel.vue'
+import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
+import { trackingProgress } from '@/domain/financial/expense-tracker-cards'
+import { toggleExpenseSource } from '@/domain/financial/expense-summary'
 
+// Tracker samples: under plan, over plan, no planned amount and no records.
+const trackerPeriod = ref('2026-12')
+const trackerMaxPeriod = '2026-12'
+const trackerCards = [
+  ['fuel_charging', 180, 250, 4, true],
+  ['clothes_shoes', 65, 50, 2, true],
+  ['groceries', 40, 0, 1, true],
+  ['gym_fitness', 0, 30, 0, false],
+].map(([id, recorded, planned, count, canAdd]) => ({
+  subcategory: expenseTrackingCategories.find((category) => category.id === id),
+  summary: { recorded, planned, count },
+  progress: trackingProgress({ recorded, planned }),
+  canAdd,
+}))
+
+// Sample rows: Use planned, Use tracked, Add both and Use planned with no records (a dash).
+const sourceCategories = ref([
+  {
+    id: 'food',
+    name: 'Food',
+    icon: 'restaurant',
+    color: '#C18A32',
+    groups: [
+      {
+        id: 'groceries',
+        name: 'Groceries',
+        items: [{ id: 'groceries', decision: 'tracked', estimated: 300, recorded: 340 }],
+      },
+      {
+        id: 'restaurants',
+        name: 'Restaurants',
+        items: [{ id: 'restaurants', decision: 'combined', estimated: 200, recorded: 85 }],
+      },
+    ],
+  },
+  {
+    id: 'transportation',
+    name: 'Transportation',
+    icon: 'directions_car',
+    color: '#518EB9',
+    groups: [
+      {
+        id: 'fuel',
+        name: 'Fuel / charging',
+        items: [
+          { id: 'car-1', title: 'Car 1', decision: 'model', estimated: 150, recorded: 120 },
+          { id: 'car-2', title: 'Car 2', decision: 'tracked', estimated: 100, recorded: 60 },
+        ],
+      },
+      {
+        id: 'parking',
+        name: 'Parking',
+        items: [{ id: 'parking', decision: 'model', estimated: 40, recorded: null }],
+      },
+    ],
+  },
+])
+// Aggregate of a sample column; no records at all stays null (shown as a dash).
+function sumOf(items, key) {
+  const values = items.map((item) => item[key]).filter((value) => value !== null)
+  return values.length
+    ? values.reduce((sum, value) => sum + value, 0)
+    : key === 'recorded'
+      ? null
+      : 0
+}
 const periods = ['Monthly', 'Annual']
 const selectedPeriod = ref(periods[1])
 const flowPeriod = ref('annual')

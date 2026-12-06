@@ -1,176 +1,122 @@
 <template>
-  <section class="track-panel">
-    <div v-if="categories.length" class="tracking-grid">
-      <button
-        v-for="subcategory in categories"
-        :key="subcategory.id"
-        type="button"
-        class="tracking-button"
-        :class="`tracking-category--${subcategory.categoryId}`"
-        :disabled="readOnly"
-        @click="$emit('add', subcategory)"
-      >
-        <span class="tracking-icon"><q-icon :name="subcategory.icon" /></span>
-        <span class="tracking-copy">
-          <strong>{{ t(subcategory.nameKey) }}</strong>
-          <small>{{ t(subcategory.categoryNameKey) }}</small>
-        </span>
-        <q-icon v-if="!readOnly" name="add_circle_outline" class="tracking-action" />
-      </button>
+  <section
+    v-if="cards.length"
+    class="financial-list financial-list--expenses"
+    :aria-labelledby="titleId"
+  >
+    <h2 :id="titleId" class="app-card-title financial-list__title">
+      {{ t('expenseTracker.list.title') }}
+    </h2>
+    <div class="financial-list__heading financial-list__heading--progress" aria-hidden="true">
+      <span>{{ t('expenseTracker.list.subcategory') }}</span>
+      <span>{{ t('expenseTracker.list.recordedPlanned') }}</span>
     </div>
 
-    <section v-else class="empty-card">
-      <q-icon name="tune" />
-      <h2>{{ t('expenseTracker.empty.title') }}</h2>
-      <p>{{ t('expenseTracker.empty.description') }}</p>
+    <!-- The row opens the subcategory history; the + button is the only way to record. -->
+    <div
+      v-for="card in cards"
+      :key="card.subcategory.id"
+      class="financial-list__row"
+      role="button"
+      tabindex="0"
+      :aria-label="t('expenseTracker.card.viewRecords', { name: t(card.subcategory.nameKey) })"
+      :style="{ '--financial-list-item-accent': categoryColor(card.subcategory.categoryId) }"
+      @click="$emit('records', card.subcategory)"
+      @keydown.enter.self="$emit('records', card.subcategory)"
+      @keydown.space.self.prevent="$emit('records', card.subcategory)"
+    >
+      <div class="financial-list__main">
+        <span class="financial-list__icon financial-list__icon--round">
+          <q-icon :name="card.subcategory.icon" />
+        </span>
+        <span class="financial-list__copy">
+          <strong>{{ t(card.subcategory.nameKey) }}</strong>
+          <small>{{ t(card.subcategory.categoryNameKey) }}</small>
+        </span>
+      </div>
+
+      <div class="financial-list__progress">
+        <span class="financial-list__amount financial-list__amount--inline">
+          <strong :class="{ 'app-tone-negative': card.progress.over }">{{
+            formatCurrency(card.summary.recorded)
+          }}</strong>
+          <small>/ {{ formatCurrency(card.summary.planned) }}</small>
+        </span>
+        <span class="financial-list__progress-track">
+          <span
+            v-if="card.progress.hasBudget"
+            class="financial-progress"
+            :class="{ 'financial-progress--over': card.progress.over }"
+            :style="{ '--financial-progress-value': card.progress.fill }"
+            aria-hidden="true"
+          >
+            <i />
+          </span>
+          <small
+            class="financial-progress__label"
+            :class="{ 'financial-progress__label--over': card.progress.over }"
+          >
+            {{
+              card.progress.hasBudget
+                ? `${card.progress.percent}%`
+                : t('expenseTracker.card.noBudget')
+            }}
+          </small>
+        </span>
+      </div>
+
       <q-btn
-        v-if="!readOnly"
+        v-if="card.canAdd && !readOnly"
+        flat
+        round
+        dense
+        icon="add_circle_outline"
         color="primary"
-        no-caps
-        icon="tune"
-        :label="t('expenseTracker.manage.title')"
-        @click="$emit('manage')"
-      />
-    </section>
+        class="financial-list__menu"
+        :aria-label="t('expenseTracker.card.add', { name: t(card.subcategory.nameKey) })"
+        @click.stop="$emit('add', card.subcategory)"
+        @keydown.stop
+      >
+        <q-tooltip>{{
+          t('expenseTracker.card.add', { name: t(card.subcategory.nameKey) })
+        }}</q-tooltip>
+      </q-btn>
+      <span v-else aria-hidden="true" />
+    </div>
+
+    <button v-if="!readOnly" type="button" class="financial-list__add" @click="$emit('manage')">
+      <q-icon name="tune" /><span>{{ t('expenseTracker.manage.title') }}</span>
+    </button>
   </section>
+
+  <AppEmptyState
+    v-else
+    icon="tune"
+    :title="t('expenseTracker.empty.title')"
+    :description="t('expenseTracker.empty.description')"
+    :action-label="readOnly ? '' : t('expenseTracker.manage.title')"
+    action-icon="tune"
+    @action="$emit('manage')"
+  />
 </template>
 
 <script setup>
+import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppEmptyState from '@/components/ui/AppEmptyState.vue'
+import { EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
+import { formatCurrency } from '@/utils/formatters'
 
 defineProps({
-  categories: { type: Array, required: true },
+  // { subcategory, summary, progress, canAdd } per tracked subcategory.
+  cards: { type: Array, required: true },
   readOnly: { type: Boolean, default: false },
 })
-defineEmits(['add', 'manage'])
+defineEmits(['add', 'records', 'manage'])
 const { t } = useI18n()
+const titleId = useId()
+
+function categoryColor(categoryId) {
+  return EXPENSE_CATEGORY_COLORS[categoryId] || EXPENSE_CATEGORY_COLORS.other
+}
 </script>
-
-<style scoped lang="scss">
-@use '@/css/mixins' as *;
-@use '@/css/themes/expense-categories' as tracking;
-
-@include tracking.category-colors;
-
-.track-panel {
-  margin-top: 2rem;
-}
-
-.tracking-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.1rem;
-}
-
-.tracking-button {
-  @include interactive-button-surface(0.7rem);
-  display: grid;
-  grid-template-columns: 3.1rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.9rem;
-  min-height: 5.2rem;
-  padding: 0.85rem 1rem;
-  color: var(--color-ink);
-}
-
-.tracking-button:hover {
-  border-color: color-mix(in srgb, var(--tracking-color, var(--color-primary)) 45%, white);
-  box-shadow: 0 8px 22px rgb(34 55 78 / 8%);
-  transform: translateY(-1px);
-}
-
-.tracking-button:disabled {
-  cursor: default;
-}
-
-.tracking-button:disabled:hover {
-  border-color: var(--color-line);
-  box-shadow: none;
-  transform: none;
-}
-
-.tracking-icon {
-  display: grid;
-  place-items: center;
-  width: 3.1rem;
-  height: 3.1rem;
-  border-radius: 50%;
-  background: var(--tracking-soft, var(--color-blue-soft));
-  color: var(--tracking-color, var(--color-primary));
-}
-
-.tracking-icon .q-icon {
-  font-size: 1.55rem;
-}
-
-.tracking-copy {
-  display: grid;
-  min-width: 0;
-  gap: 0.2rem;
-}
-
-.tracking-copy strong,
-.tracking-copy small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tracking-copy strong {
-  font-size: 1.04rem;
-}
-
-.tracking-copy small {
-  color: var(--color-copy);
-  font-size: 0.86rem;
-}
-
-.tracking-action {
-  color: var(--tracking-color, var(--color-primary));
-  font-size: 1.45rem;
-}
-
-.empty-card {
-  display: grid;
-  min-height: 18rem;
-  place-content: center;
-  justify-items: center;
-  text-align: center;
-}
-
-.empty-card p {
-  color: var(--color-copy);
-}
-
-@media (max-width: 899px) {
-  .tracking-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 599px) {
-  .track-panel {
-    margin-top: 1.5rem;
-  }
-
-  .tracking-grid {
-    grid-template-columns: 1fr;
-    gap: 0;
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-card);
-  }
-
-  .tracking-button {
-    border: 0;
-    border-bottom: 1px solid var(--color-line);
-    border-radius: 0;
-  }
-
-  .tracking-button:last-child {
-    border-bottom: 0;
-  }
-}
-</style>

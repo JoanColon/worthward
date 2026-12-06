@@ -157,6 +157,18 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
 - `FinancialKpiOverview`: composición KPI/chart responsive con slot `period`; base de
   `FinancialOverviewCard` (nivel 1) y `FinancialCategoryOverviewCard` (nivel 2).
 - `.financial-list`: listado editable independiente de nivel 1 y 2 (`_financial-list.scss`).
+- `.financial-list--sources`: filas con dos importes seleccionables (`financial-list__source`,
+  `aria-pressed`, borde y fondo suave `--color-blue-soft` más icono check, mismo tamaño en cualquier
+  estado), categorías y subcategorías expandibles (`q-expansion-item` con `ExpenseSummaryGroupHeader`: icono
+  y acento de categoría, importes agregados informativos, `financial-list__row--sub` / `--item` para la
+  indentación; `__group`, `__chevron` y `--item` son las mismas reglas que usa Planning), todas contraídas al inicio y con una sola categoría y una sola subcategoría abiertas
+  (`group`); los selectores viven solo en los ítems (`ExpenseSummaryItem`), con rejilla común para alinear Planned y Tracked,
+  y barra de cambios sin guardar (`financial-list__actions`, `financial-list__notice`). En listas estrechas (container
+  query) los botones pasan bajo el texto con su etiqueta. Ocupa el ancho habitual de los containers
+  de nivel 2. Usado por Monthly Summary, que lo precede de un `FinancialCategoryOverviewCard`
+  (Effective expenses como KPI; Total planned y Difference como `metrics`; barras por categoría con
+  `initialLimit` 3) calculado desde la previsualización local, de modo que las selecciones sin
+  guardar actualizan KPIs y gráfico al instante. Ejemplo en `/design-system`.
 - `DashboardCard`: composición de compatibilidad construida sobre `AppCard`.
 
 Componentes de ownership, posiciones, milestones y editores permanecen en sus dominios. Crea una
@@ -271,6 +283,33 @@ subcategoría abierta y el scroll. No existe vista de ítems separada ni botón 
 Objetivos táctiles: filas, menús, quick edit y acciones de lista tienen 44 px. El selector de
 periodo reproduce el de Home (40 px de alto total).
 
+### Expense Tracker · Record
+
+Título "Expense Tracker" sin breadcrumb; las pestañas Record/Summary comparten el selector de mes
+(`ExpenseMonthMetric`, una única implementación en el slot `period` del overview: flechas
+anterior/siguiente y menú propio de mes y año; no admite meses futuros). Usa un fondo uniforme
+`--color-blue-soft`, texto e iconos `--color-primary` (hover `--color-primary-dark`, focus
+`--color-primary-focus`) y la geometría `--segmented-*` sin segmento interior blanco ni sombra.
+
+`ExpenseTrackingOverview` es `FinancialCategoryOverviewCard` (`tone="expenses"`): Recorded expenses
+como KPI, Total planned y Remaining (Over budget cuando lo registrado supera el plan, `—` si hay
+estimaciones desconocidas) como `metrics` y la distribución de lo registrado por categoría con
+`initialLimit` 3.
+
+`ExpenseTrackingPanel` es un único `.financial-list.financial-list--expenses` con título, cabecera de
+columnas y una fila interactiva (`financial-list__row`, `role="button"`, Enter/Espacio) por
+subcategoría, con icono redondo del color de su categoría vía `--financial-list-item-accent`. Pulsar
+la fila abre el historial (`ExpenseTrackingRecordsDialog`, también sin registros); el `+`, que detiene
+la propagación, abre el formulario de registro: una única acción visual explícita por fila.
+`financial-list__progress` muestra Recorded / Planned (`financial-list__amount--inline`) sobre la barra
+con su porcentaje; en listas estrechas pasa bajo el copy y la cabecera de columna se oculta. Manage
+tracking es la última fila (`financial-list__add`). Sin plan no hay barra ni porcentaje ("No budget").
+
+`.financial-progress` (`_financial-progress.scss`) es la barra de progreso registrado/planificado:
+mismo track y altura que las barras de distribución, azul por defecto y `--over` con el color de
+peligro. El relleno se acota al 100% (`--financial-progress-value`) y el porcentaje mostrado puede
+superarlo (`trackingProgress`).
+
 ### Periodo Annual / Monthly
 
 Income y Expenses (nivel 1 y 2) tienen un único `AppPeriodSwitch size="large"` por pantalla, en el
@@ -285,6 +324,17 @@ la unidad `/ year` o `/ month` bajo cada importe; nivel 2 la omite porque la cab
 El quick edit de Income captura siempre el importe anual (`/ year`) aunque se muestre Monthly: el
 periodo no cambia la frecuencia de edición ni persiste importes. Assets y Liabilities son stocks y no tienen
 selector; las cuotas mensuales existentes conservan su unidad.
+
+## Navegación principal
+
+La navegación refleja el ciclo Home → Model → Tracker → Progress → Plan; Setup es una utilidad
+secundaria. Drawer: Home, Financial model (grupo expandible con Assets, Liabilities, Income y
+Expenses), Expense Tracker, Progress, Plan y, tras un divisor, Setup (oculto en demo). Footer mobile:
+Home, Model, Tracker (central destacado), Progress, Plan; Setup solo está en el drawer. Model no
+navega: abre `FinancialModelSheet`, un `q-dialog position="bottom"` con las filas
+`.financial-list__row` de los cuatro módulos, y aparece activo en cualquiera de sus rutas y detalles.
+`src/config/financial-model.js` define rutas, iconos, acentos y claves i18n compartidos por drawer y
+sheet.
 
 Desktop mantiene navegación lateral, grids, anchuras máximas y breakpoints existentes. Mobile
 mantiene la navegación inferior y safe areas; la acción central de Tracker puede estar destacada,

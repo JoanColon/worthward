@@ -62,11 +62,16 @@ fuente normativa.
 
 ## UI y sistema de diseño
 
-Antes de añadir estilos, inspecciona `src/css/foundation`, `src/components/ui`,
+Antes de añadir estilos, inspecciona `src/css/foundation`, `src/css/components`, `src/components/ui`,
 `src/components/layout` y los componentes del dominio afectado.
 
 - Usa los roles de `_typography.scss`, tokens de `_tokens.scss` y breakpoints de `_breakpoints.scss`.
 - Reutiliza `AppPageHeader`, `AppCard`, diálogos, empty states y composiciones financieras.
+- Cuando exista una pantalla equivalente, reutiliza su markup, componentes y clases SCSS, no una aproximación visual.
+- Reutiliza las clases compartidas antes de crear variantes, modificadores o estilos scoped.
+- Los modificadores deben definir exclusivamente las diferencias respecto al componente base.
+- No dupliques ni sobrescribas espaciados, tipografía, tamaños de iconos, alturas de filas, divisores o comportamiento responsive sin un requisito explícito.
+- Centralizar CSS no justifica duplicar declaraciones existentes. Prioriza eliminar sobrescrituras antes que añadir otras nuevas.
 - Prefiere primitivas Quasar cuando ya proporcionen el comportamiento requerido.
 - Mantén los mismos roles semánticos en desktop y mobile; adapta estructura y wrapping.
 - Conserva en el componente la estructura específica de una feature.

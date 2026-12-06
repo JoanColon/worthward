@@ -224,3 +224,292 @@
     padding-block: 0.875rem;
   }
 }
+
+// Expense Tracker rows: copy, a progress column (amounts over a bar with its percentage) and the
+// quick-add action share the standard row grid. Narrow lists move the progress under the copy.
+.financial-list__progress {
+  display: grid;
+  gap: var(--space-1);
+  width: 16rem;
+  min-width: 0;
+}
+
+.financial-list__amount--inline {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-1);
+}
+
+.financial-list__amount--inline small {
+  margin-top: 0;
+}
+
+.financial-list__progress-track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.financial-list__progress-track .financial-progress {
+  flex: 1;
+}
+
+.financial-list__progress-track small {
+  min-width: 2.25rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+// The column heading follows the row grid: copy, progress column, quick-add button.
+.financial-list__heading--progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem calc(2rem - var(--space-2));
+  gap: var(--space-2);
+}
+
+@container financial-list (max-width: 40rem) {
+  .financial-list__row > .financial-list__progress {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .financial-list__heading--progress {
+    display: none;
+  }
+}
+
+// Source selection rows (Expense Tracker Monthly Summary). The two amount columns are
+// independent toggles that choose which sources count in the results. Every row, grouped or
+// nested, shares one grid so Planned and Tracked stay aligned; narrow lists move the buttons below
+// the copy and show their own labels.
+.financial-list--sources {
+  --financial-list-source-width: 6.25rem;
+}
+
+.financial-list__titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.financial-list__titlebar .financial-list__title {
+  margin: 0;
+}
+
+.financial-list__intro {
+  margin: 0 0 var(--space-3);
+  color: var(--color-copy);
+}
+
+.financial-list__heading--sources,
+.financial-list__row--sources {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) var(--financial-list-source-width)
+    var(--financial-list-source-width);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.financial-list__heading--sources > span:not(:first-child) {
+  padding-inline: calc(var(--space-2) + 1px);
+  text-align: right;
+}
+
+// Shared by every list that expands rows with q-expansion-item (Planning, Monthly Summary).
+// The row classes go on the q-item through header-class; QItem's hover/focus helper would tint
+// the row a second time.
+.financial-list .q-focus-helper {
+  display: none;
+}
+
+// A group holds a row and, optionally, its expansion: the divider moves to the group, which
+// already sits inside the list padding.
+.financial-list__group {
+  position: relative;
+}
+
+.financial-list__group + .financial-list__group::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  border-top: 1px solid var(--color-line);
+  content: '';
+}
+
+.financial-list__chevron {
+  flex: 0 0 auto;
+  justify-self: center;
+  color: var(--color-copy);
+  font-size: 1.25rem;
+  transition: transform 150ms ease;
+}
+
+.financial-list__chevron--open {
+  transform: rotate(180deg);
+}
+
+// Subcategory rows sit slightly inside their category.
+.financial-list__row--sub {
+  padding-left: calc(var(--financial-list-padding) + var(--space-4));
+}
+
+// Items sit below their subcategory, aligned with its copy column.
+.financial-list__row--item {
+  min-height: var(--touch-target-min);
+  padding-block: var(--space-2);
+  padding-left: calc(
+    var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3)
+  );
+}
+
+.financial-list__row--item::before {
+  position: absolute;
+  top: 0;
+  right: var(--financial-list-padding);
+  left: calc(var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3));
+  border-top: 1px solid var(--color-line);
+  content: '';
+}
+
+.financial-list__source {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-copy);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.financial-list__source:hover:not(:disabled):not([aria-pressed='true']) {
+  background: var(--color-surface-soft);
+}
+
+.financial-list__source:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.financial-list__source:disabled {
+  cursor: default;
+}
+
+.financial-list__source[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-blue-soft);
+  color: var(--color-ink);
+}
+
+.financial-list__source-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.financial-list__source-value .q-icon {
+  color: var(--color-muted);
+  font-size: 1rem;
+}
+
+.financial-list__source[aria-pressed='true'] .q-icon {
+  color: var(--color-primary);
+}
+
+.financial-list__source-label {
+  display: none;
+  color: var(--color-copy);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+// Aggregated amounts are totals, not toggles: align them with the buttons' content.
+.financial-list__row--sources .financial-list__amount {
+  padding-inline: calc(var(--space-2) + 1px);
+}
+
+// Unsaved-changes bar of an editable summary: status on the left, actions on the right.
+.financial-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-inline: calc(var(--financial-list-padding) * -1);
+  padding: var(--space-3) var(--financial-list-padding);
+  border-top: 1px solid var(--color-line);
+}
+
+.financial-list__actions-buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.financial-list__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-dark);
+  font-size: 0.875rem;
+}
+
+@container financial-list (max-width: 32rem) {
+  .financial-list__heading--sources {
+    display: none;
+  }
+
+  .financial-list__row--sources {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .financial-list__row--sources > .financial-list__main {
+    grid-column: 1 / -1;
+  }
+
+  .financial-list__source,
+  .financial-list__row--sources .financial-list__amount {
+    justify-content: space-between;
+  }
+
+  .financial-list__row--sources .financial-list__amount {
+    display: flex;
+    align-items: center;
+    text-align: left;
+  }
+
+  .financial-list__source-label {
+    display: inline;
+  }
+
+  .financial-list__actions-buttons {
+    width: 100%;
+  }
+
+  .financial-list__actions-buttons .q-btn {
+    flex: 1;
+  }
+}

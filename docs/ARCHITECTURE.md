@@ -83,13 +83,25 @@ snapshot mensual; los builds ordinarios (`updateFinancialYearProjection`) siguen
 corriente y futuros.
 El schedule mensual cierra posiciones observadas. Los clientes solo leen `financialYears`.
 
-Monthly Review usa `functions/shared/expenses/review.js` para seleccionar ítems relevantes y adaptar
-snapshots al reconciliador canónico, sin otra fórmula financiera. `ExpenseReviewPanel` mantiene
-drafts locales, agrupa la presentación y delega opciones/histórico en componentes compactos.
-`setReconciliation` recibe decisiones individuales y valores esperados del preview; compara estos
-valores dentro de la misma transacción de fuente y proyección. Un cambio concurrente exige recargar
-y confirmar de nuevo, sin versiones persistidas. El histórico reutiliza `ExpenseRecentEntries` y
-el editor de Tracker, no una segunda vía de escritura.
+Monthly Summary usa `functions/shared/expenses/review.js` para seleccionar ítems relevantes y adaptar
+snapshots al reconciliador canónico, sin otra fórmula financiera; `src/domain/financial/expense-summary.js`
+solo traduce Planned/Tracked a la decisión persistida y agrega totales de presentación.
+La pestaña Record de `ExpenseTrackerPage` presenta, por subcategoría, lo registrado frente a lo planificado
+con `src/domain/financial/expense-tracker-cards.js`, que agrupa `expenseTrackerSummary` (planned del
+snapshot mensual de `financialYears`, recorded de los registros, ámbito de miembro) sin fórmulas
+propias. Las tarjetas incluyen las subcategorías activas y las que tienen registros en el mes; el
+historial se abre en `ExpenseTrackingRecordsDialog`, que muestra las entradas que recibe (otro punto
+de entrada podría filtrarlas por subcategoría o ítem) y se oculta mientras se edita o elimina un
+registro en lugar de apilar diálogos.
+`ExpenseSummaryPanel` edita un borrador local (propiedad de `ExpenseTrackerPage`, solo con las
+decisiones distintas de las persistidas) y lo guarda con una única llamada a `setReconciliation`
+(varias decisiones y valores esperados, comparados dentro de la transacción de fuente y proyección).
+Los valores esperados proceden siempre del estado persistido, nunca del borrador, y
+`expenseReviewState` solo incluye el mes persistido y los ítems relevantes derivados, de modo que
+cliente y backend coinciden aunque carguen el modelo o las preferencias de forma distinta. Un fallo
+conserva el borrador; un conflicto real (`stale-review-preview`) avisa y ofrece recargar el mes sin
+perder las selecciones, sin versiones persistidas. Los
+registros se corrigen en la vista Record, no en una segunda vía de escritura.
 
 ### Escrituras directas controladas por Rules
 

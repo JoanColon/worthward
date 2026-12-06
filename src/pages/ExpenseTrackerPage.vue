@@ -32,11 +32,7 @@
       <template v-else>
         <ExpensesSectionNav :workspace-id="activeWorkspaceId" :active="tab">
           <template #header="{ openInfo }">
-            <AppPageHeader
-              :title="t('expenseTracker.title')"
-              :back-label="t('expenseTracker.backToExpenses')"
-              :back-to="expensesRoute"
-            >
+            <AppPageHeader :title="t('expenseTracker.title')">
               <template #title-action>
                 <q-btn
                   flat
@@ -53,68 +49,35 @@
           </template>
         </ExpensesSectionNav>
 
-        <div class="tracking-tools">
-          <q-btn
-            flat
-            no-caps
-            color="primary"
-            icon="tune"
-            :label="t('expenseTracker.manage.title')"
-            @click="manageDialog = true"
-          />
-        </div>
-
-        <section class="monthly-overview" :class="{ 'monthly-overview--review': tab === 'review' }">
-          <ExpenseMonthMetric
-            v-model="period"
-            class="month-metric"
-            :label="t('monthlyReview.month')"
-          />
-          <div v-if="tab === 'record'" class="monthly-metric">
-            <span>{{ t('expenseTracker.summary.spent') }}</span>
-            <strong>{{ formatCurrency(summary.recorded) }}</strong>
-          </div>
-          <div v-if="tab === 'record'" class="monthly-metric">
-            <span>{{ t('expenseTracker.summary.planned') }}</span>
-            <strong>{{ formatCurrency(summary.estimated) }}</strong>
-          </div>
-          <div
-            v-if="tab === 'record'"
-            class="monthly-metric"
-            :class="{ over: summary.difference < 0 }"
+        <template v-if="tab === 'record'">
+          <ExpenseTrackingOverview
+            :recorded="summary.recorded"
+            :planned="summary.estimated"
+            :difference="summary.difference"
+            :incomplete="summary.incomplete"
+            :entries="recordedByCategory"
           >
-            <span>{{ t('expenseTracker.daily.difference') }}</span>
-            <strong>{{ summary.incomplete ? '—' : formatCurrency(summary.difference) }}</strong>
-          </div>
-        </section>
-        <p v-if="tab === 'record' && summary.incomplete" class="app-caption q-mt-sm">
-          {{ t('expenseTracker.daily.incomplete') }}
-        </p>
-        <p v-if="futurePeriod" class="app-caption q-mt-sm">
-          {{ t('expenseTracker.daily.futureMonth') }}
-        </p>
+            <template #period>
+              <ExpenseMonthMetric
+                :model-value="period"
+                :max="maxPeriod"
+                :label="t('monthlySummary.month')"
+                @update:model-value="requestPeriod"
+              />
+            </template>
+          </ExpenseTrackingOverview>
 
-        <ExpenseTrackingPanel
-          v-if="tab === 'record'"
-          :categories="enabledCategories"
-          :read-only="readOnly"
-          @add="openAdd"
-          @manage="manageDialog = true"
-        />
+          <ExpenseTrackingPanel
+            :cards="cards"
+            :read-only="readOnly"
+            @add="openAdd"
+            @records="openRecords"
+            @manage="manageDialog = true"
+          />
+        </template>
 
-        <ExpenseRecentEntries
-          v-if="tab === 'record'"
-          :entries="recentEntries"
-          :members="members"
-          :read-only="readOnly"
-          :saving="trackingStore.saving"
-          @edit="openEdit"
-          @delete="requestDelete"
-        />
-
-        <ExpenseReviewPanel
+        <ExpenseSummaryPanel
           v-else
-          ref="reviewPanel"
           :key="activeWorkspaceId + ':' + period"
           :financial-month="financialYear?.months?.[period.slice(5, 7)]"
           :tracking-month="trackingStore.month"
@@ -123,14 +86,22 @@
           :enabled-subcategories="trackingStore.enabledSubcategories"
           :member-id="scopeStore.get(activeWorkspaceId, memberIds, authUser?.uid)"
           :members="members"
-          :entries="recentEntries"
           :saving="trackingStore.saving"
           :read-only="readOnly"
-          @save="saveReview"
-          @refresh="loadPage(true)"
-          @edit-entry="openEdit"
-          @delete-entry="requestDelete"
-        />
+          :draft="summaryDraft"
+          :save-decisions="saveDecisions"
+          :reload="() => loadPage(true, true)"
+          @update:draft="summaryDraft = $event"
+        >
+          <template #period>
+            <ExpenseMonthMetric
+              :model-value="period"
+              :max="maxPeriod"
+              :label="t('monthlySummary.month')"
+              @update:model-value="requestPeriod"
+            />
+          </template>
+        </ExpenseSummaryPanel>
       </template>
     </main>
 
@@ -140,6 +111,21 @@
       :workspace-id="activeWorkspaceId"
       :members="members"
       @changed="loadPage(true)"
+    />
+
+    <ExpenseTrackingRecordsDialog
+      v-model="recordsDialog"
+      :subcategory="recordsSubcategory"
+      :period-label="periodLabel"
+      :summary="recordsSummary"
+      :entries="recordsEntries"
+      :members="members"
+      :can-add="Boolean(cardFor(recordsSubcategory?.id)?.canAdd)"
+      :read-only="readOnly"
+      :saving="trackingStore.saving"
+      @add="openAddFromRecords"
+      @edit="openEditFromRecords"
+      @delete="requestDeleteFromRecords"
     />
 
     <ExpenseTrackingEntryDialog
@@ -154,6 +140,18 @@
       :saving="trackingStore.saving"
       :keeps-decision="Boolean(trackingStore.month?.reconciliation?.[editingItem?.itemId])"
       @save="saveEntry"
+    />
+
+    <AppConfirmDialog
+      v-model="discardDialog"
+      :title="t('monthlySummary.discardTitle')"
+      :message="t('monthlySummary.discardCopy')"
+      :cancel-label="t('monthlySummary.keepEditing')"
+      :confirm-label="t('monthlySummary.discardAction')"
+      confirm-color="negative"
+      @cancel="settleDiscard(false)"
+      @confirm="settleDiscard(true)"
+      @hide="settleDiscard(false)"
     />
 
     <AppConfirmDialog
@@ -175,22 +173,26 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import ExpenseMonthMetric from '@/components/expenses/ExpenseMonthMetric.vue'
-import ExpenseRecentEntries from '@/components/expenses/ExpenseRecentEntries.vue'
 import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager.vue'
 import {
   expenseTrackerSummary,
   isExpenseTrackingEligible,
-  isFutureTrackingPeriod,
 } from '../../functions/shared/expenses/tracker-ux.js'
+import {
+  scopeTrackingEntries,
+  trackingCardSummaries,
+} from '@/domain/financial/expense-tracker-cards'
 import { expenseReviewItems } from '../../functions/shared/expenses/review.js'
 import ExpenseTrackingEntryDialog from '@/components/expenses/ExpenseTrackingEntryDialog.vue'
 import ExpenseTrackingPanel from '@/components/expenses/ExpenseTrackingPanel.vue'
-import ExpenseReviewPanel from '@/components/expenses/ExpenseReviewPanel.vue'
+import ExpenseTrackingOverview from '@/components/expenses/ExpenseTrackingOverview.vue'
+import ExpenseTrackingRecordsDialog from '@/components/expenses/ExpenseTrackingRecordsDialog.vue'
+import ExpenseSummaryPanel from '@/components/expenses/ExpenseSummaryPanel.vue'
 import ExpensesSectionNav from '@/components/expenses/ExpensesSectionNav.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
@@ -207,7 +209,6 @@ import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 
 const $q = useQuasar()
@@ -226,17 +227,24 @@ const pageError = ref(null)
 const preparing = ref(false)
 const entryDialog = ref(false)
 const manageDialog = ref(false)
-const reviewPanel = ref(null)
 const deleteDialog = ref(false)
+// Unsaved Monthly Summary selections: local and temporary, never persisted as a state.
+const summaryDraft = ref({})
+const discardDialog = ref(false)
+let resolveDiscard = null
+const recordsDialog = ref(false)
+const recordsSubcategory = ref(null)
+// The records dialog is hidden while an entry or delete dialog is open, then restored.
+const returnToRecords = ref(false)
 const activeSubcategory = ref(null)
 const editingItem = ref(null)
 const deletingItem = ref(null)
 let loadRequestId = 0
 
 const activeWorkspaceId = computed(() => String(route.params.workspaceId))
-const futurePeriod = computed(() => isFutureTrackingPeriod(period.value))
-// Demo workspaces and future months can be viewed but never mutated.
-const readOnly = computed(() => isDemoWorkspaceId(activeWorkspaceId.value) || futurePeriod.value)
+const readOnly = computed(() => isDemoWorkspaceId(activeWorkspaceId.value))
+// Future months are not offered: the Tracker only records the current and past months.
+const maxPeriod = computed(() => currentPeriod(activeWorkspaceId.value))
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === activeWorkspaceId.value) || null,
 )
@@ -271,32 +279,89 @@ const summary = computed(() =>
     financialMonth: financialYear.value?.months?.[period.value.slice(5, 7)],
     modelItems: allExpenseItems.value,
     enabledSubcategories: enabledCategories.value.map(({ id }) => id),
-    entries: trackingStore.month?.entries || [],
-    memberId: scopeStore.get(activeWorkspaceId.value, memberIds.value, authUser.value?.uid),
+    entries: trackedEntries.value,
+    memberId: entryMemberId.value,
   }),
 )
-const recentEntries = computed(() =>
-  (trackingStore.month?.entries || [])
+const entryMemberId = computed(() =>
+  scopeStore.get(activeWorkspaceId.value, memberIds.value, authUser.value?.uid),
+)
+const trackedEntries = computed(() => {
+  const formatter = new Intl.DateTimeFormat(locale.value, {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
+  return scopeTrackingEntries(trackingStore.month?.entries, entryMemberId.value)
     .map((entry) => {
       const model = allExpenseItems.value.find(({ id }) => id === entry.itemId)
       const item = resolveItem(entry.itemId)
-      const subcategory = expenseTrackingCategories.find(({ id }) => id === item?.subcategoryId)
       return {
         ...entry,
+        subcategoryId: item?.subcategoryId,
         itemName: item?.itemName || entry.itemId,
-        subcategory,
         inactive:
           !model ||
           !isEligibleForNewEntry(model) ||
           !trackingStore.enabledSubcategories.includes(model.subcategoryId),
-        dateLabel: new Intl.DateTimeFormat(locale.value, {
-          dateStyle: 'medium',
-          timeZone: 'UTC',
-        }).format(entry.date.toDate()),
+        dateLabel: formatter.format(entry.date.toDate()),
       }
     })
-    .sort((a, b) => b.date.toMillis() - a.date.toMillis() || a.id.localeCompare(b.id)),
+    .sort((a, b) => b.date.toMillis() - a.date.toMillis() || a.id.localeCompare(b.id))
+})
+// Enabled subcategories plus those with records this month, so history stays reachable.
+const trackedSubcategories = computed(() => {
+  const withRecords = new Set(trackedEntries.value.map(({ subcategoryId }) => subcategoryId))
+  const enabled = new Set(enabledCategories.value.map(({ id }) => id))
+  return expenseTrackingCategories.filter(({ id }) => enabled.has(id) || withRecords.has(id))
+})
+const cardSummaries = computed(() =>
+  trackingCardSummaries({
+    subcategoryIds: trackedSubcategories.value.map(({ id }) => id),
+    enabledSubcategories: enabledCategories.value.map(({ id }) => id),
+    financialMonth: financialYear.value?.months?.[period.value.slice(5, 7)],
+    modelItems: allExpenseItems.value,
+    entries: trackedEntries.value,
+    memberId: entryMemberId.value,
+  }),
 )
+const cards = computed(() =>
+  trackedSubcategories.value.map((subcategory) => ({
+    subcategory,
+    summary: cardSummaries.value[subcategory.id],
+    progress: cardSummaries.value[subcategory.id].progress,
+    canAdd: enabledCategories.value.some(({ id }) => id === subcategory.id),
+  })),
+)
+// Recorded amount per category for the overview distribution (presentation only).
+const recordedByCategory = computed(() => {
+  const totals = new Map()
+  for (const { subcategory, summary: cardSummary } of cards.value) {
+    const current = totals.get(subcategory.categoryId) || {
+      id: subcategory.categoryId,
+      name: t(subcategory.categoryNameKey),
+      value: 0,
+    }
+    current.value += cardSummary.recorded
+    totals.set(subcategory.categoryId, current)
+  }
+  return [...totals.values()].filter(({ value }) => value > 0).sort((a, b) => b.value - a.value)
+})
+const recordsEntries = computed(() =>
+  trackedEntries.value.filter(
+    ({ subcategoryId }) => subcategoryId === recordsSubcategory.value?.id,
+  ),
+)
+const recordsSummary = computed(
+  () => cardSummaries.value[recordsSubcategory.value?.id] || { recorded: 0, planned: 0 },
+)
+const periodLabel = computed(() => {
+  const [year, month] = period.value.split('-').map(Number)
+  return new Intl.DateTimeFormat(locale.value, { month: 'long', year: 'numeric' }).format(
+    new Date(year, month - 1, 1),
+  )
+})
+const hasUnsavedSummary = computed(() => Object.keys(summaryDraft.value).length > 0)
 const pageLoading = computed(() => preparing.value || trackingStore.loading)
 const expensesRoute = computed(() => ({
   name: 'expenses',
@@ -315,6 +380,13 @@ const snapshotItemIds = computed(() => new Set(snapshotItems.value.map(({ id }) 
 watch(
   [activeWorkspaceId, period],
   ([workspaceId, selectedPeriod]) => {
+    if (selectedPeriod > maxPeriod.value) {
+      period.value = maxPeriod.value
+      return
+    }
+    summaryDraft.value = {}
+    returnToRecords.value = false
+    recordsDialog.value = false
     entryDialog.value = false
     deleteDialog.value = false
     manageDialog.value = false
@@ -322,13 +394,19 @@ watch(
   },
   { immediate: true },
 )
+watch([entryDialog, deleteDialog], ([entryOpen, deleteOpen]) => {
+  if (entryOpen || deleteOpen || !returnToRecords.value) return
+  returnToRecords.value = false
+  recordsDialog.value = true
+})
 watch(activeWorkspaceId, () => {
   period.value = currentPeriod()
 })
 
-async function loadPage(force = false) {
+// `silent` refreshes the data without replacing the page, so local selections stay on screen.
+async function loadPage(force = false, silent = false) {
   const requestId = ++loadRequestId
-  preparing.value = true
+  if (!silent) preparing.value = true
   pageError.value = null
   try {
     // A stale review may also come from another client's tracking configuration.
@@ -361,6 +439,26 @@ function openAdd(subcategory) {
   entryDialog.value = true
 }
 
+function openRecords(subcategory) {
+  recordsSubcategory.value = subcategory
+  recordsDialog.value = true
+}
+
+function cardFor(subcategoryId) {
+  return cards.value.find(({ subcategory }) => subcategory.id === subcategoryId)
+}
+
+// Entry and delete dialogs replace the records dialog instead of stacking on it.
+function fromRecords(open) {
+  open()
+  if (!entryDialog.value && !deleteDialog.value) return
+  returnToRecords.value = true
+  recordsDialog.value = false
+}
+const openAddFromRecords = (subcategory) => fromRecords(() => openAdd(subcategory))
+const openEditFromRecords = (entry) => fromRecords(() => openEdit(entry))
+const requestDeleteFromRecords = (entry) => fromRecords(() => requestDelete(entry))
+
 function isEligibleForNewEntry(item) {
   return isExpenseTrackingEligible(item, expensesStore.config) && snapshotItemIds.value.has(item.id)
 }
@@ -384,8 +482,9 @@ function openEdit(item) {
   entryDialog.value = true
 }
 
-async function saveReview({ decisions, expected, confirmedZeroItemIds }) {
-  if (readOnly.value || trackingStore.saving) return
+// Persists every drafted decision in one operation; a failure keeps the draft so it can be retried.
+async function saveDecisions({ decisions, expected, confirmedZeroItemIds }) {
+  if (readOnly.value || trackingStore.saving) return 'error'
   const workspaceId = activeWorkspaceId.value
   const selectedPeriod = period.value
   try {
@@ -396,22 +495,54 @@ async function saveReview({ decisions, expected, confirmedZeroItemIds }) {
       expected,
       confirmedZeroItemIds,
     )
-    if (workspaceId !== activeWorkspaceId.value || selectedPeriod !== period.value) return
-    reviewPanel.value?.acceptSaved()
-    $q.notify({ type: 'positive', message: t('monthlyReview.saved'), position: 'top' })
+    $q.notify({ type: 'positive', message: t('monthlySummary.saved'), position: 'top' })
+    return 'saved'
   } catch (error) {
-    if (workspaceId !== activeWorkspaceId.value || selectedPeriod !== period.value) return
-    if (error.message?.includes('stale-review-preview')) {
-      $q.notify({ type: 'warning', message: t('monthlyReview.stale'), position: 'top' })
-      await loadPage(true)
-    } else
-      $q.notify({
-        type: 'negative',
-        message: t('expenseTracker.errors.sourceSave'),
-        position: 'top',
-      })
+    if (workspaceId !== activeWorkspaceId.value || selectedPeriod !== period.value) return 'error'
+    // A real conflict: another client changed this month. Selections stay until the user reloads.
+    if (error.message?.includes('stale-review-preview')) return 'stale'
+    $q.notify({
+      type: 'negative',
+      message: t('monthlySummary.errors.save'),
+      position: 'top',
+    })
+    return 'error'
   }
 }
+
+function confirmDiscard() {
+  if (!hasUnsavedSummary.value) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    resolveDiscard?.(false)
+    resolveDiscard = resolve
+    discardDialog.value = true
+  })
+}
+
+function settleDiscard(discard) {
+  discardDialog.value = false
+  resolveDiscard?.(discard)
+  resolveDiscard = null
+}
+
+async function requestPeriod(next) {
+  if (next === period.value) return
+  if (await confirmDiscard()) period.value = next
+}
+
+function warnBeforeUnload(event) {
+  if (!hasUnsavedSummary.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload))
+onBeforeRouteLeave(() => confirmDiscard())
+// Switching Record/Summary keeps the draft; changing workspace would discard it.
+onBeforeRouteUpdate((to, from) =>
+  to.params.workspaceId === from.params.workspaceId ? true : confirmDiscard(),
+)
 
 async function saveEntry(payload) {
   if (readOnly.value || trackingStore.saving || !activeSubcategory.value) return
@@ -486,8 +617,7 @@ async function persist(operation) {
   }
 }
 
-function currentPeriod() {
-  const workspaceId = String(route.params.workspaceId || '')
+function currentPeriod(workspaceId = String(route.params.workspaceId || '')) {
   if (isDemoWorkspaceId(workspaceId)) {
     return `${financialYearForWorkspace(workspaceId)}-${financialMonthForWorkspace(workspaceId)}`
   }
@@ -513,12 +643,6 @@ function currentPeriod() {
   @include financial-shell(wide);
 }
 
-.tracking-tools {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-3);
-}
-
 .state {
   display: grid;
   min-height: 18rem;
@@ -531,195 +655,11 @@ function currentPeriod() {
   color: var(--color-copy);
 }
 
-.monthly-overview {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  align-items: center;
-  gap: 1.1rem 0;
-  margin-top: 1.25rem;
-  padding: 1.35rem 1.5rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.monthly-overview--review {
-  display: block;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.monthly-overview .month-metric {
-  grid-column: 1 / 4;
-  grid-row: 1;
-  padding: 0;
-  border-left: 0;
-}
-
-.monthly-overview .month-metric :deep(.metric-label) {
-  display: none;
-}
-
-.monthly-overview .month-metric :deep(.metric-value) {
-  justify-content: flex-start;
-  gap: 0.7rem;
-}
-
-.monthly-overview .month-metric :deep(.metric-value strong) {
-  font-size: 1.65rem;
-  letter-spacing: -0.025em;
-}
-
-.monthly-overview .month-metric :deep(.metric-value .q-icon) {
-  color: var(--color-primary);
-  font-size: 1.25rem;
-}
-
-.monthly-metric {
-  display: grid;
-  grid-row: 2;
-  min-width: 0;
-  padding: 0.35rem 1.25rem;
-  border-left: 1px solid var(--color-line);
-}
-
-.monthly-overview .monthly-metric:nth-of-type(1) {
-  grid-column: 1 / 3;
-  border-left: 0;
-}
-
-.monthly-overview .monthly-metric:nth-of-type(2) {
-  grid-column: 3 / 5;
-}
-
-.monthly-overview .monthly-metric:nth-of-type(3) {
-  grid-column: 5 / 7;
-}
-
-.monthly-metric span {
-  color: var(--color-copy);
-  font-size: 0.82rem;
-}
-
-.monthly-metric strong {
-  margin-top: 0.2rem;
-  color: var(--color-ink);
-  font-size: 1.65rem;
-  line-height: 1.1;
-}
-
-.monthly-metric.over strong {
-  color: var(--color-danger);
-}
-
-@media (min-width: (bp.$md-max + 1px)) {
-  .monthly-overview {
-    grid-template-columns: minmax(15rem, 1.35fr) repeat(3, minmax(7rem, 0.65fr));
-    gap: 0;
-    padding: 0.85rem 1rem;
-  }
-
-  .monthly-overview .month-metric {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .monthly-overview .month-metric :deep(.metric-value) {
-    gap: 0.75rem;
-  }
-
-  .monthly-overview .month-metric :deep(.metric-value strong) {
-    font-size: 1.25rem;
-  }
-
-  .monthly-overview .month-metric :deep(.metric-value .q-icon) {
-    order: -1;
-    display: grid;
-    place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 50%;
-    background: var(--color-blue-soft);
-    font-size: 1.15rem;
-  }
-
-  .monthly-overview .monthly-metric {
-    grid-row: 1;
-    padding: 0.15rem 1.15rem;
-  }
-
-  .monthly-overview .monthly-metric:nth-of-type(1) {
-    grid-column: 2;
-    border-left: 1px solid var(--color-line);
-  }
-
-  .monthly-overview .monthly-metric:nth-of-type(2) {
-    grid-column: 3;
-  }
-
-  .monthly-overview .monthly-metric:nth-of-type(3) {
-    grid-column: 4;
-  }
-
-  .monthly-overview .monthly-metric strong {
-    font-size: 1.25rem;
-  }
-}
-
-@media (max-width: bp.$md-max) {
-  .monthly-overview {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0.75rem;
-  }
-
-  .monthly-metric {
-    grid-column: auto;
-    min-width: 0;
-  }
-}
-
 @media (max-width: bp.$xs-max) {
   .tracker-page {
     padding-right: max(0.75rem, env(safe-area-inset-right));
     padding-bottom: calc(var(--mobile-nav-height) + 1.5rem);
     padding-left: max(0.75rem, env(safe-area-inset-left));
-  }
-
-  .monthly-overview {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 1rem 0;
-    margin-top: 0.85rem;
-    padding: 1rem 0.75rem 0.75rem;
-  }
-
-  .monthly-metric {
-    grid-column: auto;
-    min-width: 0;
-    padding: 0.15rem 0.55rem;
-    text-align: center;
-  }
-
-  .month-metric {
-    padding-left: 0;
-    border-left: 0;
-  }
-
-  .monthly-metric strong {
-    overflow: hidden;
-    font-size: 1.2rem;
-    text-overflow: ellipsis;
-  }
-
-  .monthly-metric span {
-    font-size: 0.7rem;
-  }
-
-  .monthly-overview .month-metric :deep(.metric-value strong) {
-    font-size: 1.4rem;
-    letter-spacing: -0.025em;
   }
 }
 </style>

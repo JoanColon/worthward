@@ -65,7 +65,7 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Liabilities:** hipotecas, préstamos y otras deudas.
 - **Income:** salarios y otros ingresos, incluidos porcentajes disponibles o reinvertidos.
 - **Expenses:** modelo de gastos y clasificaciones financieras.
-- **Expense Tracker:** registro mensual y reconciliación.
+- **Expense Tracker:** registro mensual y Monthly Summary.
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
 - **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro.
 - **Progress:** historia financiera, métricas y milestones.
@@ -96,7 +96,8 @@ la comparación entre Planned, Tracked y Effective. Reutiliza el
 breakdown cuando hay una estimación simple y permite General con cualquier importe numérico, incluido
 cero. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y decisiones.
 El registro diario selecciona automáticamente un único ítem elegible; el histórico permite corregir
-entradas archivadas o desactivadas sin cambiar su identidad. El resumen compara registros y
+entradas archivadas o desactivadas sin cambiar su identidad. En Record, cada subcategoría con seguimiento muestra lo registrado frente a lo planificado del
+snapshot mensual y su historial de registros del mes y miembro seleccionados. El resumen compara registros y
 estimaciones del mismo mes y conjunto de ítems, incluyendo histórico desactivado con registros.
 Una observación sin ítem en el snapshot marca la cobertura como incompleta; Difference no significa
 dinero disponible.
@@ -116,15 +117,23 @@ Financial History para consultar y corregir directamente los datos históricos d
 
 El pasado no se modifica automáticamente, pero el usuario puede corregirlo explícitamente.
 
-Monthly Review presenta únicamente ítems relevantes, agrupados por categoría y subcategoría,
-incluyendo registros y decisiones históricas de ítems archivados, desactivados o ya inexistentes en
-Planning. Por ítem y mes ofrece tres opciones: Use planned (`model`), Use tracked (`tracked`) y Add
-both (`combined`). La opción es una selección persistente del origen del gasto efectivo, no la
-aprobación de un importe: no existen estados de revisión, pendientes ni contadores de progreso.
-Añadir, editar o eliminar registros conserva la selección y recalcula el importe automáticamente,
-sin volver a confirmar. Las acciones agrupadas omiten los ítems sin registros al usar lo registrado;
-aplicar cero sin entradas requiere una confirmación individual. Los cambios se previsualizan antes de
-una confirmación atómica y no cambian estimaciones futuras. Véase
+Monthly Summary (`view=review`) presenta únicamente ítems relevantes, incluyendo registros y
+decisiones históricos de ítems archivados, desactivados o ya inexistentes en Planning. Cada ítem
+muestra sus importes Planned y Tracked como selectores independientes: solo Planned es Use planned
+(`model`), solo Tracked es Use tracked (`tracked`) y ambos Add both (`combined`). Siempre queda al
+menos un origen seleccionado; pulsar el único activo no cambia nada. La opción es una selección
+persistente del origen del gasto efectivo, no la aprobación de un importe: no hay estados de
+revisión, confirmación global ni progreso. Las selecciones son un borrador local: los KPIs se
+actualizan como previsualización y nada se escribe hasta pulsar Save changes, que guarda solo las
+decisiones modificadas en una única operación (Discard las descarta; ambos están deshabilitados sin
+cambios). Si el guardado falla, el borrador se conserva para reintentar; salir de la pantalla o
+cambiar de mes con cambios sin guardar pide confirmación. Los registros nuevos recalculan el importe
+sin volver a confirmar. Los gastos se agrupan como en Planning (categoría, subcategoría, ítems); una
+subcategoría con varios ítems muestra totales y se expande (una a la vez) para elegir por ítem; si
+difieren, indica Mixed sources, y con un solo ítem la fila usa el nombre de la subcategoría. Sin
+registros se muestra un guion, distinto de un gasto cero; guardar Tracked sin registros exige
+confirmar el cero. La explicación del alcance por miembro se muestra en un tooltip informativo. Total planned, Effective expenses y Difference from planning cubren los mismos ítems; Planned
+procede del snapshot del mes. El selector de mes no ofrece meses futuros. Véase
 [el contrato de Tracker](DATA_MODEL.md#tracking-y-reconciliación).
 
 ## Free y Pro

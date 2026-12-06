@@ -70,7 +70,7 @@
             <span>{{ amountHeading }}</span>
           </div>
 
-          <div v-if="categorySimple" class="expense-plan__group">
+          <div v-if="categorySimple" class="financial-list__group">
             <div
               class="financial-list__row expense-plan__row"
               role="button"
@@ -119,7 +119,11 @@
           </div>
 
           <template v-else>
-            <div v-for="subcategory in listRows" :key="subcategory.id" class="expense-plan__group">
+            <div
+              v-for="subcategory in listRows"
+              :key="subcategory.id"
+              class="financial-list__group"
+            >
               <div
                 v-if="subcategory.items.length === 1"
                 class="financial-list__row expense-plan__row"
@@ -233,8 +237,8 @@
                   </div>
                   <q-icon
                     name="expand_more"
-                    class="expense-plan__chevron"
-                    :class="{ 'expense-plan__chevron--open': expanded }"
+                    class="financial-list__chevron"
+                    :class="{ 'financial-list__chevron--open': expanded }"
                   />
                   <span class="financial-list__amount">
                     <strong>{{ formatCurrency(amount(subcategory.annualValue)) }}</strong>
@@ -290,7 +294,7 @@
                 <div
                   v-for="item in subcategory.items"
                   :key="item.id"
-                  class="financial-list__row expense-plan__row expense-plan__item"
+                  class="financial-list__row expense-plan__row financial-list__row--item"
                   role="button"
                   tabindex="0"
                   @click="edit(item)"
@@ -312,7 +316,7 @@
             </div>
           </template>
 
-          <div v-if="archivedExpenses.length" class="expense-plan__group">
+          <div v-if="archivedExpenses.length" class="financial-list__group">
             <q-expansion-item
               hide-expand-icon
               header-class="financial-list__row expense-plan__row expense-plan__archived"
@@ -330,14 +334,14 @@
                 </div>
                 <q-icon
                   name="expand_more"
-                  class="expense-plan__chevron"
-                  :class="{ 'expense-plan__chevron--open': expanded }"
+                  class="financial-list__chevron"
+                  :class="{ 'financial-list__chevron--open': expanded }"
                 />
               </template>
               <div
                 v-for="item in archivedExpenses"
                 :key="item.id"
-                class="financial-list__row expense-plan__row expense-plan__item"
+                class="financial-list__row expense-plan__row financial-list__row--item"
                 role="button"
                 tabindex="0"
                 @click="edit(item)"
@@ -946,29 +950,8 @@ async function persist(operation) {
     calc(var(--button-height-sm) + var(--space-2));
 }
 
-// QItem's hover/focus helper would tint the shared row a second time.
-.expense-plan :deep(.q-focus-helper) {
-  display: none;
-}
-
 .expense-plan :deep(.expense-plan__archived) {
   --financial-list-item-accent: var(--color-copy);
-}
-
-// Groups hold a row and, optionally, its expansion: the divider moves to the group, which
-// already sits inside the list padding.
-.expense-plan__group {
-  position: relative;
-}
-
-.expense-plan__group + .expense-plan__group::before {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 1;
-  border-top: 1px solid var(--color-line);
-  content: '';
 }
 
 .expense-plan__menu {
@@ -979,34 +962,5 @@ async function persist(operation) {
 // The shared menu button pulls into the row edge; here the chevron column follows it.
 .expense-plan__menu .financial-list__menu {
   margin-right: 0;
-}
-
-.expense-plan__chevron {
-  justify-self: center;
-  color: var(--color-copy);
-  font-size: 1.25rem;
-  transition: transform 150ms ease;
-}
-
-.expense-plan__chevron--open {
-  transform: rotate(180deg);
-}
-
-// Items sit below their subcategory, aligned with its copy column.
-.expense-plan .expense-plan__item {
-  min-height: var(--touch-target-min);
-  padding-block: var(--space-2);
-  padding-left: calc(
-    var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3)
-  );
-}
-
-.expense-plan .expense-plan__item::before {
-  position: absolute;
-  top: 0;
-  right: var(--financial-list-padding);
-  left: calc(var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3));
-  border-top: 1px solid var(--color-line);
-  content: '';
 }
 </style>

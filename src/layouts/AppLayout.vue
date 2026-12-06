@@ -191,6 +191,18 @@
             selected-color="primary"
             class="workspace-navigation-tree"
           />
+          <template v-if="setupNavigationNodes.length">
+            <q-separator class="workspace-navigation-divider" />
+            <q-tree
+              :nodes="setupNavigationNodes"
+              :selected="activeNavigationNode"
+              node-key="key"
+              no-connectors
+              no-selection-unset
+              selected-color="primary"
+              class="workspace-navigation-tree"
+            />
+          </template>
         </nav>
       </template>
     </q-drawer>
@@ -287,6 +299,7 @@ import MobileBottomNav from '@/components/dashboard/MobileBottomNav.vue'
 import ProFeatureGate from '@/components/layout/ProFeatureGate.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { useLearn } from '@/composables/useLearn'
+import { FINANCIAL_MODEL_MODULES } from '@/config/financial-model'
 import { BRAND } from '@/config/brand'
 import {
   currentFinancialDate,
@@ -338,7 +351,7 @@ const loggingOut = ref(false)
 const trialEndedDialog = ref(false)
 const claimingTrialEndNotice = ref(false)
 const financialPeriodKey = ref(currentPeriodKey())
-const expandedNavigationNodes = ref(['your-money'])
+const expandedNavigationNodes = ref(['financial-model'])
 let periodTimer = null
 let workspaceSyncId = 0
 const portfolioSyncStarted = new Set()
@@ -418,15 +431,6 @@ const showDemoEntryBanner = computed(() =>
 const activeNavigationNode = computed(() => {
   const routeNodes = {
     'workspace-dashboard': 'workspace-home',
-    assets: 'assets',
-    'asset-category': 'assets',
-    'investment-portfolio': 'assets',
-    liabilities: 'liabilities',
-    'liability-category': 'liabilities',
-    income: 'income',
-    'income-category': 'income',
-    expenses: 'expenses',
-    'expense-category': 'expenses',
     'expense-tracker': 'expense-tracker',
     plan: 'plan',
     'what-if': 'plan',
@@ -434,6 +438,9 @@ const activeNavigationNode = computed(() => {
     progress: 'progress',
     achievements: 'progress',
     setup: 'setup',
+  }
+  for (const { key, routeNames } of FINANCIAL_MODEL_MODULES) {
+    for (const name of routeNames) routeNodes[name] = key
   }
 
   return routeNodes[route.name] || null
@@ -444,18 +451,14 @@ const workspaceNavigationNodes = computed(() => {
   return [
     navigationLeaf('workspace-home', 'navigation.home', 'home', 'workspace-dashboard'),
     {
-      key: 'your-money',
-      label: t('navigation.yourMoney'),
+      key: 'financial-model',
+      label: t('navigation.financialModel'),
       icon: 'account_balance',
       selectable: false,
-      children: [
-        navigationLeaf('assets', 'navigation.assets', 'inventory_2', 'assets'),
-        navigationLeaf('liabilities', 'navigation.liabilities', 'request_quote', 'liabilities'),
-        navigationLeaf('income', 'navigation.income', 'payments', 'income'),
-        navigationLeaf('expenses', 'navigation.expenses', 'credit_card', 'expenses'),
-      ],
+      children: FINANCIAL_MODEL_MODULES.map(({ key, labelKey, icon, routeName }) =>
+        navigationLeaf(key, labelKey, icon, routeName),
+      ),
     },
-    navigationLeaf('plan', 'navigation.plan', 'route', 'plan'),
     navigationLeaf(
       'expense-tracker',
       'navigation.expenseTracker',
@@ -463,11 +466,14 @@ const workspaceNavigationNodes = computed(() => {
       'expense-tracker',
     ),
     navigationLeaf('progress', 'navigation.progress', 'bar_chart', 'progress'),
-    ...(activeWorkspaceIsDemo.value
-      ? []
-      : [navigationLeaf('setup', 'navigation.setup', 'tune', 'setup')]),
+    navigationLeaf('plan', 'navigation.plan', 'route', 'plan'),
   ]
 })
+const setupNavigationNodes = computed(() =>
+  activeWorkspaceId.value && !activeWorkspaceIsDemo.value
+    ? [navigationLeaf('setup', 'navigation.setup', 'tune', 'setup')]
+    : [],
+)
 
 onMounted(async () => {
   periodTimer = setInterval(refreshFinancialPeriod, 60_000)
@@ -919,6 +925,10 @@ async function finishNativeStartup() {
 
 .workspace-navigation-tree {
   color: var(--color-ink);
+}
+
+.workspace-navigation-divider {
+  margin: var(--space-2) 0;
 }
 
 .workspace-navigation-tree :deep(.q-tree__node-header) {

@@ -13,60 +13,57 @@
       <span>{{ t(item.label) }}</span>
     </button>
   </nav>
+  <FinancialModelSheet v-model="modelSheetOpen" @select="openModule" />
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import FinancialModelSheet from '@/components/dashboard/FinancialModelSheet.vue'
+import { FINANCIAL_MODEL_ROUTE_NAMES } from '@/config/financial-model'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const modelSheetOpen = ref(false)
 const items = [
-  { key: 'home', icon: 'home', label: 'navigation.home', implemented: true },
-  { key: 'plan', icon: 'track_changes', label: 'navigation.plan', implemented: true },
-  {
-    key: 'tracker',
-    icon: 'add',
-    label: 'navigation.tracker',
-    implemented: true,
-    featured: true,
-  },
-  { key: 'progress', icon: 'bar_chart', label: 'navigation.progress', implemented: true },
-  { key: 'setup', icon: 'tune', label: 'navigation.setup', implemented: true },
+  { key: 'home', icon: 'home', label: 'navigation.home' },
+  { key: 'model', icon: 'account_balance', label: 'navigation.model' },
+  { key: 'tracker', icon: 'add', label: 'navigation.tracker', featured: true },
+  { key: 'progress', icon: 'bar_chart', label: 'navigation.progress' },
+  { key: 'plan', icon: 'track_changes', label: 'navigation.plan' },
 ]
+const routeByItem = {
+  home: 'workspace-dashboard',
+  tracker: 'expense-tracker',
+  progress: 'progress',
+  plan: 'plan',
+}
 const activeItem = computed(() => {
-  if (route.name === 'workspace-dashboard') return 'home'
-  if (
-    route.name === 'expenses' ||
-    route.name === 'expense-category' ||
-    route.name === 'expense-tracker'
-  )
-    return route.name === 'expense-tracker' ? 'tracker' : 'setup'
-  if (route.name === 'progress' || route.name === 'achievements') return 'progress'
-  if (route.name === 'plan' || route.name === 'what-if' || route.name === 'what-if-strategy')
-    return 'plan'
-  if (route.name === 'setup') return 'setup'
+  const name = route.name
+  if (name === 'workspace-dashboard') return 'home'
+  if (FINANCIAL_MODEL_ROUTE_NAMES.includes(name)) return 'model'
+  if (name === 'expense-tracker') return 'tracker'
+  if (name === 'progress' || name === 'achievements') return 'progress'
+  if (name === 'plan' || name === 'what-if' || name === 'what-if-strategy') return 'plan'
   return null
 })
 
 function navigate(key) {
+  if (key === 'model') {
+    modelSheetOpen.value = true
+    return
+  }
   const workspaceId = route.params.workspaceId
   if (typeof workspaceId !== 'string') return
-  const routeName =
-    key === 'home'
-      ? 'workspace-dashboard'
-      : key === 'tracker'
-        ? 'expense-tracker'
-        : key === 'progress'
-          ? 'progress'
-          : key === 'plan'
-            ? 'plan'
-            : key === 'setup'
-              ? 'setup'
-              : null
-  if (routeName) router.push({ name: routeName, params: { workspaceId } })
+  router.push({ name: routeByItem[key], params: { workspaceId } })
+}
+
+function openModule(module) {
+  const workspaceId = route.params.workspaceId
+  if (typeof workspaceId !== 'string') return
+  router.push({ name: module.routeName, params: { workspaceId } })
 }
 </script>
 
