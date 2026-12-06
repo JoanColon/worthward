@@ -84,9 +84,9 @@
               :style="{ '--financial-list-item-accent': expenseCategoryColor(category.id) }"
               role="link"
               tabindex="0"
-              @click="openCategory(category.id)"
-              @keydown.enter.self="openCategory(category.id)"
-              @keydown.space.self.prevent="openCategory(category.id)"
+              @click="openCategoryOrExpense(category.id)"
+              @keydown.enter.self="openCategoryOrExpense(category.id)"
+              @keydown.space.self.prevent="openCategoryOrExpense(category.id)"
             >
               <div class="financial-list__main">
                 <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
@@ -96,9 +96,27 @@
                 </span>
               </div>
 
-              <span class="financial-list__amount">
+              <SimpleValueEditor
+                v-if="simpleExpense(category.id)"
+                :value="categoryAnnualValue(category.id)"
+                :formatted-value="formatCurrency(amount(categoryAnnualValue(category.id)))"
+                :saving="isCategorySaving(category.id)"
+                :disabled="readOnly || !canQuickEdit(category.id)"
+                :aria-label="
+                  t('expenses.quickEdit.editLabel', {
+                    category: t(category.nameKey),
+                    value: formatCurrency(categoryAnnualValue(category.id)),
+                  })
+                "
+                :title="t('expenses.quickEdit.simpleTitle', { category: t(category.nameKey) })"
+                :input-label="t('expenses.quickEdit.inputLabel')"
+                :input-suffix="`/ ${t('dashboard.year')}`"
+                :invalid-message="t('expenses.quickEdit.invalid')"
+                @click="handleValueClick($event, category.id)"
+                @save="saveSimpleExpense(category.id, $event)"
+              />
+              <span v-else class="financial-list__amount">
                 <strong>{{ formatCurrency(amount(categoryAnnualValue(category.id))) }}</strong>
-                <small>/ {{ periodUnit }}</small>
               </span>
 
               <q-btn
@@ -112,18 +130,27 @@
               >
                 <q-menu>
                   <q-list dense>
-                    <q-item clickable v-close-popup @click="openCategory(category.id)">
+                    <q-item
+                      v-if="simpleExpense(category.id)"
+                      clickable
+                      v-close-popup
+                      @click.stop="edit(simpleExpense(category.id))"
+                    >
+                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
+                      <q-item-section>{{ t('expenses.form.editTitle') }}</q-item-section>
+                    </q-item>
+                    <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
                       <q-item-section avatar><q-icon name="visibility" /></q-item-section>
                       <q-item-section>{{ t('expenses.overview.viewDetails') }}</q-item-section>
                     </q-item>
                     <q-item
-                      v-if="!readOnly"
+                      v-if="simpleExpense(category.id) && !readOnly"
                       clickable
                       v-close-popup
-                      @click.stop="configureCategory(category.id)"
+                      @click.stop="configureCategory(category.id, 'breakdown')"
                     >
-                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                      <q-item-section>{{ t('expenses.overview.configure') }}</q-item-section>
+                      <q-item-section avatar><q-icon name="account_tree" /></q-item-section>
+                      <q-item-section>{{ t('expenses.planning.breakdown') }}</q-item-section>
                     </q-item>
                     <q-item
                       v-if="!readOnly"
@@ -162,8 +189,27 @@
       :members="members"
       :financial-year="financialYearsStore.get(workspaceId, currentYear)"
       :read-only="readOnly"
+      :initial-view="configurationView"
       @saved="refreshProjection"
     />
+
+    <q-dialog v-model="expenseDialog" persistent>
+      <ExpenseForm
+        v-if="editingCategory && editingExpense"
+        :category="editingCategory"
+        :expense="editingExpense"
+        :members="members"
+        :financial-year="financialYearsStore.get(workspaceId, currentYear)"
+        :saving="saving"
+        :mortgages="availableMortgages"
+        :read-only="readOnly"
+        @archive="saveSimpleLifecycle('archiveExpense')"
+        @restore="saveSimpleLifecycle('restoreExpense')"
+        @save="saveExpense"
+        @cancel="closeExpenseDialog"
+        @delete="requestDelete(editingCategory)"
+      />
+    </q-dialog>
 
     <q-dialog v-model="editingCategories" persistent :maximized="$q.screen.lt.sm">
       <q-card class="category-dialog">
@@ -218,11 +264,13 @@
 
 <script setup>
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
+import ExpenseForm from '@/components/expenses/ExpenseForm.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ExpensePlanSetup from '@/components/expenses/ExpensePlanSetup.vue'
+import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
@@ -232,6 +280,12 @@ import {
   isExhaustedRemainingEstimate,
   expensePlanningAnnualAmount,
 } from '../../functions/shared/expenses/planning.js'
+import {
+  buildAnnualExpenseSchedule,
+  buildMonthlyExpenseSchedule,
+  describeExpenseQuickEstimate,
+  updateMonthlyExpenseSchedule,
+} from '../../functions/shared/expenses/calculations.js'
 import { expenseCategories } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { CHART_COLORS, financialCategoryColor } from '@/config/chart-theme'
@@ -240,6 +294,7 @@ import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
+import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
@@ -253,17 +308,22 @@ const expensesStore = useExpensesStore()
 const financialYearsStore = useFinancialYearsStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
+const liabilitiesStore = useLiabilitiesStore()
 const saving = ref(false)
 const loadingItems = ref(false)
+const savingCategoryIds = ref(new Set())
 const loadingCategoryEditor = ref(false)
 const editingCategories = ref(false)
 const categorySetup = ref(null)
 const discardCategoriesDialog = ref(false)
 const configurationOpen = ref(false)
 const configuringCategoryId = ref('')
+const configurationView = ref('')
+const expenseDialog = ref(false)
+const editingExpense = ref(null)
 const deleteDialog = ref(false)
 const deletingCategory = ref(null)
-const { period, isMonthly, periodOptions, periodUnit, amount } = useFlowPeriod()
+const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const currentYear = financialYearForWorkspace(
   String(route.params.workspaceId),
   currentFinancialYear(),
@@ -288,6 +348,11 @@ const workspace = computed(
 )
 const members = computed(() => getWorkspaceMembers(workspace.value))
 const memberIds = computed(() => members.value.map((member) => member.id))
+const editingCategory = computed(
+  () =>
+    expenseCategories.find((category) => category.id === editingExpense.value?.categoryId) || null,
+)
+const availableMortgages = computed(() => liabilitiesStore.itemsForCategory('mortgage'))
 const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
@@ -425,6 +490,111 @@ function simpleExpense(categoryId) {
   return items.length === 1 && items[0].entryMode === 'simple' ? items[0] : null
 }
 
+function canQuickEdit(categoryId) {
+  const expense = simpleExpense(categoryId)
+  const editableScope = selectedMemberId.value === 'all' || memberIds.value.length === 1
+  return editableScope && Boolean(expense) && !describeExpenseQuickEstimate(expense)?.custom
+}
+
+function isCategorySaving(categoryId) {
+  return savingCategoryIds.value.has(categoryId)
+}
+
+// Quick edit captures an annual total while preserving the expense's existing cadence.
+async function saveSimpleExpense(categoryId, annualValue) {
+  if (isCategorySaving(categoryId) || !canQuickEdit(categoryId)) return
+
+  const expense = simpleExpense(categoryId)
+  const quickEstimate = describeExpenseQuickEstimate(expense)
+  if (!expense || !quickEstimate) return
+
+  const monthly = quickEstimate.unit === 'monthly'
+  const distribution = quickEstimate.distribution || 'spread'
+  const estimate = monthly
+    ? { amount: annualValue / 12, frequency: 'monthly' }
+    : {
+        amount: annualValue,
+        frequency: 'yearly',
+        ...(distribution !== 'spread' ? { startMonth: distribution } : {}),
+      }
+  const buildBaseline = monthly
+    ? buildMonthlyExpenseSchedule
+    : (value) => buildAnnualExpenseSchedule(value?.amount, distribution)
+  const monthlyAmounts = updateMonthlyExpenseSchedule(
+    expense.monthlyAmounts,
+    expense.estimate,
+    estimate,
+    buildBaseline,
+  )
+  if (!monthlyAmounts) return
+
+  savingCategoryIds.value = new Set(savingCategoryIds.value).add(categoryId)
+  try {
+    await expensesStore.editExpense(
+      workspaceId.value,
+      expense.id,
+      { ...expense, estimate, monthlyAmounts },
+      memberIds.value,
+    )
+    await refreshProjection()
+  } catch {
+    $q.notify({ type: 'negative', message: t('expenses.errors.save'), position: 'top' })
+  } finally {
+    const next = new Set(savingCategoryIds.value)
+    next.delete(categoryId)
+    savingCategoryIds.value = next
+  }
+}
+
+function handleValueClick(event, categoryId) {
+  if (canQuickEdit(categoryId)) event.stopPropagation()
+}
+
+function openCategoryOrExpense(categoryId) {
+  const expense = simpleExpense(categoryId)
+  if (expense) edit(expense)
+  else openCategory(categoryId)
+}
+
+async function edit(expense) {
+  if (!expense) return
+  if (expense.categoryId === 'housing') {
+    await liabilitiesStore.loadConfig(workspaceId.value)
+    if (liabilitiesStore.config?.categories?.mortgage) {
+      await liabilitiesStore.loadCategory(workspaceId.value, 'mortgage')
+    }
+  }
+  editingExpense.value = expense
+  expenseDialog.value = true
+}
+
+function closeExpenseDialog() {
+  if (saving.value) return
+  expenseDialog.value = false
+  editingExpense.value = null
+}
+
+async function saveExpense(payload) {
+  if (!editingExpense.value) return
+  const saved = await runSaving(() =>
+    expensesStore.editExpense(
+      workspaceId.value,
+      editingExpense.value.id,
+      { ...payload, entryMode: 'simple' },
+      memberIds.value,
+    ),
+  )
+  if (saved) closeExpenseDialog()
+}
+
+async function saveSimpleLifecycle(operation) {
+  if (!editingExpense.value) return
+  const saved = await runSaving(() =>
+    expensesStore.planMutation(workspaceId.value, operation, null, editingExpense.value.id),
+  )
+  if (saved) closeExpenseDialog()
+}
+
 function openCategory(categoryId) {
   router.push({
     name: 'expense-category',
@@ -432,8 +602,9 @@ function openCategory(categoryId) {
   })
 }
 
-function configureCategory(categoryId) {
+function configureCategory(categoryId, initialView = '') {
   configuringCategoryId.value = categoryId
+  configurationView.value = initialView
   configurationOpen.value = true
 }
 
@@ -480,6 +651,7 @@ async function addCategories(categoryIds) {
 }
 
 function requestDelete(category) {
+  expenseDialog.value = false
   deletingCategory.value = category
   deleteDialog.value = true
 }

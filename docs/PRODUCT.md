@@ -85,9 +85,10 @@ Los estados vacíos deben orientar sin bloquear el acceso al producto.
 
 En Expenses, el onboarding propio solicita seleccionar al menos una categoría y crea las elegidas a
 cero. El plan puede completarse progresivamente mediante un único configurador por categoría: una
-estimación rápida puede desglosarse en subcategorías y, opcionalmente, en ítems antes de confirmar el
-borrador. No bloquea los demás módulos. Planning distingue las estimaciones vigentes de los importes
-aplicados del año; véase [la especificación de Expenses](redesign/expenses/PRODUCT_SPEC.md).
+estimación rápida se desglosa primero en estimaciones básicas por subcategoría; la frecuencia, el
+calendario y los ítems se refinan después desde Level 2. No bloquea los demás módulos. Planning
+distingue las estimaciones vigentes de los importes aplicados del año; véase
+[la especificación de Expenses](redesign/expenses/PRODUCT_SPEC.md).
 
 Manage tracking centraliza la activación selectiva desde los menús de subcategoría de Planning y
 desde Tracker. Reutiliza el

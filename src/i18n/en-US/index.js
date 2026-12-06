@@ -2190,6 +2190,9 @@ export default {
       addCategory: 'Add category',
       addSubcategory: 'Add subcategory',
       selectSubcategories: 'Choose subcategories',
+      simpleEstimateHelp:
+        'Start with a simple estimate or leave the amount at zero. You can refine the amount, payment schedule and item breakdown later.',
+      breakdownIntoSubcategories: 'Break down into subcategories',
       breakdownIntoItems: 'Break down into items',
       itemsTitle: 'Items',
       totalEstimate: 'Total estimate',

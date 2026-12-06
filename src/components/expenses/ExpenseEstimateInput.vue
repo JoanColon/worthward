@@ -1,6 +1,6 @@
 <template>
-  <div class="expense-estimate-input">
-    <div class="estimate-controls">
+  <div class="expense-estimate-input" :class="{ 'expense-estimate-input--compact': compact }">
+    <div class="estimate-controls" :class="{ 'estimate-controls--compact': compact }">
       <div class="estimate-field">
         <q-input
           :model-value="quick.amount"
@@ -17,7 +17,7 @@
       </div>
       <div class="estimate-field">
         <q-select
-          v-model="unit"
+          :model-value="unit"
           outlined
           emit-value
           map-options
@@ -25,9 +25,11 @@
           :options="unitOptions"
           :disable="disabled"
           :aria-label="t('expenses.quickEstimate.unit')"
+          @update:model-value="setUnit"
         />
       </div>
       <q-btn
+        v-if="!compact"
         flat
         round
         icon="edit"
@@ -37,7 +39,7 @@
       />
     </div>
 
-    <div v-if="unit === 'yearly' && !quick.custom" class="estimate-field">
+    <div v-if="!compact && unit === 'yearly' && !quick.custom" class="estimate-field">
       <label :for="distributionId">{{ t('expenses.quickEstimate.distribution') }}</label>
       <q-select
         :for="distributionId"
@@ -52,10 +54,10 @@
       />
     </div>
 
-    <p v-if="quick.custom" class="estimate-note app-caption">
+    <p v-if="!compact && quick.custom" class="estimate-note app-caption">
       <q-icon name="calendar_month" /> {{ t('expenses.quickEstimate.customSchedule') }}
     </p>
-    <p class="estimate-note app-caption">
+    <p v-if="!compact" class="estimate-note app-caption">
       {{
         t(
           unit === 'monthly'
@@ -87,6 +89,7 @@ import {
 const props = defineProps({
   modelValue: { type: Object, required: true },
   disabled: Boolean,
+  compact: Boolean,
 })
 const emit = defineEmits(['update:modelValue', 'edit'])
 const { t } = useI18n()
@@ -145,6 +148,22 @@ function setAmount(value) {
   )
 }
 
+function setUnit(value) {
+  if (!props.compact) {
+    unit.value = value
+    return
+  }
+  const annualAmount = quick.value.annualAmount
+  unit.value = value
+  if (value === 'monthly') {
+    const estimate = { amount: annualAmount / 12, frequency: 'monthly' }
+    update(estimate, buildMonthlyExpenseSchedule(estimate))
+    return
+  }
+  const estimate = { amount: annualAmount, frequency: 'yearly' }
+  update(estimate, buildAnnualExpenseSchedule(annualAmount, 'spread'))
+}
+
 function setDistribution(distribution) {
   const amount = quick.value.annualAmount
   update(
@@ -175,6 +194,10 @@ function update(estimate, monthlyAmounts) {
   grid-template-columns: minmax(0, 1fr) minmax(6.75rem, auto) auto;
   gap: var(--space-2);
   align-items: center;
+}
+
+.estimate-controls--compact {
+  grid-template-columns: minmax(0, 1fr) minmax(6.75rem, auto);
 }
 
 // Same field geometry as ExpenseForm, so both views of the configurator match.

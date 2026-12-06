@@ -103,13 +103,14 @@ function save(value) {
 @use '@/css/mixins' as *;
 
 .simple-value {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.35rem;
+  gap: 0;
   min-width: 5rem;
   min-height: 2.5rem;
-  padding: 0.35rem 0.55rem;
+  padding: 0.35rem 0.55rem 0.35rem 1.8rem;
   border: 0;
   border-radius: 0.55rem;
   background: transparent;
@@ -163,23 +164,17 @@ function save(value) {
 }
 
 .edit-icon {
-  width: 0;
-  overflow: hidden;
+  position: absolute;
+  left: 0.55rem;
+  width: 0.9rem;
   font-size: 0.9rem;
   opacity: 0;
-  transition:
-    width 150ms ease,
-    opacity 150ms ease;
+  pointer-events: none;
+  transition: opacity 150ms ease;
 }
 
 .simple-value:hover .edit-icon,
 .simple-value:focus-visible .edit-icon {
-  width: 0.9rem;
   opacity: 1;
-}
-
-.simple-value.with-period .edit-icon {
-  width: 0.9rem;
-  overflow: visible;
 }
 </style>

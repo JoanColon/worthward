@@ -19,6 +19,8 @@ La interfaz permanece en inglés y reutiliza el sistema de diseño del repositor
 ## Breakdown
 
 - `Break down expenses` es una transición explícita, guiada y atómica de simple a detallado.
+- La selección de subcategorías solicita únicamente importe y unidad mensual/anual. La distribución,
+  el calendario y el desglose en ítems se refinan posteriormente desde Level 2.
 - El usuario introduce solo los importes conocidos. La diferencia mensual no negativa se conserva
   en la subcategoría Other como residual identificable mediante `isRemainingEstimate`.
 - El ítem simple original conserva su ID, identidad, notas, ownership, clasificación y calendario,

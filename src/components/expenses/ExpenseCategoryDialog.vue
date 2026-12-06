@@ -84,6 +84,9 @@
       </template>
 
       <template v-else-if="view === 'breakdown'">
+        <p v-if="!subcategoryItemOperation" class="app-body config-intro">
+          {{ t('expenses.planning.simpleEstimateHelp') }}
+        </p>
         <h3 ref="breakdownStart" class="app-section-label config-label">
           {{ t('expenses.planning.selectSubcategories') }}
         </h3>
@@ -105,6 +108,7 @@
                 v-if="quickItem(subcategory.id)"
                 :model-value="quickItem(subcategory.id)"
                 :disabled="saving || readOnly"
+                :compact="!subcategoryItemOperation"
                 @update:model-value="replaceItem(quickItem(subcategory.id), $event)"
                 @edit="openForm(quickItem(subcategory.id), 'general')"
               />
@@ -117,91 +121,95 @@
                   <span class="app-caption">/ {{ t('dashboard.year') }}</span>
                 </span>
               </div>
-              <!-- Accordion: one subcategory open at a time; collapsing only hides its draft. -->
-              <q-btn
-                flat
-                dense
-                no-caps
-                color="primary"
-                class="config-row__action"
-                :aria-expanded="String(expandedSubcategoryId === subcategory.id)"
-                :aria-controls="`config-items-${subcategory.id}`"
-                @click="toggleExpanded(subcategory.id)"
-              >
-                <span>{{ t('expenses.planning.itemsTitle') }}</span>
-                <q-icon
-                  name="expand_more"
-                  class="config-row__chevron"
-                  :class="{ 'config-row__chevron--open': expandedSubcategoryId === subcategory.id }"
-                />
-              </q-btn>
-              <q-slide-transition>
-                <div
-                  v-if="expandedSubcategoryId === subcategory.id"
-                  :id="`config-items-${subcategory.id}`"
-                  class="config-items"
+              <template v-if="subcategoryItemOperation">
+                <!-- Level 2 keeps its existing item-breakdown operation. -->
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  class="config-row__action"
+                  :aria-expanded="String(expandedSubcategoryId === subcategory.id)"
+                  :aria-controls="`config-items-${subcategory.id}`"
+                  @click="toggleExpanded(subcategory.id)"
                 >
+                  <span>{{ t('expenses.planning.itemsTitle') }}</span>
+                  <q-icon
+                    name="expand_more"
+                    class="config-row__chevron"
+                    :class="{
+                      'config-row__chevron--open': expandedSubcategoryId === subcategory.id,
+                    }"
+                  />
+                </q-btn>
+                <q-slide-transition>
                   <div
-                    v-for="item in listedItems(subcategory.id)"
-                    :key="itemKey(item)"
-                    class="config-item config-items__row"
+                    v-if="expandedSubcategoryId === subcategory.id"
+                    :id="`config-items-${subcategory.id}`"
+                    class="config-items"
                   >
-                    <span class="config-item__copy">
-                      <strong class="app-row-title">{{ item.itemName }}</strong>
-                      <span class="app-caption"
-                        >{{ formatCurrency(itemAnnual(item)) }} / {{ t('dashboard.year') }}</span
-                      >
-                    </span>
-                    <q-btn
-                      flat
-                      round
-                      icon="edit"
-                      :aria-label="t('common.edit')"
-                      :disable="saving"
-                      @click="openForm(item, 'item')"
-                    />
+                    <div
+                      v-for="item in listedItems(subcategory.id)"
+                      :key="itemKey(item)"
+                      class="config-item config-items__row"
+                    >
+                      <span class="config-item__copy">
+                        <strong class="app-row-title">{{ item.itemName }}</strong>
+                        <span class="app-caption"
+                          >{{ formatCurrency(itemAnnual(item)) }} / {{ t('dashboard.year') }}</span
+                        >
+                      </span>
+                      <q-btn
+                        flat
+                        round
+                        icon="edit"
+                        :aria-label="t('common.edit')"
+                        :disable="saving"
+                        @click="openForm(item, 'item')"
+                      />
+                    </div>
+                    <div
+                      v-if="subcategoryRemaining(subcategory.id) !== null"
+                      class="config-value config-items__row"
+                    >
+                      <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
+                      <span class="config-value__inline">
+                        <strong class="app-row-value">{{
+                          formatCurrency(subcategoryRemaining(subcategory.id))
+                        }}</strong>
+                        <span class="app-caption">/ {{ t('dashboard.year') }}</span>
+                      </span>
+                    </div>
+                    <div class="config-item-actions">
+                      <q-btn
+                        v-if="consumableSource(subcategory.id)"
+                        flat
+                        dense
+                        no-caps
+                        color="primary"
+                        icon="call_split"
+                        :label="
+                          quickItem(subcategory.id)
+                            ? t('expenses.planning.breakdownIntoItems')
+                            : t('expenses.planning.continueBreakdown')
+                        "
+                        :disable="saving || readOnly"
+                        @click="addItem(subcategory.id, true)"
+                      />
+                      <q-btn
+                        flat
+                        dense
+                        no-caps
+                        color="primary"
+                        icon="add"
+                        :label="t('expenses.planning.addItem')"
+                        :disable="saving || readOnly"
+                        @click="addItem(subcategory.id, false)"
+                      />
+                    </div>
                   </div>
-                  <div
-                    v-if="subcategoryRemaining(subcategory.id) !== null"
-                    class="config-value config-items__row"
-                  >
-                    <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
-                    <span class="config-value__inline">
-                      <strong class="app-row-value">{{
-                        formatCurrency(subcategoryRemaining(subcategory.id))
-                      }}</strong>
-                      <span class="app-caption">/ {{ t('dashboard.year') }}</span>
-                    </span>
-                  </div>
-                  <div class="config-item-actions">
-                    <q-btn
-                      v-if="consumableSource(subcategory.id)"
-                      flat
-                      dense
-                      no-caps
-                      color="primary"
-                      icon="call_split"
-                      :label="
-                        quickItem(subcategory.id)
-                          ? t('expenses.planning.breakdownIntoItems')
-                          : t('expenses.planning.continueBreakdown')
-                      "
-                      :disable="saving || readOnly"
-                      @click="addItem(subcategory.id, true)"
-                    />
-                    <q-btn
-                      flat
-                      dense
-                      no-caps
-                      color="primary"
-                      icon="add"
-                      :label="t('expenses.planning.addItem')"
-                      :disable="saving || readOnly"
-                      @click="addItem(subcategory.id, false)"
-                    />
-                  </div>
-                </div>
-              </q-slide-transition>
+                </q-slide-transition>
+              </template>
             </div>
           </article>
         </div>
@@ -371,6 +379,7 @@ const panelContext = computed(() => {
   return ''
 })
 const additiveOperation = computed(() => ['add', 'continue'].includes(props.operation))
+const subcategoryItemOperation = computed(() => props.operation === 'breakdownSubcategory')
 // Existing subcategories are kept as they are; these operations only create new ones.
 const visibleSubcategories = computed(() =>
   additiveOperation.value
@@ -831,6 +840,11 @@ function close() {
 
 .config-label {
   margin: 0 0 var(--space-2);
+}
+
+.config-intro {
+  margin: 0 0 var(--space-3);
+  color: var(--color-copy);
 }
 
 .config-list {

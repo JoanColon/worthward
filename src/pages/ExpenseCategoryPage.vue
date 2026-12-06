@@ -84,9 +84,9 @@
               class="financial-list__row expense-plan__row"
               role="button"
               tabindex="0"
-              @click="openConfiguration('simple')"
-              @keydown.enter.self="openConfiguration('simple')"
-              @keydown.space.self.prevent="openConfiguration('simple')"
+              @click="edit(categorySimple)"
+              @keydown.enter.self="edit(categorySimple)"
+              @keydown.space.self.prevent="edit(categorySimple)"
             >
               <div class="financial-list__main">
                 <span class="financial-list__icon financial-list__icon--round"
@@ -114,7 +114,7 @@
                 >
                   <q-menu>
                     <q-list dense>
-                      <q-item clickable v-close-popup @click="openConfiguration('simple')">
+                      <q-item clickable v-close-popup @click="edit(categorySimple)">
                         <q-item-section avatar><q-icon name="edit" /></q-item-section>
                         <q-item-section>{{
                           t('expenses.categoryDetail.editEstimate')
@@ -949,14 +949,18 @@ function requestDelete(item) {
 async function deleteExpense() {
   if (!deletingExpense.value || formSaving.value) return
   formSaving.value = true
+  const deletingSimple = deletingExpense.value.entryMode === 'simple'
   const saved = await persist(() =>
-    expensesStore.deleteExpense(workspaceId.value, deletingExpense.value.id),
+    deletingSimple
+      ? expensesStore.deleteCategory(workspaceId.value, categoryId.value)
+      : expensesStore.deleteExpense(workspaceId.value, deletingExpense.value.id),
   )
   formSaving.value = false
   if (saved) {
     deleteDialog.value = false
     deletingExpense.value = null
     closeExpenseDialog()
+    if (deletingSimple) await router.replace(expensesRoute.value)
   }
 }
 function cancelDeleteExpense() {

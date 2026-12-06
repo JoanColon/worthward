@@ -83,7 +83,6 @@
               <SimpleValueEditor
                 :value="categoryAnnualValue(category.id)"
                 :formatted-value="formatCurrency(amount(categoryAnnualValue(category.id)))"
-                :formatted-period="periodUnit"
                 :saving="isCategorySaving(category.id)"
                 :disabled="readOnly || !canQuickEdit(category.id)"
                 :aria-label="
@@ -236,7 +235,7 @@ const confirmDisable = ref(false)
 const confirmCategoryDelete = ref(false)
 const deletingCategory = ref(null)
 const pendingSelection = ref(null)
-const { period, isMonthly, periodOptions, periodUnit, amount } = useFlowPeriod()
+const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const currentYear = financialYearForWorkspace(
   String(route.params.workspaceId),
   currentFinancialYear(),
