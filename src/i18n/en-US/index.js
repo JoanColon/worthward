@@ -2205,7 +2205,6 @@ export default {
       overviewTab: 'Overview',
       monthlyTab: 'Monthly plan',
       settingsTab: 'Settings',
-      applied: 'Applied',
       simpleCopy: 'Want a more detailed picture? You can start with just the expenses you know.',
       breakdown: 'Break down expenses',
       breakdownCopy:
@@ -2224,6 +2223,8 @@ export default {
       preview: 'Review your breakdown',
       historyKept:
         'Previous months stay unchanged. These schedules apply to the current and future months.',
+      currentPlanCopy:
+        'This schedule reflects your current expense plan. Changes do not overwrite past financial results.',
       unchanged: 'Your total cost of life remains unchanged.',
       increase: 'Your annual cost of life will increase by {amount}.',
       confirmIncrease: 'I understand this increases my estimate.',
@@ -2379,8 +2380,7 @@ export default {
       recurrence: 'Does it repeat?',
       necessity: 'Is it essential or lifestyle?',
       normalizedCost: 'Normalized Cost of Life',
-      modelAmount: 'Model',
-      actualAmount: 'Actual',
+      modelAmount: 'Planned',
       yearBreakdown: 'Year breakdown',
       advancedOptions: 'Advanced options',
       annualExpectedCost: 'Annual expected cost',
@@ -2547,15 +2547,11 @@ export default {
     preview: 'Preview',
     summary: 'Expenses relevant to this review',
     noRecords: 'No expenses recorded',
-    zeroConfirmed: 'No spending confirmed',
-    pendingZero: 'No records. Previous choice still applies.',
+    zeroConfirmed: 'No recorded spending · applied as zero',
     zeroTitle: 'Confirm no expenses',
     zeroCopy:
       'No expenses have been recorded for this item. Missing records do not mean no spending. Only continue if you confirm that there were no expenses for this item in the selected month. The applied amount will be zero.',
     zeroAction: 'Confirm no spending',
-    states: { unreviewed: 'Not reviewed', pending: 'Changed · review again', reviewed: 'Reviewed' },
-    pendingCopy:
-      'This expense changed after your review. We kept your previous choice and applied the corrected amount.',
     decisions: {
       model: 'Keep estimate',
       tracked: 'Use recorded expenses',
@@ -2577,7 +2573,6 @@ export default {
     unsaved: 'Preview · not saved',
     confirm: 'Update month',
     saved: 'Monthly review updated.',
-    progress: '{pending} to review · {reviewed} reviewed',
     emptyTitle: 'Nothing to review yet',
     emptyCopy:
       'Choose what you want to track or record an expense. Previous records and review choices will remain available here.',
@@ -2621,10 +2616,10 @@ export default {
       noEntries: 'No records for this month yet.',
       entryActions: 'Record actions',
       historical: 'Historical record · tracking inactive',
-      reviewedEdit:
-        'The previous review choice will be kept and the corrected amount applied. This item will need review again.',
-      reviewedChanged:
-        'This expense changed after your review. We kept your previous choice and applied the corrected amount.',
+      decisionKept:
+        'Your selected source for this expense is kept and the applied amount updates automatically.',
+      futureMonth:
+        'Future months show your plan only. You can record expenses once the month starts.',
     },
     title: 'Expenses',
     open: 'Track spending',

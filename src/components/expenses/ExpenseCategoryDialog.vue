@@ -5,7 +5,6 @@
       :category="category"
       :expense="editingItem"
       :members="members"
-      :financial-year="financialYear"
       :mortgages="mortgages"
       :saving="saving"
       :read-only="readOnly"
@@ -318,7 +317,6 @@ const props = defineProps({
   workspaceId: { type: String, required: true },
   categoryId: { type: String, default: '' },
   members: { type: Array, required: true },
-  financialYear: { type: Object, default: null },
   mortgages: { type: Array, default: () => [] },
   readOnly: Boolean,
   // Optional operation: 'add' creates subcategories on top of the plan; 'continue' allocates

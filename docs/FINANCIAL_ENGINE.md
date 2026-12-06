@@ -76,10 +76,13 @@ equivalencia distinta si el código usa `essential/lifestyle`.
 
 ## Posiciones y año financiero
 
-Planning presenta el calendario fuente vigente mediante `expensePlanningAnnualAmount`, asignando
-ownership mes a mes antes de sumar. Lo distingue de Applied this year, que procede de
-`financialYears` y puede incluir snapshots anteriores distintos del modelo actual. No cambia los
-selectores usados por Dashboard, Plan, Progress o milestones.
+Planning presenta exclusivamente el calendario fuente vigente mediante
+`expensePlanningAnnualAmount`, asignando ownership mes a mes antes de sumar. No carga ni presenta
+importes registrados, reconciliados o aplicados. Planned, Tracked y Effective se comparan en Expense
+Tracker; la evolución financiera pertenece a Progress. El coste anual del modelo vigente puede
+diferir intencionadamente del efectivo del ejercicio, que procede de `financialYears` y puede incluir
+snapshots anteriores distintos del modelo actual. Esta separación no cambia los selectores usados por
+Dashboard, Plan, Progress o milestones.
 
 Breakdown y su preview delegan en `calculateExpenseBreakdown`: para cada mes, el residual es
 `max(0, original - nuevos importes)`. El calendario explícito es autoritativo y no se aproxima.
@@ -117,12 +120,22 @@ futura; un elemento manual no cambia hasta reanudarse explícitamente.
 Implementación: `functions/shared/expenses/reconciliation.js`,
 `src/domain/financial/expense-tracking.js` y servicios/stores de tracking.
 
-El tracking registra gasto observado por mes y por ítem. Reconciliar selecciona `model`, `tracked` o
-`combined` para ese mes sin cambiar la estimación fuente o futura. Una única función
-`reconcileExpenseItems` calcula importes y ownership tanto en build como en `applyTrackingMonth`.
-Sin decisión se aplica modelo; tracked confirmado sin entradas aplica cero. Corregir registros
-mantiene la decisión, aplica el importe corregido y marca pending, incluso al borrar la última
-entrada. El callable escribe fuente y proyección atómicamente.
+El tracking registra gasto observado por mes y por ítem. Reconciliar selecciona el origen del
+importe efectivo de ese ítem y mes sin cambiar la estimación fuente o futura:
+
+| Opción      | Decisión   | Effective                |
+| ----------- | ---------- | ------------------------ |
+| Use tracked | `tracked`  | registrado               |
+| Add both    | `combined` | planificado + registrado |
+| Use planned | `model`    | planificado              |
+
+Una única función `reconcileExpenseItems` calcula importes y ownership tanto en build como en
+`applyTrackingMonth`. Sin decisión se aplica modelo; `tracked` sin entradas aplica cero explícito,
+mientras que la ausencia de registros con otra decisión mantiene `actual: null`. La decisión no es
+una aprobación: corregir registros la conserva y recalcula el importe, incluso al borrar la última
+entrada. El callable escribe fuente y proyección atómicamente y recalcula solo los ítems afectados
+por la operación, usando el estimado del snapshot del mes, no el modelo vigente. Los demás ítems
+conservan sus valores consolidados; los agregados se recomputan desde todos los ítems del mes.
 
 El resumen de registro diario compara el estimado del snapshot con los registros del mismo conjunto:
 ítems activos monitorizados más ítems con observaciones en ese periodo, incluso desactivados o
@@ -141,10 +154,10 @@ El preview identifica aparte el total aplicado de todo el mes. La variación anu
 la variación de ese mes, no se multiplica por doce ni altera meses futuros. La validación esperada
 de inputs dentro de la transacción evita confirmar importes calculados sobre una vista obsoleta.
 
-Expenses de todos los meses anteriores al corriente se conserva como snapshot, aunque la posición
-no esté cerrada. La frontera de reconstrucción se calcula en servidor usando Europe/Madrid y no se
-persiste como periodo de actividad. Reconstruir un año previo existente conserva toda su sección de
-Expenses. Una corrección histórica de Tracker usa el estimado materializado de ese mes.
+Expenses e Income de todos los meses anteriores al corriente se conservan como snapshot, aunque la
+posición no esté cerrada. La frontera de reconstrucción se calcula en servidor usando Europe/Madrid
+y no se persiste como periodo de actividad. Reconstruir un año previo existente conserva todas sus
+secciones de Expenses e Income; solo la creación inicial de un año proyecta Income desde enero. Una corrección histórica de Tracker usa el estimado materializado de ese mes.
 
 Preserva por separado:
 

@@ -73,30 +73,38 @@ describe('Monthly Review canonical adapter', () => {
     expect(expenseReviewOption(state, 'car1', 'combined')).toBe(255)
     expect(expenseReviewOption(state, 'car1', 'model')).toBe(120)
   })
-  it('keeps no records distinct from confirmed zero, and model can be explicitly reviewed', () => {
+  it('keeps no records distinct from an explicit tracked zero, and model can be selected', () => {
     const data = fixture()
     const state = expenseReviewState(data)
-    expect(expenseReviewPreview(state).items[1]).toMatchObject({
-      recorded: null,
-      status: 'unreviewed',
-      savedDecision: null,
-    })
-    data.trackingMonth.reconciliation = { car2: { decision: 'model', status: 'reviewed' } }
+    const item = expenseReviewPreview(state).items[1]
+    expect(item).toMatchObject({ recorded: null, savedDecision: null, decision: 'model' })
+    expect(item).not.toHaveProperty('status')
+    data.trackingMonth.reconciliation = { car2: { decision: 'model' } }
     expect(expenseReviewPreview(expenseReviewState(data)).items[1]).toMatchObject({
       recorded: null,
-      status: 'reviewed',
+      savedDecision: 'model',
       preview: 80,
     })
-    data.trackingMonth.reconciliation.car2 = { decision: 'tracked', status: 'reviewed' }
+    data.trackingMonth.reconciliation.car2 = { decision: 'tracked' }
     expect(expenseReviewPreview(expenseReviewState(data)).items[1]).toMatchObject({
       recorded: 0,
       preview: 0,
-      status: 'reviewed',
+      savedDecision: 'tracked',
     })
+  })
+  it('exposes no review progress counters', () => {
+    const preview = expenseReviewPreview(expenseReviewState(fixture()))
+    expect(preview).not.toHaveProperty('pendingCount')
+    expect(preview).not.toHaveProperty('reviewedCount')
+  })
+  it('keeps only the decision in the optimistic precondition', () => {
+    const data = fixture()
+    data.trackingMonth.reconciliation = { car1: { decision: 'combined' } }
+    expect(expenseReviewState(data).reconciliation).toEqual({ car1: { decision: 'combined' } })
   })
   it('batch tracked skips absent observations, counts overwritten choices and preserves individual refinements', () => {
     const state = expenseReviewState(fixture())
-    state.reconciliation.car1 = { decision: 'combined', status: 'reviewed' }
+    state.reconciliation.car1 = { decision: 'combined' }
     const preview = expenseReviewPreview(state)
     const batch = expenseReviewBatch(preview.items, 'tracked')
     expect(batch).toEqual({ decisions: { car1: 'tracked' }, skipped: 1, replaced: 1 })
@@ -117,9 +125,8 @@ describe('Monthly Review canonical adapter', () => {
     expect(expenseReviewPreview(expenseReviewState(data)).items.map(({ id }) => id)).toEqual([
       'car1',
     ])
-    data.trackingMonth.reconciliation.car2 = { decision: 'tracked', status: 'pending' }
+    data.trackingMonth.reconciliation.car2 = { decision: 'tracked' }
     expect(expenseReviewPreview(expenseReviewState(data)).items[1]).toMatchObject({
-      status: 'pending',
       recorded: 0,
       decision: 'tracked',
     })
@@ -141,7 +148,7 @@ describe('Monthly Review canonical adapter', () => {
       recorded: null,
       preview: 0,
     })
-    data.trackingMonth.reconciliation.car1 = { decision: 'tracked', status: 'pending' }
+    data.trackingMonth.reconciliation.car1 = { decision: 'tracked' }
     expect(expenseReviewPreview(expenseReviewState(data), {}, 'b')).toMatchObject({
       recorded: 0,
       preview: 0,

@@ -3,11 +3,7 @@
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
-import {
-  applyTrackingMonth,
-  buildPositionMonth,
-  updateFinancialYearProjection,
-} from './projection.js'
+import { buildPositionMonth, updateFinancialYearProjection } from './projection.js'
 import { calculatePositionsAt } from './position-calculations.js'
 import {
   MODEL_MANAGEMENT_STATES,
@@ -69,6 +65,9 @@ async function rebuildFinancialYear(
             ) :
           null,
       ])
+    // Model changes never rewrite flows before the current month, whatever the position status.
+    const flowFromMonth =
+      year < currentYear() ? '13' : year === currentYear() ? currentMonth() : '01'
     const positions = calculatePositionsAt({
       assets: documents(assetsSnapshot),
       liabilities: documents(liabilitiesSnapshot),
@@ -90,7 +89,8 @@ async function rebuildFinancialYear(
         assets: positionStartMonth(latest, 'assets', positionMonth),
         liabilities: positionStartMonth(latest, 'liabilities', positionMonth),
       },
-      expenseFromMonth: year < currentYear() ? '13' : year === currentYear() ? currentMonth() : '01',
+      expenseFromMonth: flowFromMonth,
+      incomeFromMonth: latest.months ? flowFromMonth : '01',
       positionObservedMonth: positionMonth,
       workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     }
@@ -102,46 +102,6 @@ async function rebuildFinancialYear(
     })
   })
   return { status, workspaceId, year }
-}
-
-/**
- * Reapplies one persisted tracking period to its materialized financial-year month.
- */
-async function refreshFinancialYearTrackingMonth(firestore, workspaceId, period) {
-  assertMutableWorkspaceId(workspaceId)
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('A valid period is required')
-  const year = Number(period.slice(0, 4))
-  const workspace = firestore.collection('workspaces').doc(workspaceId)
-  const target = workspace.collection('financialYears').doc(String(year))
-  const tracking = workspace.collection('expenseTracking').doc(period)
-  let status = 'updated'
-  await firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, financialYearSnapshot, trackingSnapshot] = await Promise.all([
-      transaction.get(workspace),
-      transaction.get(target),
-      transaction.get(tracking),
-    ])
-    if (!workspaceSnapshot.exists || workspaceSnapshot.data()?.deletionPendingAt) {
-      status = 'skipped'
-      return
-    }
-    if (!financialYearSnapshot.exists) {
-      status = 'missing'
-      return
-    }
-    const next = applyTrackingMonth(
-      financialYearSnapshot.data(),
-      period.slice(5, 7),
-      trackingSnapshot.data() || {},
-    )
-    transaction.set(target, { ...next, updatedAt: FieldValue.serverTimestamp() })
-  })
-  if (status === 'skipped') return { status, workspaceId, year }
-  if (status === 'missing' && year === currentYear()) {
-    return rebuildFinancialYear(firestore, workspaceId, year)
-  }
-  if (status === 'missing') return { status, workspaceId, year }
-  return { status: 'updated', workspaceId, year }
 }
 
 /**
@@ -585,7 +545,6 @@ export {
   positionStartMonth,
   previousFinancialPositionMonthIsClosed,
   rebuildFinancialYear,
-  refreshFinancialYearTrackingMonth,
   refreshModeledPositions,
   synchronizeFinancialYearPositions,
   writeFinancialYearPositionMonth,

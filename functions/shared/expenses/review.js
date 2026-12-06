@@ -17,7 +17,7 @@ export function expenseReviewState({ financialMonth, trackingMonth, modelItems =
   return {
     items: expenseReviewItems(financialMonth).map(({ id, categoryId, subcategoryId, itemName, estimated, estimatedMemberValues, necessity }) => ({ id, categoryId, subcategoryId, itemName, estimated, estimatedMemberValues, necessity: necessity ?? null })).sort((a, b) => a.id.localeCompare(b.id)),
     entries: (trackingMonth?.entries || []).map((entry) => ({ ...entry, date: date(entry.date) })).sort((a, b) => a.id.localeCompare(b.id)),
-    reconciliation: Object.fromEntries(Object.entries(trackingMonth?.reconciliation || {}).map(([id, state]) => [id, { ...state, reviewedAt: date(state.reviewedAt) }])),
+    reconciliation: Object.fromEntries(Object.entries(trackingMonth?.reconciliation || {}).map(([id, state]) => [id, { decision: state.decision }])),
     eligibility: modelItems.map((item) => ({ id: item.id, categoryId: item.categoryId, subcategoryId: item.subcategoryId, eligible: isExpenseTrackingEligible(item, config) })).sort((a, b) => a.id.localeCompare(b.id)),
     enabledSubcategories: [...enabledSubcategories].sort(),
   }
@@ -45,7 +45,7 @@ export function expenseReviewPreview(state, decisions = {}, memberId = 'all') {
     const preview = after.items[model.id]
     const decision = reconciliation[model.id]?.decision || 'model'
     return { ...model, entryCount: records.length, decision, savedDecision: previous[model.id]?.decision || null,
-      status: previous[model.id]?.status || 'unreviewed', drafted: Object.hasOwn(decisions, model.id),
+      drafted: Object.hasOwn(decisions, model.id),
       estimated: scoped(current, 'estimated', 'estimatedMemberValues'),
       recorded: records.length || decision === 'tracked' ? scoped(preview, 'actual', 'actualMemberValues') : null,
       applied: scoped(current, 'effective', 'memberValues'), preview: scoped(preview, 'effective', 'memberValues'),
@@ -59,8 +59,6 @@ export function expenseReviewPreview(state, decisions = {}, memberId = 'all') {
     monthlyPreview: scoped(full, 'effective', 'memberValues'),
     deltaApplied: roundMoneyOrZero(preview - applied),
     deltaEstimate: roundMoneyOrZero(preview - estimated),
-    pendingCount: items.filter((item) => item.status !== 'reviewed').length,
-    reviewedCount: items.filter((item) => item.status === 'reviewed').length,
   }
 }
 

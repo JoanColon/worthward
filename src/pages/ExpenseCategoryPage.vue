@@ -29,16 +29,7 @@
           :title="t(category.nameKey)"
           :back-label="t('expenses.backToExpenses')"
           :back-to="expensesRoute"
-        >
-          <template #actions>
-            <nav class="context-actions" :aria-label="t('expenses.overview.tools')">
-              <router-link :to="trackerRoute">
-                <q-icon name="receipt_long" />
-                <strong>{{ t('expenses.overview.tracker') }}</strong>
-              </router-link>
-            </nav>
-          </template>
-        </AppPageHeader>
+        />
 
         <FinancialCategoryOverviewCard
           tone="expenses"
@@ -219,16 +210,6 @@
                           <q-item-section avatar><q-icon name="add" /></q-item-section>
                           <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
                         </q-item>
-                        <q-item
-                          v-if="subcategory.trackingEligible"
-                          clickable
-                          v-close-popup
-                          :disable="readOnly"
-                          @click="openTracking(subcategory.id)"
-                        >
-                          <q-item-section avatar><q-icon name="tune" /></q-item-section>
-                          <q-item-section>{{ t('expenseTracker.manage.title') }}</q-item-section>
-                        </q-item>
                       </q-list>
                     </q-menu>
                   </q-btn>
@@ -291,16 +272,6 @@
                             <q-item-section>{{
                               t('expenses.planning.continueBreakdown')
                             }}</q-item-section>
-                          </q-item>
-                          <q-item
-                            v-if="subcategory.trackingEligible"
-                            clickable
-                            v-close-popup
-                            :disable="readOnly"
-                            @click="openTracking(subcategory.id)"
-                          >
-                            <q-item-section avatar><q-icon name="tune" /></q-item-section>
-                            <q-item-section>{{ t('expenseTracker.manage.title') }}</q-item-section>
                           </q-item>
                           <q-item
                             v-if="!readOnly"
@@ -422,7 +393,6 @@
       :workspace-id="workspaceId"
       :category-id="categoryId"
       :members="members"
-      :financial-year="financialYear"
       :mortgages="availableMortgages"
       :read-only="readOnly"
       :initial-view="configurationView"
@@ -438,7 +408,6 @@
         :expense="editingExpense"
         :defaults="expenseDefaults"
         :members="members"
-        :financial-year="financialYear"
         :saving="formSaving"
         :mortgages="availableMortgages"
         :read-only="readOnly"
@@ -492,18 +461,10 @@
       @confirm="deleteExpense"
       @cancel="cancelDeleteExpense"
     />
-    <ExpenseTrackingManager
-      v-if="manageTracking"
-      v-model="manageTracking"
-      :workspace-id="workspaceId"
-      :members="members"
-      :initial-subcategory-id="trackingSubcategory"
-    />
   </q-page>
 </template>
 
 <script setup>
-import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager.vue'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
@@ -523,7 +484,6 @@ import {
 } from '../../functions/shared/core/ownership.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
-import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
@@ -546,7 +506,6 @@ const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const expensesStore = useExpensesStore()
-const trackingStore = useExpenseTrackingStore()
 const financialYearsStore = useFinancialYearsStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
@@ -571,8 +530,6 @@ const addingGeneral = ref(false)
 const lifecycleDialog = ref(false)
 const lifecycleItem = ref(null)
 const lifecycleOperation = ref('archiveExpense')
-const manageTracking = ref(false)
-const trackingSubcategory = ref('')
 let preparationId = 0
 const currentYear = financialYearForWorkspace(
   String(route.params.workspaceId),
@@ -585,11 +542,6 @@ const categoryId = computed(() => String(route.params.category))
 const expensesRoute = computed(() => ({
   name: 'expenses',
   params: { workspaceId: workspaceId.value },
-}))
-const trackerRoute = computed(() => ({
-  name: 'expense-tracker',
-  params: { workspaceId: workspaceId.value },
-  query: { view: 'record' },
 }))
 const category = computed(() => getExpenseCategory(categoryId.value))
 const categoryColor = computed(() => financialCategoryColor('expenses', categoryId.value))
@@ -657,16 +609,13 @@ const availableMortgages = computed(() => {
     .itemsForCategory('mortgage')
     .filter((mortgage) => !unavailableIds.has(mortgage.id))
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
 const pageLoading = computed(
   () =>
     preparing.value ||
     expensesStore.loading ||
     expensesStore.categoryLoading ||
-    financialYearsStore.loading ||
     liabilitiesStore.loading ||
-    liabilitiesStore.categoryLoading ||
-    trackingStore.loading,
+    liabilitiesStore.categoryLoading,
 )
 const categoryTotal = computed(() =>
   expensePlanningAnnualAmount(allExpenses.value, selectedMemberId.value),
@@ -686,7 +635,6 @@ const categoryPercentage = computed(() => {
   })
 })
 const subcategoryRows = computed(() => {
-  const trackedIds = new Set(trackingStore.enabledSubcategories)
   return category.value.suggestions
     .filter(({ id }) => activeExpenses.value.some((item) => item.subcategoryId === id))
     .map((subcategory) => {
@@ -701,10 +649,6 @@ const subcategoryRows = computed(() => {
         annualValue: expensePlanningAnnualAmount(items, selectedMemberId.value),
         items,
         itemCount: items.length,
-        trackingEligible: items.some(
-          (item) => item.entryMode === 'detailed' && !item.isRemainingEstimate,
-        ),
-        tracked: trackedIds.has(subcategory.id),
       }
     })
     .sort((left, right) => right.annualValue - left.annualValue)
@@ -803,9 +747,9 @@ function canContinueSubcategory(row) {
   )
 }
 
-// Every row action except Manage tracking requires editing rights.
-function hasRowMenu(row) {
-  return !readOnly.value || row.trackingEligible
+// Planning row actions modify the current model and require editing rights.
+function hasRowMenu() {
+  return !readOnly.value
 }
 
 // Generic estimates are stored with the category's i18n key as their name; never show the key.
@@ -839,8 +783,6 @@ async function preparePage(force = false) {
   try {
     await Promise.all([
       expensesStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentYear, force),
-      trackingStore.loadPreferences(workspaceId.value, force),
       categoryId.value === 'housing'
         ? liabilitiesStore.loadConfig(workspaceId.value, force)
         : Promise.resolve(),
@@ -908,11 +850,6 @@ async function saveLifecycle() {
     lifecycleDialog.value = false
     closeExpenseDialog()
   }
-}
-
-function openTracking(subcategoryId) {
-  trackingSubcategory.value = subcategoryId
-  manageTracking.value = true
 }
 
 async function saveExpense(payload) {

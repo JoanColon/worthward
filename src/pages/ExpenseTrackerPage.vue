@@ -90,6 +90,9 @@
         <p v-if="tab === 'record' && summary.incomplete" class="app-caption q-mt-sm">
           {{ t('expenseTracker.daily.incomplete') }}
         </p>
+        <p v-if="futurePeriod" class="app-caption q-mt-sm">
+          {{ t('expenseTracker.daily.futureMonth') }}
+        </p>
 
         <ExpenseTrackingPanel
           v-if="tab === 'record'"
@@ -149,7 +152,7 @@
       :members="members"
       :preferred-member-id="authUser?.uid"
       :saving="trackingStore.saving"
-      :reviewed="Boolean(trackingStore.month?.reconciliation?.[editingItem?.itemId])"
+      :keeps-decision="Boolean(trackingStore.month?.reconciliation?.[editingItem?.itemId])"
       @save="saveEntry"
     />
 
@@ -159,7 +162,7 @@
       :message="
         t('expenseTracker.delete.description') +
         (trackingStore.month?.reconciliation?.[deletingItem?.itemId]
-          ? ` ${t('expenseTracker.daily.reviewedEdit')}`
+          ? ` ${t('expenseTracker.daily.decisionKept')}`
           : '')
       "
       :cancel-label="t('common.cancel')"
@@ -182,7 +185,9 @@ import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager
 import {
   expenseTrackerSummary,
   isExpenseTrackingEligible,
+  isFutureTrackingPeriod,
 } from '../../functions/shared/expenses/tracker-ux.js'
+import { expenseReviewItems } from '../../functions/shared/expenses/review.js'
 import ExpenseTrackingEntryDialog from '@/components/expenses/ExpenseTrackingEntryDialog.vue'
 import ExpenseTrackingPanel from '@/components/expenses/ExpenseTrackingPanel.vue'
 import ExpenseReviewPanel from '@/components/expenses/ExpenseReviewPanel.vue'
@@ -229,7 +234,9 @@ const deletingItem = ref(null)
 let loadRequestId = 0
 
 const activeWorkspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(activeWorkspaceId.value))
+const futurePeriod = computed(() => isFutureTrackingPeriod(period.value))
+// Demo workspaces and future months can be viewed but never mutated.
+const readOnly = computed(() => isDemoWorkspaceId(activeWorkspaceId.value) || futurePeriod.value)
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === activeWorkspaceId.value) || null,
 )
@@ -251,11 +258,13 @@ const availableTrackingCategories = computed(() => {
   return expenseTrackingCategories.filter(({ id }) => usedSubcategories.has(id))
 })
 const activeExpenseItems = computed(() =>
-  allExpenseItems.value.filter(
-    (item) =>
-      item.subcategoryId === activeSubcategory.value?.id &&
-      (editingItem.value ? item.id === editingItem.value.itemId : isEligibleForNewEntry(item)),
-  ),
+  editingItem.value
+    ? [resolveItem(editingItem.value.itemId)].filter(
+        (item) => item?.subcategoryId === activeSubcategory.value?.id,
+      )
+    : allExpenseItems.value.filter(
+        (item) => item.subcategoryId === activeSubcategory.value?.id && isEligibleForNewEntry(item),
+      ),
 )
 const summary = computed(() =>
   expenseTrackerSummary({
@@ -270,10 +279,11 @@ const recentEntries = computed(() =>
   (trackingStore.month?.entries || [])
     .map((entry) => {
       const model = allExpenseItems.value.find(({ id }) => id === entry.itemId)
-      const subcategory = expenseTrackingCategories.find(({ id }) => id === model?.subcategoryId)
+      const item = resolveItem(entry.itemId)
+      const subcategory = expenseTrackingCategories.find(({ id }) => id === item?.subcategoryId)
       return {
         ...entry,
-        itemName: model?.itemName || entry.itemId,
+        itemName: item?.itemName || entry.itemId,
         subcategory,
         inactive:
           !model ||
@@ -296,18 +306,11 @@ const selectedYear = computed(() => Number(period.value.slice(0, 4)))
 const financialYear = computed(() =>
   financialYearsStore.get(activeWorkspaceId.value, selectedYear.value),
 )
-const snapshotItemIds = computed(
-  () =>
-    new Set(
-      Object.values(
-        financialYear.value?.months?.[period.value.slice(5, 7)]?.expenses?.categories || {},
-      ).flatMap((category) =>
-        Object.values(category.subcategories || {}).flatMap((subcategory) =>
-          Object.keys(subcategory.items || {}),
-        ),
-      ),
-    ),
+// The selected month's FinancialYear snapshot identifies historical items no longer in Planning.
+const snapshotItems = computed(() =>
+  expenseReviewItems(financialYear.value?.months?.[period.value.slice(5, 7)]),
 )
+const snapshotItemIds = computed(() => new Set(snapshotItems.value.map(({ id }) => id)))
 
 watch(
   [activeWorkspaceId, period],
@@ -362,10 +365,20 @@ function isEligibleForNewEntry(item) {
   return isExpenseTrackingEligible(item, expensesStore.config) && snapshotItemIds.value.has(item.id)
 }
 
+function resolveItem(itemId) {
+  return (
+    allExpenseItems.value.find(({ id }) => id === itemId) ||
+    snapshotItems.value.find(({ id }) => id === itemId) ||
+    null
+  )
+}
+
 function openEdit(item) {
   if (readOnly.value || trackingStore.saving) return
-  const model = allExpenseItems.value.find(({ id }) => id === item.itemId)
-  activeSubcategory.value = expenseTrackingCategories.find(({ id }) => id === model?.subcategoryId)
+  const resolved = resolveItem(item.itemId)
+  activeSubcategory.value = expenseTrackingCategories.find(
+    ({ id }) => id === resolved?.subcategoryId,
+  )
   if (!activeSubcategory.value) return
   editingItem.value = item
   entryDialog.value = true
@@ -402,29 +415,26 @@ async function saveReview({ decisions, expected, confirmedZeroItemIds }) {
 
 async function saveEntry(payload) {
   if (readOnly.value || trackingStore.saving || !activeSubcategory.value) return
-  const reviewed = Boolean(trackingStore.month?.reconciliation?.[payload.itemId])
   const itemId = editingItem.value?.id
-  const saved = await persist(
-    () =>
-      itemId
-        ? trackingStore.edit(
-            activeWorkspaceId.value,
-            period.value,
-            activeSubcategory.value.id,
-            itemId,
-            payload,
-            memberIds.value,
-            allExpenseItems.value,
-          )
-        : trackingStore.add(
-            activeWorkspaceId.value,
-            period.value,
-            activeSubcategory.value.id,
-            payload,
-            memberIds.value,
-            allExpenseItems.value,
-          ),
-    reviewed,
+  const saved = await persist(() =>
+    itemId
+      ? trackingStore.edit(
+          activeWorkspaceId.value,
+          period.value,
+          activeSubcategory.value.id,
+          itemId,
+          payload,
+          memberIds.value,
+          activeExpenseItems.value,
+        )
+      : trackingStore.add(
+          activeWorkspaceId.value,
+          period.value,
+          activeSubcategory.value.id,
+          payload,
+          memberIds.value,
+          activeExpenseItems.value,
+        ),
   )
   if (!saved) return
   entryDialog.value = false
@@ -433,8 +443,10 @@ async function saveEntry(payload) {
 
 function requestDelete(item) {
   if (readOnly.value || trackingStore.saving) return
-  const model = allExpenseItems.value.find(({ id }) => id === item.itemId)
-  activeSubcategory.value = expenseTrackingCategories.find(({ id }) => id === model?.subcategoryId)
+  const resolved = resolveItem(item.itemId)
+  activeSubcategory.value = expenseTrackingCategories.find(
+    ({ id }) => id === resolved?.subcategoryId,
+  )
   deletingItem.value = item
   deleteDialog.value = true
 }
@@ -442,16 +454,13 @@ function requestDelete(item) {
 async function deleteEntry() {
   if (readOnly.value || trackingStore.saving || !deletingItem.value || !activeSubcategory.value)
     return
-  const reviewed = Boolean(trackingStore.month?.reconciliation?.[deletingItem.value.itemId])
-  const saved = await persist(
-    () =>
-      trackingStore.remove(
-        activeWorkspaceId.value,
-        period.value,
-        activeSubcategory.value.id,
-        deletingItem.value.id,
-      ),
-    reviewed,
+  const saved = await persist(() =>
+    trackingStore.remove(
+      activeWorkspaceId.value,
+      period.value,
+      activeSubcategory.value.id,
+      deletingItem.value.id,
+    ),
   )
   if (saved) {
     deleteDialog.value = false
@@ -459,14 +468,14 @@ async function deleteEntry() {
   }
 }
 
-async function persist(operation, reviewed = false) {
+async function persist(operation) {
   const context = `${activeWorkspaceId.value}:${period.value}`
   try {
     await operation()
     if (context !== `${activeWorkspaceId.value}:${period.value}`) return false
     $q.notify({
       type: 'positive',
-      message: t(reviewed ? 'expenseTracker.daily.reviewedChanged' : 'expenseTracker.saved'),
+      message: t('expenseTracker.saved'),
       position: 'top',
     })
     return true

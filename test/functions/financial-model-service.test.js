@@ -52,6 +52,22 @@ describe('atomic financial model mutations', () => {
     expect(augustYear.months['07'].expenses).toEqual(julyYear.months['07'].expenses)
     expect(financialYearMonthValue(augustYear, '08', 'expenses')).toBe(90)
   })
+  it('keeps past income of an unclosed month after an ordinary income edit', async () => {
+    const salary = (monthlyAmount) => ({
+      id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '',
+      calculation: { mode: 'annual_salary', annualAmount: monthlyAmount * 12, paymentsPerYear: 12 }, ownership,
+    })
+    const original = updateFinancialYearProjection({}, { year: 2026, config: { income: { categories: { employment: { enabled: true } } } }, income: [salary(2000)], sections: ['income'] })
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    const august = createFirestore({ section: 'income', collection: 'modelIncome', category: 'employment', items: [salary(2000)], financialYear: original })
+    await mutateFinancialModel(august.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'update', itemId: 'salary', item: salary(3000),
+    })
+    const year = august.writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+    expect(year.months['07'].positionStatus).toBeUndefined()
+    for (const month of ['01', '07']) expect(year.months[month].income).toEqual(original.months[month].income)
+    expect(financialYearMonthValue(year, '08', 'income')).toBe(3000)
+  })
   it('forwards mortgage relationship metadata from the callable request', () => {
     expect(
       financialModelMutationInput(

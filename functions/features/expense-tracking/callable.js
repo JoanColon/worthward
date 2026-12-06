@@ -12,9 +12,6 @@ const mutateExpenseTracking = onCall({ region: 'europe-west1' }, async (request)
     return { ...result, month: {
       ...result.month,
       entries: result.month.entries.map((entry) => ({ ...entry, date: entry.date.toDate().toISOString() })),
-      reconciliation: Object.fromEntries(Object.entries(result.month.reconciliation).map(([id, state]) => [id, {
-        ...state, ...(state.reviewedAt ? { reviewedAt: state.reviewedAt.toDate().toISOString() } : {}),
-      }])),
     } }
   } catch (error) {
     if (error instanceof HttpsError) throw error

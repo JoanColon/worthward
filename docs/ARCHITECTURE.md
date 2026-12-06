@@ -78,6 +78,9 @@ usen una fecha de suspensión autoritativa sin escribir masivamente cada modelo.
 `ensureFinancialYear` crea o asegura únicamente el año actual. El trigger de configuración reconstruye
 las secciones afectadas. `mutateExpenseTracking` actualiza fuente mensual y proyección en una
 transacción, usando el mismo reconciliador puro que el builder anual; ya no hay trigger de Tracker.
+Cada operación pasa sus `affectedItemIds` a `applyTrackingMonth`, que corrige solo esos ítems del
+snapshot mensual; los builds ordinarios (`updateFinancialYearProjection`) siguen limitados al mes
+corriente y futuros.
 El schedule mensual cierra posiciones observadas. Los clientes solo leen `financialYears`.
 
 Monthly Review usa `functions/shared/expenses/review.js` para seleccionar ítems relevantes y adaptar

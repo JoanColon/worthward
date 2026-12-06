@@ -10,7 +10,9 @@
       @cancel="dialogModel = false"
     >
       <fieldset :disabled="saving" :inert="saving || undefined" class="entry-fields">
-        <p v-if="reviewed" class="app-caption">{{ t('expenseTracker.daily.reviewedEdit') }}</p>
+        <p v-if="keepsDecision" class="app-caption">
+          {{ t('expenseTracker.daily.decisionKept') }}
+        </p>
         <div class="dialog-field">
           <label>{{ t('expenseTracker.entry.amount') }}</label>
           <q-input
@@ -153,7 +155,7 @@ const props = defineProps({
   members: { type: Array, required: true },
   preferredMemberId: { type: String, default: '' },
   saving: Boolean,
-  reviewed: Boolean,
+  keepsDecision: Boolean,
 })
 const emit = defineEmits(['update:modelValue', 'save'])
 const { t } = useI18n()

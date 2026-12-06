@@ -427,7 +427,7 @@ const activeNavigationNode = computed(() => {
     'income-category': 'income',
     expenses: 'expenses',
     'expense-category': 'expenses',
-    'expense-tracker': 'expenses',
+    'expense-tracker': 'expense-tracker',
     plan: 'plan',
     'what-if': 'plan',
     'what-if-strategy': 'plan',
@@ -456,6 +456,12 @@ const workspaceNavigationNodes = computed(() => {
       ],
     },
     navigationLeaf('plan', 'navigation.plan', 'route', 'plan'),
+    navigationLeaf(
+      'expense-tracker',
+      'navigation.expenseTracker',
+      'receipt_long',
+      'expense-tracker',
+    ),
     navigationLeaf('progress', 'navigation.progress', 'bar_chart', 'progress'),
     ...(activeWorkspaceIsDemo.value
       ? []

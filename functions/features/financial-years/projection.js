@@ -39,6 +39,7 @@ function updateFinancialYearProjection(
     sections = [],
     positionFromMonths = {},
     expenseFromMonth = '01',
+    incomeFromMonth = '01',
     positionObservedMonth = '01',
     workspaceEntitlement,
   },
@@ -50,6 +51,7 @@ function updateFinancialYearProjection(
   assertMonth(assetStartMonth)
   assertMonth(liabilityStartMonth)
   assertExpenseBoundary(expenseFromMonth)
+  assertExpenseBoundary(incomeFromMonth)
   const affected = new Set(sections)
   const months = Object.fromEntries(
     MONTHS.map((monthName, monthIndex) => {
@@ -76,7 +78,7 @@ function updateFinancialYearProjection(
             workspaceEntitlement,
           ) :
         canonicalSection(previous.expenses)
-      const incomeValue = affected.has('income') && !closed ?
+      const incomeValue = affected.has('income') && monthKey >= incomeFromMonth && !closed ?
         buildIncomeMonth(config.income?.categories || {}, income, monthIndex) :
         canonicalSection(previous.income)
       return [
@@ -379,11 +381,18 @@ function incomeMonth(calculation, monthIndex) {
 }
 
 /**
- * Reconciles one tracking period into an existing financial-year expense month.
+ * Applies an explicit Tracker correction to the affected items of one materialized month.
+ * Planned amounts come from the month's own snapshot; unaffected items, positions, income,
+ * position metadata and other months are preserved, and only the aggregates are recomputed.
  */
-function applyTrackingMonth(financialYear, monthKey, trackingMonth) {
+function applyTrackingMonth(financialYear, monthKey, trackingMonth, affectedItemIds) {
   const previous = financialYear?.months?.[monthKey]
-  if (!previous) return financialYear
+  if (!previous) throw new Error('The financial year month must exist before tracking expenses')
+  if (!affectedItemIds || typeof affectedItemIds[Symbol.iterator] !== 'function') {
+    throw new Error('Affected expense item IDs are required')
+  }
+  const affected = new Set(affectedItemIds)
+  if (!affected.size) throw new Error('At least one affected expense item ID is required')
   const entries = Array.isArray(trackingMonth?.entries) ? trackingMonth.entries : []
   const reconciliation = trackingMonth?.reconciliation || {}
   const existingIds = new Set(
@@ -394,50 +403,59 @@ function applyTrackingMonth(financialYear, monthKey, trackingMonth) {
     ),
   )
   assertTrackingReferences(entries, reconciliation, existingIds)
-  const categories = {}
+  if ([...affected].some((itemId) => !existingIds.has(itemId))) {
+    throw new Error('Affected expense references an unknown item')
+  }
+  const categories = { ...(previous.expenses?.categories || {}) }
   for (const [categoryId, category] of Object.entries(previous.expenses?.categories || {})) {
-    const subcategories = {}
-    for (const [id, item] of Object.entries(category.subcategories || {})) {
-      const itemIds = new Set(Object.keys(item.items || {}))
+    const subcategories = { ...(category.subcategories || {}) }
+    for (const [id, subcategory] of Object.entries(category.subcategories || {})) {
+      const itemIds = Object.keys(subcategory.items || {})
+      const affectedIds = itemIds.filter((itemId) => affected.has(itemId))
+      if (!affectedIds.length) continue
+      const affectedInSubcategory = new Set(affectedIds)
       const result = reconcileExpenseItems({
-        modelItems: Object.entries(item.items || {}).map(([itemId, modelItem]) => ({
-          ...modelItem,
+        modelItems: affectedIds.map((itemId) => ({
+          ...subcategory.items[itemId],
           id: itemId,
-          estimatedMemberValues: modelItem.estimatedMemberValues || modelItem.memberValues || {},
+          estimatedMemberValues:
+            subcategory.items[itemId].estimatedMemberValues ||
+            subcategory.items[itemId].memberValues ||
+            {},
         })),
-        entries: entries.filter(({ itemId }) => itemIds.has(itemId)),
+        entries: entries.filter(({ itemId }) => affectedInSubcategory.has(itemId)),
         reconciliation: Object.fromEntries(
-          Object.entries(reconciliation).filter(([itemId]) => itemIds.has(itemId)),
+          Object.entries(reconciliation).filter(([itemId]) => affectedInSubcategory.has(itemId)),
         ),
       })
+      const items = { ...subcategory.items, ...result.items }
+      const values = Object.values(items)
+      const hasActual = values.some(({ actual }) => actual !== null)
       subcategories[id] = {
-        ...item,
-        estimated: result.estimated,
-        actual: result.actual,
-        effective: result.effective,
-        memberValues: result.memberValues,
-        estimatedMemberValues: result.estimatedMemberValues,
-        actualMemberValues: result.actualMemberValues,
-        items: result.items,
+        ...subcategory,
+        estimated: sumItemValues(values, 'estimated'),
+        actual: hasActual ? sumItemValues(values, 'actual') : null,
+        effective: sumItemValues(values, 'effective'),
+        memberValues: sumItemMaps(values, 'memberValues'),
+        estimatedMemberValues: sumItemMaps(values, 'estimatedMemberValues'),
+        actualMemberValues: hasActual ? sumItemMaps(values, 'actualMemberValues') : {},
+        items,
       }
     }
-    categories[categoryId] = { subcategories }
+    categories[categoryId] = { ...category, subcategories }
   }
   const expenses = { categories }
-  const month = {
-    ...positionMetadata(previous),
-    assets: canonicalSection(previous.assets),
-    liabilities: canonicalSection(previous.liabilities),
-    income: canonicalSection(previous.income),
-    expenses,
-  }
+  const month = { ...previous, expenses }
   const months = { ...financialYear.months, [monthKey]: month }
-  return {
-    ...financialYearMetadata(financialYear),
-    year: financialYear.year,
-    projectionState: { ...(financialYear.projectionState || {}) },
-    months,
-  }
+  return { ...financialYear, months }
+}
+
+function sumItemValues(items, field) {
+  return moneyOrZero(items.reduce((sum, item) => sum + (Number(item[field]) || 0), 0))
+}
+
+function sumItemMaps(items, field) {
+  return items.reduce((sum, item) => addMaps(sum, item[field] || {}), {})
 }
 
 function assertTrackingReferences(entries, reconciliation, itemIds) {
@@ -536,7 +554,7 @@ function assertMonth(month) {
 
 function assertExpenseBoundary(month) {
   if (!/^(0[1-9]|1[0-3])$/.test(month)) {
-    throw new Error('A valid expense projection boundary is required')
+    throw new Error('A valid flow projection boundary is required')
   }
 }
 

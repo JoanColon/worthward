@@ -15,6 +15,16 @@ El seed acepta un JSON con documentos bajo `workspaces/worthward_demo`. El scrip
 - exige `--allow-overwrite` para reemplazar datos;
 - rechaza producción salvo autorización técnica explícita adicional.
 
+También valida el contrato canónico de Expenses y Tracker antes de conectar con Firestore:
+
+- `modelExpenses.entryMode` canónico;
+- Tracker v2 sin totales ni jerarquía derivada persistida, con reconciliaciones que contienen solo
+  `decision`;
+- un `financialYears/{YYYY}` v2 y un snapshot mensual correspondiente para cada periodo del Tracker;
+- referencias de Tracker presentes en ese snapshot (pueden no existir ya en el modelo vigente);
+- `source`, `actual` y `effective` de cada ítem coherentes con su decisión según el reconciliador
+  canónico.
+
 La existencia de flags de producción no constituye aprobación para usarlos.
 
 ## Validación en seco
@@ -74,3 +84,23 @@ Una carga o sustitución en producción requiere autorización explícita para e
 dry-run, Rules/Functions desplegadas y smoke test posterior. Usa IDs de proyecto literales y evita
 variables o defaults ambiguos. El seed no debe sobrescribir un demo existente salvo aprobación
 específica y backup/plan de recuperación.
+
+## Regeneración independiente
+
+Regenerar `worthward_demo` nunca recorre ni modifica workspaces reales. No existe una fixture completa versionada en este repositorio: debe
+prepararse el JSON operativo con todos los documentos deseados del demo y validarse primero con el
+seeder actual.
+
+Procedimiento preparado:
+
+1. Actualizar la fixture externa para que Expenses, `expenseTracking`, reconciliaciones y
+   `financialYears` cumplan las validaciones anteriores.
+2. Ejecutar `seed:demo --dry-run` y cargarla en un emulador vacío.
+3. Verificar Expenses/Tracker, scopes de ambos miembros, reconciliaciones y los doce meses de 2026.
+4. Crear un backup administrado del demo remoto y comprobar su recuperación.
+5. Con autorización independiente, eliminar recursivamente solo `workspaces/worthward_demo`, volver
+   a sembrarlo con la fixture validada y hacer el smoke test.
+
+`--allow-overwrite` por sí solo no constituye una regeneración completa, porque no elimina
+documentos antiguos que ya no estén en la fixture. La eliminación del árbol reservado y el seed
+deben pertenecer a la misma ventana operativa. Ninguno de estos pasos se ejecuta sobre producción como parte de esta preparación.

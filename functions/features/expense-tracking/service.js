@@ -1,7 +1,10 @@
 /** Server-owned expense tracking mutations and atomic financial-year reconciliation. */
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
-import { isExpenseTrackingEligible } from '../../shared/expenses/tracker-ux.js'
-import { expenseReviewState } from '../../shared/expenses/review.js'
+import {
+  isExpenseTrackingEligible,
+  isFutureTrackingPeriod,
+} from '../../shared/expenses/tracker-ux.js'
+import { expenseReviewItems, expenseReviewState } from '../../shared/expenses/review.js'
 import { sameExpensePreview } from '../../shared/expenses/planning.js'
 import { applyTrackingMonth } from '../financial-years/projection.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
@@ -13,6 +16,7 @@ import {
   emptyExpenseTrackingMonth,
   normalizeTrackingMonth,
   setItemTrackingDecision,
+  TRACKING_DECISIONS,
   updateTrackedItem,
 } from '../../shared/expenses/tracking.js'
 
@@ -32,13 +36,20 @@ function expenseTrackingMutationInput(data = {}, userId) {
   }
 }
 
-async function mutateExpenseTracking(firestore, input) {
+/**
+ * Applies one explicit Tracker correction. Only the affected items of the month's FinancialYear
+ * snapshot are recalculated; Planning, positions, income and other items stay untouched.
+ */
+async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}) {
   const { workspaceId, userId, period, operation } = input
   assertText(workspaceId, 'A workspace is required')
   assertMutableWorkspaceId(workspaceId)
   assertText(userId, 'Authentication is required')
   assertPeriod(period)
   if (!OPERATIONS.has(operation)) throw new Error('A valid tracking operation is required')
+  if (isFutureTrackingPeriod(period, now)) {
+    throw new Error('Future months cannot be tracked')
+  }
 
   const year = period.slice(0, 4)
   const monthKey = period.slice(5, 7)
@@ -62,7 +73,10 @@ async function mutateExpenseTracking(firestore, input) {
       ])
 
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
-    if (!financialYearSnapshot.exists || !financialYearSnapshot.data()?.months?.[monthKey]) {
+    const financialMonth = financialYearSnapshot.exists ?
+      financialYearSnapshot.data()?.months?.[monthKey] :
+      null
+    if (!financialMonth) {
       throw new Error('The financial year month must exist before tracking expenses')
     }
     if (expensesConfigSnapshot.data()?.setupCompleted !== true) {
@@ -71,10 +85,14 @@ async function mutateExpenseTracking(firestore, input) {
 
     const modelItems = documents(expensesSnapshot)
     const modelById = new Map(modelItems.map((item) => [item.id, item]))
+    // Historical references resolve against the month's snapshot, never the editable model.
+    const snapshotIds = new Set(expenseReviewItems(financialMonth).map(({ id }) => id))
+    const affectedItemIds = new Set()
     let month = monthSnapshot.exists ? normalizeTrackingMonth(monthSnapshot.data()) : emptyExpenseTrackingMonth()
 
     if (operation === 'createEntry') {
       const item = assertModelItem(modelById, input.entry?.itemId)
+      assertSnapshotItem(snapshotIds, item.id)
       const enabled = trackingConfigSnapshot.data()?.enabledSubcategories || []
       if (
         !isExpenseTrackingEligible(item, expensesConfigSnapshot.data()) ||
@@ -88,12 +106,13 @@ async function mutateExpenseTracking(firestore, input) {
         period,
       )
       month = addTrackedItem(month, entry)
+      affectedItemIds.add(item.id)
     }
 
     if (operation === 'updateEntry') {
       const previous = month.entries.find(({ id }) => id === input.entryId)
       if (!previous) throw new Error('Tracked expense not found')
-      assertModelItem(modelById, previous.itemId)
+      assertSnapshotItem(snapshotIds, previous.itemId)
       if (input.entry?.itemId != null && input.entry.itemId !== previous.itemId) {
         throw new Error('A historical tracking entry cannot change its item')
       }
@@ -103,41 +122,44 @@ async function mutateExpenseTracking(firestore, input) {
         period,
       )
       month = updateTrackedItem(month, previous.id, entry)
+      affectedItemIds.add(previous.itemId)
     }
 
     if (operation === 'deleteEntry') {
       const previous = month.entries.find(({ id }) => id === input.entryId)
       if (!previous) throw new Error('Tracked expense not found')
-      assertModelItem(modelById, previous.itemId)
+      assertSnapshotItem(snapshotIds, previous.itemId)
       month = deleteTrackedItem(month, previous.id)
+      affectedItemIds.add(previous.itemId)
     }
 
     if (operation === 'setReconciliation') {
       const decisions = canonicalDecisions(input.decisions)
-      for (const id of Object.keys(decisions)) assertModelItem(modelById, id)
-      const state = expenseReviewState({ financialMonth: financialYearSnapshot.data().months[monthKey], trackingMonth: month, modelItems, config: expensesConfigSnapshot.data(), enabledSubcategories: trackingConfigSnapshot.data()?.enabledSubcategories || [] })
+      for (const id of Object.keys(decisions)) assertSnapshotItem(snapshotIds, id)
+      const state = expenseReviewState({ financialMonth, trackingMonth: month, modelItems, config: expensesConfigSnapshot.data(), enabledSubcategories: trackingConfigSnapshot.data()?.enabledSubcategories || [] })
       if (!input.expected || !sameExpensePreview(input.expected, state)) throw new Error('stale-review-preview')
       const zeroIds = input.confirmedZeroItemIds ?? []
       if (!Array.isArray(zeroIds) || zeroIds.some((id) => typeof id !== 'string')) throw new Error('Valid zero confirmations are required')
       for (const [id, decision] of Object.entries(decisions)) {
         if (decision === 'tracked' && !month.entries.some((entry) => entry.itemId === id) && !zeroIds.includes(id)) throw new Error('Confirm no expenses before applying zero')
       }
-      const reviewedAt = Timestamp.now()
       for (const [itemId, decision] of Object.entries(decisions)) {
-        assertModelItem(modelById, itemId)
-        month = setItemTrackingDecision(month, itemId, decision, { reviewedAt, reviewedBy: userId })
+        month = setItemTrackingDecision(month, itemId, decision)
+        affectedItemIds.add(itemId)
       }
     }
 
-    for (const itemId of [...month.entries.map((entry) => entry.itemId), ...Object.keys(month.reconciliation)]) {
-      assertModelItem(modelById, itemId)
-    }
     const persistedMonth = {
       ...month,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: userId,
     }
-    const financialYear = applyTrackingMonth(financialYearSnapshot.data(), monthKey, month)
+    const financialYear = applyTrackingMonth(
+      financialYearSnapshot.data(),
+      monthKey,
+      month,
+      affectedItemIds,
+    )
     transaction.set(monthRef, persistedMonth)
     transaction.set(financialYearRef, {
       ...financialYear,
@@ -180,7 +202,7 @@ function canonicalDecisions(value) {
   }
   for (const [itemId, decision] of Object.entries(value)) {
     assertText(itemId, 'A tracked expense item is required')
-    if (!['model', 'tracked', 'combined'].includes(decision)) {
+    if (!TRACKING_DECISIONS.includes(decision)) {
       throw new Error('A valid tracking decision is required')
     }
   }
@@ -191,6 +213,12 @@ function assertModelItem(modelById, itemId) {
   const item = modelById.get(String(itemId || ''))
   if (!item) throw new Error('The referenced expense item does not exist')
   return item
+}
+
+function assertSnapshotItem(snapshotIds, itemId) {
+  if (!snapshotIds.has(String(itemId || ''))) {
+    throw new Error('The referenced expense item does not exist in this month')
+  }
 }
 
 function assertWorkspaceAccess(snapshot, userId) {

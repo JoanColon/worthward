@@ -223,12 +223,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
           },
         ],
         reconciliation: {
-          car: {
-            decision: 'model',
-            status: 'reviewed',
-            reviewedBy: 'member',
-            reviewedAt: new Date(`${period}-09T12:00:00Z`),
-          },
+          car: { decision: 'model' },
         },
       }
       const financialYear = updateFinancialYearProjection(
@@ -305,10 +300,11 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         expect(results.find(({ status }) => status === 'rejected').reason.message).toContain(
           'stale-review-preview',
         )
-        expect(state.status).toBe('reviewed')
+        expect(['tracked', 'combined']).toContain(state.decision)
+        expect(Object.keys(state)).toEqual(['decision'])
       } else {
         expect(results[1].status).toBe('fulfilled')
-        expect(state.status).toBe('pending')
+        expect(Object.keys(state)).toEqual(['decision'])
         expect(amount).toBe(145)
       }
     },

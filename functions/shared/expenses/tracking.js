@@ -3,12 +3,14 @@ import {
   roundMoneyOrZero,
 } from '../core/money.js'
 
+export const TRACKING_DECISIONS = Object.freeze(['model', 'tracked', 'combined'])
+
 export function emptyExpenseTrackingMonth() {
   return { schemaVersion: 2, entries: [], reconciliation: {} }
 }
 
 export function addTrackedItem(month, item) {
-  return markItemPending({ ...month, entries: [...(month?.entries || []), item] }, item.itemId)
+  return { ...month, entries: [...(month?.entries || []), item] }
 }
 
 export function updateTrackedItem(month, entryId, changes) {
@@ -19,25 +21,19 @@ export function updateTrackedItem(month, entryId, changes) {
   if (changes.itemId != null && changes.itemId !== itemId) {
     throw new Error('A tracked expense cannot change its item')
   }
-  return markItemPending(
-    {
-      ...month,
-      entries: entries.map((entry) =>
-        entry.id === entryId ? { ...entry, ...changes, id: entry.id, itemId } : entry,
-      ),
-    },
-    itemId,
-  )
+  return {
+    ...month,
+    entries: entries.map((entry) =>
+      entry.id === entryId ? { ...entry, ...changes, id: entry.id, itemId } : entry,
+    ),
+  }
 }
 
 export function deleteTrackedItem(month, entryId) {
   const entries = month?.entries || []
   const previous = entries.find(({ id }) => id === entryId)
   if (!previous) throw new Error('Tracked expense not found')
-  return markItemPending(
-    { ...month, entries: entries.filter(({ id }) => id !== entryId) },
-    previous.itemId,
-  )
+  return { ...month, entries: entries.filter(({ id }) => id !== entryId) }
 }
 
 export function normalizeTrackingMonth(month) {
@@ -62,21 +58,14 @@ export function normalizeTrackingMonth(month) {
   }
 }
 
-export function setItemTrackingDecision(month, itemId, decision, audit = {}) {
-  if (!['model', 'tracked', 'combined'].includes(decision)) {
+/** Persists the selected source of one item's effective expense; it is not an approval state. */
+export function setItemTrackingDecision(month, itemId, decision) {
+  if (!TRACKING_DECISIONS.includes(decision)) {
     throw new Error('A valid tracking decision is required')
   }
   return {
     ...month,
-    reconciliation: {
-      ...(month?.reconciliation || {}),
-      [itemId]: {
-        decision,
-        status: 'reviewed',
-        ...(audit.reviewedAt != null ? { reviewedAt: audit.reviewedAt } : {}),
-        ...(audit.reviewedBy != null ? { reviewedBy: audit.reviewedBy } : {}),
-      },
-    },
+    reconciliation: { ...(month?.reconciliation || {}), [itemId]: { decision } },
   }
 }
 
@@ -86,36 +75,13 @@ export function trackingTotal(entries = []) {
   )
 }
 
-function markItemPending(month, itemId) {
-  const previous = month?.reconciliation?.[itemId]
-  if (!previous) return month
-  return {
-    ...month,
-    reconciliation: {
-      ...month.reconciliation,
-      [itemId]: { ...previous, status: 'pending' },
-    },
-  }
-}
-
 function normalizeReconciliation(value) {
   return Object.fromEntries(
     Object.entries(value || {}).map(([itemId, state]) => {
-      if (!itemId || !['model', 'tracked', 'combined'].includes(state?.decision)) {
+      if (!itemId || !TRACKING_DECISIONS.includes(state?.decision)) {
         throw new Error('Invalid expense tracking reconciliation')
       }
-      if (!['reviewed', 'pending'].includes(state.status)) {
-        throw new Error('Invalid expense tracking review status')
-      }
-      return [
-        itemId,
-        {
-          decision: state.decision,
-          status: state.status,
-          ...(state.reviewedAt != null ? { reviewedAt: state.reviewedAt } : {}),
-          ...(state.reviewedBy != null ? { reviewedBy: state.reviewedBy } : {}),
-        },
-      ]
+      return [itemId, { decision: state.decision }]
     }),
   )
 }

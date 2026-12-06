@@ -138,14 +138,12 @@
 
       <section v-if="monthlyAmounts" v-show="tab === 'monthly'" class="form-section">
         <p class="app-row-title form-section__title">{{ monthlyScheduleSummary }}</p>
-        <p class="app-caption form-copy">{{ t('expenses.planning.historyKept') }}</p>
+        <p class="app-caption form-copy">{{ t('expenses.planning.currentPlanCopy') }}</p>
         <q-markup-table flat bordered dense class="monthly-schedule">
           <thead>
             <tr>
               <th class="text-left app-table-header">{{ t('income.form.month') }}</th>
               <th class="text-right app-table-header">{{ t('expenses.form.modelAmount') }}</th>
-              <th class="text-right app-table-header">{{ t('expenses.form.actualAmount') }}</th>
-              <th class="text-right app-table-header">{{ t('expenses.planning.applied') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -187,16 +185,6 @@
                     </template>
                   </q-popup-edit>
                 </q-btn>
-              </td>
-              <td class="text-right secondary-amount">
-                {{ actualAmount(month) == null ? '—' : formatCurrency(actualAmount(month)) }}
-              </td>
-              <td class="text-right secondary-amount">
-                {{
-                  financialYearMonthExpense(month)?.effective == null
-                    ? '—'
-                    : formatCurrency(financialYearMonthExpense(month).effective)
-                }}
               </td>
             </tr>
           </tbody>
@@ -390,7 +378,6 @@ const props = defineProps({
   expense: { type: Object, default: null },
   defaults: { type: Object, default: null },
   members: { type: Array, required: true },
-  financialYear: { type: Object, default: null },
   saving: Boolean,
   mortgages: { type: Array, default: () => [] },
   readOnly: Boolean,
@@ -675,20 +662,6 @@ function monthAmount(month) {
   return normalizeNonNegativeMoneyOrNull(monthlyAmounts.value?.[month]) || 0
 }
 
-function actualAmount(month) {
-  return financialYearMonthExpense(month)?.actual ?? null
-}
-
-function financialYearMonthExpense(month) {
-  const monthNumber = CALENDAR_MONTH_IDS.indexOf(month) + 1
-  if (monthNumber < 1 || !props.expense?.id) return null
-  const monthKey = String(monthNumber).padStart(2, '0')
-  return (
-    props.financialYear?.months?.[monthKey]?.expenses?.categories?.[props.category.id]
-      ?.subcategories?.[subcategoryId.value]?.items?.[props.expense.id] || null
-  )
-}
-
 function setMonthAmount(month, value) {
   const normalized = normalizeNonNegativeMoneyOrNull(value)
   if (normalized === null) return
@@ -824,11 +797,6 @@ function submit() {
   justify-content: flex-end;
 }
 
-.monthly-schedule .secondary-amount {
-  width: 7rem;
-  color: var(--color-copy);
-}
-
 .ownership-section {
   margin-top: var(--space-5);
 }
@@ -852,8 +820,7 @@ function submit() {
     gap: var(--space-1);
   }
 
-  .model-amount-cell,
-  .monthly-schedule .secondary-amount {
+  .model-amount-cell {
     width: auto;
   }
 

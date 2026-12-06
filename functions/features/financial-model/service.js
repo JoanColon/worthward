@@ -524,6 +524,7 @@ async function mutateFinancialModel(
         [section]: positionStartMonth(latest, section, month),
       }
     }
+    if (section === 'income' && latest?.months) projectionInput.incomeFromMonth = month
     if (section === 'expenses' || syncedExpenses) {
       projectionInput.expenseFromMonth = month
       projectionInput.trackingMonths = Object.fromEntries(

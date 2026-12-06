@@ -10,10 +10,10 @@ no sustituyen este registro.
 
 - **Estado:** motor y persistencia implementados; UX incremental según
   [`redesign/expenses/IMPLEMENTATION_PLAN.md`](redesign/expenses/IMPLEMENTATION_PLAN.md).
-- **Decisión:** tracking plano v2, reconciliación por ítem, estados reviewed/pending y una única regla
-  financiera compartida. Tracker y proyección se escriben en la misma transacción backend.
-- **Histórico:** toda edición del modelo afecta solo al mes corriente y futuros. Expenses de meses
-  anteriores se conserva incluso sin cierre de posición. Las correcciones explícitas de Tracker
+- **Decisión:** tracking plano v2, reconciliación por ítem y una única regla financiera compartida.
+  Tracker y proyección se escriben en la misma transacción backend.
+- **Histórico:** toda edición del modelo afecta solo al mes corriente y futuros. Expenses e Income de
+  meses anteriores se conservan incluso sin cierre de posición. Las correcciones explícitas de Tracker
   actualizan actual/effective sin sustituir el estimado histórico.
 - **Consecuencia:** se elimina `source` agregado de subcategoría, la escritura directa de tracking y
   su trigger. No se mantienen formatos anteriores durante el MVP.
@@ -126,9 +126,11 @@ no sustituyen este registro.
   categoría no puede ser origen de un desglose de subcategoría.
 - **Concurrencia:** se compara el estado esperado de configuración e ítems dentro de la transacción;
   un preview obsoleto exige revisión. La taxonomía y el cálculo son compartidos con la SPA.
-- **Presentación:** Planning distingue el calendario estimado vigente del aplicado del año con
-  snapshots anteriores. `monthlyAmounts` conserva la distribución autoritativa; cambiar la unidad
-  de presentación no la regenera. Los contratos financieros de otros módulos permanecen intactos.
+- **Presentación:** Planning muestra exclusivamente el modelo financiero vigente, incluido su
+  calendario mensual y coste anual. No muestra importes registrados, reconciliados ni aplicados.
+  `monthlyAmounts` conserva la distribución autoritativa; cambiar la unidad de presentación no la
+  regenera. El coste anual vigente puede diferir intencionadamente del efectivo del ejercicio,
+  porque este último procede de snapshots, tracking y reconciliación.
 - **Lifecycle:** archivo a cero, restauración a cero y restricciones hipotecarias; Delete comprueba
   referencias en backend. Véase [la entrega de Fase 2](plans/completed/expenses-redesign-phase-2.md).
 
@@ -150,13 +152,15 @@ no sustituyen este registro.
 ### Expense Tracker — Activación y registro selectivo
 
 - **Estado:** implementado en Fase 3; revisión funcional/visual de la entrega antes de Fase 4.
-- **Configuración:** un único Manage tracking usa `enabledSubcategories`. Las preferencias pasan a
-  server-owned dentro de la frontera existente del modelo. Alta de General y activación, o breakdown
-  y activación, se confirman juntos. Activar/desactivar ítems existentes no reconstruye el año.
+- **Configuración:** Expense Tracker centraliza Manage tracking y usa `enabledSubcategories`.
+  Planning no carga preferencias ni ofrece acciones de configuración del seguimiento. Las
+  preferencias pasan a server-owned dentro de la frontera existente del modelo. Alta de General y
+  activación, o breakdown y activación, se confirman juntos. Activar/desactivar ítems existentes no
+  reconstruye el año.
 - **Resumen:** mismo periodo, conjunto de ítems y scope; la ausencia de snapshot se distingue de un
   estimado numérico a cero y no se reinterpreta desde el modelo vigente.
 - **Registro:** respuesta confirmada del callable con fechas ISO hidratadas en cliente; no lectura
-  adicional después del commit. Correcciones históricas conservan identidad, decisión y pending.
+  adicional después del commit. Correcciones históricas conservan identidad y decisión.
 - **Alcance:** no nuevos gates Pro, colecciones, triggers ni formatos alternativos. La entrega de
   Monthly Review se documenta en la decisión siguiente.
 
@@ -170,10 +174,25 @@ no sustituyen este registro.
   comparable por scope y conjunto, impacto anual limitado a la diferencia del mes seleccionado.
 - **Concurrencia:** `setReconciliation` exige inputs esperados y confirmaciones de cero en el request;
   no persiste hashes, versiones, estados visuales ni otros agregados. Cambios concurrentes requieren
-  recarga y nueva confirmación. Las correcciones mantienen decisión e importe aplicado inmediato,
-  con estado pending; no se congelan resultados mientras se revisan.
+  recarga y nueva confirmación. Las correcciones mantienen la decisión y aplican el importe
+  inmediatamente; no se congelan resultados.
 - **Reutilización:** histórico y editor de Tracker, controles de periodo y componentes comunes.
   Sin nuevas fórmulas, colecciones, migraciones, gates Pro ni formatos legacy. No se inicia Fase 5.
+
+### Expense Tracker — Selección del origen sin revisión y correcciones parciales
+
+- **Estado:** implementado (Fase 1 de simplificación); Monthly Summary visual queda para Fase 2.
+- **Decisión:** `reconciliation[itemId]` persiste solo `decision` (`model | tracked | combined`) como
+  selección del origen del gasto efectivo. Se eliminan `status`, `reviewedAt`, `reviewedBy`, pending,
+  contadores de revisión y la reconfirmación tras modificar registros. Se mantienen `schemaVersion: 2`,
+  la precondición optimista de `setReconciliation` y la confirmación explícita de cero.
+- **Histórico:** Planning solo afecta al mes corriente y futuros. Tracker puede corregir cualquier mes
+  pasado, con o sin `positionStatus: 'closed'`, y rechaza meses futuros. Cada mutación declara sus
+  `affectedItemIds`; `applyTrackingMonth` recalcula solo esos ítems desde el snapshot y recomputa
+  agregados, sin reconstruir el año. Las referencias históricas se validan contra el snapshot.
+- **Consecuencia:** sin migración ni compatibilidad: no existen documentos de Tracker previos que
+  preservar. `refreshFinancialYearTrackingMonth` se elimina por no tener consumidores. La edición
+  directa de Assets, Liabilities, Income o gasto planificado histórico pertenece a Progress.
 
 ## Decisiones pendientes
 

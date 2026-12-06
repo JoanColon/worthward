@@ -14,6 +14,11 @@ export function trackingEntryDate(period, date = new Date()) {
   return today.startsWith(period) ? today : `${period}-01`
 }
 
+/** Tracker records past and current months only; future months remain forecasts. */
+export function isFutureTrackingPeriod(period, date = new Date()) {
+  return String(period || '') > currentFinancialDate(date).slice(0, 7)
+}
+
 export function validTrackingEntryDate(date, period) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || date.slice(0, 7) !== period) return false
   const parsed = new Date(`${date}T12:00:00.000Z`)

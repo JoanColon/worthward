@@ -57,39 +57,29 @@ describe('canonical expense tracking month', () => {
     expect(month.entries).toEqual([expect.objectContaining({ id: 'a', amount: 7.25 })])
   })
 
-  it('stores model, tracked and combined as explicit reviewed item decisions', () => {
+  it('stores model, tracked and combined as the persisted source selection only', () => {
     let month = emptyExpenseTrackingMonth()
     for (const decision of ['model', 'tracked', 'combined']) {
-      month = setItemTrackingDecision(month, decision, decision, {
-        reviewedAt: 'timestamp',
-        reviewedBy: 'member-a',
-      })
+      month = setItemTrackingDecision(month, decision, decision)
     }
     expect(month.reconciliation).toEqual({
-      model: {
-        decision: 'model',
-        status: 'reviewed',
-        reviewedAt: 'timestamp',
-        reviewedBy: 'member-a',
-      },
-      tracked: expect.objectContaining({ decision: 'tracked', status: 'reviewed' }),
-      combined: expect.objectContaining({ decision: 'combined', status: 'reviewed' }),
+      model: { decision: 'model' },
+      tracked: { decision: 'tracked' },
+      combined: { decision: 'combined' },
     })
+    expect(() => setItemTrackingDecision(month, 'groceries', 'reviewed')).toThrow()
   })
 
-  it('keeps the previous decision and marks it pending after add, edit and delete', () => {
-    let month = setItemTrackingDecision(emptyExpenseTrackingMonth(), 'groceries', 'tracked')
-    month = addTrackedItem(month, entry('a', 'groceries', 10))
-    expect(month.reconciliation.groceries).toMatchObject({ decision: 'tracked', status: 'pending' })
-    month = setItemTrackingDecision(month, 'groceries', 'combined')
-    month = updateTrackedItem(month, 'a', { amount: 12 })
-    expect(month.reconciliation.groceries).toMatchObject({
-      decision: 'combined',
-      status: 'pending',
-    })
-    month = setItemTrackingDecision(month, 'groceries', 'model')
-    month = deleteTrackedItem(month, 'a')
-    expect(month.reconciliation.groceries).toMatchObject({ decision: 'model', status: 'pending' })
+  it('keeps the selected decision unchanged after add, edit and delete', () => {
+    for (const decision of ['model', 'tracked', 'combined']) {
+      let month = setItemTrackingDecision(emptyExpenseTrackingMonth(), 'groceries', decision)
+      month = addTrackedItem(month, entry('a', 'groceries', 10))
+      expect(month.reconciliation.groceries).toEqual({ decision })
+      month = updateTrackedItem(month, 'a', { amount: 12 })
+      expect(month.reconciliation.groceries).toEqual({ decision })
+      month = deleteTrackedItem(month, 'a')
+      expect(month.reconciliation.groceries).toEqual({ decision })
+    }
   })
 
   it('does not allow a historical entry to change item identity', () => {
@@ -107,24 +97,24 @@ describe('canonical expense tracking month', () => {
     )
   })
 
-  it('normalizes only canonical reconciliation state', () => {
+  it('normalizes reconciliation to the decision alone', () => {
     expect(
-      normalizeTrackingMonth({
-        schemaVersion: 2,
-        entries: [],
-        reconciliation: { groceries: { decision: 'tracked', status: 'reviewed' } },
-      }),
-    ).toEqual({
-      schemaVersion: 2,
-      entries: [],
-      reconciliation: { groceries: { decision: 'tracked', status: 'reviewed' } },
-    })
-    expect(() =>
       normalizeTrackingMonth({
         schemaVersion: 2,
         entries: [],
         reconciliation: { groceries: { decision: 'tracked' } },
       }),
-    ).toThrow('review status')
+    ).toEqual({
+      schemaVersion: 2,
+      entries: [],
+      reconciliation: { groceries: { decision: 'tracked' } },
+    })
+    expect(() =>
+      normalizeTrackingMonth({
+        schemaVersion: 2,
+        entries: [],
+        reconciliation: { groceries: {} },
+      }),
+    ).toThrow('Invalid expense tracking reconciliation')
   })
 })

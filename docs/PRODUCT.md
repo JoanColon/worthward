@@ -33,7 +33,8 @@ simulaciones, estrategia y progreso.
 - Activos y pasivos son posiciones observadas en un mes.
 - Ingresos y gastos son flujos distribuidos en el calendario anual.
 - Expense Tracker registra gasto real por periodo sin sustituir el modelo estimado.
-- Reconciliar confirma o ajusta el modelo; no debe contabilizar dos veces un mismo gasto.
+- Reconciliar selecciona qué importe del mes se incorpora a los resultados; no debe contabilizar dos
+  veces un mismo gasto.
 - Invertir o transferir dinero no es Cost of Life.
 
 Las fórmulas e invariantes se detallan en [FINANCIAL_ENGINE.md](FINANCIAL_ENGINE.md).
@@ -87,27 +88,44 @@ En Expenses, el onboarding propio solicita seleccionar al menos una categoría y
 cero. El plan puede completarse progresivamente mediante un único configurador por categoría: una
 estimación rápida se desglosa primero en estimaciones básicas por subcategoría; la frecuencia, el
 calendario y los ítems se refinan después desde Level 2. No bloquea los demás módulos. Planning
-distingue las estimaciones vigentes de los importes aplicados del año; véase
-[la especificación de Expenses](redesign/expenses/PRODUCT_SPEC.md).
+muestra exclusivamente el modelo financiero vigente, incluida su distribución mensual y su coste
+anual; no presenta importes registrados, reconciliados ni aplicados.
 
-Manage tracking centraliza la activación selectiva desde los menús de subcategoría de Planning y
-desde Tracker. Reutiliza el
+Expense Tracker centraliza la activación selectiva, la configuración del seguimiento, el registro y
+la comparación entre Planned, Tracked y Effective. Reutiliza el
 breakdown cuando hay una estimación simple y permite General con cualquier importe numérico, incluido
-cero. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y revisiones.
+cero. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y decisiones.
 El registro diario selecciona automáticamente un único ítem elegible; el histórico permite corregir
 entradas archivadas o desactivadas sin cambiar su identidad. El resumen compara registros y
 estimaciones del mismo mes y conjunto de ítems, incluyendo histórico desactivado con registros.
 Una observación sin ítem en el snapshot marca la cobertura como incompleta; Difference no significa
 dinero disponible.
 
+El coste anual del modelo vigente puede diferir intencionadamente de los gastos efectivos del
+ejercicio: Planning describe el plan actual, mientras Tracker y las vistas históricas usan snapshots,
+registros y reconciliación. Progress presenta la evolución financiera; una fase posterior incorporará
+Financial History para consultar y corregir directamente los datos históricos de `financialYears`.
+
+- **Planning** representa exclusivamente el modelo vigente. Sus cambios afectan al mes corriente y a
+  los futuros; nunca modifican automáticamente meses pasados, aunque pertenezcan al mismo ejercicio.
+- **Tracker** registra gastos y selecciona qué importe se incorpora a los resultados. El usuario
+  puede añadir, editar y eliminar registros de meses pasados, incluso con posición cerrada; no puede
+  registrar ni decidir sobre meses futuros. No hay cierres, reaperturas ni bloqueos manuales.
+- **FinancialYears** conserva resultados históricos y previsiones. Una corrección explícita afecta
+  solo a los ítems implicados y a sus agregados; nunca a otros ítems, posiciones, ingresos ni meses.
+
+El pasado no se modifica automáticamente, pero el usuario puede corregirlo explícitamente.
+
 Monthly Review presenta únicamente ítems relevantes, agrupados por categoría y subcategoría,
-incluyendo registros y decisiones históricas de ítems archivados o desactivados. Permite mantener
-la estimación, usar lo registrado o sumarlo a la estimación del mes; una decisión explícita de
-mantener la estimación también cuenta como revisada. Las acciones agrupadas son decisiones por ítem
-y omiten los ítems sin registros al usar lo registrado. Aplicar cero sin entradas requiere una
-confirmación individual. Los cambios se previsualizan antes de una confirmación atómica; no cambian
-estimaciones futuras. Corregir registros conserva la decisión, aplica el nuevo importe y vuelve a
-dejar la revisión pendiente. Véase [el contrato de Review](DATA_MODEL.md).
+incluyendo registros y decisiones históricas de ítems archivados, desactivados o ya inexistentes en
+Planning. Por ítem y mes ofrece tres opciones: Use planned (`model`), Use tracked (`tracked`) y Add
+both (`combined`). La opción es una selección persistente del origen del gasto efectivo, no la
+aprobación de un importe: no existen estados de revisión, pendientes ni contadores de progreso.
+Añadir, editar o eliminar registros conserva la selección y recalcula el importe automáticamente,
+sin volver a confirmar. Las acciones agrupadas omiten los ítems sin registros al usar lo registrado;
+aplicar cero sin entradas requiere una confirmación individual. Los cambios se previsualizan antes de
+una confirmación atómica y no cambian estimaciones futuras. Véase
+[el contrato de Tracker](DATA_MODEL.md#tracking-y-reconciliación).
 
 ## Free y Pro
 

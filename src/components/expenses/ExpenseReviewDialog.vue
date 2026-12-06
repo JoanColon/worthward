@@ -8,7 +8,6 @@
       @cancel="$emit('close')"
     >
       <p class="app-body">{{ t('monthlyReview.choose') }}</p>
-      <p v-if="item.status === 'pending'" class="app-body">{{ t('monthlyReview.pendingCopy') }}</p>
       <div class="review-options" role="group" :aria-label="t('monthlyReview.choose')">
         <q-btn
           v-for="option in options"

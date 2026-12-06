@@ -6,7 +6,7 @@
         <span>{{ t('expenses.loading') }}</span>
       </div>
 
-      <section v-else-if="expensesStore.error || financialYearError" class="error-state">
+      <section v-else-if="expensesStore.error" class="error-state">
         <q-icon name="cloud_off" />
         <h1>{{ t('expenses.errors.loadTitle') }}</h1>
         <p>{{ t('expenses.errors.load') }}</p>
@@ -31,16 +31,7 @@
           :title="t('expenses.title')"
           :back-label="t('navigation.backToWorkspaceHome')"
           :back-to="workspaceHomeRoute"
-        >
-          <template #actions>
-            <nav class="context-actions" :aria-label="t('expenses.overview.tools')">
-              <router-link :to="trackerRoute">
-                <q-icon name="receipt_long" />
-                <strong>{{ t('expenses.overview.tracker') }}</strong>
-              </router-link>
-            </nav>
-          </template>
-        </AppPageHeader>
+        />
 
         <FinancialOverviewCard
           tone="expenses"
@@ -187,7 +178,6 @@
       :workspace-id="workspaceId"
       :category-id="configuringCategoryId"
       :members="members"
-      :financial-year="financialYearsStore.get(workspaceId, currentYear)"
       :read-only="readOnly"
       :initial-view="configurationView"
       @saved="refreshProjection"
@@ -199,7 +189,6 @@
         :category="editingCategory"
         :expense="editingExpense"
         :members="members"
-        :financial-year="financialYearsStore.get(workspaceId, currentYear)"
         :saving="saving"
         :mortgages="availableMortgages"
         :read-only="readOnly"
@@ -338,11 +327,6 @@ const workspaceHomeRoute = computed(() => ({
   name: 'workspace-dashboard',
   params: { workspaceId: workspaceId.value },
 }))
-const trackerRoute = computed(() => ({
-  name: 'expense-tracker',
-  params: { workspaceId: workspaceId.value },
-  query: { view: 'record' },
-}))
 const workspace = computed(
   () => workspaceStore.workspaces.find((item) => item.id === workspaceId.value) || null,
 )
@@ -370,9 +354,6 @@ const unavailableCategoryIds = computed(() =>
       ),
     )
     .map((category) => category.id),
-)
-const financialYearError = computed(() =>
-  financialYearsStore.errorFor(workspaceId.value, currentYear),
 )
 const totals = computed(() => {
   const annualCostOfLife = expensePlanningAnnualAmount(
@@ -430,11 +411,7 @@ function expenseCategoryColor(categoryId) {
   return financialCategoryColor('expenses', categoryId)
 }
 const pageLoading = computed(
-  () =>
-    loadingItems.value ||
-    expensesStore.loading ||
-    expensesStore.categoryLoading ||
-    financialYearsStore.loading,
+  () => loadingItems.value || expensesStore.loading || expensesStore.categoryLoading,
 )
 
 watch(workspaceId, () => loadPage(), { immediate: true })
@@ -450,10 +427,7 @@ watch(
 async function loadPage(force = false) {
   loadingItems.value = true
   try {
-    await Promise.allSettled([
-      expensesStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentYear, force),
-    ])
+    await Promise.allSettled([expensesStore.loadConfig(workspaceId.value, force)])
     await Promise.allSettled(
       expensesStore.enabledCategories.map((categoryId) =>
         expensesStore.loadCategory(workspaceId.value, categoryId, force),

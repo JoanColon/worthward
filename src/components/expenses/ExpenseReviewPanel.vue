@@ -28,15 +28,8 @@
           ><strong class="app-kpi-value-secondary">{{ formatCurrency(preview.applied) }}</strong>
         </div>
       </div>
-      <div class="review-toolbar">
-        <span class="app-caption">{{
-          t('monthlyReview.progress', {
-            pending: preview.pendingCount,
-            reviewed: preview.reviewedCount,
-          })
-        }}</span
-        ><q-btn
-          v-if="!readOnly"
+      <div v-if="!readOnly" class="review-toolbar">
+        <q-btn
           flat
           no-caps
           color="primary"
@@ -379,7 +372,10 @@ defineExpose({ acceptSaved: clearDrafts })
   gap: var(--space-2);
   overflow-wrap: anywhere;
 }
-.review-toolbar,
+.review-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
 .subcategory-heading {
   display: flex;
   align-items: center;

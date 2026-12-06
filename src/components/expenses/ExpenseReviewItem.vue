@@ -3,9 +3,9 @@
     <span class="item-identity"
       ><strong class="app-row-title">{{ item.itemName }}</strong
       ><span class="app-caption"
-        >{{ t(`monthlyReview.states.${item.status}`)
+        >{{ t(`monthlyReview.decisions.${item.decision}`)
         }}<template v-if="item.drafted"> · {{ t('monthlyReview.unsaved') }}</template></span
-      ><span class="app-caption">{{ t(`monthlyReview.decisions.${item.decision}`) }}</span></span
+      ></span
     >
     <span class="item-values">
       <span
@@ -18,13 +18,7 @@
           item.recorded === null ? '—' : formatCurrency(item.recorded)
         }}</strong
         ><small v-if="!item.entryCount" class="app-caption">{{
-          t(
-            item.decision === 'tracked'
-              ? item.status === 'pending' && !item.drafted
-                ? 'monthlyReview.pendingZero'
-                : 'monthlyReview.zeroConfirmed'
-              : 'monthlyReview.noRecords',
-          )
+          t(item.decision === 'tracked' ? 'monthlyReview.zeroConfirmed' : 'monthlyReview.noRecords')
         }}</small></span
       >
       <span

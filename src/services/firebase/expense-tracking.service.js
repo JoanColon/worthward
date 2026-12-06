@@ -118,7 +118,7 @@ export async function saveTrackingReconciliations(
   expected,
   confirmedZeroItemIds = [],
 ) {
-  if (!expected) throw new Error('A reviewed preview is required')
+  if (!expected) throw new Error('A reconciliation preview is required')
   return callMutation({
     workspaceId,
     period,
@@ -142,17 +142,6 @@ async function callMutation(payload) {
       ...entry,
       date: Timestamp.fromDate(new Date(entry.date)),
     })),
-    reconciliation: Object.fromEntries(
-      Object.entries(month.reconciliation).map(([id, state]) => [
-        id,
-        {
-          ...state,
-          ...(state.reviewedAt
-            ? { reviewedAt: Timestamp.fromDate(new Date(state.reviewedAt)) }
-            : {}),
-        },
-      ]),
-    ),
   })
 }
 

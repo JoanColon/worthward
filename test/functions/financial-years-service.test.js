@@ -37,6 +37,43 @@ describe('permanent Expenses snapshot boundary', () => {
   })
 })
 
+describe('permanent Income boundary', () => {
+  const ownership = { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] }
+  const config = { categories: { employment: { enabled: true } } }
+  const salary = (monthlyAmount) => ({ id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '', calculation: { mode: 'monthly_schedule', monthlyAmount }, ownership })
+
+  it('keeps past income of an unclosed position month when the model changes', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    try {
+      const original = updateFinancialYearProjection({}, { year: 2026, sections: ['income'], config: { income: config }, income: [salary(2000)] })
+      expect(original.months['07'].positionStatus).toBeUndefined()
+      const { firestore, writes } = createFirestore({ financialYear: original, configs: { income: config }, models: { income: [salary(3000)] } })
+      await rebuildFinancialYear(firestore, 'workspace-a', 2026, { sections: ['income'] })
+      const updated = writes.at(-1).data
+      for (const month of ['01', '07']) expect(updated.months[month].income).toEqual(original.months[month].income)
+      expect(financialYearMonthValue(updated, '08', 'income')).toBe(3000)
+      vi.setSystemTime(new Date('2027-01-15T12:00:00Z'))
+      await rebuildFinancialYear(firestore, 'workspace-a', 2026, { sections: ['income'] })
+      expect(writes.at(-1).data.months).toEqual(updated.months)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('still projects every income month when the financial year is first created', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    try {
+      const { firestore, writes } = createFirestore({ configs: { income: config }, models: { income: [salary(3000)] } })
+      await rebuildFinancialYear(firestore, 'workspace-a', 2026)
+      expect(financialYearMonthValue(writes.at(-1).data, '01', 'income')).toBe(3000)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 function createFirestore({
   workspace = {},
   financialYear = null,

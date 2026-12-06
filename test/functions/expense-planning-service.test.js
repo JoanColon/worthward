@@ -408,10 +408,10 @@ describe('expense planning transaction', () => {
     expect(db.commits).toHaveLength(0)
   })
 
-  it('archives and restores at zero, preserving entries and reviews', async () => {
+  it('archives and restores at zero, preserving entries and decisions', async () => {
     const source = item('original', 450, { entryMode: 'detailed' })
     const db = fixture([source])
-    const tracking = { schemaVersion: 2, entries: [{ id: 'entry', itemId: 'original', amount: 100, ownership, date: new Date('2026-07-01') }], reconciliation: { original: { decision: 'tracked', status: 'reviewed', reviewedBy: 'member-a', reviewedAt: null } } }
+    const tracking = { schemaVersion: 2, entries: [{ id: 'entry', itemId: 'original', amount: 100, ownership, date: new Date('2026-07-01') }], reconciliation: { original: { decision: 'tracked' } } }
     db.putTracking(tracking)
     await db.mutate('archiveExpense', null, 'original')
     expect(db.expenses()[0]).toMatchObject({ archived: true, estimate: { amount: 0 }, monthlyAmounts: { july: 0 } })

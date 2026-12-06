@@ -102,12 +102,7 @@ describe('expense tracking callable client', () => {
             },
           ],
           reconciliation: {
-            'car-1': {
-              decision: 'tracked',
-              status: 'pending',
-              reviewedAt: '2026-10-09T12:00:00.000Z',
-              reviewedBy: 'member-a',
-            },
+            'car-1': { decision: 'tracked' },
           },
         },
       },
@@ -121,9 +116,7 @@ describe('expense tracking callable client', () => {
       { items: [], entries: [], reconciliation: {} },
     )
     expect(result.entries[0].date.toDate().toISOString()).toBe('2026-10-10T12:00:00.000Z')
-    expect(result.reconciliation['car-1'].reviewedAt.toDate().toISOString()).toBe(
-      '2026-10-09T12:00:00.000Z',
-    )
+    expect(result.reconciliation).toEqual({ 'car-1': { decision: 'tracked' } })
     expect(getDoc).not.toHaveBeenCalled()
   })
 

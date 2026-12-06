@@ -162,7 +162,7 @@ describe('expense tracking store', () => {
     const committed = {
       schemaVersion: 2,
       entries: [],
-      reconciliation: { 'item-a': { decision: 'tracked', status: 'reviewed' } },
+      reconciliation: { 'item-a': { decision: 'tracked' } },
     }
     saveTrackingReconciliations.mockResolvedValueOnce(committed)
     await store.saveReconciliations('workspace-a', '2026-10', { 'item-a': 'tracked' }, expected, [

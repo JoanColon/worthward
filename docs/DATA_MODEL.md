@@ -132,10 +132,17 @@ elegible escribe solo preferencias, no estimaciones ni snapshots. No se persiste
 `reconciliation` y auditoría. Cada registro conserva `id`, `itemId`, importe, fecha, notas y ownership.
 El periodo procede del ID; los totales y la jerarquía se derivan, no se persisten.
 
-`reconciliation[itemId]` contiene `decision: model | tracked | combined`,
-`status: reviewed | pending`, `reviewedAt` y `reviewedBy`. Ausencia de decisión significa modelo sin
-revisar. Cambiar registros mantiene la decisión y marca pending; borrar la última entrada no borra
-la revisión. Un tracked sin entradas sigue aplicando cero después de una corrección.
+`reconciliation[itemId]` contiene únicamente `{ decision: model | tracked | combined }`: la
+selección persistente del origen del gasto efectivo de ese ítem y mes. No existen campos ni estados
+de revisión (`status`, `reviewedAt`, `reviewedBy`). Ausencia de decisión aplica el modelo. Añadir,
+editar o eliminar registros conserva la decisión y recalcula el importe; eliminar la última entrada
+con `tracked` aplica cero. La ausencia de registros (`actual: null`) se distingue del cero explícito
+(`actual: 0`), que solo surge de seleccionar `tracked`. El documento mensual completo queda así:
+
+```text
+{ schemaVersion: 2, entries: [{ id, itemId, amount, date, notes, ownership }],
+  reconciliation: { [itemId]: { decision } }, updatedAt, updatedBy }
+```
 
 El request `setReconciliation` requiere `expected`, construido por `expenseReviewState` con los
 inputs del snapshot, registros, decisiones y elegibilidad del periodo. No incluye resultados
@@ -146,8 +153,11 @@ sin entradas en ese request; tampoco se persiste. No cambia el esquema v2 ni los
 
 Solo `mutateExpenseTracking` escribe el documento mensual y su mes de `financialYears` en una misma
 transacción. Rules rechaza toda escritura directa. El backend verifica onboarding, membership,
-existencia del ítem, ownership y elegibilidad; permite corregir registros históricos existentes de
-ítems archivados o desactivados. Delete y Tracker leen los mismos ítems dentro de sus transacciones,
+ownership, importes, fechas y referencias, y rechaza cualquier operación sobre meses futuros
+(Europe/Madrid). Crear un registro exige un ítem del modelo elegible, con seguimiento activo y
+presente en el snapshot del mes. Editar, eliminar y seleccionar el origen solo exigen que el ítem
+exista en el snapshot de `financialYears` del mes, aunque ya no exista en el modelo vigente; nunca
+se crean ítems históricos. Delete y Tracker leen los mismos ítems dentro de sus transacciones,
 evitando referencias huérfanas concurrentes. El demo permanece read-only.
 
 ## `financialYears/{YYYY}`
@@ -167,12 +177,15 @@ preservan historia. No debe mantenerse otra colección paralela de posiciones hi
 
 En Expenses se mantienen `estimated`, `actual`, `effective` y sus mapas por miembro, con `source`
 exclusivamente por ítem. Los agregados usan `effective`; history deriva coverage desde fuentes por
-ítem. Toda mutación y reconstrucción conserva Expenses de los meses anteriores al corriente,
-independientemente de `positionStatus`. Las correcciones de Tracker conservan el estimado del snapshot
-y actualizan actual/effective del mes solicitado.
+ítem. Toda mutación y reconstrucción conserva Expenses e Income de los meses anteriores al corriente,
+independientemente de `positionStatus` (`expenseFromMonth` e `incomeFromMonth`). La creación inicial
+de un año proyecta Income en sus doce meses. Las correcciones de Tracker recalculan solo los ítems
+afectados (`affectedItemIds`) con el estimado de su snapshot, preservan intactos los demás ítems,
+assets, liabilities, income, metadatos de posición y otros meses, y recomputan los agregados de
+subcategoría desde el conjunto completo de ítems resultantes.
 
 La ausencia de un ítem en el snapshot se distingue de una estimación numérica a cero. La respuesta
-del callable de Tracker transporta `date` y `reviewedAt` como ISO UTC; el cliente los hidrata a
+del callable de Tracker transporta `date` como ISO UTC; el cliente lo hidrata a
 Timestamp. Firestore sigue guardando Timestamp y no requiere una segunda lectura después de
 confirmar una mutación.
 
