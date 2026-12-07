@@ -830,6 +830,7 @@ function createFirestore({
     'workspaces/workspace-a': { memberIds, entitlement },
     'workspaces/workspace-a/modelAssets/investment-a': {
       categoryId,
+      valueSource: 'model',
       currentValue,
       detail: { notes: 'preserved', ...(portfolio ? { portfolio } : {}) },
     },

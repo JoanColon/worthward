@@ -4,6 +4,7 @@ import {
   financialItemHasControllingModel,
   modelAutomationCutoffMillis,
   resolveModelManagement,
+  canonicalModelValueSource,
   resolveModelValueSource,
 } from '../../functions/shared/billing/model-management.js'
 
@@ -35,9 +36,15 @@ describe('model management', () => {
     expect(manage('manual', { tier: 'pro', expiresAt: '2026-12-31T00:00:00.000Z' })).toBe('manual')
   })
 
-  it('treats legacy controlling models as model-managed', () => {
-    expect(resolveModelValueSource({ hasModel: true })).toBe('model')
+  it('requires an explicit source on persisted controlling models and defaults only on creation', () => {
+    expect(() => resolveModelValueSource({ hasModel: true })).toThrow('explicit value source')
+    expect(() => resolveModelManagement({ hasModel: true })).toThrow('explicit value source')
+    expect(resolveModelValueSource({ hasModel: true, valueSource: 'manual' })).toBe('manual')
     expect(resolveModelValueSource({ hasModel: false, valueSource: 'model' })).toBe('manual')
+    expect(canonicalModelValueSource({ hasModel: true })).toBe('model')
+    expect(canonicalModelValueSource({ hasModel: true, valueSource: 'manual' })).toBe('manual')
+    expect(canonicalModelValueSource({ hasModel: false })).toBe('manual')
+    expect(() => canonicalModelValueSource({ hasModel: true, valueSource: 'auto' })).toThrow('value source')
   })
 
   it('only treats value-controlling L3 details as controlling models', () => {
@@ -73,10 +80,10 @@ describe('model management', () => {
       }),
     ).toBe('manual')
     expect(
-      resolveModelManagement({ hasModel: true, workspaceEntitlement: activeEntitlement, now: 0 }),
+      resolveModelManagement({ hasModel: true, valueSource: 'model', workspaceEntitlement: activeEntitlement, now: 0 }),
     ).toBe('active')
     expect(
-      resolveModelManagement({ hasModel: true, workspaceEntitlement: freeEntitlement }),
+      resolveModelManagement({ hasModel: true, valueSource: 'model', workspaceEntitlement: freeEntitlement }),
     ).toBe('paused')
   })
 
@@ -85,6 +92,7 @@ describe('model management', () => {
       effectiveModelDate({
         requestedDate: '2026-11-28',
         hasModel: true,
+        valueSource: 'model',
         workspaceEntitlement: freeEntitlement,
       }),
     ).toBe('2026-11-20')
@@ -106,6 +114,7 @@ describe('model management', () => {
       effectiveModelDate({
         requestedDate: '2026-11-28',
         hasModel: true,
+        valueSource: 'model',
         workspaceEntitlement: activeEntitlement,
         now: Date.parse('2026-11-28T00:00:00.000Z'),
       }),

@@ -107,8 +107,9 @@ si el documento fuente cambia pero `financialYears` queda incoherente.
 
 `functions/shared/billing/model-management.js` resuelve una única fuente efectiva para inmueble,
 hipoteca y portfolio: sin modelo o con `valueSource: manual` el L2 es manual; con fuente `model` el
-estado es activo si el workspace tiene Pro y pausado en caso contrario. Un `valueSource` ausente en
-un modelo controlador se interpreta como `model`; un valor desconocido se rechaza.
+estado es activo si el workspace tiene Pro y pausado en caso contrario. Un modelo controlador
+debe persistir `valueSource` explícito; un valor ausente o desconocido se rechaza al leer, y solo la
+creación aplica el default `model`.
 
 Un modelo determinista pausado limita su fecha de cálculo al vencimiento efectivo o a
 `lastProEndedAt`; nunca avanza por una reconstrucción posterior. Al cambiar explícitamente a manual,

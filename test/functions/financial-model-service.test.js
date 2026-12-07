@@ -252,6 +252,7 @@ describe('atomic financial model mutations', () => {
     const mortgage = {
       id: 'mortgage-a',
       categoryId: 'mortgage',
+      valueSource: 'model',
       subcategoryId: 'mortgage',
       itemName: 'Home mortgage',
       notes: '',
@@ -901,6 +902,7 @@ describe('atomic financial model mutations', () => {
     const mortgage = {
       id: 'mortgage-a',
       categoryId: 'mortgage',
+      valueSource: 'model',
       subcategoryId: 'mortgage',
       itemName: 'Home loan',
       notes: '',

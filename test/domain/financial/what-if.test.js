@@ -280,17 +280,13 @@ describe('What If calculations', () => {
       expect(normalized.investmentReturns).toMatchObject({ stockMarket: 9.5, crypto: 15 })
     })
 
-    it('keeps zero returns and falls back to the legacy value or default only when absent', () => {
-      const legacy = { stockMarket: { allocation: 100, annualReturnPercent: 6 } }
+    it('keeps zero returns and falls back to the default only when absent', () => {
       expect(
-        normalizeStrategyScenario(
-          scenario({ investmentMix: legacy, investmentReturns: { stockMarket: 0 } }),
-        ).investmentReturns.stockMarket,
+        normalizeStrategyScenario(scenario({ investmentReturns: { stockMarket: 0 } }))
+          .investmentReturns.stockMarket,
       ).toBe(0)
-      const fallback = normalizeStrategyScenario(
-        scenario({ investmentMix: legacy }),
-      ).investmentReturns
-      expect(fallback.stockMarket).toBe(6)
+      const fallback = normalizeStrategyScenario(scenario({})).investmentReturns
+      expect(fallback.stockMarket).toBe(defaultInvestmentReturns.stockMarket)
       expect(fallback.crypto).toBe(8)
     })
 
@@ -332,11 +328,17 @@ describe('What If calculations', () => {
   })
 
   it('keeps investment returns independent from the contribution allocation', () => {
-    expect(
-      normalizeInvestmentReturns(
-        { crypto: 11 },
-        { stockMarket: { allocation: 100, annualReturnPercent: 6 } },
-      ),
-    ).toMatchObject({ stockMarket: 6, crypto: 11, fixedIncome: 3 })
+    expect(normalizeInvestmentReturns({ crypto: 11 })).toMatchObject({
+      stockMarket: defaultInvestmentReturns.stockMarket,
+      crypto: 11,
+      fixedIncome: 3,
+    })
+    // A return stored inside `investmentMix` is never read.
+    const scenario = normalizeStrategyScenario({
+      id: 's',
+      investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 6 } },
+    })
+    expect(scenario.investmentReturns.stockMarket).toBe(defaultInvestmentReturns.stockMarket)
+    expect(scenario.investmentMix).toEqual({ stockMarket: { allocation: 100 } })
   })
 })

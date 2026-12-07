@@ -80,10 +80,7 @@ export function normalizeStrategyScenario(scenario = {}) {
   if (!id) return null
   const allocation = normalizeStrategy(scenario.allocation)
   const investmentMix = normalizeInvestmentMix(scenario.investmentMix)
-  const investmentReturns = normalizeInvestmentReturns(
-    scenario.investmentReturns,
-    scenario.investmentMix,
-  )
+  const investmentReturns = normalizeInvestmentReturns(scenario.investmentReturns)
   const horizon = Number(scenario.horizonYears)
   const cashTarget = Number(scenario.cashTargetMonths)
   return {
@@ -108,16 +105,11 @@ export function normalizeStrategyScenario(scenario = {}) {
 }
 
 /** Keeps return assumptions independent from the allocation of new contributions. */
-export function normalizeInvestmentReturns(returns = {}, legacyMix = {}) {
-  // `legacyMix` is the only read-time fallback to the pre-`investmentReturns` format, where a
-  // return lived inside `investmentMix`. Remove it once every persisted scenario (including the
-  // demo workspace) carries `investmentReturns`; no page or simulation may read it directly.
+export function normalizeInvestmentReturns(returns = {}) {
   return Object.fromEntries(
     investmentTypeDefinitions.map(({ id, returnPercent }) => [
       id,
-      normalizeReturn(returns?.[id]) ??
-        normalizeReturn(legacyMix?.[id]?.annualReturnPercent) ??
-        returnPercent,
+      normalizeReturn(returns?.[id]) ?? returnPercent,
     ]),
   )
 }

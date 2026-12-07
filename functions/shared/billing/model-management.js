@@ -40,17 +40,27 @@ export function financialItemHasControllingModel(section, item) {
 }
 
 /**
- * Resolves the source choice for one item. An absent `valueSource` on a controlling model means
- * "model": the default of a model being created and, until the demo workspace is re-seeded, of its
- * persisted mortgage. Any other unknown value is invalid and never interpreted as `model`.
+ * Resolves the persisted source choice of one item. A controlling model must carry an explicit,
+ * valid `valueSource`; nothing is inferred when reading. Without a model the item is manual.
  */
 export function resolveModelValueSource({ hasModel = false, valueSource } = {}) {
   if (valueSource != null && !Object.values(MODEL_VALUE_SOURCES).includes(valueSource)) {
     throw new RangeError('A valid model value source is required')
   }
   if (!hasModel) return MODEL_VALUE_SOURCES.MANUAL
-  if (valueSource === MODEL_VALUE_SOURCES.MANUAL) return MODEL_VALUE_SOURCES.MANUAL
-  return MODEL_VALUE_SOURCES.MODEL
+  if (valueSource == null) throw new RangeError('A controlling model requires an explicit value source')
+  return valueSource
+}
+
+/**
+ * Canonicalizes the source choice when an item is written. A model being created without an
+ * explicit choice defaults to "model", so every persisted controlling model has an explicit value.
+ */
+export function canonicalModelValueSource({ hasModel = false, valueSource } = {}) {
+  return resolveModelValueSource({
+    hasModel,
+    valueSource: hasModel && valueSource == null ? MODEL_VALUE_SOURCES.MODEL : valueSource,
+  })
 }
 
 /** Resolves whether L2 is manual, actively model-controlled, or paused by loss of Pro. */

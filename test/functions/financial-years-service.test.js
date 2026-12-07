@@ -438,6 +438,7 @@ describe('financial year persistence', () => {
         {
           id: 'mortgage-a',
           categoryId: 'mortgage',
+          valueSource: 'model',
           balance: 10_000,
           detail: {
             mortgage: {
@@ -469,6 +470,7 @@ describe('financial year persistence', () => {
         {
           id: 'mortgage-a',
           categoryId: 'mortgage',
+          valueSource: 'model',
           balance: 104_000,
           detail: {
             mortgage: {
@@ -498,6 +500,7 @@ describe('financial year persistence', () => {
         {
           id: 'mortgage-a',
           categoryId: 'mortgage',
+          valueSource: 'model',
           balance: 500,
           detail: {
             mortgage: {

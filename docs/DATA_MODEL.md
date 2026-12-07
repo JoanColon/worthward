@@ -85,12 +85,11 @@ configuración estables; los elementos con identidad propia conservan su ID dura
 
 En inmueble, hipoteca y portfolio, `valueSource: 'model' | 'manual'` conserva la decisión de quién
 controla el valor L2. El estado suspendido no se persiste: se deriva de modelo existente, fuente y
-entitlement del workspace. Un `valueSource` ausente en un modelo controlador (inmueble v2, hipoteca v2
-o portfolio conectado) es el valor por defecto de un modelo recién creado y se interpreta como
-`model`; sin modelo se interpreta como `manual`. Cualquier otro valor se rechaza. Solo la hipoteca de la
-instancia demo antigua depende de la lectura de un valor ausente; se retira con su borrado (véase
-[`operations/DEMO.md`](operations/DEMO.md)). Los fixtures nuevos persisten `valueSource` explícito.
-No se requiere migración masiva.
+entitlement del workspace. Un modelo controlador (inmueble v2, hipoteca v2 o portfolio conectado) persiste siempre un
+`valueSource` explícito (`manual` o `model`); la lectura no infiere nada y rechaza un valor ausente o
+desconocido. Solo la creación aplica el default `model` (`canonicalModelValueSource`). Sin modelo el
+ítem es `manual`. Los fixtures de demo deben persistir `valueSource` explícito
+([`operations/DEMO.md`](operations/DEMO.md)).
 
 Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directamente estas
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.

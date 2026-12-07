@@ -10,7 +10,7 @@ import { isCanonicalDate } from '../../../functions/shared/core/dates.js'
 import { cloneOwnershipAllocation } from '../../../functions/shared/core/ownership.js'
 import {
   financialItemHasControllingModel,
-  resolveModelValueSource,
+  canonicalModelValueSource,
 } from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
@@ -100,7 +100,7 @@ function canonicalLiability(liability) {
   if (category.id === 'mortgage' && liability.detail?.mortgage) {
     canonical.detail = { mortgage: canonicalMortgageDetail(liability.detail.mortgage) }
   }
-  canonical.valueSource = resolveModelValueSource({
+  canonical.valueSource = canonicalModelValueSource({
     hasModel: financialItemHasControllingModel('liabilities', canonical),
     valueSource: liability.valueSource,
   })

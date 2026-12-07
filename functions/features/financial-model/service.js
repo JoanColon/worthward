@@ -38,6 +38,7 @@ import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import {
   financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
+  canonicalModelValueSource,
   resolveModelValueSource,
 } from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
@@ -578,13 +579,13 @@ function validatedCanonicalItem(section, item = {}) {
     }
     if (item.detail.realEstate != null) {
       assertCanonicalRealEstate(item.detail.realEstate, item)
-      item.valueSource = resolveModelValueSource({
+      item.valueSource = canonicalModelValueSource({
         hasModel: true,
         valueSource: item.valueSource,
       })
     }
     if (item.detail.cash != null) assertCanonicalCash(item.detail.cash, item)
-    item.valueSource = resolveModelValueSource({
+    item.valueSource = canonicalModelValueSource({
       hasModel: financialItemHasControllingModel('assets', item),
       valueSource: item.valueSource,
     })
@@ -611,7 +612,7 @@ function validatedCanonicalItem(section, item = {}) {
       }
       assertCanonicalMortgage(item.detail.mortgage, item.balance)
     }
-    item.valueSource = resolveModelValueSource({
+    item.valueSource = canonicalModelValueSource({
       hasModel: financialItemHasControllingModel('liabilities', item),
       valueSource: item.valueSource,
     })

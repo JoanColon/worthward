@@ -17,10 +17,9 @@ demo y su infraestructura se conservan:
   interruptor). En `false`, el onboarding no ofrece la tarjeta de demo (la de crear workspace ocupa
   la fila) y `getUserWorkspaces` no lee el documento del demo; un enlace directo a
   `/workspaces/worthward_demo` resuelve como workspace desconocido y redirige a Home.
-- **Borrado en producción:** pendiente de autorización explícita. El inventario, el backup local y el
-  dry-run exactos viven fuera del repo (véase el informe de la fase). Hasta ejecutarlo se conservan
-  `legacyMix` en `normalizeInvestmentReturns` y la lectura de `valueSource` ausente (véase
-  [`../plans/active/post-refactor-cleanup.md`](../plans/active/post-refactor-cleanup.md)).
+- **Producción:** los 53 documentos de `workspaces/worthward_demo` se borraron el 2026-12-07 con
+  backup local fuera del repo. `legacyMix` y la lectura de `valueSource` ausente se retiraron (véase
+  [`../plans/completed/post-refactor-cleanup.md`](../plans/completed/post-refactor-cleanup.md)).
 
 ### Activar un nuevo demo
 

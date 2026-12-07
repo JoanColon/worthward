@@ -238,20 +238,18 @@ no sustituyen este registro.
   modelos reales y la deuda modelada de mayor interés) y no lee ningún ajuste de Strategy. Las
   rentabilidades configuradas por el usuario no se modifican. Las nuevas escrituras no incluyen rentabilidades en `investmentMix`.
 - **Achievements:** `status` explícito obligatorio; la ausencia no equivale a conseguido.
-- **`valueSource`:** ausente en un modelo controlador equivale a `model` (valor por defecto de
-  creación); valores desconocidos se rechazan. El fallback de lectura para la hipoteca del demo
-  antiguo se retirará con su borrado.
+- **`valueSource`:** explícito en todo modelo controlador; la lectura rechaza ausente o desconocido.
+  Solo la creación aplica el default `model`.
 - **Scripts de transición** (`normalize-expense-model`, `reset-expense-tracker`) retirados; se
   conservan `cleanup-users-workspaces` y `seed-demo`.
 - **Se mantienen:** `financialYears` históricos v1 y su `source` por subcategoría (periodos
   cerrados), `necessity: null` en gastos no editados y los validadores que rechazan contratos
-  obsoletos. Condicionados al borrado de producción de la instancia demo antigua: el fallback
-  `legacyMix` y `valueSource` ausente; véase
-  [`plans/active/post-refactor-cleanup.md`](plans/active/post-refactor-cleanup.md).
+  obsoletos. Retirados tras borrar el demo antiguo (2026-12-07): `legacyMix` y la lectura de
+  `valueSource` ausente; véase [`plans/completed/post-refactor-cleanup.md`](plans/completed/post-refactor-cleanup.md).
 
 ### Demo — Retirada de la instancia, conservación de la infraestructura
 
-- **Estado:** acceso desactivado; borrado de producción pendiente de autorización.
+- **Estado:** acceso desactivado y instancia borrada de producción (2026-12-07).
 - **Decisión:** se retira la instancia actual de `worthward_demo`, no el concepto. No se mantienen
   retrocompatibilidades para el demo antiguo ni se parchean fixtures: el seeder solo acepta
   fixtures canónicos. La infraestructura (ID reservado, guards, Rules, Functions, seeder,

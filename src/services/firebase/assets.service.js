@@ -11,7 +11,7 @@ import { normalizeAnnualReturnPercent } from '../../../functions/shared/core/rat
 import { effectiveRealEstateValue } from '@/domain/financial/real-estate-valuation'
 import {
   financialItemHasControllingModel,
-  resolveModelValueSource,
+  canonicalModelValueSource,
 } from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
@@ -129,7 +129,7 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
     }
     canonical.detail = detail
   }
-  canonical.valueSource = resolveModelValueSource({
+  canonical.valueSource = canonicalModelValueSource({
     hasModel: financialItemHasControllingModel('assets', {
       ...canonical,
       detail: canonical.detail,

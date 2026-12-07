@@ -2,21 +2,11 @@
 
 ## Estado
 
-Fases 1–5 implementadas. El plan sigue activo solo por el cierre condicionado del demo antiguo:
-cuando se borre `worthward_demo` en producción (requiere autorización explícita) y se despliegue esta
-versión, se aplican las eliminaciones de la tabla y el documento pasa a `completed/`. Las decisiones
-permanentes están en [`../../DECISIONS.md`](../../DECISIONS.md), [`../../DATA_MODEL.md`](../../DATA_MODEL.md),
+Completado el 2026-12-07. Se desplegó la versión con `DEMO_ACCESS_ENABLED = false`, se borraron los
+53 documentos de `workspaces/worthward_demo` (backup local fuera del repo) y se retiraron `legacyMix`
+y la lectura de `valueSource` ausente. Las decisiones permanentes están en
+[`../../DECISIONS.md`](../../DECISIONS.md), [`../../DATA_MODEL.md`](../../DATA_MODEL.md),
 [`../../FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md) y [`../../operations/DEMO.md`](../../operations/DEMO.md).
-
-## Eliminaciones condicionadas al borrado del demo antiguo
-
-| Ubicación                                               | Qué se elimina                                                               | Datos que dependen |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------ |
-| `what-if.js` `normalizeInvestmentReturns(…, legacyMix)` | Parámetro `legacyMix` y fallback a `investmentMix.*` (+ test)                | 1 escenario (demo) |
-| `model-management.js` `valueSource` ausente → `model`   | Rama de lectura para documentos antiguos; se mantiene el default de creación | 1 hipoteca (demo)  |
-
-Se retiran solo después del borrado y del despliegue, para no dejar código desplegado incompatible
-con documentos existentes.
 
 ## Compatibilidades que se conservan
 
