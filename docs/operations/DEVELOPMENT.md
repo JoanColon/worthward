@@ -69,6 +69,23 @@ npm run build
 Usa `npm run test:rules` para autorización/demo. Consulta [`../TESTING.md`](../TESTING.md) para
 seleccionar checks proporcionales.
 
+## Tareas de VS Code
+
+`.vscode/tasks.json` agrupa las operaciones habituales. Ejecútalas con Command Palette →
+**Tasks: Run Task**:
+
+- **Export sources for ChatGPT**: `npm run export:chatgpt`; genera `src.zip`, `functions.zip`,
+  `test.zip` y `docs.zip`, y copia `firestore.rules`, `firestore.indexes.json`, `AGENTS.md`,
+  `README.md` y `package.json` en `~/Downloads/Worthward-ChatGPT` (sustituye la exportación previa).
+  Usa el working tree actual, excluye `node_modules`, secretos, `.env`, logs, cachés, backups y
+  artefactos, valida los ZIP y abre la carpeta en Finder.
+- **Run all tests**: `npm test`.
+- **Run Firestore Rules tests**: `npm run test:rules`.
+- **Lint all**: `npm run lint:check` (solo verificación).
+- **Production build**: `npm run build`.
+- **Pre-release validation**: lint, tests, Rules tests y build en secuencia; se detiene en el primer
+  fallo. No despliega.
+
 ## Android local
 
 ```bash

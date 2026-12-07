@@ -15,6 +15,7 @@
     "emulators:start": "firebase emulators:start --only auth,firestore,functions --project worthward-local",
     "emulators:seed-demo": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm --prefix functions run seed:demo -- --project worthward-local",
     "build": "quasar build",
+    "export:chatgpt": "bash scripts/export-chatgpt.sh",
     "android:dev": "quasar dev -m capacitor -T android",
     "android:sync": "yarn --cwd src-capacitor cap sync android",
     "android:build": "quasar build -m capacitor -T android",
