@@ -2,6 +2,7 @@ import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
 import { getExpenseCategory, getExpenseSubcategory } from '@/config/expense-categories'
 import {
+  EXPENSE_ENTRY_MODES,
   buildMonthlyExpenseSchedule,
   normalizeExpenseClassification,
   normalizeExpenseEstimateModel,
@@ -86,12 +87,15 @@ function normalizeExpenseItem(expense) {
       subcategoryId === 'mortgage_rent' ? normalizeOptionalId(expense.liabilityId) : null,
   }
 
-  if (!['simple', 'detailed'].includes(expense.entryMode)) {
+  if (!EXPENSE_ENTRY_MODES.includes(expense.entryMode)) {
     throw new Error('A valid expense entry mode is required')
   }
   normalized.entryMode = expense.entryMode
   if (expense.archived === true) normalized.archived = true
-  if (expense.isUnclassified === true) normalized.isUnclassified = true
+  if (expense.isUnclassified === true) {
+    normalized.isUnclassified = true
+    normalized.unclassifiedLevel = expense.unclassifiedLevel
+  }
 
   return normalized
 }

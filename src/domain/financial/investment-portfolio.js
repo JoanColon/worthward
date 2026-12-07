@@ -153,7 +153,7 @@ export function formatCurrencyValue(value, currency, fractionDigits = 2) {
   }
 }
 
-export function formatNumberValue(value, minimumFractionDigits = 0, maximumFractionDigits = 2) {
+function formatNumberValue(value, minimumFractionDigits = 0, maximumFractionDigits = 2) {
   const number = numericValue(value)
   return number === null ? '' : formatNumber(number, minimumFractionDigits, maximumFractionDigits)
 }

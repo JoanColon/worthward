@@ -22,7 +22,7 @@ const firebaseEmulatorHost = import.meta.env.VITE_FIREBASE_EMULATOR_HOST || '127
 const firebaseEmulatorProjectId =
   import.meta.env.VITE_FIREBASE_EMULATOR_PROJECT_ID || 'worthward-local'
 
-export const firebaseEmulatorsEnabled =
+const firebaseEmulatorsEnabled =
   import.meta.env.DEV &&
   !Platform.is?.capacitor &&
   import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
@@ -51,5 +51,3 @@ if (firebaseEmulatorsEnabled) {
   connectFirestoreEmulator(db, firebaseEmulatorHost, 8080)
   connectFunctionsEmulator(functions, firebaseEmulatorHost, 5001)
 }
-
-export default firebaseApp

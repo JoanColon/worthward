@@ -12,8 +12,7 @@
       <header class="financial-kpi-overview__heading">
         <span class="financial-kpi-overview__icon" aria-hidden="true"><q-icon :name="icon" /></span>
         <h2 class="app-card-title financial-kpi-overview__title">{{ label }}</h2>
-        <div v-if="badgeLabel || $slots.actions" class="financial-kpi-overview__tools">
-          <span v-if="badgeLabel" class="financial-kpi-overview__badge">{{ badgeLabel }}</span>
+        <div v-if="$slots.actions" class="financial-kpi-overview__tools">
           <slot name="actions" />
         </div>
       </header>
@@ -76,7 +75,6 @@ defineProps({
   formattedTotal: { type: String, required: true },
   supportingText: { type: String, default: '' },
   metrics: { type: Array, default: () => [] },
-  badgeLabel: { type: String, default: '' },
   accentColor: { type: String, default: '' },
 })
 

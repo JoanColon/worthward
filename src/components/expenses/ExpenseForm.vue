@@ -360,6 +360,7 @@ import {
   normalizeExpenseEstimateModel,
   normalizeMonthlyExpenseSchedule,
   EXPENSE_FREQUENCIES,
+  EXPENSE_START_MONTH_FREQUENCIES,
   updateMonthlyExpenseSchedule,
 } from '../../../functions/shared/expenses/calculations.js'
 import { CALENDAR_MONTH_IDS } from '../../../functions/shared/core/calendar-months.js'
@@ -485,9 +486,7 @@ const suggestionIcon = computed(
     'category',
 )
 const isIrregular = computed(() => frequency.value === 'irregular')
-const showsMonthSelector = computed(() =>
-  ['every_two_months', 'quarterly', 'yearly'].includes(frequency.value),
-)
+const showsMonthSelector = computed(() => EXPENSE_START_MONTH_FREQUENCIES.includes(frequency.value))
 const monthSelectorLabel = computed(() =>
   frequency.value === 'yearly' ? t('expenses.form.paymentMonth') : t('expenses.form.startingMonth'),
 )

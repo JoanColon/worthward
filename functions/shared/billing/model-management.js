@@ -5,7 +5,7 @@
 import { dateInFinancialTimeZone, requireCanonicalDate } from '../core/dates.js'
 import { timestampMillis, workspaceEntitlementIsPro } from './entitlements.js'
 
-export const MODEL_VALUE_SOURCES = Object.freeze({
+const MODEL_VALUE_SOURCES = Object.freeze({
   MANUAL: 'manual',
   MODEL: 'model',
 })
@@ -39,8 +39,15 @@ export function financialItemHasControllingModel(section, item) {
   return false
 }
 
-/** Resolves a legacy-compatible persisted source choice for one controlling model. */
+/**
+ * Resolves the source choice for one item. An absent `valueSource` on a controlling model means
+ * "model": the default of a model being created and, until the demo workspace is re-seeded, of its
+ * persisted mortgage. Any other unknown value is invalid and never interpreted as `model`.
+ */
 export function resolveModelValueSource({ hasModel = false, valueSource } = {}) {
+  if (valueSource != null && !Object.values(MODEL_VALUE_SOURCES).includes(valueSource)) {
+    throw new RangeError('A valid model value source is required')
+  }
   if (!hasModel) return MODEL_VALUE_SOURCES.MANUAL
   if (valueSource === MODEL_VALUE_SOURCES.MANUAL) return MODEL_VALUE_SOURCES.MANUAL
   return MODEL_VALUE_SOURCES.MODEL

@@ -1,10 +1,8 @@
 <template>
   <q-card flat class="workspace-card">
     <q-card-section class="q-pa-none">
-      <h1>{{ firstWorkspace ? t('workspace.firstTitle') : t('workspace.newTitle') }}</h1>
-      <p class="description">
-        {{ firstWorkspace ? t('workspace.firstDescription') : t('workspace.newDescription') }}
-      </p>
+      <h1>{{ t('workspace.newTitle') }}</h1>
+      <p class="description">{{ t('workspace.newDescription') }}</p>
     </q-card-section>
 
     <q-card-section class="q-pa-none q-mt-xl">
@@ -57,10 +55,6 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { authUser } from '@/services/auth'
 
 defineProps({
-  firstWorkspace: {
-    type: Boolean,
-    default: false,
-  },
   showCancel: {
     type: Boolean,
     default: false,

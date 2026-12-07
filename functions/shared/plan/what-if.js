@@ -11,7 +11,7 @@ import {
   normalizeAnnualReturnPercent,
 } from '../core/rates.js'
 import { calculateSavingsCapacity } from '../positions/metrics.js'
-export const investmentHorizons = Object.freeze([10, 20, 30])
+const investmentHorizons = Object.freeze([10, 20, 30])
 
 export const investmentTypeDefinitions = Object.freeze([
   { id: 'stockMarket', returnPercent: 7 },
@@ -22,19 +22,26 @@ export const investmentTypeDefinitions = Object.freeze([
   { id: 'other', returnPercent: 4 },
 ])
 
+/**
+ * Default expected return per investment type, derived from `investmentTypeDefinitions`. What If
+ * uses these directly and they are not editable there; new strategies start from them.
+ */
+export const defaultInvestmentReturns = Object.freeze(
+  Object.fromEntries(investmentTypeDefinitions.map(({ id, returnPercent }) => [id, returnPercent])),
+)
+
+/** Default annual inflation used by What If and by new Your Strategy scenarios. */
+export const defaultInflationAnnualPercent = 2
+
 export const defaultStrategyScenario = Object.freeze({
   id: 'default',
   name: 'Balanced strategy',
   allocation: Object.freeze({ cash: 20, invest: 60, debt: 20 }),
   investmentMix: Object.freeze({
-    stockMarket: Object.freeze({ allocation: 100, annualReturnPercent: 7 }),
+    stockMarket: Object.freeze({ allocation: 100 }),
   }),
-  investmentReturns: Object.freeze(
-    Object.fromEntries(
-      investmentTypeDefinitions.map(({ id, returnPercent }) => [id, returnPercent]),
-    ),
-  ),
-  inflationAnnualPercent: 2,
+  investmentReturns: defaultInvestmentReturns,
+  inflationAnnualPercent: defaultInflationAnnualPercent,
   horizonYears: 20,
   cashTargetMonths: 12,
   selectedLiabilityId: null,
@@ -89,7 +96,8 @@ export function normalizeStrategyScenario(scenario = {}) {
     investmentMix,
     investmentReturns,
     ...normalizedCashReturnOverride(scenario),
-    inflationAnnualPercent: normalizeReturn(scenario.inflationAnnualPercent) ?? 2,
+    inflationAnnualPercent:
+      normalizeReturn(scenario.inflationAnnualPercent) ?? defaultInflationAnnualPercent,
     horizonYears: Number.isFinite(horizon) ? Math.min(50, Math.max(1, Math.round(horizon))) : 20,
     cashTargetMonths: [3, 6, 12].includes(cashTarget) ? cashTarget : 12,
     selectedLiabilityId:
@@ -101,6 +109,9 @@ export function normalizeStrategyScenario(scenario = {}) {
 
 /** Keeps return assumptions independent from the allocation of new contributions. */
 export function normalizeInvestmentReturns(returns = {}, legacyMix = {}) {
+  // `legacyMix` is the only read-time fallback to the pre-`investmentReturns` format, where a
+  // return lived inside `investmentMix`. Remove it once every persisted scenario (including the
+  // demo workspace) carries `investmentReturns`; no page or simulation may read it directly.
   return Object.fromEntries(
     investmentTypeDefinitions.map(({ id, returnPercent }) => [
       id,
@@ -119,22 +130,19 @@ export function resolveCashAnnualReturnPercent(scenario = {}, suggestedReturn = 
   return normalizeCashReturn(suggestedReturn) ?? 0
 }
 
-/** Normalizes an investment allocation mix and its expected annual returns. */
-export function normalizeInvestmentMix(mix = {}) {
+/** Normalizes the capital distribution across investment types; returns live in `investmentReturns`. */
+function normalizeInvestmentMix(mix = {}) {
   const entries = investmentTypeDefinitions.map((definition) => {
     const input = mix?.[definition.id] || {}
     return [
       definition.id,
-      {
-        allocation: Number(input.allocation) || 0,
-        annualReturnPercent: normalizeReturn(input.annualReturnPercent) ?? definition.returnPercent,
-      },
+      { allocation: Number(input.allocation) || 0 },
     ]
   })
   const total = entries.reduce((sum, [, value]) => sum + value.allocation, 0)
   if (Math.abs(total - 100) >= 0.001 || entries.some(([, value]) => value.allocation < 0)) {
     return {
-      stockMarket: { allocation: 100, annualReturnPercent: 7 },
+      stockMarket: { allocation: 100 },
     }
   }
   return Object.fromEntries(entries.filter(([, value]) => value.allocation > 0))
@@ -176,14 +184,18 @@ export function calculateSavingsCapacityScenario({
   }
 }
 
-/** Compares investment outcomes across the supported planning horizons. */
+/**
+ * Compares investment outcomes across the supported planning horizons. What If is a standard
+ * simulation: unless a caller deliberately supplies a rate, it uses the central Stock Market
+ * default, never the personalized returns of a Your Strategy scenario.
+ */
 export function calculateInvestmentContributionScenario({
   monthlyContribution = 0,
   currentMonthlyContribution = 0,
-  annualReturnPercent = 7,
+  annualReturnPercent = defaultInvestmentReturns.stockMarket,
   startingValue = 0,
 } = {}) {
-  const rate = normalizeReturn(annualReturnPercent) ?? 7
+  const rate = normalizeReturn(annualReturnPercent) ?? defaultInvestmentReturns.stockMarket
   return investmentHorizons.map((years) => {
     const startingValueAtHorizon = futureValueOfPrincipal(startingValue, rate, years)
     const projectedValue = money(
@@ -212,7 +224,7 @@ export function calculateSafetyCoverageScenario({
   horizonMonths = 12,
   targetMonths = 12,
   cashAnnualReturnPercent = 1,
-  inflationAnnualPercent = 2,
+  inflationAnnualPercent = defaultInflationAnnualPercent,
 } = {}) {
   const baselineCost = Math.max(0, Number(currentMonthlyCost) || 0)
   const scenarioCost = Math.max(0, Number(simulatedMonthlyCost) || 0)
@@ -265,7 +277,7 @@ export function calculateProjectionDelta(scenarioResult = 0, baselineResult = 0)
 }
 
 /** Calculates future value of end-of-month contributions at an effective annual return. */
-export function futureValueOfMonthlyContributions(monthlyContribution, annualReturnPercent, years) {
+function futureValueOfMonthlyContributions(monthlyContribution, annualReturnPercent, years) {
   const contribution = Math.max(0, Number(monthlyContribution) || 0)
   const months = Math.max(0, Math.round(Number(years) * 12))
   const monthlyRate = effectiveMonthlyRateFromAnnualPercent(annualReturnPercent)
@@ -275,7 +287,7 @@ export function futureValueOfMonthlyContributions(monthlyContribution, annualRet
 }
 
 /** Calculates future value of an opening principal at an effective annual return. */
-export function futureValueOfPrincipal(principal, annualReturnPercent, years) {
+function futureValueOfPrincipal(principal, annualReturnPercent, years) {
   const value = Math.max(0, Number(principal) || 0)
   const months = Math.max(0, Number(years) || 0) * 12
   return money(value * compoundGrowthFactorForMonths(annualReturnPercent, months))
@@ -301,7 +313,7 @@ export function normalizeStrategyForOptions(strategy, { cash = true, debt = true
 }
 
 /** Validates a cash/invest/debt allocation that totals exactly 100 percent. */
-export function normalizeStrategy(strategy) {
+function normalizeStrategy(strategy) {
   if (!strategy || typeof strategy !== 'object') return null
   const values = ['cash', 'invest', 'debt'].map((key) => Number(strategy[key]))
   if (values.some((value) => !Number.isFinite(value) || value < 0 || value > 100)) return null

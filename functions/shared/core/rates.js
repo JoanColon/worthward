@@ -14,7 +14,7 @@ export function normalizeAnnualReturnPercent(value, fallback = null) {
 }
 
 /** Converts a signed effective annual return into its equivalent monthly decimal rate. */
-export function effectiveMonthlyReturnRateFromAnnualPercent(annualPercent = 0) {
+function effectiveMonthlyReturnRateFromAnnualPercent(annualPercent = 0) {
   const annualRate = (normalizeAnnualReturnPercent(annualPercent, 0) || 0) / 100
   return Math.pow(1 + annualRate, 1 / 12) - 1
 }

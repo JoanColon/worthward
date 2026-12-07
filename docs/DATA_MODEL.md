@@ -62,7 +62,8 @@ referencia temporal de la última pérdida efectiva de Pro; no concede acceso ni
 evaluación de `tier` y `expiresAt` contra el reloj.
 
 `worthward_demo` es un ID reservado. Se descubre fuera de la consulta ordinaria de membership y no
-se guarda como workspace activo del usuario.
+se guarda como workspace activo del usuario. Mientras `DEMO_ACCESS_ENABLED` sea `false` el cliente
+no lo descubre.
 
 ## Configuración y modelo fuente
 
@@ -84,9 +85,12 @@ configuración estables; los elementos con identidad propia conservan su ID dura
 
 En inmueble, hipoteca y portfolio, `valueSource: 'model' | 'manual'` conserva la decisión de quién
 controla el valor L2. El estado suspendido no se persiste: se deriva de modelo existente, fuente y
-entitlement del workspace. Para compatibilidad, un inmueble o hipoteca v2 y un portfolio conectado
-sin `valueSource` se interpretan como `model`; el resto se interpreta como `manual`. No se requiere
-migración masiva.
+entitlement del workspace. Un `valueSource` ausente en un modelo controlador (inmueble v2, hipoteca v2
+o portfolio conectado) es el valor por defecto de un modelo recién creado y se interpreta como
+`model`; sin modelo se interpreta como `manual`. Cualquier otro valor se rechaza. Solo la hipoteca de la
+instancia demo antigua depende de la lectura de un valor ausente; se retira con su borrado (véase
+[`operations/DEMO.md`](operations/DEMO.md)). Los fixtures nuevos persisten `valueSource` explícito.
+No se requiere migración masiva.
 
 Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directamente estas
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.
@@ -99,8 +103,11 @@ para distinguir su alcance. El Unclassified de una categoría vive en la subcate
 subcategoría ordinaria `other`); el total simple de una categoría usa ese mismo ID sin flag ni ítem
 adicional. Un ítem detallado dentro de esa subcategoría es siempre el residual de categoría
 (`isUnclassified: true`, `unclassifiedLevel: category`); un total simple es el único ítem activo
-de su categoría. `contractViolations` (`functions/shared/expenses/contract.js`) comprueba estas
-invariantes en fixtures y en la normalización. Un Unclassified a cero sigue existiendo, se reutiliza al asignarle presupuesto y no
+de su categoría. `unclassifiedLevel` es obligatorio en todo Unclassified (el de categoría vive en
+`${categoryId}_unclassified`, el de subcategoría fuera de ella) y un ítem ordinario nunca lo
+incluye. La regla estructural es única (`unclassifiedStructureViolation`) y la comparten
+`contractViolations` (`functions/shared/expenses/contract.js`, fixtures y normalización) y la
+escritura en Functions, que rechaza —sin corregir— un documento nuevo o editado que la incumpla. Un Unclassified a cero sigue existiendo, se reutiliza al asignarle presupuesto y no
 admite un segundo ítem en su subcategoría. Un archivado tiene estimación y calendario a cero. Las identidades con
 tracking o revisión no pueden eliminarse.
 
@@ -203,14 +210,17 @@ Estado personal de milestones para el workspace: pendiente o conseguido, fechas 
 derivada. El ID procede de las definiciones canónicas. El cliente calcula diffs y escribe por batch;
 un valor que deja de cumplir puede retirar el documento.
 
-Rules acepta únicamente IDs canónicos, familias, estados y campos de evidencia conocidos. Los
+`status` es obligatorio (`pending` o `achieved`) y no se infiere: un documento sin estado no cuenta
+como conseguido. Rules acepta únicamente IDs canónicos, familias, estados y campos de evidencia
+conocidos. Los
 documentos de `modelConfig` también restringen IDs, versiones, envelopes y categorías conocidas;
 los elementos financieros fuente continúan mutándose mediante callable.
 
 ## Modelos avanzados
 
 - `detail.cash`: versión de schema y rentabilidad anual; no reemplaza el saldo observado.
-- `detail.realEstate`: compra y apreciación; deriva valoración y equity.
+- `detail.realEstate`: `schemaVersion: 2` es el único contrato (precio y fecha de compra y apreciación
+  anual); deriva valoración y equity. Versiones distintas se rechazan al escribir.
 - `detail.mortgage`: principal, tipo, plazo, fecha, cuota y relación opcional con inmueble/gasto.
 - portfolio de inversión: configuración Google Sheets, summary, cache v3, holdings, dividendos,
   warnings y tiempos de refresco.

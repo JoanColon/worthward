@@ -61,19 +61,17 @@ const props = defineProps({
   emptyLabel: { type: String, required: true },
   entries: { type: Array, default: () => [] },
   embedded: { type: Boolean, default: false },
-  initialLegendLimit: { type: Number, default: 5 },
 })
+const INITIAL_LEGEND_LIMIT = 5
 const { t, locale } = useI18n()
 const chartElement = ref(null)
 const legendExpanded = ref(false)
 const total = computed(() =>
   props.entries.reduce((sum, entry) => sum + Number(entry.value || 0), 0),
 )
-const hiddenEntryCount = computed(() =>
-  Math.max(0, props.entries.length - props.initialLegendLimit),
-)
+const hiddenEntryCount = computed(() => Math.max(0, props.entries.length - INITIAL_LEGEND_LIMIT))
 const visibleLegendEntries = computed(() =>
-  legendExpanded.value ? props.entries : props.entries.slice(0, props.initialLegendLimit),
+  legendExpanded.value ? props.entries : props.entries.slice(0, INITIAL_LEGEND_LIMIT),
 )
 let chart = null
 let resizeObserver = null

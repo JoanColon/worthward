@@ -137,7 +137,14 @@ describe('financial model service payloads', () => {
         notes: '',
         currentValue: 350_000,
         mortgageLiabilityId: ' mortgage-a ',
-        detail: { realEstate: { annualAppreciationRate: '-1.5' } },
+        detail: {
+          realEstate: {
+            schemaVersion: 2,
+            purchasePrice: '350000',
+            purchaseDate: '2020-01-15',
+            annualAppreciationRate: '-1.5',
+          },
+        },
         ownership,
       },
       ['member-a'],
@@ -149,10 +156,39 @@ describe('financial model service payloads', () => {
       'property-a',
       expect.objectContaining({
         mortgageLiabilityId: 'mortgage-a',
-        detail: { realEstate: { schemaVersion: 1, annualAppreciationRate: -1.5 } },
+        detail: {
+          realEstate: {
+            schemaVersion: 2,
+            purchasePrice: 350000,
+            purchaseDate: '2020-01-15',
+            annualAppreciationRate: -1.5,
+          },
+        },
       }),
     )
   })
+
+  it.each([undefined, 1, 3])(
+    'rejects a real estate model with schemaVersion %s',
+    async (schemaVersion) => {
+      await expect(
+        updateAsset(
+          'workspace-a',
+          'property-a',
+          {
+            categoryId: 'real_estate',
+            subcategoryId: 'primary_home',
+            itemName: 'Home',
+            notes: '',
+            currentValue: 350_000,
+            detail: { realEstate: { schemaVersion, annualAppreciationRate: 2 } },
+            ownership,
+          },
+          ['member-a'],
+        ),
+      ).rejects.toThrow('Unsupported real estate model version')
+    },
+  )
 
   it('canonicalizes liabilities before updating them', async () => {
     await updateLiability(
@@ -398,6 +434,41 @@ describe('financial model service payloads', () => {
         ownership,
       }),
     )
+  })
+
+  it('keeps the Unclassified level and never adds it to ordinary expenses', async () => {
+    const expense = {
+      categoryId: 'food',
+      subcategoryId: 'food_unclassified',
+      itemName: 'General',
+      notes: '',
+      estimate: { amount: 100, frequency: 'monthly' },
+      monthlyAmounts: null,
+      variability: 'variable',
+      recurrence: 'recurring',
+      necessity: 'essential',
+      entryMode: 'detailed',
+      ownership,
+    }
+    await updateExpense(
+      'workspace-a',
+      'expense-a',
+      { ...expense, isUnclassified: true, unclassifiedLevel: 'category' },
+      ['member-a'],
+    )
+    expect(updateFinancialModelItem).toHaveBeenLastCalledWith(
+      'workspace-a',
+      'expenses',
+      'expense-a',
+      expect.objectContaining({ isUnclassified: true, unclassifiedLevel: 'category' }),
+    )
+
+    await updateExpense('workspace-a', 'expense-a', { ...expense, unclassifiedLevel: 'category' }, [
+      'member-a',
+    ])
+    const ordinary = updateFinancialModelItem.mock.calls.at(-1)[3]
+    expect(ordinary).not.toHaveProperty('isUnclassified')
+    expect(ordinary).not.toHaveProperty('unclassifiedLevel')
   })
 
   it('preserves a mortgage link on a mortgage expense', async () => {

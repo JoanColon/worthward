@@ -1,8 +1,6 @@
 // Presentation helpers for flow screens (Income and Expenses). They only scale
 // amounts that the financial engine already produced; they never persist them.
 
-export const FLOW_PERIODS = Object.freeze(['annual', 'monthly'])
-
 export function normalizeFlowPeriod(period) {
   return period === 'monthly' ? 'monthly' : 'annual'
 }

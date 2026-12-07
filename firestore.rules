@@ -79,8 +79,6 @@ service cloud.firestore {
         'assets',
         'liabilities',
         'income',
-        'expenses',
-        'expenseTracking',
         'whatIf',
         'whatIfStrategies'
       ];
@@ -99,10 +97,6 @@ service cloud.firestore {
           || (configId == 'income' && categories.keys().hasOnly([
             'employment', 'business', 'rental', 'investments', 'pensions_benefits', 'other'
           ]))
-          || (configId == 'expenses' && categories.keys().hasOnly([
-            'housing', 'transportation', 'food', 'utilities', 'healthcare', 'debt',
-            'personal', 'leisure', 'travel', 'education_childcare', 'other'
-          ]))
         );
     }
 
@@ -111,7 +105,7 @@ service cloud.firestore {
         && hasValidAuditFields(data)
         && (
           (
-            configId in ['assets', 'liabilities', 'income', 'expenses']
+            configId in ['assets', 'liabilities', 'income']
             && data.keys().hasOnly([
               'schemaVersion', 'setupCompleted', 'categories',
               'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
@@ -119,15 +113,6 @@ service cloud.firestore {
             && data.schemaVersion == 1
             && data.setupCompleted is bool
             && validModelCategoryKeys(configId, data.categories)
-          )
-          || (
-            configId == 'expenseTracking'
-            && data.keys().hasOnly([
-              'schemaVersion', 'enabledSubcategories', 'updatedAt', 'updatedBy'
-            ])
-            && data.schemaVersion == 2
-            && data.enabledSubcategories is list
-            && data.enabledSubcategories.size() <= 100
           )
           || (
             configId == 'whatIf'
@@ -258,6 +243,8 @@ service cloud.firestore {
             isDemoWorkspaceId(workspaceId)
             || isWorkspaceMemberById(workspaceId)
           );
+        // Expense configuration is never client-writable: it is owned by the
+        // expense callables, so those IDs are denied explicitly.
         allow create, update: if canWriteWorkspaceData(workspaceId)
           && configId != 'expenses'
           && configId != 'expenseTracking'

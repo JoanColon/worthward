@@ -2,7 +2,7 @@
 import { normalizeNonNegativeMoneyOrNull, roundMoneyOrZero } from '../core/money.js'
 import { allocateMoneyByOwnership } from '../core/ownership.js'
 
-export function reconcileModeledAndTrackedExpense(modelValue, actualValue, decision) {
+function reconcileModeledAndTrackedExpense(modelValue, actualValue, decision) {
   const model = normalizeNonNegativeMoneyOrNull(modelValue) || 0
   const actual = actualValue == null ? null : normalizeNonNegativeMoneyOrNull(actualValue)
   const usesTracked = decision === 'tracked' && actual !== null
@@ -16,7 +16,7 @@ export function reconcileModeledAndTrackedExpense(modelValue, actualValue, decis
   return { model, actual, effective, source }
 }
 
-export function reconcileExpenseMemberValues(estimated = {}, actual = {}, decision = 'model') {
+function reconcileExpenseMemberValues(estimated = {}, actual = {}, decision = 'model') {
   if (decision === 'tracked') return actual
   if (decision !== 'combined') return estimated
   return addMemberValues(estimated, actual)

@@ -4,28 +4,54 @@ El contrato de seguridad del demo está en [`../ACCESS_CONTROL.md`](../ACCESS_CO
 documento cubre validación y seed. La evidencia de la carga de 2026-11-27 está archivada en
 [`../archive/demo-firestore-validation-2026-11-27.md`](../archive/demo-firestore-validation-2026-11-27.md).
 
-## Fixture
+## Estado actual: instancia retirada
 
-El seed acepta un JSON con documentos bajo `workspaces/worthward_demo`. El script:
+La instancia `worthward_demo` se retira (fase 4/5 de la limpieza post-refactor); la funcionalidad de
+demo y su infraestructura se conservan:
 
-- valida rutas y estructura conocida;
-- normaliza marcadores de timestamp;
-- adapta el scenario demo estable cuando corresponde;
-- es create-only por defecto;
-- exige `--allow-overwrite` para reemplazar datos;
-- rechaza producción salvo autorización técnica explícita adicional.
+- **Se conserva:** ID reservado y helpers (`functions/shared/workspaces/demo.js`), guards de solo
+  lectura en cliente, Rules y Functions, fecha de referencia, integración en onboarding
+  (`WelcomeEntry`), `AppLayout`, `ProPage`, traducciones `welcome.demo.*` y `workspace.demo.*`, el
+  seeder y los validadores de fixtures.
+- **Acceso desactivado:** `DEMO_ACCESS_ENABLED` en `src/domain/access/demo-workspace.js` (único
+  interruptor). En `false`, el onboarding no ofrece la tarjeta de demo (la de crear workspace ocupa
+  la fila) y `getUserWorkspaces` no lee el documento del demo; un enlace directo a
+  `/workspaces/worthward_demo` resuelve como workspace desconocido y redirige a Home.
+- **Borrado en producción:** pendiente de autorización explícita. El inventario, el backup local y el
+  dry-run exactos viven fuera del repo (véase el informe de la fase). Hasta ejecutarlo se conservan
+  `legacyMix` en `normalizeInvestmentReturns` y la lectura de `valueSource` ausente (véase
+  [`../plans/active/post-refactor-cleanup.md`](../plans/active/post-refactor-cleanup.md)).
 
-También valida el contrato canónico de Expenses y Tracker antes de conectar con Firestore:
+### Activar un nuevo demo
 
-- `modelExpenses.entryMode` canónico;
-- Tracker v2 sin totales ni jerarquía derivada persistida, con reconciliaciones que contienen solo
-  `decision`;
-- un `financialYears/{YYYY}` v2 y un snapshot mensual correspondiente para cada periodo del Tracker;
-- referencias de Tracker presentes en ese snapshot (pueden no existir ya en el modelo vigente);
-- `source`, `actual` y `effective` de cada ítem coherentes con su decisión según el reconciliador
-  canónico.
+1. Preparar un fixture canónico (contrato de abajo) y validarlo con `seed:demo --dry-run`.
+2. Sembrarlo en un emulador vacío y verificar Dashboard, Progress, Plan, Strategy y Expenses/Tracker.
+3. Con autorización explícita y backup, ejecutar el seed create-only en producción (ver
+   [Producción](#producción)).
+4. Poner `DEMO_ACCESS_ENABLED = true`, ejecutar `npm test` y desplegar.
 
-La existencia de flags de producción no constituye aprobación para usarlos.
+## Fixture canónico
+
+El seed acepta únicamente un JSON con `workspaceId: "worthward_demo"` y documentos bajo
+`workspaces/worthward_demo`, en el contrato vigente. El script no corrige datos:
+
+- valida rutas, estructura y que exista el documento raíz del workspace;
+- convierte marcadores `{ "$timestamp": "…" }` solo si son ISO-8601 UTC estrictos
+  (`toISOString()`); cualquier otro formato se rechaza;
+- es create-only por defecto, con `--dry-run` y `--allow-overwrite` explícito;
+- rechaza producción salvo `--allow-production` y confirmación del proyecto exacto.
+
+El fixture debe cumplir además:
+
+- `financialYears` v2 con `assets.valuation` en inmuebles modelados (Real Estate v2);
+- `valueSource` explícito en inmueble, hipoteca y portfolio controladores;
+- escenarios de Strategy con `investmentMix` solo de distribución y `investmentReturns`;
+- achievements con `status` y timestamps canónicos;
+- el contrato canónico de Expenses y Tracker v2 (validado antes de conectar):
+  `entryMode`, Unclassified con nivel, reconciliaciones con solo `decision`, un snapshot mensual por
+  periodo del Tracker y `source`/`actual`/`effective` coherentes con el reconciliador.
+
+`test/functions/seed-demo.test.js` protege el seeder con un fixture mínimo canónico.
 
 ## Validación en seco
 
@@ -35,7 +61,7 @@ npm --prefix functions run seed:demo -- \
   --dry-run
 ```
 
-Revisa número de documentos, rutas, correcciones y warnings antes de escribir.
+Revisa número de documentos y rutas antes de escribir.
 
 ## Seed y preview local
 
@@ -84,23 +110,3 @@ Una carga o sustitución en producción requiere autorización explícita para e
 dry-run, Rules/Functions desplegadas y smoke test posterior. Usa IDs de proyecto literales y evita
 variables o defaults ambiguos. El seed no debe sobrescribir un demo existente salvo aprobación
 específica y backup/plan de recuperación.
-
-## Regeneración independiente
-
-Regenerar `worthward_demo` nunca recorre ni modifica workspaces reales. No existe una fixture completa versionada en este repositorio: debe
-prepararse el JSON operativo con todos los documentos deseados del demo y validarse primero con el
-seeder actual.
-
-Procedimiento preparado:
-
-1. Actualizar la fixture externa para que Expenses, `expenseTracking`, reconciliaciones y
-   `financialYears` cumplan las validaciones anteriores.
-2. Ejecutar `seed:demo --dry-run` y cargarla en un emulador vacío.
-3. Verificar Expenses/Tracker, scopes de ambos miembros, reconciliaciones y los doce meses de 2026.
-4. Crear un backup administrado del demo remoto y comprobar su recuperación.
-5. Con autorización independiente, eliminar recursivamente solo `workspaces/worthward_demo`, volver
-   a sembrarlo con la fixture validada y hacer el smoke test.
-
-`--allow-overwrite` por sí solo no constituye una regeneración completa, porque no elimina
-documentos antiguos que ya no estén en la fixture. La eliminación del árbol reservado y el seed
-deben pertenecer a la misma ventana operativa. Ninguno de estos pasos se ejecuta sobre producción como parte de esta preparación.

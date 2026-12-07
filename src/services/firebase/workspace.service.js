@@ -1,7 +1,11 @@
 import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { auth, db, functions } from '@/firebase/firebase'
-import { DEMO_WORKSPACE_ID, assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
+import {
+  DEMO_ACCESS_ENABLED,
+  DEMO_WORKSPACE_ID,
+  assertMutableWorkspaceId,
+} from '@/domain/access/demo-workspace'
 
 export async function getUserWorkspaces() {
   const user = auth.currentUser
@@ -12,7 +16,7 @@ export async function getUserWorkspaces() {
   )
   const [workspaceSnapshot, demoSnapshot] = await Promise.all([
     getDocs(workspacesQuery),
-    getDoc(doc(db, 'workspaces', DEMO_WORKSPACE_ID)).catch(() => null),
+    DEMO_ACCESS_ENABLED ? getDoc(doc(db, 'workspaces', DEMO_WORKSPACE_ID)).catch(() => null) : null,
   ])
 
   return [

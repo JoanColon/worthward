@@ -18,6 +18,23 @@ describe('model management', () => {
     lastProEndedAt: '2026-11-20T12:00:00.000Z',
   }
 
+  it('rejects an unknown source instead of treating it as model-managed', () => {
+    for (const hasModel of [true, false]) {
+      expect(() => resolveModelValueSource({ hasModel, valueSource: 'auto' })).toThrow('value source')
+      expect(() => resolveModelManagement({ hasModel, valueSource: '' })).toThrow('value source')
+    }
+  })
+
+  it('pauses model control on loss of Pro, resumes on recovery, and never pauses manual control', () => {
+    const lost = { tier: 'free', expiresAt: null, lastProEndedAt: '2026-11-20T12:00:00.000Z' }
+    const manage = (valueSource, workspaceEntitlement) =>
+      resolveModelManagement({ hasModel: true, valueSource, workspaceEntitlement, now: Date.parse('2026-11-25T00:00:00Z') })
+    expect(manage('model', lost)).toBe('paused')
+    expect(manage('model', { tier: 'pro', expiresAt: '2026-12-31T00:00:00.000Z' })).toBe('active')
+    expect(manage('manual', lost)).toBe('manual')
+    expect(manage('manual', { tier: 'pro', expiresAt: '2026-12-31T00:00:00.000Z' })).toBe('manual')
+  })
+
   it('treats legacy controlling models as model-managed', () => {
     expect(resolveModelValueSource({ hasModel: true })).toBe('model')
     expect(resolveModelValueSource({ hasModel: false, valueSource: 'model' })).toBe('manual')

@@ -2057,7 +2057,6 @@ function openInvestmentTypeDialog() {
 function confirmInvestmentType() {
   const type = pendingInvestmentType.value
   if (!type) return
-  const definition = investmentTypeDefinitions.find(({ id }) => id === type)
   const mix = cloneMix()
   const donor = Object.keys(mix).sort(
     (left, right) => mix[right].allocation - mix[left].allocation,
@@ -2065,7 +2064,7 @@ function confirmInvestmentType() {
   const allocationToAdd = Math.min(10, mix[donor]?.allocation || 0)
   if (!allocationToAdd) return
   mix[donor].allocation -= allocationToAdd
-  mix[type] = { allocation: allocationToAdd, annualReturnPercent: definition.returnPercent }
+  mix[type] = { allocation: allocationToAdd }
   updateScenario({ investmentMix: mix })
   investmentTypeDialogOpen.value = false
 }
@@ -2397,9 +2396,6 @@ function liabilityCategoryName(categoryId) {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
-.desktop-projection-controls .horizon-options {
-  --strategy-horizon-option-min-width: 4.5rem;
 }
 .desktop-strategy-chart,
 .desktop-mortgage-chart {

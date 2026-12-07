@@ -174,11 +174,47 @@ describe('strategy simulation', () => {
     })
   })
 
+  it('projects Your Strategy with the personalized 9.5% instead of the 7% default', () => {
+    const run = (stockMarket) =>
+      simulateAllocationStrategy({
+        startingPosition: { cash: 0, investmentBalances: { stockMarket: 10_000 } },
+        scenario: {
+          allocation: { cash: 0, invest: 100, debt: 0 },
+          investmentMix: { stockMarket: { allocation: 100 } },
+          investmentReturns: { stockMarket },
+          horizonYears: 10,
+        },
+        simulatedMonthlySavings: 500,
+        simulatedMonthlyCost: 2_000,
+      }).strategy.finalValue
+    expect(run(9.5)).toBeGreaterThan(run(7))
+    expect(run(7)).toBe(run(7))
+  })
+
+  it('grows each held asset at its investmentReturns value, ignoring any return inside the mix', () => {
+    const run = (investmentMix, investmentReturns) =>
+      projectStrategyAssetPath({
+        startingPosition: { cash: 0, investmentBalances: { stockMarket: 10_000 } },
+        allocation: { cash: 0, invest: 100, debt: 0 },
+        investmentMix,
+        investmentReturns,
+        horizonYears: 1,
+      }).points.at(-1).investmentValue
+    const plain = run({ stockMarket: { allocation: 100 } }, { stockMarket: 12 })
+    const contradictory = run(
+      { stockMarket: { allocation: 100, annualReturnPercent: 1 } },
+      { stockMarket: 12 },
+    )
+    expect(contradictory).toBe(plain)
+    expect(plain).toBeGreaterThan(run({ stockMarket: { allocation: 100 } }, { stockMarket: 0 }))
+  })
+
   it('keeps the configured monthly cash contribution after reaching the emergency fund target', () => {
     const result = projectStrategyAssetPath({
       startingPosition: { cash: 1_000, investmentBalances: {} },
       allocation: { cash: 50, invest: 50, debt: 0 },
-      investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 0 } },
+      investmentMix: { stockMarket: { allocation: 100 } },
+      investmentReturns: { stockMarket: 0 },
       horizonYears: 1,
       cashTargetMonths: 3,
       monthlySavings: 1_000,
@@ -284,7 +320,12 @@ describe('strategy simulation', () => {
       realEstateAssets: [
         {
           currentValue: 100_000,
-          model: { schemaVersion: 1, annualAppreciationRate: 10 },
+          model: {
+            schemaVersion: 2,
+            purchasePrice: 100_000,
+            purchaseDate: '2026-01-01',
+            annualAppreciationRate: 10,
+          },
         },
       ],
       mortgages: [
@@ -360,9 +401,10 @@ describe('strategy simulation', () => {
       },
       allocation: { cash: 0, invest: 100, debt: 0 },
       investmentMix: {
-        stockMarket: { allocation: 100, annualReturnPercent: 0 },
-        realEstate: { allocation: 0, annualReturnPercent: 0 },
+        stockMarket: { allocation: 100 },
+        realEstate: { allocation: 0 },
       },
+      investmentReturns: { stockMarket: 0, realEstate: 0 },
       horizonYears: 1,
       monthlySavings: 1_000,
     })

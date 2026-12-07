@@ -117,4 +117,4 @@ function isLiabilityPaymentDueInMonth(
   return isMortgagePaymentDueInCalendarMonth(mortgage, year, monthIndex)
 }
 
-export { calculatePositionsAt, effectiveLiabilityBalance, isLiabilityPaymentDueInMonth }
+export { calculatePositionsAt, isLiabilityPaymentDueInMonth }

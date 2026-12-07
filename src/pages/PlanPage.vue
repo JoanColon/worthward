@@ -332,8 +332,14 @@ const selectedDebtModel = computed(() => {
   if (!selectedDebt.value) return null
   return modeledDebts.value.find(({ id }) => id === selectedDebt.value.id) || selectedDebt.value
 })
+// What If never follows the debt chosen in Your Strategy: it repays the highest-interest modeled
+// debt and otherwise falls back to the first mortgage or liability, like the What If page.
 const whatIfDebtModel = computed(
-  () => highestInterestModeledDebt(modeledDebts.value) || selectedDebtModel.value,
+  () =>
+    highestInterestModeledDebt(modeledDebts.value) ||
+    liabilities.value.find(({ categoryId }) => categoryId === 'mortgage') ||
+    liabilities.value[0] ||
+    null,
 )
 const debtAvailable = computed(() => Boolean(selectedDebt.value))
 const allocation = computed(() =>
@@ -387,15 +393,13 @@ const safetyImpact = computed(() =>
     simulatedMonthlyCost: simulation.value.simulatedCostOfLife,
     currentMonthlySavings: simulation.value.currentSavingsCapacity,
     simulatedMonthlySavings: simulation.value.simulatedSavingsCapacity,
-    cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-    inflationAnnualPercent: activeScenario.value.inflationAnnualPercent,
+    cashAnnualReturnPercent: suggestedCashAnnualReturnPercent.value,
   }),
 )
 const featuredInvestment = computed(() =>
   calculateInvestmentContributionScenario({
     monthlyContribution: simulation.value.simulatedSavingsCapacity,
     currentMonthlyContribution: simulation.value.currentSavingsCapacity,
-    annualReturnPercent: activeScenario.value.investmentMix.stockMarket?.annualReturnPercent ?? 7,
     startingValue: startingPosition.value.investmentTotal,
   }).find(({ years }) => years === 20),
 )

@@ -107,7 +107,7 @@ export function calculateIncomeAmountForMonth(calculation, monthIndex) {
 }
 
 /** Splits an annual amount across twelve months while preserving the exact annual cents total. */
-export function distributeAnnualAmountByMonth(value, monthIndex) {
+function distributeAnnualAmountByMonth(value, monthIndex) {
   const annualCents = Math.round(roundMoneyOrZero(value) * 100)
   const monthlyCents = Math.floor(annualCents / 12)
   const remainder = annualCents % 12

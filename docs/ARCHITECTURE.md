@@ -159,19 +159,20 @@ Functions usan `europe-west1` y las opciones globales limitan instancias salvo o
 
 ## Navegación y localización de cambios
 
-| Cambio                     | Punto de entrada                                                        |
-| -------------------------- | ----------------------------------------------------------------------- |
-| Vista o ruta               | `src/pages/`, `src/router/routes.js`                                    |
-| Composición compartida     | `src/components/ui/`, `src/components/layout/`                          |
-| Estado remoto              | `src/stores/`, `src/services/firebase/`                                 |
-| Cálculo financiero         | `functions/shared/`, adaptador en `src/domain/financial/` si hace falta |
-| Mutación fuente/proyección | `functions/features/financial-model/`                                   |
-| Año e historia             | `functions/features/financial-years/`, `financial-years-store.js`       |
-| Workspace y membership     | `functions/features/workspaces/`                                        |
-| Billing o trial            | `functions/features/billing/`, `trials/`, `functions/shared/billing/`   |
-| Portfolio                  | `functions/features/investment-portfolios/`                             |
-| Autorización cliente       | `firestore.rules` y `test/security/`                                    |
-| Categorías e IDs           | `src/config/` y definiciones compartidas relacionadas                   |
+| Cambio                     | Punto de entrada                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Vista o ruta               | `src/pages/`, `src/router/routes.js`                                                                     |
+| Composición compartida     | `src/components/ui/`, `src/components/layout/`                                                           |
+| Estado remoto              | `src/stores/`, `src/services/firebase/`                                                                  |
+| Cálculo financiero         | `functions/shared/`, adaptador en `src/domain/financial/` si hace falta                                  |
+| Mutación fuente/proyección | `functions/features/financial-model/`                                                                    |
+| Año e historia             | `functions/features/financial-years/`, `financial-years-store.js`                                        |
+| Workspace y membership     | `functions/features/workspaces/`                                                                         |
+| Billing o trial            | `functions/features/billing/`, `trials/`, `functions/shared/billing/`                                    |
+| Portfolio                  | `functions/features/investment-portfolios/`                                                              |
+| Autorización cliente       | `firestore.rules` y `test/security/`                                                                     |
+| Categorías e IDs           | `src/config/` y definiciones compartidas relacionadas                                                    |
+| Contrato de Expenses       | `functions/shared/expenses/contract.js`; validación autoritativa en Functions, el cliente solo normaliza |
 
 ## Invariantes arquitectónicos
 

@@ -21,7 +21,7 @@ export function toggleExpenseSource(decision, source) {
 }
 
 /** Decision persisted for an item; items without a saved choice use the planned amount. */
-export function savedDecision(item) {
+function savedDecision(item) {
   return item.savedDecision || 'model'
 }
 

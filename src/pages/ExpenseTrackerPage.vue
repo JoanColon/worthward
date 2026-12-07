@@ -79,11 +79,7 @@
         <ExpenseSummaryPanel
           v-else
           :key="activeWorkspaceId + ':' + period"
-          :financial-month="financialYear?.months?.[period.slice(5, 7)]"
-          :tracking-month="trackingStore.month"
-          :model-items="allExpenseItems"
           :config="expensesStore.config"
-          :enabled-subcategories="trackingStore.enabledSubcategories"
           :member-id="scopeStore.get(activeWorkspaceId, memberIds, authUser?.uid)"
           :members="members"
           :saving="trackingStore.saving"

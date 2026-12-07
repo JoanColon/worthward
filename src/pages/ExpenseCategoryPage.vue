@@ -718,7 +718,7 @@ const listRows = computed(() => [
 ])
 
 function isCategoryResidualItem(item) {
-  return item.isUnclassified && (item.unclassifiedLevel || 'category') === 'category'
+  return item.isUnclassified && item.unclassifiedLevel === 'category'
 }
 
 function categoryResidual(row) {

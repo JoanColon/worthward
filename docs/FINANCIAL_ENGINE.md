@@ -107,8 +107,8 @@ si el documento fuente cambia pero `financialYears` queda incoherente.
 
 `functions/shared/billing/model-management.js` resuelve una única fuente efectiva para inmueble,
 hipoteca y portfolio: sin modelo o con `valueSource: manual` el L2 es manual; con fuente `model` el
-estado es activo si el workspace tiene Pro y pausado en caso contrario. Los documentos legacy con
-modelo controlador se interpretan como `model`.
+estado es activo si el workspace tiene Pro y pausado en caso contrario. Un `valueSource` ausente en
+un modelo controlador se interpreta como `model`; un valor desconocido se rechaza.
 
 Un modelo determinista pausado limita su fecha de cálculo al vencimiento efectivo o a
 `lastProEndedAt`; nunca avanza por una reconstrucción posterior. Al cambiar explícitamente a manual,
@@ -179,7 +179,8 @@ como saldo real.
 
 Implementación: `functions/shared/assets/real-estate.js` y `real-estate-projection.js`.
 
-La valoración usa precio/fecha de compra y apreciación anual según el schema existente. Equity es
+La valoración usa precio/fecha de compra y apreciación anual (`schemaVersion: 2`, único contrato
+operativo; la simulación rechaza otras versiones con un warning). Equity es
 valor efectivo del inmueble menos principal hipotecario relacionado. Evita restar dos veces una
 hipoteca: ya forma parte de liabilities para net worth.
 
@@ -244,6 +245,22 @@ entre aportaciones, crecimiento, deuda amortizada y valor inmobiliario.
 
 El momento en que se alcanza una milestone se obtiene del primer punto que cumple el umbral; no es
 equivalente al resultado final de la simulación. Strategy requiere Pro y solo persiste configuración.
+
+Cada escenario separa `investmentMix` (solo distribución porcentual del capital) de
+`investmentReturns` (rentabilidad esperada por tipo, única fuente de verdad de Your Strategy). Cada
+escenario conserva sus propias hipótesis editables y las nuevas estrategias parten de
+`defaultInvestmentReturns`, derivado de `investmentTypeDefinitions` (única fuente de los valores por
+defecto).
+
+What If es independiente de Your Strategy y funciona igual sin ninguna estrategia guardada. Usa los
+datos reales del Financial Model y los defaults centrales: rentabilidad de Stock Market de
+`investmentTypeDefinitions` (no editable), inflación `defaultInflationAnnualPercent`, rentabilidad de
+Cash derivada de los modelos Cash reales del workspace y, en Repay Debt, la deuda modelada con mayor
+tipo de interés (`highestInterestModeledDebt`). Nunca lee `investmentReturns`, `investmentMix`,
+inflación, Cash override ni deuda seleccionada de un escenario. Plan separa ambos cálculos: el
+resultado de What If usa esos defaults y la proyección de Your Strategy
+(`simulateAllocationStrategy`) usa todos los parámetros del escenario activo. La capacidad de ahorro
+simulada de What If sí alimenta a Strategy; el sentido inverso no existe.
 
 ## Progress y milestones
 

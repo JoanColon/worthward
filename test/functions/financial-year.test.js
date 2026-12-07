@@ -4,7 +4,7 @@ import {
   updateFinancialYearProjection,
 } from '../../functions/features/financial-years/projection.js'
 import {
-  financialYearExpenseItemValue,
+  financialYearMonthItemValue,
   financialYearMonthValue,
   financialYearValue,
 } from '../../functions/shared/positions/annual-projection.js'
@@ -71,11 +71,11 @@ function projection() {
 
 describe('server financial year projection', () => {
   it('uses one client selector for canonical and edited expense values', () => {
-    expect(
-      financialYearExpenseItemValue({ source: 'tracked', effective: 437 }, 500),
-    ).toBe(437)
-    expect(financialYearExpenseItemValue({ source: 'model', effective: 500 }, 600)).toBe(600)
-    expect(financialYearExpenseItemValue({ source: 'model', effective: 500 })).toBe(500)
+    const month = (item) => ({
+      months: { '01': { expenses: { categories: { food: { subcategories: { groceries: { items: { a: item } } } } } } } },
+    })
+    expect(financialYearMonthItemValue(month({ source: 'tracked', effective: 437, total: 500 }), '01', 'expenses', 'a')).toBe(437)
+    expect(financialYearMonthItemValue(month({ source: 'model', effective: 500, total: 600 }), '01', 'expenses', 'a')).toBe(500)
   })
 
   it('creates the twelve estimated months from the current model', () => {

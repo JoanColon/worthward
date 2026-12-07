@@ -6,8 +6,8 @@ import {
 } from '../../../functions/shared/positions/annual-projection.js'
 import { roundMoneyOrZero } from '../../../functions/shared/core/money.js'
 
-export const INVESTABLE_ASSET_CATEGORY_IDS = Object.freeze(['cash', 'investment'])
-export const INVESTABLE_REAL_ESTATE_SUBCATEGORY_IDS = Object.freeze([
+const INVESTABLE_ASSET_CATEGORY_IDS = Object.freeze(['cash', 'investment'])
+const INVESTABLE_REAL_ESTATE_SUBCATEGORY_IDS = Object.freeze([
   'rental_property',
   'land',
   'real_estate_other',

@@ -1,3 +1,4 @@
+import { EXPENSE_ENTRY_MODES } from './calculations.js'
 import { roundMoneyOrZero } from '../core/money.js'
 import { trackingTotal } from './tracking.js'
 import { currentFinancialDate } from '../positions/annual-projection.js'
@@ -8,7 +9,7 @@ import { moneyForOwnershipScope } from '../core/ownership.js'
  * Simple totals, detailed items and Unclassified (whatever its budget) can be tracked.
  */
 export function isExpenseTrackingEligible(item, config) {
-  return Boolean(item) && ['simple', 'detailed'].includes(item.entryMode) && item.archived !== true &&
+  return Boolean(item) && EXPENSE_ENTRY_MODES.includes(item.entryMode) && item.archived !== true &&
     config?.categories?.[item.categoryId]?.enabled === true
 }
 

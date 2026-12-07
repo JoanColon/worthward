@@ -11,6 +11,9 @@ export const EXPENSE_FREQUENCIES = Object.freeze([
   'yearly',
   'irregular',
 ])
+/** Frequencies whose payments fall on specific calendar months. */
+export const EXPENSE_START_MONTH_FREQUENCIES = Object.freeze(['every_two_months', 'quarterly', 'yearly'])
+export const EXPENSE_ENTRY_MODES = Object.freeze(['simple', 'detailed'])
 export const EXPENSE_VARIABILITIES = Object.freeze(['fixed', 'variable'])
 export const EXPENSE_RECURRENCES = Object.freeze(['recurring', 'occasional'])
 export const EXPENSE_NECESSITIES = Object.freeze(['essential', 'lifestyle'])
@@ -27,7 +30,7 @@ export function normalizeExpenseEstimateModel(estimate) {
   const amount = normalizeNonNegativeMoneyOrNull(estimate?.amount)
   if (amount === null || !EXPENSE_FREQUENCIES.includes(estimate?.frequency)) return null
   const normalized = { amount, frequency: estimate.frequency }
-  if (['every_two_months', 'quarterly', 'yearly'].includes(estimate.frequency)) {
+  if (EXPENSE_START_MONTH_FREQUENCIES.includes(estimate.frequency)) {
     if (estimate.startMonth != null && !CALENDAR_MONTH_IDS.includes(estimate.startMonth)) return null
     if (estimate.startMonth) normalized.startMonth = estimate.startMonth
   }

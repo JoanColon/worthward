@@ -372,7 +372,6 @@ import {
   calculateInvestmentContributionScenario,
   calculateSafetyCoverageScenario,
   calculateSavingsCapacityScenario,
-  resolveCashAnnualReturnPercent,
 } from '../../functions/shared/plan/what-if.js'
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
@@ -423,11 +422,6 @@ const selectedMemberId = computed(() =>
   scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
 )
 const config = computed(() => whatIfStore.config)
-const activeScenario = computed(
-  () =>
-    config.value.scenarios.find(({ id }) => id === config.value.activeScenarioId) ||
-    config.value.scenarios[0],
-)
 const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
 const positionMonth = computed(() => findLatestObservedPositionMonth(financialYear.value))
 const loading = computed(
@@ -488,9 +482,6 @@ const suggestedCashAnnualReturnPercent = computed(() =>
     cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
   }),
 )
-const effectiveCashAnnualReturnPercent = computed(() =>
-  resolveCashAnnualReturnPercent(activeScenario.value, suggestedCashAnnualReturnPercent.value),
-)
 const liabilities = computed(() =>
   extractPositionLiabilities(
     financialYear.value,
@@ -523,8 +514,7 @@ const safetyImpact = computed(() =>
     simulatedMonthlyCost: simulation.value.simulatedCostOfLife,
     currentMonthlySavings: simulation.value.currentSavingsCapacity,
     simulatedMonthlySavings: simulation.value.simulatedSavingsCapacity,
-    cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-    inflationAnnualPercent: activeScenario.value.inflationAnnualPercent,
+    cashAnnualReturnPercent: suggestedCashAnnualReturnPercent.value,
   }),
 )
 const safetyMeterMonths = computed(() =>
@@ -534,7 +524,6 @@ const investmentScenario = computed(() =>
   calculateInvestmentContributionScenario({
     monthlyContribution: simulation.value.simulatedSavingsCapacity,
     currentMonthlyContribution: simulation.value.currentSavingsCapacity,
-    annualReturnPercent: activeScenario.value.investmentMix.stockMarket?.annualReturnPercent ?? 7,
     startingValue: startingPosition.value.investmentTotal,
   }),
 )

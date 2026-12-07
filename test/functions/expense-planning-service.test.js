@@ -3,6 +3,7 @@ import { mutateFinancialModel, financialModelMutationInput } from '../../functio
 import { financialYearExpenseNecessityValue, financialYearFlowValue, financialYearMonthValue } from '../../functions/shared/positions/annual-projection.js'
 import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
 import { expensePlanningAnnualAmount, expensePlanningPreviewState, isEmptyUnclassified } from '../../functions/shared/expenses/planning.js'
+import { contractViolations } from '../../functions/shared/expenses/contract.js'
 import { buildAnnualExpenseSchedule, buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
 
 const ownership = { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] }
@@ -473,6 +474,53 @@ describe('expense planning transaction', () => {
     expect(db.expenses()[0].estimate.amount).toBe(0)
     expect(db.getTracking()).toEqual(tracking)
     await expect(mutateFinancialModel(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses', operation: 'delete', itemId: 'original' })).rejects.toThrow('history')
+  })
+
+  describe('Unclassified contract', () => {
+    const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
+    const violations = (db) => contractViolations(db.expenses().map(({ id, ...data }) => ({ id, data })))
+
+    it('keeps the level of category and subcategory Unclassified through breakdowns', async () => {
+      const category = fixture([item('original', 168)])
+      await category.breakdown([known(25)])
+      expect(category.expenses().find(({ id }) => id === 'original')).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'category', subcategoryId: 'food_unclassified' })
+      for (const expense of category.expenses().filter(({ id }) => id !== 'original')) {
+        expect(expense).not.toHaveProperty('unclassifiedLevel')
+        expect(expense).not.toHaveProperty('isUnclassified')
+      }
+      expect(violations(category)).toEqual([])
+
+      const sub = fixture([item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General', ...yearly(1000) })])
+      await sub.configure(
+        [...sub.expenses(), { ...known(0, { itemName: 'Delivery', ...yearly(400) }), clientId: 'delivery' }],
+        { subcategoryBreakdowns: [{ sourceId: 'general', clientIds: ['delivery'] }] },
+      )
+      expect(sub.expenses().find(({ id }) => id === 'general')).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'subcategory' })
+      expect(violations(sub)).toEqual([])
+    })
+
+    it('keeps the level when a subcategory Unclassified is archived and restored', async () => {
+      const db = fixture([
+        item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) }),
+      ])
+      await db.mutate('archiveExpense', null, 'general')
+      await db.mutate('restoreExpense', null, 'general')
+      expect(db.expenses()[0]).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'subcategory' })
+      expect(violations(db)).toEqual([])
+    })
+
+    it('rejects non-canonical Unclassified documents instead of defaulting them', async () => {
+      const levelless = fixture([item('original', 100, { entryMode: 'detailed', isUnclassified: true })])
+      await expect(levelless.configure(levelless.expenses())).rejects.toThrow('Unclassified without level')
+
+      const base = fixture([item('original', 100, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General' })])
+      const edit = (changes) => base.configure(base.expenses().map((expense) => ({ ...expense, ...changes })))
+      await expect(edit({ unclassifiedLevel: 'category' })).rejects.toThrow('unclassifiedLevel without isUnclassified')
+      await expect(edit({ isUnclassified: true, unclassifiedLevel: 'category' })).rejects.toThrow('category Unclassified outside')
+      await expect(edit({ isUnclassified: true, unclassifiedLevel: 'other' })).rejects.toThrow('Unclassified without level')
+      await expect(edit({ isUnclassified: true, unclassifiedLevel: 'subcategory', subcategoryId: 'food_unclassified' })).rejects.toThrow('subcategory Unclassified inside')
+      expect(base.commits).toHaveLength(0)
+    })
   })
 
   it.each(['archiveExpense', 'restoreExpense', 'breakdownExpense'])('rejects linked mortgages for %s', async (operation) => {

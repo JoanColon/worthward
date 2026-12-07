@@ -106,18 +106,17 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
       ) {
         throw new Error('A valid annual appreciation rate is required')
       }
-      if (detail.realEstate.schemaVersion === 2) {
-        const purchasePrice = normalizeNonNegativeMoneyOrNull(detail.realEstate.purchasePrice)
-        const purchaseDate = String(detail.realEstate.purchaseDate || '').trim()
-        if (purchasePrice === null) throw new Error('A valid purchase price is required')
-        detail.realEstate = {
-          schemaVersion: 2,
-          purchasePrice,
-          purchaseDate,
-          annualAppreciationRate,
-        }
-      } else {
-        detail.realEstate = { schemaVersion: 1, annualAppreciationRate }
+      if (detail.realEstate.schemaVersion !== 2) {
+        throw new Error('Unsupported real estate model version')
+      }
+      const purchasePrice = normalizeNonNegativeMoneyOrNull(detail.realEstate.purchasePrice)
+      const purchaseDate = String(detail.realEstate.purchaseDate || '').trim()
+      if (purchasePrice === null) throw new Error('A valid purchase price is required')
+      detail.realEstate = {
+        schemaVersion: 2,
+        purchasePrice,
+        purchaseDate,
+        annualAppreciationRate,
       }
     }
     if (detail.cash != null) {

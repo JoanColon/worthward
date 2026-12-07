@@ -21,7 +21,6 @@ import { useI18n } from 'vue-i18n'
 const props = defineProps({
   totalCount: { type: Number, required: true },
   achievedCount: { type: Number, required: true },
-  inProgressCount: { type: Number, required: true },
 })
 
 const { t } = useI18n()

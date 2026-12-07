@@ -24,7 +24,7 @@ export async function hideNativeSplashWhenReady() {
   return hideNativeSplash()
 }
 
-export function hideNativeSplash() {
+function hideNativeSplash() {
   if (!Capacitor.isNativePlatform() || splashHidden) return Promise.resolve()
   if (hidePromise) return hidePromise
 

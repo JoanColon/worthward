@@ -270,9 +270,7 @@ export function projectStrategyAssetPath({
     for (const [type, balance] of Object.entries(balances)) {
       const defaultReturn =
         investmentTypeDefinitions.find((definition) => definition.id === type)?.returnPercent || 0
-      const annualReturn = Number(
-        investmentReturns[type] ?? investmentMix[type]?.annualReturnPercent ?? defaultReturn,
-      )
+      const annualReturn = Number(investmentReturns[type] ?? defaultReturn)
       const monthlyReturn = effectiveMonthlyRateFromAnnualPercent(annualReturn)
       balances[type] = balance * (1 + monthlyReturn)
       investmentContributionBalances[type] *= 1 + monthlyReturn
@@ -378,21 +376,15 @@ function projectionPoint(
  * Calculates modeled property-value change at a projection month.
  */
 function projectedRealEstateChange(asset, month, asOfDate) {
-  const currentValue = Math.max(0, Number(asset?.currentValue) || 0)
   const model = asset?.model || {}
   if (!month) return { value: 0, warning: null }
   try {
-    const projectedValue =
-      model.schemaVersion === 2 ?
-        calculateAnniversaryRealEstateValuation(
-            model,
-            addCalendarMonthsClamped(dateString(asOfDate), month),
-          ) :
-        currentValue * Math.pow(1 + (Number(model.annualAppreciationRate) || 0) / 100, month / 12)
-    const modeledCurrentValue =
-      model.schemaVersion === 2 ?
-        calculateAnniversaryRealEstateValuation(model, dateString(asOfDate)) :
-        currentValue
+    if (model.schemaVersion !== 2) throw new RangeError('Unsupported real estate model version')
+    const projectedValue = calculateAnniversaryRealEstateValuation(
+      model,
+      addCalendarMonthsClamped(dateString(asOfDate), month),
+    )
+    const modeledCurrentValue = calculateAnniversaryRealEstateValuation(model, dateString(asOfDate))
     return { value: projectedValue - modeledCurrentValue, warning: null }
   } catch (error) {
     return {
@@ -577,7 +569,7 @@ function distributeInvestmentContribution(balances, mix, amount) {
   const entries = Object.entries(mix).filter(([, value]) => Number(value?.allocation) > 0)
   const targetEntries = entries.length ?
     entries :
-    [['stockMarket', { allocation: 100, annualReturnPercent: 7 }]]
+    [['stockMarket', { allocation: 100 }]]
   for (const [type, value] of targetEntries) {
     balances[type] = (balances[type] || 0) + (amount * Number(value.allocation)) / 100
   }

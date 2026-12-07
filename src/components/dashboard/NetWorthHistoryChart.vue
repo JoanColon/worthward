@@ -25,17 +25,13 @@ import { LineChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { assetCategories } from '@/config/asset-categories'
-import { CHART_COLORS, CHART_SERIES_COLORS } from '@/config/chart-theme'
-import { liabilityCategories } from '@/config/liability-categories'
+import { CHART_COLORS } from '@/config/chart-theme'
 import { formatCurrency } from '@/utils/formatters'
 
 use([LineChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
 const props = defineProps({
   points: { type: Array, required: true },
-  breakdownPoints: { type: Array, default: () => [] },
-  mode: { type: String, default: 'netWorth' },
   loading: { type: Boolean, default: false },
   error: { type: Boolean, default: false },
 })
@@ -43,15 +39,8 @@ const props = defineProps({
 const { t, locale } = useI18n()
 const chartElement = ref(null)
 const periods = computed(() => props.points.map((point) => point.period))
-const categorySeries = computed(() => [
-  ...activeCategorySeries(assetCategories, 'assets', ASSET_COLORS),
-  ...activeCategorySeries(liabilityCategories, 'liabilities', LIABILITY_COLORS),
-])
 let chart = null
 let resizeObserver = null
-
-const ASSET_COLORS = CHART_SERIES_COLORS.assets
-const LIABILITY_COLORS = CHART_SERIES_COLORS.liabilities
 
 onMounted(() => {
   chart = init(chartElement.value)
@@ -69,7 +58,7 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  () => [props.points, props.breakdownPoints, props.mode, locale.value],
+  () => [props.points, locale.value],
   () => nextTick(renderChart),
   { deep: true },
 )
@@ -90,34 +79,16 @@ function renderChart() {
         enabled: true,
         decal: { show: false },
         label: {
-          description: t(
-            props.mode === 'breakdown'
-              ? 'progress.chartBreakdownAria'
-              : 'dashboard.financialPosition.chartAria',
-          ),
+          description: t('dashboard.financialPosition.chartAria'),
         },
       },
-      color: categorySeries.value.map(({ color }) => color),
       grid: {
-        top: props.mode === 'breakdown' ? 64 : compact ? 8 : 20,
+        top: compact ? 8 : 20,
         right: compact ? 4 : 12,
         bottom: compact ? 28 : 38,
         left: compact ? 44 : 66,
       },
-      legend:
-        props.mode === 'breakdown'
-          ? {
-              show: true,
-              type: 'scroll',
-              top: 4,
-              left: 8,
-              right: 8,
-              itemWidth: 18,
-              itemHeight: 8,
-              textStyle: { color: CHART_COLORS.copy, fontSize: 11 },
-              pageTextStyle: { color: CHART_COLORS.copy },
-            }
-          : { show: false },
+      legend: { show: false },
       tooltip: {
         trigger: 'axis',
         backgroundColor: CHART_COLORS.ink,
@@ -144,7 +115,7 @@ function renderChart() {
       },
       yAxis: {
         type: 'value',
-        scale: props.mode !== 'breakdown',
+        scale: true,
         splitNumber: 4,
         axisLabel: {
           color: CHART_COLORS.copy,
@@ -154,7 +125,7 @@ function renderChart() {
         },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
-      series: props.mode === 'breakdown' ? breakdownChartSeries() : netWorthChartSeries(),
+      series: netWorthChartSeries(),
     },
     true,
   )
@@ -176,47 +147,17 @@ function netWorthChartSeries() {
   ]
 }
 
-function breakdownChartSeries() {
-  return categorySeries.value.map(({ categoryId, color, name, section }) => ({
-    name,
-    type: 'line',
-    data: props.breakdownPoints.map((point) => point[section]?.[categoryId] || 0),
-    smooth: 0.2,
-    symbol: 'circle',
-    symbolSize: 5,
-    showSymbol: props.breakdownPoints.length < 18,
-    lineStyle: { width: 2, color },
-    itemStyle: { color, borderColor: CHART_COLORS.inverse, borderWidth: 1 },
-    emphasis: { focus: 'series', lineStyle: { width: 3 } },
-  }))
-}
-
-function activeCategorySeries(categories, section, colors) {
-  return categories
-    .filter(({ id }) =>
-      props.breakdownPoints.some((point) => Number(point[section]?.[id] || 0) !== 0),
-    )
-    .map((category, index) => ({
-      categoryId: category.id,
-      color: colors[index % colors.length],
-      name: t(category.nameKey),
-      section,
-    }))
-}
-
 function formatTooltip(points) {
   const values = Array.isArray(points) ? points : [points]
-  const lines = values
-    .filter((point) => Number(point.data) !== 0 || props.mode !== 'breakdown')
-    .map(
-      (point) =>
-        `${point.marker}<span style="display:inline-block;min-width:8rem">${point.seriesName}</span> <strong>${formatCurrency(point.data)}</strong>`,
-    )
+  const lines = values.map(
+    (point) =>
+      `${point.marker}<span style="display:inline-block;min-width:8rem">${point.seriesName}</span> <strong>${formatCurrency(point.data)}</strong>`,
+  )
   return `<strong>${formatPeriod(values[0]?.axisValue)}</strong><br/>${lines.join('<br/>')}`
 }
 
 function axisLabel(period, index, compact = false) {
-  if (compact && props.mode !== 'breakdown' && periods.value.length > 4) {
+  if (compact && periods.value.length > 4) {
     const lastIndex = periods.value.length - 1
     const visibleIndexes = [
       0,

@@ -9,7 +9,7 @@
       </p>
     </header>
 
-    <q-banner v-if="demoError" rounded class="demo-error" role="alert">
+    <q-banner v-if="DEMO_ACCESS_ENABLED && demoError" rounded class="demo-error" role="alert">
       <template #avatar><q-icon name="cloud_off" color="negative" /></template>
       <div>{{ t('welcome.demo.error') }}</div>
       <template #action>
@@ -17,8 +17,11 @@
       </template>
     </q-banner>
 
-    <section class="entry-grid" :aria-label="t('welcome.optionsLabel')">
-      <AppCard class="entry-card entry-card--demo" tone="positive">
+    <section
+      :class="['entry-grid', { 'entry-grid--single': !DEMO_ACCESS_ENABLED }]"
+      :aria-label="t('welcome.optionsLabel')"
+    >
+      <AppCard v-if="DEMO_ACCESS_ENABLED" class="entry-card entry-card--demo" tone="positive">
         <div class="financial-preview" aria-hidden="true">
           <div class="preview-heading">
             <div>
@@ -140,7 +143,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppCard from '@/components/ui/AppCard.vue'
-import { DEMO_WORKSPACE_ID } from '@/domain/access/demo-workspace'
+import { DEMO_ACCESS_ENABLED, DEMO_WORKSPACE_ID } from '@/domain/access/demo-workspace'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 const { t } = useI18n()
@@ -233,6 +236,11 @@ async function exploreDemo() {
   grid-template-columns: 1.06fr 0.94fr;
   gap: var(--space-5);
   align-items: stretch;
+}
+
+.entry-grid--single {
+  grid-template-columns: minmax(0, 40rem);
+  justify-content: center;
 }
 
 .entry-card {

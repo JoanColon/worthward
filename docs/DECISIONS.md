@@ -166,10 +166,14 @@ no sustituyen este registro.
   sin flag y es el único ítem activo de la categoría; un residual de categoría es `detailed` en esa
   subcategoría con `isUnclassified` y `unclassifiedLevel: category`; un residual de subcategoría
   conserva su subcategoría con `unclassifiedLevel: subcategory`. Las comprobaciones viven en
-  `functions/shared/expenses/contract.js` y las usan el validador de fixtures y
-  `normalize-expense-model.mjs`, que lleva datos heredados (sin `entryMode`, `*_other`,
-  `isRemainingEstimate`) a este contrato sin cambiar valores financieros. La aplicación no lee el
-  formato anterior; véase [`operations/DEVELOPMENT.md`](operations/DEVELOPMENT.md).
+  `functions/shared/expenses/contract.js` y las usan el validador de fixtures y la escritura en
+  Functions. La normalización de datos heredados (`entryMode` ausente, `*_other`,
+  `isRemainingEstimate`) se completó y sus scripts se retiraron; los validadores siguen rechazando
+  esos formatos. La aplicación no lee el formato anterior.
+- **Un único contrato:** `unclassifiedStructureViolation` en `contract.js` es la única regla
+  estructural; `canonicalExpense` (Functions) la aplica al escribir y el normalizador de
+  `expenses.service.js` conserva `unclassifiedLevel`. No existe ningún fallback de nivel ni
+  limpieza de `estimateStatus`: un Unclassified sin nivel se rechaza.
 - **Breakdown:** el ítem simple conserva su ID y pasa a Unclassified; las nuevas subcategorías no
   se activan automáticamente. Los registros no se redistribuyen.
 
@@ -222,6 +226,38 @@ no sustituyen este registro.
 - **Consecuencia:** sin migración ni compatibilidad: no existen documentos de Tracker previos que
   preservar. `refreshFinancialYearTrackingMonth` se elimina por no tener consumidores. La edición
   directa de Assets, Liabilities, Income o gasto planificado histórico pertenece a Progress.
+
+### Contratos persistidos — Retirada de retrocompatibilidades
+
+- **Estado:** implementado tras la auditoría de datos de producción (2026-12-07).
+- **Real Estate:** `schemaVersion: 2` es el único contrato; v1 se eliminó (sin documentos ni
+  productores).
+- **Strategy:** `investmentMix` solo distribuye capital; `investmentReturns` es la única fuente de
+  rentabilidades de Your Strategy y prevalece ante cualquier valor antiguo. What If es independiente:
+  usa los defaults centrales (rentabilidades de `investmentTypeDefinitions`, inflación, Cash de los
+  modelos reales y la deuda modelada de mayor interés) y no lee ningún ajuste de Strategy. Las
+  rentabilidades configuradas por el usuario no se modifican. Las nuevas escrituras no incluyen rentabilidades en `investmentMix`.
+- **Achievements:** `status` explícito obligatorio; la ausencia no equivale a conseguido.
+- **`valueSource`:** ausente en un modelo controlador equivale a `model` (valor por defecto de
+  creación); valores desconocidos se rechazan. El fallback de lectura para la hipoteca del demo
+  antiguo se retirará con su borrado.
+- **Scripts de transición** (`normalize-expense-model`, `reset-expense-tracker`) retirados; se
+  conservan `cleanup-users-workspaces` y `seed-demo`.
+- **Se mantienen:** `financialYears` históricos v1 y su `source` por subcategoría (periodos
+  cerrados), `necessity: null` en gastos no editados y los validadores que rechazan contratos
+  obsoletos. Condicionados al borrado de producción de la instancia demo antigua: el fallback
+  `legacyMix` y `valueSource` ausente; véase
+  [`plans/active/post-refactor-cleanup.md`](plans/active/post-refactor-cleanup.md).
+
+### Demo — Retirada de la instancia, conservación de la infraestructura
+
+- **Estado:** acceso desactivado; borrado de producción pendiente de autorización.
+- **Decisión:** se retira la instancia actual de `worthward_demo`, no el concepto. No se mantienen
+  retrocompatibilidades para el demo antiguo ni se parchean fixtures: el seeder solo acepta
+  fixtures canónicos. La infraestructura (ID reservado, guards, Rules, Functions, seeder,
+  validadores, onboarding y traducciones) se conserva.
+- **Consecuencia:** `DEMO_ACCESS_ENABLED` (en `src/domain/access/demo-workspace.js`) es el único
+  interruptor de la oferta del demo; véase [`operations/DEMO.md`](operations/DEMO.md).
 
 ## Decisiones pendientes
 

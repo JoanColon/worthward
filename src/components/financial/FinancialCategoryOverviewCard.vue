@@ -6,7 +6,6 @@
     :label="label"
     :formatted-total="formattedTotal"
     :supporting-text="supportingText"
-    :badge-label="badgeLabel"
     :metrics="metrics"
     :accent-color="accentColor"
   >
@@ -43,7 +42,6 @@ defineProps({
   supportingText: { type: String, default: '' },
   // Optional secondary KPIs: { label, value, tone? } (tone is a typography class).
   metrics: { type: Array, default: () => [] },
-  badgeLabel: { type: String, default: '' },
   chartTitle: { type: String, required: true },
   emptyLabel: { type: String, required: true },
   entries: { type: Array, default: () => [] },

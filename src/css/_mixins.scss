@@ -82,34 +82,6 @@
   cursor: pointer;
 }
 
-@mixin interactive-button-surface($radius: var(--radius-button)) {
-  @include button-reset;
-  border: 1px solid var(--color-line);
-  border-radius: $radius;
-  background: var(--color-surface);
-  transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 150ms ease;
-
-  &:focus-visible {
-    outline: 3px solid var(--color-primary-focus);
-    outline-offset: 2px;
-  }
-}
-
-@mixin segmented-button {
-  @include button-reset;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--button-height-sm);
-  border-radius: 999px;
-  font-weight: var(--button-font-weight);
-  text-align: center;
-}
-
 @mixin financial-page {
   width: 100%;
   min-width: 0;

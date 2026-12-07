@@ -39,7 +39,7 @@ Terminal 1:
 npm run emulators:start
 ```
 
-Terminal 2, opcionalmente carga el demo:
+Terminal 2, opcionalmente carga un fixture canónico de demo (véase `operations/DEMO.md`):
 
 ```bash
 npm run emulators:seed-demo -- --input /ruta/al/fixture.json
@@ -79,27 +79,6 @@ npm run android:sync
 Confirma `java -version` antes de Gradle. No modifiques archivos generados en `android/build`,
 `app/build`, `src-capacitor/www` o caches para resolver una tarea de código fuente.
 
-## Reset puntual de Expenses Tracker (solo desarrollo)
-
-`functions/scripts/reset-expense-tracker.mjs` elimina los datos de Tracker (`expenseTracking/*`,
-`modelConfig/expenseTracking`, subcolecciones huérfanas) y restablece los valores derivados de
-Tracker en `financialYears` mediante `applyTrackingMonth` con un mes vacío; no reimplementa
-fórmulas ni toca Planning, posiciones ni otros módulos.
-
-```bash
-npm --prefix functions run reset:expense-tracker -- --project PROJECT_ID            # dry-run
-WORTHWARD_TRACKER_RESET_CONFIRM=PROJECT_ID npm --prefix functions run \
-  reset:expense-tracker -- --project PROJECT_ID --apply [--workspace ID] [--allow-closed-periods]
-npm --prefix functions run reset:expense-tracker -- --project PROJECT_ID --restore FILE --apply
-```
-
-Es idempotente. Escribe un backup por workspace en `~/worthward-backups/` (fuera del repo) antes
-de modificar y verifica después que no quedan datos de Tracker, que Planning y los totales
-estimados no cambiaron y que `effective == estimated`. Los meses anteriores al corriente solo se
-modifican con `--allow-closed-periods`. Reporta, sin modificarlas, las referencias antiguas de
-Planning (`isRemainingEstimate`, `remainingEstimateLevel`, `${categoryId}_other`); para corregirlas
-véase «Normalización del modelo de Expenses».
-
 ## Limpieza puntual de usuarios y workspaces
 
 `functions/scripts/cleanup-users-workspaces.mjs` conserva una lista explícita de usuarios
@@ -118,30 +97,3 @@ Escribe un backup en `~/worthward-backups/user-cleanup/` antes de borrar y se re
 `--restore FILE --apply`. Authentication no es restaurable. Se niega a ejecutar si un workspace
 conservado perdería a su propietario, y verifica después un plan vacío y datos conservados
 idénticos. No cancela suscripciones de Google Play fuera de Firestore.
-
-## Normalización del modelo de Expenses (datos heredados)
-
-`functions/scripts/normalize-expense-model.mjs` lleva los documentos persistidos de Planning al
-contrato actual sin cambiar importes, calendarios, ownership, necessity ni `itemId`:
-
-- `entryMode` ausente pasa a `detailed`;
-- `${categoryId}_other` pasa a `${categoryId}_unclassified` en `modelExpenses`, en los snapshots de
-  `financialYears` (solo la clave de subcategoría; el subárbol se mueve íntegro) y en
-  `modelConfig/expenseTracking`;
-- un residual detallado recibe `isUnclassified: true` y `unclassifiedLevel`, y
-  `isRemainingEstimate`/`remainingEstimateLevel` se eliminan.
-
-```bash
-npm --prefix functions run normalize:expense-model -- --project PROJECT_ID --workspace ID            # dry-run
-WORTHWARD_NORMALIZE_CONFIRM=PROJECT_ID npm --prefix functions run normalize:expense-model -- \
-  --project PROJECT_ID --workspace ID --apply [--allow-closed-periods]
-npm --prefix functions run normalize:expense-model -- --project PROJECT_ID --restore FILE --apply
-```
-
-Es idempotente y el dry-run es el modo por defecto. `--apply` exige `--workspace`, escribe un backup
-en `~/worthward-backups/expense-model-normalization/` y comprueba después que los valores de los
-snapshots no cambiaron, que no quedan identificadores antiguos y que Planning cumple el contrato
-(`contractViolations`: un total simple es el único item activo; un residual detallado está
-marcado; ningún gasto conocido vive en Unclassified). Los ids antiguos en
-meses anteriores al corriente solo se renombran con `--allow-closed-periods`. Un item ambiguo o con
-`entryMode` no soportado se informa como bloqueo y no se modifica.

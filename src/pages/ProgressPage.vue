@@ -34,7 +34,7 @@
         </div>
       </div>
 
-      <AchievementsPage v-if="activeTab === 'achievements'" embedded class="achievements-view" />
+      <AchievementsPanel v-if="activeTab === 'achievements'" class="achievements-view" />
 
       <template v-else>
         <div v-if="loading && !financialYear" class="state">
@@ -265,7 +265,7 @@ import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import AchievementsPage from './AchievementsPage.vue'
+import AchievementsPanel from '@/components/milestones/AchievementsPanel.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()

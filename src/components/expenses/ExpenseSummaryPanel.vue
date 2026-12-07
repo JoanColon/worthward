@@ -202,11 +202,7 @@ import {
 } from '../../../functions/shared/expenses/review.js'
 
 const props = defineProps({
-  financialMonth: { type: Object, default: null },
-  trackingMonth: { type: Object, default: null },
-  modelItems: { type: Array, required: true },
   config: { type: Object, required: true },
-  enabledSubcategories: { type: Array, required: true },
   memberId: { type: String, default: 'all' },
   members: { type: Array, required: true },
   saving: Boolean,

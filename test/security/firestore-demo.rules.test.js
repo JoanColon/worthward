@@ -314,15 +314,43 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
   test('owns tracking preferences on the server and preserves concurrent independent activations', async () => {
     const workspaceRef = adminFirestore.collection('workspaces').doc('ordinary')
     const year = currentYear()
+    const ownership = { mode: 'single', shares: [{ memberId: 'member', percentage: 100 }] }
+    // Tracker only switches preferences: the eligible Planning expenses must already exist.
+    const planned = [
+      ['groceries-item', 'food', 'groceries'],
+      ['fuel-item', 'transportation', 'fuel_charging'],
+    ].map(([id, categoryId, subcategoryId]) => ({
+      id,
+      categoryId,
+      subcategoryId,
+      itemName: subcategoryId,
+      notes: '',
+      estimate: { amount: 120, frequency: 'monthly' },
+      monthlyAmounts: buildMonthlyExpenseSchedule({ amount: 120, frequency: 'monthly' }),
+      ownership,
+      variability: 'variable',
+      recurrence: 'recurring',
+      necessity: 'essential',
+      entryMode: 'detailed',
+      liabilityId: null,
+    }))
+    const config = {
+      schemaVersion: 1,
+      setupCompleted: true,
+      categories: { food: { enabled: true }, transportation: { enabled: true } },
+    }
     await Promise.all([
-      workspaceRef
-        .collection('modelConfig')
-        .doc('expenses')
-        .set({ schemaVersion: 1, setupCompleted: true, categories: {} }),
+      workspaceRef.collection('modelConfig').doc('expenses').set(config),
       workspaceRef
         .collection('financialYears')
         .doc(String(year))
-        .set(updateFinancialYearProjection({}, { year, sections: ['expenses'] })),
+        .set(
+          updateFinancialYearProjection(
+            {},
+            { year, config: { expenses: config }, expenses: planned, sections: ['expenses'] },
+          ),
+        ),
+      ...planned.map((item) => workspaceRef.collection('modelExpenses').doc(item.id).set(item)),
     ])
     const member = environment.authenticatedContext('member').firestore()
     await assertFails(
@@ -333,16 +361,6 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         updatedBy: 'member',
       }),
     )
-    const ownership = { mode: 'single', shares: [{ memberId: 'member', percentage: 100 }] }
-    const item = {
-      estimate: { amount: 0, frequency: 'monthly' },
-      monthlyAmounts: buildMonthlyExpenseSchedule({ amount: 0, frequency: 'monthly' }),
-      ownership,
-      notes: '',
-      variability: 'variable',
-      recurrence: 'recurring',
-      necessity: 'essential',
-    }
     await Promise.all(
       ['groceries', 'fuel_charging', 'groceries'].map((subcategoryId) =>
         mutateFinancialModel(adminFirestore, {
@@ -350,7 +368,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
           userId: 'member',
           section: 'expenses',
           operation: 'configureExpenseTracking',
-          planning: { subcategoryId, enabled: true, item },
+          planning: { subcategoryId, enabled: true },
         }),
       ),
     )

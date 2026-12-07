@@ -202,7 +202,6 @@ import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 const props = defineProps({
   modelValue: Boolean,
   workspaceId: { type: String, required: true },
-  initialSubcategoryId: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'changed'])
 const { t } = useI18n()
@@ -283,11 +282,7 @@ async function load() {
       ),
     )
     if (expenses.error) throw expenses.error
-    expandedCategoryId.value =
-      categories.value.find(
-        (category) =>
-          !category.simpleId && category.rows.some(({ id }) => id === props.initialSubcategoryId),
-      )?.id || ''
+    expandedCategoryId.value = ''
   } catch {
     error.value = t('expenseTracker.errors.load')
   } finally {

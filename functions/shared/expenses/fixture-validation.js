@@ -1,10 +1,11 @@
+import { EXPENSE_ENTRY_MODES } from './calculations.js'
 import { expenseCategoryIds } from './categories.js'
 import { contractViolations } from './contract.js'
 import { reconcileExpenseItems } from './reconciliation.js'
 import { normalizeTrackingMonth } from './tracking.js'
 
 // Pre-Unclassified identifiers are rejected, never translated: fixtures are regenerated.
-export const isLegacyUnclassifiedSubcategoryId = (id) =>
+const isLegacyUnclassifiedSubcategoryId = (id) =>
   expenseCategoryIds.some((categoryId) => categoryId !== 'other' && id === `${categoryId}_other`)
 
 /** Validates canonical expense contracts before a demo fixture can be seeded. */
@@ -13,7 +14,7 @@ export function validateExpenseFixture(documents = {}) {
   for (const [path, value] of Object.entries(documents)) {
     if (/\/modelExpenses\/[^/]+$/.test(path)) {
       items.push({ id: path.split('/').pop(), data: value })
-      if (!['simple', 'detailed'].includes(value.entryMode)) {
+      if (!EXPENSE_ENTRY_MODES.includes(value.entryMode)) {
         throw new Error(`Non-canonical expense model: ${path}`)
       }
       if (['isRemainingEstimate', 'remainingEstimateLevel'].some((key) => Object.hasOwn(value, key)) ||

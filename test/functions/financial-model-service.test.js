@@ -68,6 +68,19 @@ describe('atomic financial model mutations', () => {
     for (const month of ['01', '07']) expect(year.months[month].income).toEqual(original.months[month].income)
     expect(financialYearMonthValue(year, '08', 'income')).toBe(3000)
   })
+  it('never persists the document ID as a field when updating an item', async () => {
+    const salary = (monthlyAmount) => ({
+      id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '',
+      calculation: { mode: 'annual_salary', annualAmount: monthlyAmount * 12, paymentsPerYear: 12 }, ownership,
+    })
+    const original = updateFinancialYearProjection({}, { year: 2026, config: { income: { categories: { employment: { enabled: true } } } }, income: [salary(2000)], sections: ['income'] })
+    const db = createFirestore({ section: 'income', collection: 'modelIncome', category: 'employment', items: [salary(2000)], financialYear: original })
+    await mutateFinancialModel(db.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'update', itemId: 'salary', item: salary(3000),
+    })
+    const written = db.writes.find(({ path }) => path.endsWith('/modelIncome/salary')).data
+    expect(written).not.toHaveProperty('id')
+  })
   it('forwards mortgage relationship metadata from the callable request', () => {
     expect(
       financialModelMutationInput(

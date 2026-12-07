@@ -20,7 +20,6 @@
   --color-success: #25866f;
   --color-success-dark: #1d6d59;
   --color-purple: #8271b8;
-  --color-purple-dark: #67549e;
   --color-danger: #bb6268;
   --color-danger-dark: #98464e;
   --color-warning: #c18a32;
@@ -33,20 +32,17 @@
   --color-chart-cash: #25866f;
   --color-chart-investments: #345f8d;
   --color-chart-lifestyle: #c18a32;
-  --color-danger-on-dark: #ffb8ba;
 
   // Financial roles remain distinct from UI validation states.
   --color-financial-assets: var(--color-success);
   --color-financial-liabilities: var(--color-danger);
   --color-financial-income: var(--color-success);
   --color-financial-expenses: var(--color-danger);
-  --color-financial-neutral: var(--color-primary);
 
   // Translucent states
   --color-primary-border: rgb(52 95 141 / 35%);
   --color-primary-focus: rgb(52 95 141 / 22%);
   --color-primary-glow: rgb(52 95 141 / 12%);
-  --color-ink-border: rgb(82 103 124 / 18%);
   --color-inverse: #ffffff;
   --color-inverse-muted: rgb(255 255 255 / 72%);
   --color-inverse-line: rgb(255 255 255 / 20%);
@@ -83,15 +79,11 @@
   --letter-spacing-hero-kpi: -0.0625rem;
   --font-size-kpi-value-secondary: clamp(1.5rem, calc(1.32rem + 0.75vw), 1.75rem);
   --font-size-kpi-supporting: clamp(0.8125rem, calc(0.78rem + 0.15vw), 0.95rem);
-  // Compatibility aliases while feature-specific KPI layouts migrate.
-  --font-size-kpi-label-compact: 0.875rem;
-  --font-size-kpi-supporting-compact: 0.8125rem;
   --font-size-row-title: clamp(0.9375rem, calc(0.9rem + 0.12vw), 1rem);
   --font-size-row-value: clamp(0.9375rem, calc(0.9rem + 0.18vw), 1.0625rem);
   --font-size-body: 0.9375rem;
   --font-size-caption: clamp(0.75rem, calc(0.72rem + 0.1vw), 0.8125rem);
   --font-size-table-header: clamp(0.75rem, calc(0.72rem + 0.12vw), 0.84rem);
-  --opacity-disabled: 0.5;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -154,7 +146,6 @@
   // Level 1 / level 2 cards: 16 px on mobile, 24 px from desktop widths.
   --financial-card-padding: var(--card-padding);
   --icon-size-card: clamp(2.375rem, 2.2rem + 0.6vw, 3rem);
-  --icon-size-kpi: clamp(2.7rem, 2.3rem + 1.3vw, 3.75rem);
   --icon-size-kpi-overview: 2.25rem;
   --touch-target-min: 2.75rem;
 }

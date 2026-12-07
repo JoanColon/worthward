@@ -7,7 +7,6 @@
   >
     <q-card class="app-confirm-dialog" :style="{ '--app-confirm-dialog-width': width }">
       <q-btn
-        v-if="showClose"
         v-close-popup
         flat
         round
@@ -76,7 +75,6 @@ defineProps({
   loading: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   persistent: { type: Boolean, default: false },
-  showClose: { type: Boolean, default: true },
   confirmFirst: { type: Boolean, default: false },
   confirmFlat: { type: Boolean, default: false },
   actionsAlign: {

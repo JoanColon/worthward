@@ -33,7 +33,7 @@ export function expenseReviewState({ financialMonth, trackingMonth, modelItems =
 }
 
 /** Select individual relevant items, not every item in a subcategory with a single observation. */
-export function expenseReviewRelevantItems(state) {
+function expenseReviewRelevantItems(state) {
   const relevant = new Set(state.relevantIds)
   return state.items.filter(({ id }) => relevant.has(id))
 }

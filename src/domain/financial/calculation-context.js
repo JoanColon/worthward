@@ -6,7 +6,7 @@ import { moneyForOwnershipScope } from '../../../functions/shared/core/ownership
 import { buildStrategyStartingPosition } from '../../../functions/shared/plan/strategy-simulation.js'
 import { calculateWeightedCashAnnualReturn } from '../../../functions/shared/assets/cash.js'
 
-export function extractPositionItems(
+function extractPositionItems(
   financialYear,
   month,
   section,
@@ -105,15 +105,7 @@ export function buildStrategyCalculationContext({
           currentValue: assetPositions.get(asset.id),
           model: {
             ...model,
-            ...(model.schemaVersion === 2
-              ? {
-                  purchasePrice: moneyForOwnershipScope(
-                    model.purchasePrice,
-                    asset.ownership,
-                    memberId,
-                  ),
-                }
-              : {}),
+            purchasePrice: moneyForOwnershipScope(model.purchasePrice, asset.ownership, memberId),
           },
         }
       })

@@ -2,6 +2,7 @@
  * Owns atomic mutations of editable financial-model documents. It validates canonical shapes and relationships, updates Firestore transactionally, and keeps the current financial-year projection consistent.
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore'
+import { unclassifiedStructureViolation } from '../../shared/expenses/contract.js'
 import { isExpenseTrackingEligible } from '../../shared/expenses/tracker-ux.js'
 import {
   classifiedExpense,
@@ -11,7 +12,12 @@ import {
   unclassifiedSubcategoryId,
 } from '../../shared/expenses/categories.js'
 import {
+  EXPENSE_ENTRY_MODES,
+  EXPENSE_FREQUENCIES,
   EXPENSE_NECESSITIES,
+  EXPENSE_RECURRENCES,
+  EXPENSE_START_MONTH_FREQUENCIES,
+  EXPENSE_VARIABILITIES,
   buildMonthlyExpenseSchedule,
 } from '../../shared/expenses/calculations.js'
 import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
@@ -302,6 +308,7 @@ async function mutateFinancialModel(
       assertLinkedMortgage(section, existingItems, updated, itemReference.id, relatedLiabilities)
       synchronizeExpenseCandidate(section, updated, relatedLiabilities)
       const itemData = withAuditFields({ ...previous, ...updated }, userId, false)
+      delete itemData.id
       nextItems = existingItems.map((candidate) =>
         candidate.id === itemReference.id ? { id: itemReference.id, ...itemData } : candidate,
       )
@@ -391,6 +398,7 @@ async function mutateFinancialModel(
       }
       updated = validatedCanonicalItem(section, updated)
       const itemData = withAuditFields(updated, userId, false)
+      delete itemData.id
       nextItems = existingItems.map((candidate) =>
         candidate.id === itemReference.id ? { id: itemReference.id, ...itemData } : candidate,
       )
@@ -570,12 +578,10 @@ function validatedCanonicalItem(section, item = {}) {
     }
     if (item.detail.realEstate != null) {
       assertCanonicalRealEstate(item.detail.realEstate, item)
-      if (item.detail.realEstate.schemaVersion === 2) {
-        item.valueSource = resolveModelValueSource({
-          hasModel: true,
-          valueSource: item.valueSource,
-        })
-      }
+      item.valueSource = resolveModelValueSource({
+        hasModel: true,
+        valueSource: item.valueSource,
+      })
     }
     if (item.detail.cash != null) assertCanonicalCash(item.detail.cash, item)
     item.valueSource = resolveModelValueSource({
@@ -720,7 +726,7 @@ function assertCanonicalMortgage(mortgage, currentBalance) {
 function assertCanonicalRealEstate(realEstate, asset) {
   const commonValid =
     isPlainObject(realEstate) &&
-    [1, 2].includes(realEstate.schemaVersion) &&
+    realEstate.schemaVersion === 2 &&
     asset.categoryId === 'real_estate' &&
     typeof realEstate.annualAppreciationRate === 'number' &&
     Number.isFinite(realEstate.annualAppreciationRate) &&
@@ -729,13 +735,11 @@ function assertCanonicalRealEstate(realEstate, asset) {
   if (!commonValid) {
     throw new Error('A canonical real estate model is required')
   }
-  if (realEstate.schemaVersion === 2) {
-    assertNonNegativeMoney(realEstate.purchasePrice, 'A valid purchase price is required')
-    if (!isCanonicalDate(realEstate.purchaseDate)) {
-      throw new Error('A valid purchase date is required')
-    }
-    calculateAnniversaryRealEstateValuation(realEstate, madridToday())
+  assertNonNegativeMoney(realEstate.purchasePrice, 'A valid purchase price is required')
+  if (!isCanonicalDate(realEstate.purchaseDate)) {
+    throw new Error('A valid purchase date is required')
   }
+  calculateAnniversaryRealEstateValuation(realEstate, madridToday())
 }
 
 /** Validates the optional prospective return model attached to a Cash asset. */
@@ -780,26 +784,25 @@ function canonicalExpense(item, category) {
   assertCanonicalTextField(item.notes, 'Canonical expense notes are required')
   assertNonNegativeMoney(item.estimate?.amount, 'A valid expense estimate is required')
   const frequency = item.estimate?.frequency
-  if (!['monthly', 'every_two_months', 'quarterly', 'yearly', 'irregular'].includes(frequency)) {
+  if (!EXPENSE_FREQUENCIES.includes(frequency)) {
     throw new Error('A valid expense estimate is required')
   }
-  const frequenciesWithStartMonth = ['every_two_months', 'quarterly', 'yearly']
   if (
     item.estimate?.startMonth != null &&
-    (!frequenciesWithStartMonth.includes(frequency) || !MONTHS.includes(item.estimate.startMonth))
+    (!EXPENSE_START_MONTH_FREQUENCIES.includes(frequency) || !MONTHS.includes(item.estimate.startMonth))
   ) {
     throw new Error('A valid expense payment month is required')
   }
-  if (!['fixed', 'variable'].includes(item.variability)) {
+  if (!EXPENSE_VARIABILITIES.includes(item.variability)) {
     throw new Error('Valid expense behavior is required')
   }
-  if (!['recurring', 'occasional'].includes(item.recurrence)) {
+  if (!EXPENSE_RECURRENCES.includes(item.recurrence)) {
     throw new Error('Valid expense behavior is required')
   }
-  if (item.necessity != null && !['essential', 'lifestyle'].includes(item.necessity)) {
+  if (item.necessity != null && !EXPENSE_NECESSITIES.includes(item.necessity)) {
     throw new Error('A valid expense necessity is required')
   }
-  if (!['simple', 'detailed'].includes(item.entryMode)) {
+  if (!EXPENSE_ENTRY_MODES.includes(item.entryMode)) {
     throw new Error('A valid expense entry mode is required')
   }
   if (item.archived != null && item.archived !== true) {
@@ -808,27 +811,13 @@ function canonicalExpense(item, category) {
   if (item.isUnclassified != null && item.isUnclassified !== true) {
     throw new Error('A valid unclassified state is required')
   }
-  if (
-    item.unclassifiedLevel != null &&
-    !['category', 'subcategory'].includes(item.unclassifiedLevel)
-  ) {
-    throw new Error('A valid unclassified level is required')
-  }
   if (item.archived === true) {
     if (item.estimate.amount !== 0 || Object.values(item.monthlyAmounts || {}).some(Number)) {
       throw new Error('An archived expense must have a zero estimate')
     }
   }
-  if (item.isUnclassified === true && item.entryMode !== 'detailed') {
-    throw new Error('Unclassified must be detailed')
-  }
-  let unclassifiedLevel = null
-  if (item.isUnclassified) {
-    unclassifiedLevel = item.unclassifiedLevel || 'category'
-  }
-  if (item.isUnclassified === true && unclassifiedLevel === 'category' && item.subcategoryId !== unclassifiedSubcategoryId(category)) {
-    throw new Error('Unclassified must belong to the category Unclassified subcategory')
-  }
+  const unclassifiedViolation = unclassifiedStructureViolation({ ...item, categoryId: category })
+  if (unclassifiedViolation) throw new Error(`Invalid Unclassified expense: ${unclassifiedViolation}`)
   if (item.liabilityId != null) {
     assertCanonicalText(item.liabilityId, 'A valid linked mortgage is required')
     if (item.subcategoryId !== 'mortgage_rent') {
@@ -837,9 +826,6 @@ function canonicalExpense(item, category) {
   }
   assertCanonicalMonthlyAmounts(item.monthlyAmounts)
   const normalized = { ...item, categoryId: category }
-  if (unclassifiedLevel) normalized.unclassifiedLevel = unclassifiedLevel
-  else delete normalized.unclassifiedLevel
-  delete normalized.estimateStatus
   return cleanItem(normalized)
 }
 
@@ -1658,10 +1644,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
 
       for (const { id, existing, expense } of draftEntries) {
         if (!existing) continue
-        let existingUnclassifiedLevel = null
-        if (existing.isUnclassified) {
-          existingUnclassifiedLevel = existing.unclassifiedLevel || 'category'
-        }
+        const existingUnclassifiedLevel = existing.isUnclassified ? existing.unclassifiedLevel : null
         if (
           expense.subcategoryId !== existing.subcategoryId &&
           id !== planning.categoryBreakdownSourceId
@@ -1728,10 +1711,11 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           // New items take their own classification or their subcategory default, never the source's.
           const validated = validatedCanonicalItem('expenses', { ...cleanItem(source), ...entry,
             categoryId: source.categoryId, entryMode: 'detailed', necessity: entry.necessity,
-            archived: undefined, isUnclassified: undefined, liabilityId: null,
+            archived: undefined, isUnclassified: undefined, unclassifiedLevel: undefined, liabilityId: null,
           })
           delete validated.archived
           delete validated.isUnclassified
+          delete validated.unclassifiedLevel
           const candidate = plannedExpense(validated)
           assertOwnershipMembers(candidate.ownership, workspace.memberIds)
           return candidate

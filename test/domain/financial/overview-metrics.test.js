@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateAssetOverviewMetrics,
-  calculateExpenseOverviewMetrics,
   calculateFinancialSharePercent,
   calculateIncomeOverviewMetrics,
   calculateLiabilityOverviewMetrics,
@@ -103,15 +102,6 @@ describe('financial overview metrics', () => {
       availablePercent: 80,
       reinvested: 200,
       reinvestedPercent: 20,
-    })
-  })
-
-  it('keeps unclassified expenses outside the explicit classifications', () => {
-    expect(calculateExpenseOverviewMetrics(financialYear)).toEqual({
-      essential: 300,
-      essentialPercent: 60,
-      lifestyle: 100,
-      lifestylePercent: 20,
     })
   })
 

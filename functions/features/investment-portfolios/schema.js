@@ -416,13 +416,4 @@ function isNonNegativeNumber(value) {
   return Number.isFinite(value) && value >= 0
 }
 
-export {
-  PORTFOLIO_SCHEMA,
-  normalizeInvestmentPortfolio,
-  normalizeDividends,
-  normalizeSummary,
-  normalizeHoldings,
-  parseCsv,
-  parseLocalizedNumber,
-  spreadsheetError,
-}
+export { PORTFOLIO_SCHEMA, normalizeInvestmentPortfolio, normalizeDividends, normalizeSummary, normalizeHoldings, parseCsv, parseLocalizedNumber }

@@ -65,7 +65,7 @@ export function financialYearValue(financialYear, section, memberId = 'all') {
 }
 
 /** Reads a position value for a specific month. */
-export function financialYearPositionValue(financialYear, month, section, memberId = 'all') {
+function financialYearPositionValue(financialYear, month, section, memberId = 'all') {
   if (!POSITION_SECTIONS.has(section) && section !== 'netWorth') return 0
   return financialYearMonthValue(financialYear, month, section, memberId)
 }
@@ -266,57 +266,6 @@ export function financialYearCategoryItemCount(financialYear, section, categoryI
   )
 }
 
-/** Reads an annual subcategory value. */
-export function financialYearSubcategoryValue(
-  financialYear,
-  section,
-  categoryId,
-  subcategoryId,
-  memberId = 'all',
-) {
-  if (POSITION_SECTIONS.has(section)) {
-    return financialYearMonthSubcategoryValue(
-      financialYear,
-      '12',
-      section,
-      categoryId,
-      subcategoryId,
-      memberId,
-    )
-  }
-  return moneyOrZero(
-    Object.values(financialYear?.months || {}).reduce((sum, month) => {
-      const item = month?.[section]?.categories?.[categoryId]?.subcategories?.[subcategoryId]
-      return sum + itemValue(item, section, memberId)
-    }, 0),
-  )
-}
-
-/** Resolves the effective value of a modeled or tracked expense item. */
-export function financialYearExpenseItemValue(item, modelValue) {
-  if (item?.source === 'tracked' || item?.source === 'combined') {
-    return moneyOrZero(item.effective)
-  }
-  return modelValue === undefined ? moneyOrZero(item?.effective) : moneyOrZero(modelValue)
-}
-
-/** Sums one modeled expense item across all projected months. */
-export function financialYearExpenseModelItemValue(
-  financialYear,
-  categoryId,
-  subcategoryId,
-  itemId,
-  memberId = 'all',
-) {
-  return moneyOrZero(
-    Object.values(financialYear?.months || {}).reduce((sum, month) => {
-      const item =
-        month?.expenses?.categories?.[categoryId]?.subcategories?.[subcategoryId]?.items?.[itemId]
-      return sum + itemValue(item, 'expenses', memberId)
-    }, 0),
-  )
-}
-
 /** Sums one modeled income item across all projected months. */
 export function financialYearIncomeModelItemValue(
   financialYear,
@@ -374,7 +323,7 @@ function categoryValue(category, section, memberId) {
 function itemValue(item, section, memberId) {
   if (!item) return 0
   if (memberId && memberId !== 'all') return moneyOrZero(item.memberValues?.[memberId])
-  return section === 'expenses' ? financialYearExpenseItemValue(item) : moneyOrZero(item.total)
+  return moneyOrZero(section === 'expenses' ? item.effective : item.total)
 }
 
 /**

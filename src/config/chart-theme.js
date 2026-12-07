@@ -32,7 +32,7 @@ export const EXPENSE_CATEGORY_COLORS = Object.freeze({
 
 // Level 1 category identities, keyed by persisted category ID. Assets and
 // Liabilities keep the colours previously assigned by catalogue position.
-export const ASSET_CATEGORY_COLORS = Object.freeze({
+const ASSET_CATEGORY_COLORS = Object.freeze({
   real_estate: '#25866f',
   investment: '#345f8d',
   cash: '#42968c',
@@ -41,7 +41,7 @@ export const ASSET_CATEGORY_COLORS = Object.freeze({
   other: '#64966b',
 })
 
-export const LIABILITY_CATEGORY_COLORS = Object.freeze({
+const LIABILITY_CATEGORY_COLORS = Object.freeze({
   mortgage: '#bb6268',
   car_loan: '#c18a32',
   student_loan: '#ad789f',
@@ -50,7 +50,7 @@ export const LIABILITY_CATEGORY_COLORS = Object.freeze({
   other_debt: '#93651f',
 })
 
-export const INCOME_CATEGORY_COLORS = Object.freeze({
+const INCOME_CATEGORY_COLORS = Object.freeze({
   employment: '#25866f',
   business: '#42968c',
   rental: '#345f8d',

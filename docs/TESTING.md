@@ -79,7 +79,11 @@ La matriz debe cubrir al menos:
 - intento de concederse entitlement desde cliente.
 
 Los tests unitarios de capacidades no reemplazan `test/security/firestore-demo.rules.test.js` cuando
-cambian Rules.
+cambian Rules. La suite completa (14 tests) pasa; el fixture del test de preferencias de Tracker
+precarga gastos elegibles en Planning, porque Tracker solo conmuta preferencias y nunca crea
+Planning. Si el puerto 8080 está ocupado por otro emulador, usa una configuración temporal con otro
+puerto en lugar de detenerlo. `test/functions/seed-demo.test.js` cubre el seeder con un fixture mínimo
+y `test/domain/access/demo-access-flag.test.js` el interruptor de acceso al demo.
 
 ## Validación visual
 

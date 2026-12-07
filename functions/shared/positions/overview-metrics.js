@@ -6,7 +6,6 @@ import { roundMoneyOrZero } from '../core/money.js'
 import { moneyForOwnershipScope } from '../core/ownership.js'
 import {
   financialYearAvailableIncomeValue,
-  financialYearExpenseNecessityValue,
   financialYearFlowValue,
   financialYearMonthCategoryValue,
   financialYearMonthValue,
@@ -86,18 +85,5 @@ export function calculateIncomeOverviewMetrics(financialYear, memberId = 'all') 
     availablePercent: calculateFinancialSharePercent(available, total),
     reinvested,
     reinvestedPercent: calculateFinancialSharePercent(reinvested, total),
-  }
-}
-
-/** Reads the two explicit expense classifications; unclassified spending stays outside both. */
-export function calculateExpenseOverviewMetrics(financialYear, memberId = 'all') {
-  const total = financialYearFlowValue(financialYear, 'expenses', memberId)
-  const essential = financialYearExpenseNecessityValue(financialYear, 'essential', memberId)
-  const lifestyle = financialYearExpenseNecessityValue(financialYear, 'lifestyle', memberId)
-  return {
-    essential,
-    essentialPercent: calculateFinancialSharePercent(essential, total),
-    lifestyle,
-    lifestylePercent: calculateFinancialSharePercent(lifestyle, total),
   }
 }

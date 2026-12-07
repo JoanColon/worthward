@@ -1,9 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   calculateInvestmentContributionScenario,
   calculateProjectionDelta,
   calculateSafetyCoverageScenario,
   calculateSavingsCapacityScenario,
+  defaultInflationAnnualPercent,
+  defaultInvestmentReturns,
+  defaultStrategyScenario,
+  investmentTypeDefinitions,
+  normalizeStrategyScenario,
   normalizeWhatIfConfig,
   normalizeStrategyForOptions,
   resolveCashAnnualReturnPercent,
@@ -111,7 +117,8 @@ describe('What If calculations', () => {
           id: 'custom',
           name: 'Custom',
           allocation: { cash: 10, invest: 70, debt: 20 },
-          investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 6 } },
+          investmentMix: { stockMarket: { allocation: 100 } },
+          investmentReturns: { stockMarket: 6 },
           selectedLiabilityId: 'mortgage-a',
         },
       ],
@@ -122,12 +129,182 @@ describe('What If calculations', () => {
       scenarios: [
         {
           allocation: { cash: 10, invest: 70, debt: 20 },
-          investmentMix: {
-            stockMarket: { allocation: 100, annualReturnPercent: 6 },
-          },
+          investmentMix: { stockMarket: { allocation: 100 } },
+          investmentReturns: { stockMarket: 6 },
           selectedLiabilityId: 'mortgage-a',
         },
       ],
+    })
+  })
+
+  describe('What If independence from Your Strategy returns', () => {
+    const input = {
+      monthlyContribution: 800,
+      currentMonthlyContribution: 500,
+      startingValue: 20_000,
+    }
+
+    it('keeps the central defaults and derives them from investmentTypeDefinitions', () => {
+      expect(defaultInvestmentReturns).toEqual({
+        stockMarket: 7,
+        realEstate: 5,
+        fixedIncome: 3,
+        crypto: 8,
+        businessEquity: 6,
+        other: 4,
+      })
+      expect(Object.keys(defaultInvestmentReturns)).toEqual(
+        investmentTypeDefinitions.map(({ id }) => id),
+      )
+    })
+
+    it('simulates with the default Stock Market return, whatever a strategy configures', () => {
+      const standard = calculateInvestmentContributionScenario(input)
+      expect(standard).toEqual(
+        calculateInvestmentContributionScenario({
+          ...input,
+          annualReturnPercent: defaultInvestmentReturns.stockMarket,
+        }),
+      )
+      const customized = normalizeStrategyScenario({
+        id: 'custom',
+        investmentReturns: { stockMarket: 9.5 },
+      })
+      expect(customized.investmentReturns.stockMarket).toBe(9.5)
+      expect(calculateInvestmentContributionScenario(input)).toEqual(standard)
+      expect(
+        calculateInvestmentContributionScenario({ ...input, annualReturnPercent: 9.5 }),
+      ).not.toEqual(standard)
+    })
+
+    it('starts new strategies from the defaults and keeps configured returns', () => {
+      expect(normalizeStrategyScenario({ id: 'new' }).investmentReturns).toEqual(
+        defaultInvestmentReturns,
+      )
+      const kept = normalizeStrategyScenario({
+        id: 'kept',
+        investmentReturns: { stockMarket: 9.5, crypto: 12 },
+      })
+      expect(kept.investmentReturns).toMatchObject({ stockMarket: 9.5, crypto: 12, realEstate: 5 })
+    })
+
+    it('uses the centralized inflation default without any strategy, and keeps it unchanged', () => {
+      expect(defaultInflationAnnualPercent).toBe(2)
+      expect(defaultStrategyScenario.inflationAnnualPercent).toBe(defaultInflationAnnualPercent)
+      expect(normalizeStrategyScenario({ id: 'new' }).inflationAnnualPercent).toBe(2)
+      expect(
+        normalizeStrategyScenario({ id: 'kept', inflationAnnualPercent: 3.5 })
+          .inflationAnnualPercent,
+      ).toBe(3.5)
+      const input = {
+        cash: 10_000,
+        currentMonthlyCost: 2_000,
+        simulatedMonthlyCost: 1_800,
+        currentMonthlySavings: 500,
+        simulatedMonthlySavings: 700,
+        cashAnnualReturnPercent: 1,
+      }
+      expect(calculateSafetyCoverageScenario(input)).toEqual(
+        calculateSafetyCoverageScenario({
+          ...input,
+          inflationAnnualPercent: defaultInflationAnnualPercent,
+        }),
+      )
+      expect(calculateSafetyCoverageScenario({ ...input, inflationAnnualPercent: 6 })).not.toEqual(
+        calculateSafetyCoverageScenario(input),
+      )
+    })
+
+    it('keeps What If computations free of Your Strategy settings in both pages', () => {
+      const block = (source, name) => {
+        const start = source.indexOf(`const ${name} = computed(`)
+        expect(start, name).toBeGreaterThan(-1)
+        const end = source.indexOf('\nconst ', start + 1)
+        return source.slice(start, end === -1 ? undefined : end)
+      }
+      const strategySettings =
+        /activeScenario|selectedLiabilityId|effectiveCashAnnualReturnPercent|selectedDebtModel|inflationAnnualPercent/
+      const whatIfPage = readFileSync('src/pages/WhatIfPage.vue', 'utf8')
+      expect(whatIfPage).not.toMatch(
+        /activeScenario|resolveCashAnnualReturnPercent|selectedLiabilityId/,
+      )
+      const plan = readFileSync('src/pages/PlanPage.vue', 'utf8')
+      for (const name of [
+        'safetyImpact',
+        'featuredInvestment',
+        'whatIfDebtModel',
+        'whatIfDebtPayoff',
+      ]) {
+        expect(block(plan, name)).not.toMatch(strategySettings)
+      }
+    })
+
+    it('does not let the What If and Plan pages read strategy returns for the standard simulation', () => {
+      for (const page of ['WhatIfPage', 'PlanPage']) {
+        const source = readFileSync(`src/pages/${page}.vue`, 'utf8')
+        expect(source).not.toMatch(/investmentReturns|investmentMix|annualReturnPercent:/)
+      }
+    })
+  })
+
+  describe('investmentMix and investmentReturns contract', () => {
+    const scenario = (extra) => ({
+      id: 's',
+      allocation: { cash: 0, invest: 100, debt: 0 },
+      investmentMix: { stockMarket: { allocation: 60 }, crypto: { allocation: 40 } },
+      ...extra,
+    })
+
+    it('never produces returns inside investmentMix', () => {
+      const fresh = normalizeStrategyScenario({ id: 'new' })
+      expect(fresh.investmentMix).toEqual({ stockMarket: { allocation: 100 } })
+      const normalized = normalizeStrategyScenario(
+        scenario({ investmentReturns: { stockMarket: 9, crypto: 12 } }),
+      )
+      expect(normalized.investmentMix).toEqual({
+        stockMarket: { allocation: 60 },
+        crypto: { allocation: 40 },
+      })
+    })
+
+    it('lets explicit investmentReturns prevail over a contradictory legacy mix value', () => {
+      const normalized = normalizeStrategyScenario(
+        scenario({
+          investmentMix: {
+            stockMarket: { allocation: 60, annualReturnPercent: 7 },
+            crypto: { allocation: 40, annualReturnPercent: 8 },
+          },
+          investmentReturns: { stockMarket: 9.5, crypto: 15 },
+        }),
+      )
+      expect(normalized.investmentReturns).toMatchObject({ stockMarket: 9.5, crypto: 15 })
+    })
+
+    it('keeps zero returns and falls back to the legacy value or default only when absent', () => {
+      const legacy = { stockMarket: { allocation: 100, annualReturnPercent: 6 } }
+      expect(
+        normalizeStrategyScenario(
+          scenario({ investmentMix: legacy, investmentReturns: { stockMarket: 0 } }),
+        ).investmentReturns.stockMarket,
+      ).toBe(0)
+      const fallback = normalizeStrategyScenario(
+        scenario({ investmentMix: legacy }),
+      ).investmentReturns
+      expect(fallback.stockMarket).toBe(6)
+      expect(fallback.crypto).toBe(8)
+    })
+
+    it('keeps the assumptions of each scenario independent', () => {
+      const config = normalizeWhatIfConfig({
+        activeScenarioId: 'a',
+        scenarios: [
+          scenario({ id: 'a', investmentReturns: { stockMarket: 4 } }),
+          scenario({ id: 'b', investmentReturns: { stockMarket: 11 } }),
+        ],
+      })
+      expect(
+        config.scenarios.map(({ investmentReturns }) => investmentReturns.stockMarket),
+      ).toEqual([4, 11])
     })
   })
 

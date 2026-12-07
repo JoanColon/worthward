@@ -162,7 +162,9 @@ workspace activo y demo de las operaciones transaccionales del modelo. No añade
 - triggers, schedules y mantenimiento automático lo omiten;
 - What If y Strategy se pueden explorar en memoria, sin persistencia.
 
-El procedimiento operativo está en [operations/DEMO.md](operations/DEMO.md).
+La oferta del demo en la UI depende de `DEMO_ACCESS_ENABLED`; desactivada, la instancia no se carga
+ni se ofrece, pero toda la protección anterior permanece. El procedimiento operativo y el estado de la
+instancia están en [operations/DEMO.md](operations/DEMO.md).
 
 ## Revisión de seguridad
 

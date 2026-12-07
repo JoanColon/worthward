@@ -57,11 +57,6 @@
   transition: background-color 150ms ease;
 }
 
-// Row with a visible action between the amount and the menu.
-.financial-list__row--action {
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-}
-
 .financial-list__row + .financial-list__row::before,
 .financial-list__add::before {
   position: absolute;

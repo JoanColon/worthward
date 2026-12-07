@@ -11,7 +11,7 @@ export function visualViewportMetrics(viewport, layoutHeight) {
   return { height, offsetTop, keyboardInset, keyboardOpen }
 }
 
-export function installMobileViewportTracking(windowObject = window, documentObject = document) {
+function installMobileViewportTracking(windowObject = window, documentObject = document) {
   const root = documentObject.documentElement
   const viewport = windowObject.visualViewport
   let focusTimer = null

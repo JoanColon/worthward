@@ -551,7 +551,7 @@ function itemsForSubcategory(subcategoryId) {
 }
 
 function isCategoryResidual(item) {
-  return item.isUnclassified && (item.unclassifiedLevel || 'category') === 'category'
+  return item.isUnclassified && item.unclassifiedLevel === 'category'
 }
 
 /** Items that belong to a subcategory row; category-level estimates are shown separately. */

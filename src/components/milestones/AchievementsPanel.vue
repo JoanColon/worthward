@@ -1,28 +1,7 @@
 <template>
-  <q-page class="achievements-page" :class="{ 'achievements-page--embedded': embedded }">
-    <main class="achievements-shell">
-      <AppPageHeader
-        v-if="!embedded"
-        :title="t('achievements.title')"
-        :subtitle="t('achievements.subtitle')"
-        :back-label="t('navigation.progress')"
-        :back-to="{ name: 'progress', params: { workspaceId } }"
-      >
-        <template #actions>
-          <MilestoneSummary
-            :total-count="visibleMilestones.length"
-            :achieved-count="achievedCount"
-            :in-progress-count="inProgressCount"
-          />
-        </template>
-      </AppPageHeader>
-
-      <MilestoneSummary
-        v-else
-        :total-count="visibleMilestones.length"
-        :achieved-count="achievedCount"
-        :in-progress-count="inProgressCount"
-      />
+  <q-page class="achievements-panel">
+    <main>
+      <MilestoneSummary :total-count="visibleMilestones.length" :achieved-count="achievedCount" />
 
       <q-banner v-if="!readOnly && !trackingActive && !loading" rounded class="setup-banner">
         <template #avatar>
@@ -303,7 +282,6 @@ import { storeToRefs } from 'pinia'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import MilestoneBadge from '@/components/milestones/MilestoneBadge.vue'
 import MilestoneSummary from '@/components/milestones/MilestoneSummary.vue'
 import { BRAND } from '@/config/brand'
@@ -317,10 +295,6 @@ import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-
-const props = defineProps({
-  embedded: { type: Boolean, default: false },
-})
 
 const achievementFamilies = ['netWorth', 'freedom', 'safety', 'debt']
   .map((familyId) => milestoneFamilies.find(({ id }) => id === familyId))
@@ -375,9 +349,8 @@ const selectedMilestone = ref(null)
 
 watch(
   workspaceId,
-  (id) => {
+  () => {
     activeFilter.value = 'all'
-    if (!props.embedded) milestonesStore.load(id)
   },
   { immediate: true },
 )
@@ -390,7 +363,6 @@ const visibleMilestones = computed(() =>
 const achievedCount = computed(
   () => visibleMilestones.value.filter((milestone) => milestoneIsUnlocked(milestone)).length,
 )
-const inProgressCount = computed(() => visibleMilestones.value.length - achievedCount.value)
 const filters = computed(() => [
   {
     id: 'all',
@@ -709,17 +681,6 @@ function slugify(value) {
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
 
-.achievements-page {
-  @include financial-page;
-}
-.achievements-page--embedded {
-  min-height: 0;
-  padding: 0;
-  background: transparent;
-}
-.achievements-page--embedded .achievements-shell {
-  max-width: none;
-}
 .family-header p,
 .achievement-list small,
 .state {
@@ -939,10 +900,6 @@ function slugify(value) {
 }
 
 /* Narrative milestone board */
-.achievements-shell {
-  @include financial-shell(analytical);
-}
-
 .milestone-filters {
   display: flex;
   gap: 0.55rem;
@@ -1144,10 +1101,6 @@ function slugify(value) {
   letter-spacing: -0.015em;
 }
 
-.milestone-title--mobile {
-  display: none;
-}
-
 .milestone-state {
   display: flex;
   align-items: center;
@@ -1344,17 +1297,6 @@ function slugify(value) {
     font-size: 0.85rem;
   }
 
-  .achievement-list article > .milestone-title--desktop {
-    display: none;
-  }
-
-  .achievement-list article > .milestone-title--mobile {
-    display: block;
-    max-width: 100%;
-    font-size: 0.6rem;
-    line-height: 1.05;
-  }
-
   .milestone-state {
     gap: 0;
     font-size: 0.65rem;
@@ -1403,14 +1345,15 @@ function slugify(value) {
   }
 }
 
-/* Achievements gallery */
-.achievements-page {
+/* Achievements gallery: the panel sits inside the Progress page, which owns the page padding. */
+.achievements-panel {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 70% 0%, rgb(228 248 240 / 55%), transparent 24rem), var(--color-page);
-}
-
-.achievements-shell {
-  max-width: 96rem;
 }
 
 .milestone-filters {
@@ -1760,7 +1703,7 @@ function slugify(value) {
 }
 
 @media (max-width: 760px) {
-  .achievements-page {
+  .achievements-panel {
     padding-inline: 0.65rem;
     background:
       radial-gradient(circle at 80% 0%, rgb(228 248 240 / 70%), transparent 16rem),

@@ -1,56 +1,45 @@
 @mixin category-colors {
   .tracking-category--housing {
     --tracking-color: #6475a0;
-    --tracking-soft: #eef0f6;
   }
 
   .tracking-category--transportation {
     --tracking-color: #518eb9;
-    --tracking-soft: #e9f1f6;
   }
 
   .tracking-category--food {
     --tracking-color: #c18a32;
-    --tracking-soft: #f8f0e1;
   }
 
   .tracking-category--utilities {
     --tracking-color: #647d8e;
-    --tracking-soft: #edf1f4;
   }
 
   .tracking-category--healthcare {
     --tracking-color: #42968c;
-    --tracking-soft: #e6f2f0;
   }
 
   .tracking-category--debt {
     --tracking-color: #bb6268;
-    --tracking-soft: #f7e9ea;
   }
 
   .tracking-category--personal {
     --tracking-color: #8271b8;
-    --tracking-soft: #f0ecf7;
   }
 
   .tracking-category--leisure {
     --tracking-color: #64966b;
-    --tracking-soft: #edf4ee;
   }
 
   .tracking-category--travel {
     --tracking-color: #ad789f;
-    --tracking-soft: #f5edf3;
   }
 
   .tracking-category--education_childcare {
     --tracking-color: #5799ac;
-    --tracking-soft: #eaf3f5;
   }
 
   .tracking-category--other {
     --tracking-color: #8291a0;
-    --tracking-soft: #edf1f5;
   }
 }

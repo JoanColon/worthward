@@ -30,7 +30,7 @@ export function calculateMilestoneProgress({
 } = {}) {
   const achievedIds = new Set(
     achievements
-      .filter(({ status }) => !status || status === 'achieved')
+      .filter(({ status }) => status === 'achieved')
       .map(({ milestoneId }) => milestoneId),
   )
   const pendingById = new Map(
