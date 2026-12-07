@@ -3,7 +3,7 @@
   <div class="financial-list__main">
     <span
       v-if="icon"
-      class="financial-list__icon financial-list__icon--round"
+      class="financial-list__icon"
       :style="color ? { '--financial-list-item-accent': color } : undefined"
     >
       <q-icon :name="icon" aria-hidden="true" />
@@ -12,12 +12,13 @@
       <strong>{{ title }}</strong>
       <small>{{ caption }}</small>
     </span>
-    <q-icon
-      name="expand_more"
-      class="financial-list__chevron"
-      :class="{ 'financial-list__chevron--open': expanded }"
-    />
   </div>
+  <q-icon
+    name="expand_more"
+    class="financial-list__chevron"
+    :class="{ 'financial-list__chevron--open': expanded }"
+    aria-hidden="true"
+  />
   <!-- Aggregates are informative: only items hold the selectable sources. -->
   <span class="financial-list__amount">
     <small class="financial-list__source-label">{{ t('monthlySummary.planned') }}</small>

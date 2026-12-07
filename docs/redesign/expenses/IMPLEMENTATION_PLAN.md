@@ -1,5 +1,11 @@
 # Plan de implementación aprobado
 
+> **Especificación congelada.** Describe el diseño aprobado del rediseño de Expenses y puede
+> mencionar nombres anteriores (`isRemainingEstimate`, `remainingEstimateLevel`, subcategoría
+> `Other`, «Remaining estimate»). El contrato vigente está en [`DATA_MODEL.md`](../../DATA_MODEL.md),
+> [`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md) y [`DECISIONS.md`](../../DECISIONS.md)
+> («Expenses — Unclassified como concepto único»); ante cualquier diferencia prevalecen esos documentos.
+
 Cada fase debe terminar con contratos coherentes y tests verdes. El refactor local de CSS y sistema
 de diseño se conserva y no se mezcla con cambios financieros ajenos.
 

@@ -182,7 +182,8 @@
             Select planned expenses, tracked expenses or both. Changes apply when you save.
           </p>
           <div class="financial-list__heading financial-list__heading--sources" aria-hidden="true">
-            <span>Expense</span><span>Planned</span><span>Tracked</span>
+            <span>Expense</span><span class="financial-list__chevron-slot" /><span>Planned</span
+            ><span>Tracked</span>
           </div>
           <div
             v-for="category in sourceCategories"

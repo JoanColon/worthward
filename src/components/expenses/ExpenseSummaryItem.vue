@@ -6,9 +6,9 @@
     <div class="financial-list__main">
       <span class="financial-list__copy">
         <strong>{{ title }}</strong>
-        <small>{{ t(`monthlySummary.decisions.${item.decision}`) }}</small>
       </span>
     </div>
+    <span class="financial-list__chevron-slot" aria-hidden="true" />
     <button
       v-for="source in sources"
       :key="source.id"

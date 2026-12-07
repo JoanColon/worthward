@@ -57,6 +57,7 @@
     <template v-else>
       <div class="financial-list__heading financial-list__heading--sources" aria-hidden="true">
         <span>{{ t('monthlySummary.expense') }}</span>
+        <span class="financial-list__chevron-slot" />
         <span>{{ t('monthlySummary.planned') }}</span>
         <span>{{ t('monthlySummary.tracked') }}</span>
       </div>
@@ -73,11 +74,13 @@
             <ExpenseSummaryGroupHeader
               :title="category.name"
               :caption="
-                t(
-                  'monthlySummary.subcategoryCount',
-                  { count: category.groups.length },
-                  category.groups.length,
-                )
+                category.simple
+                  ? t('expenseTracker.manage.categoryTotal')
+                  : t(
+                      'monthlySummary.subcategoryCount',
+                      { count: category.groups.length },
+                      category.groups.length,
+                    )
               "
               :planned="category.planned"
               :tracked="category.tracked"
@@ -86,7 +89,23 @@
               :expanded="expanded"
             />
           </template>
-          <div v-for="group in category.groups" :key="group.id" class="financial-list__group">
+          <!-- A simple total goes straight to its reconciliation rows, with no Unclassified level. -->
+          <template v-if="category.simple">
+            <ExpenseSummaryItem
+              v-for="item in category.groups[0].items"
+              :key="item.id"
+              :item="item"
+              :title="itemTitle(item, category.name)"
+              variant="sub"
+              :disabled="locked"
+              @select="choose(item, $event)"
+            />
+          </template>
+          <div
+            v-for="group in category.simple ? [] : category.groups"
+            :key="group.id"
+            class="financial-list__group"
+          >
             <ExpenseSummaryItem
               v-if="group.items.length === 1"
               :item="group.items[0]"
@@ -104,7 +123,7 @@
               <template #header="{ expanded }">
                 <ExpenseSummaryGroupHeader
                   :title="group.name"
-                  :caption="`${t('monthlySummary.itemCount', { count: group.items.length }, group.items.length)} · ${t(`monthlySummary.decisions.${group.decision}`)}`"
+                  :caption="groupCaption(group)"
                   :planned="group.planned"
                   :tracked="group.tracked"
                   :expanded="expanded"
@@ -168,7 +187,7 @@ import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import ExpenseSummaryGroupHeader from './ExpenseSummaryGroupHeader.vue'
 import ExpenseSummaryItem from './ExpenseSummaryItem.vue'
-import { expenseCategories } from '@/config/expense-categories'
+import { expenseCategories, unclassifiedSubcategoryId } from '@/config/expense-categories'
 import { EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
 import {
   pruneDraft,
@@ -240,6 +259,10 @@ const categories = computed(() =>
       ]
     })
     if (!groups.length) return []
+    // A category whose only group is Unclassified is a simple total; Unclassified is otherwise last.
+    const unclassifiedId = unclassifiedSubcategoryId(category.id)
+    const simple = groups.length === 1 && groups[0].id === unclassifiedId
+    groups.sort((a, b) => Number(a.id === unclassifiedId) - Number(b.id === unclassifiedId))
     return [
       {
         id: category.id,
@@ -247,6 +270,7 @@ const categories = computed(() =>
         icon: category.icon,
         color: EXPENSE_CATEGORY_COLORS[category.id] || EXPENSE_CATEGORY_COLORS.other,
         groups,
+        simple,
         ...summarizeExpenseItems(groups.flatMap(({ items }) => items)),
       },
     ]
@@ -280,6 +304,12 @@ const overviewMetrics = computed(() => [
     tone: differenceTone.value,
   },
 ])
+
+// The selectors state each decision; a group only flags when its items disagree.
+function groupCaption({ items, decision }) {
+  const count = t('monthlySummary.itemCount', { count: items.length }, items.length)
+  return decision === 'mixed' ? `${count} · ${t('monthlySummary.decisions.mixed')}` : count
+}
 
 function signedCurrency(value) {
   return `${value > 0 ? '+' : ''}${formatCurrency(value)}`

@@ -1,156 +1,187 @@
 <template>
   <q-dialog
     :model-value="modelValue"
-    persistent
+    :position="$q.screen.lt.sm ? 'bottom' : undefined"
+    :persistent="saving"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <ExpenseBreakdownDialog
-      v-if="step === 'breakdown'"
-      :source="source"
-      :category="category"
-      :members="members"
-      :existing-items="categoryItems"
-      :initial-subcategory-id="selectedId"
-      :saving="saving"
-      :stale="stale"
-      @save="saveBreakdown"
-      @refresh="refreshPreview"
-      @cancel="step = 'list'"
-    />
-    <ExpenseForm
-      v-else-if="step === 'form'"
-      :category="category"
-      :defaults="defaults"
-      :members="members"
-      fixed-subcategory
-      fixed-item-name
-      :warning="t('expenseTracker.manage.createCopy')"
-      :saving="saving"
-      :sibling-expenses="subcategoryItems"
-      @save="createAndEnable"
-      @cancel="step = 'list'"
-    />
-    <AppFormDialog
-      v-else
-      :title="t('expenseTracker.manage.title')"
-      :cancel-label="t('common.close')"
-      :disabled="saving"
-      @cancel="close"
-      @submit="selectSubcategory"
+    <q-card
+      class="app-info-dialog responsive-info-card tracking-sheet"
+      role="dialog"
+      :aria-label="t('expenseTracker.manage.title')"
     >
-      <q-spinner v-if="loading" color="primary" />
-      <p v-else-if="error" class="text-negative" role="alert">
-        {{ error }} <q-btn flat no-caps :label="t('common.retry')" @click="load" />
-      </p>
-      <template v-else>
-        <p class="app-body">{{ t('expenseTracker.manage.intro') }}</p>
-        <q-banner v-if="!expenses.setupCompleted">{{
-          t('expenses.redesign.setupRequired')
-        }}</q-banner>
-        <template v-else-if="step === 'disable'">
-          <p class="app-body">{{ t('expenseTracker.manage.disableCopy') }}</p>
-          <q-btn
-            unelevated
-            no-caps
-            color="primary"
-            :loading="saving"
-            :label="t('expenseTracker.manage.disable')"
-            @click="configure(false)"
-          />
-          <q-btn
-            flat
-            no-caps
-            :label="t('common.cancel')"
-            :disable="saving"
-            @click="step = 'list'"
-          />
-        </template>
-        <template v-else-if="step === 'remaining'">
-          <p class="app-body">{{ t('expenseTracker.manage.remainingChoice') }}</p>
-          <q-btn
-            outline
-            no-caps
-            color="primary"
-            :label="t('expenses.planning.continueBreakdown')"
-            @click="beginBreakdown"
-          />
-          <q-btn
-            flat
-            no-caps
-            color="primary"
-            :label="t('expenseTracker.manage.additional')"
-            @click="step = 'form'"
-          />
-        </template>
+      <div class="info-sheet-handle" aria-hidden="true"></div>
+      <header class="app-info-heading tracking-sheet__heading">
+        <div>
+          <h2>{{ t('expenseTracker.manage.title') }}</h2>
+          <p class="app-card-subtitle">{{ t('expenseTracker.manage.subtitle') }}</p>
+        </div>
+        <q-btn
+          flat
+          round
+          dense
+          icon="close"
+          :aria-label="t('common.close')"
+          :disable="saving"
+          @click="close"
+        />
+      </header>
+
+      <div class="tracking-sheet__body">
+        <div v-if="loading" class="tracking-sheet__state">
+          <q-spinner color="primary" />
+        </div>
+        <div v-else-if="error" class="tracking-sheet__state" role="alert">
+          <p class="app-body text-negative">{{ error }}</p>
+          <q-btn flat no-caps color="primary" :label="t('common.retry')" @click="load" />
+        </div>
+        <p v-else-if="!expenses.setupCompleted" class="app-body tracking-sheet__state">
+          {{ t('expenses.redesign.setupRequired') }}
+        </p>
+        <p v-else-if="!categories.length" class="app-body tracking-sheet__state">
+          {{ t('expenseTracker.manage.empty') }}
+        </p>
         <template v-else>
-          <q-list v-if="configured.length" separator>
-            <q-item v-for="subcategory in configured" :key="subcategory.id">
-              <q-item-section avatar><q-icon :name="subcategory.icon" /></q-item-section>
-              <q-item-section
-                ><q-item-label>{{ t(subcategory.nameKey) }}</q-item-label>
-                <q-item-label caption
-                  >{{ t(subcategory.categoryNameKey)
-                  }}<template v-if="!eligible(subcategory.id)">
-                    · {{ t('expenseTracker.manage.unavailable') }}</template
-                  ></q-item-label
-                ></q-item-section
-              >
-              <q-item-section side
-                ><q-toggle
-                  :model-value="tracking.enabledSubcategories.includes(subcategory.id)"
-                  :aria-label="t(subcategory.nameKey)"
-                  :disable="
-                    saving ||
-                    readOnly ||
-                    (!eligible(subcategory.id) &&
-                      !tracking.enabledSubcategories.includes(subcategory.id))
-                  "
-                  @update:model-value="toggle(subcategory.id, $event)"
-              /></q-item-section>
-            </q-item>
-          </q-list>
-          <q-btn
-            v-if="step === 'list' && !readOnly"
-            flat
-            no-caps
-            color="primary"
-            icon="add"
-            :label="t('expenseTracker.manage.add')"
-            @click="step = 'select'"
-          />
-          <div v-if="step === 'select'" class="q-gutter-y-md q-mt-md">
-            <q-select
-              v-model="selectedCategoryId"
-              outlined
-              emit-value
-              map-options
-              :options="categoryOptions"
-              :label="t('expenseTracker.manage.category')"
-              @update:model-value="selectedId = null"
-            />
-            <q-select
-              v-model="selectedId"
-              outlined
-              emit-value
-              map-options
-              :options="subcategoryOptions"
-              :label="t('expenses.form.subcategory')"
-            />
-            <q-btn
-              unelevated
-              no-caps
-              color="primary"
-              :disable="!selectedId || saving"
-              :label="t('common.continue')"
-              @click="selectSubcategory"
-            />
+          <div class="tracking-sheet__summary">
+            <h3 class="app-section-label">{{ t('expenseTracker.manage.yourExpenses') }}</h3>
+            <span class="app-caption" aria-live="polite">{{
+              t('expenseTracker.manage.enabledCount', { count: enabledCount }, enabledCount)
+            }}</span>
           </div>
+
+          <section
+            v-for="category in categories"
+            :key="category.id"
+            class="tracking-sheet__group"
+            :style="{ '--financial-list-item-accent': category.color }"
+          >
+            <div v-if="category.simpleId" class="financial-list__row financial-list__row--static">
+              <div class="financial-list__main">
+                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+                <span class="financial-list__copy">
+                  <strong>{{ category.name }}</strong>
+                  <small>{{ t('expenseTracker.manage.categoryTotal') }}</small>
+                </span>
+              </div>
+              <q-toggle
+                color="positive"
+                :model-value="isEnabled(category.simpleId)"
+                :aria-label="category.name"
+                :disable="locked"
+                @update:model-value="toggle(category.simpleId, $event)"
+              />
+            </div>
+            <div
+              v-else
+              class="financial-list__row"
+              role="button"
+              tabindex="0"
+              :aria-expanded="String(expandedCategoryId === category.id)"
+              :aria-controls="`tracking-sheet-${category.id}`"
+              @click="toggleExpanded(category.id)"
+              @keydown.enter.self="toggleExpanded(category.id)"
+              @keydown.space.self.prevent="toggleExpanded(category.id)"
+            >
+              <div class="financial-list__main">
+                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+                <span class="financial-list__copy">
+                  <strong>{{ category.name }}</strong>
+                  <small>{{
+                    t('expenseTracker.manage.trackedOf', {
+                      tracked: trackedIn(category),
+                      total: category.rows.length,
+                    })
+                  }}</small>
+                </span>
+              </div>
+              <q-icon
+                name="expand_more"
+                class="financial-list__chevron"
+                :class="{ 'financial-list__chevron--open': expandedCategoryId === category.id }"
+                aria-hidden="true"
+              />
+            </div>
+
+            <div
+              v-if="category.simpleId && pendingStopId === category.simpleId"
+              class="tracking-sheet__confirm"
+              role="alert"
+            >
+              <p class="app-body">{{ t('expenseTracker.manage.stopConfirm') }}</p>
+              <div class="tracking-sheet__actions">
+                <q-btn
+                  flat
+                  no-caps
+                  :label="t('common.cancel')"
+                  :disable="saving"
+                  @click="pendingStopId = null"
+                />
+                <q-btn
+                  unelevated
+                  no-caps
+                  color="negative"
+                  :label="t('expenseTracker.manage.stop')"
+                  :loading="saving"
+                  @click="save(category.simpleId, false)"
+                />
+              </div>
+            </div>
+
+            <div
+              v-if="!category.simpleId && expandedCategoryId === category.id"
+              :id="`tracking-sheet-${category.id}`"
+            >
+              <template v-for="row in category.rows" :key="row.id">
+                <div
+                  class="financial-list__row financial-list__row--sub financial-list__row--compact financial-list__row--static"
+                >
+                  <div class="financial-list__main">
+                    <span
+                      class="financial-list__dot"
+                      :class="{ 'financial-list__dot--neutral': row.unclassified }"
+                      aria-hidden="true"
+                    />
+                    <span class="app-body">{{ row.name }}</span>
+                  </div>
+                  <q-toggle
+                    color="positive"
+                    :model-value="isEnabled(row.id)"
+                    :aria-label="`${row.name} · ${category.name}`"
+                    :disable="locked"
+                    @update:model-value="toggle(row.id, $event)"
+                  />
+                </div>
+                <div v-if="pendingStopId === row.id" class="tracking-sheet__confirm" role="alert">
+                  <p class="app-body">{{ t('expenseTracker.manage.stopConfirm') }}</p>
+                  <div class="tracking-sheet__actions">
+                    <q-btn
+                      flat
+                      no-caps
+                      :label="t('common.cancel')"
+                      :disable="saving"
+                      @click="pendingStopId = null"
+                    />
+                    <q-btn
+                      unelevated
+                      no-caps
+                      color="negative"
+                      :label="t('expenseTracker.manage.stop')"
+                      :loading="saving"
+                      @click="save(row.id, false)"
+                    />
+                  </div>
+                </div>
+              </template>
+            </div>
+          </section>
+
+          <p class="app-caption tracking-sheet__hint">
+            <q-icon name="info" aria-hidden="true" />
+            {{ t('expenseTracker.manage.planningHint') }}
+          </p>
         </template>
-      </template>
-      <template #actions
-        ><q-btn flat no-caps :label="t('common.close')" :disable="saving" @click="close"
-      /></template>
-    </AppFormDialog>
+      </div>
+    </q-card>
   </q-dialog>
 </template>
 
@@ -158,22 +189,19 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
-import AppFormDialog from '@/components/ui/AppFormDialog.vue'
-import ExpenseForm from './ExpenseForm.vue'
-import ExpenseBreakdownDialog from './ExpenseBreakdownDialog.vue'
-import { expenseCategories, getExpenseCategory } from '@/config/expense-categories'
+import { expenseCategories } from '@/config/expense-categories'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
+import { financialCategoryColor } from '@/config/chart-theme'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
-import { isExpenseTrackingEligible } from '../../../functions/shared/expenses/tracker-ux.js'
-import { expensePlanningPreviewState } from '../../../functions/shared/expenses/planning.js'
-import { createEqualMemberOwnership } from '../../../functions/shared/core/ownership.js'
+import { expenseTrackingOptions } from '@/domain/financial/expense-tracking-options'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+
+// Tracker only switches preferences for expenses that already exist in Planning.
 const props = defineProps({
   modelValue: Boolean,
   workspaceId: { type: String, required: true },
-  members: { type: Array, required: true },
   initialSubcategoryId: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'changed'])
@@ -182,72 +210,62 @@ const $q = useQuasar()
 const expenses = useExpensesStore()
 const tracking = useExpenseTrackingStore()
 const years = useFinancialYearsStore()
-const step = ref('list')
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
-const selectedId = ref(null)
-const selectedCategoryId = ref(null)
-const source = ref(null)
-const expected = ref(null)
-const stale = ref(false)
+const expandedCategoryId = ref('')
+const pendingStopId = ref(null)
 const readOnly = computed(() => isDemoWorkspaceId(props.workspaceId))
-const allItems = computed(() =>
-  Object.keys(expenses.config?.categories || {}).flatMap((id) => expenses.itemsForCategory(id)),
+const locked = computed(() => saving.value || readOnly.value)
+const definitions = new Map(expenseTrackingCategories.map((entry) => [entry.id, entry]))
+
+// Planning is the only source: enabled categories and their eligible, existing items. The
+// taxonomy only names rows. Order follows Planning (largest first, Unclassified last) and never
+// depends on tracking state, so rows do not move when a toggle changes.
+const categories = computed(() =>
+  expenseTrackingOptions(expenses.config, expenses.itemsForCategory).map((option) => {
+    const category = expenseCategories.find(({ id }) => id === option.id)
+    return {
+      id: option.id,
+      name: t(category.nameKey),
+      icon: category.icon,
+      color: financialCategoryColor('expenses', option.id),
+      simpleId: option.simpleId,
+      rows: option.simpleId
+        ? []
+        : option.rows.map((row) => ({ ...row, name: t(definitions.get(row.id).nameKey) })),
+      annual: option.annual,
+    }
+  }),
 )
-const configured = computed(() =>
-  expenseTrackingCategories
-    .filter(
-      (subcategory) =>
-        tracking.enabledSubcategories.includes(subcategory.id) || eligible(subcategory.id),
-    )
-    .sort(
-      (a, b) =>
-        Number(tracking.enabledSubcategories.includes(b.id)) -
-        Number(tracking.enabledSubcategories.includes(a.id)),
-    ),
+const enabledCount = computed(() =>
+  categories.value.reduce(
+    (sum, category) =>
+      sum + (category.simpleId ? Number(isEnabled(category.simpleId)) : trackedIn(category)),
+    0,
+  ),
 )
-const category = computed(() => getExpenseCategory(selectedCategoryId.value))
-const categoryItems = computed(() =>
-  allItems.value.filter((item) => item.categoryId === selectedCategoryId.value),
-)
-const subcategoryItems = computed(() =>
-  categoryItems.value.filter((item) => item.subcategoryId === selectedId.value),
-)
-const categoryOptions = computed(() =>
-  [...expenseCategories]
-    .sort(
-      (a, b) =>
-        Number(Boolean(expenses.config?.categories?.[b.id]?.enabled)) -
-        Number(Boolean(expenses.config?.categories?.[a.id]?.enabled)),
-    )
-    .map((entry) => ({ value: entry.id, label: t(entry.nameKey) })),
-)
-const subcategoryOptions = computed(
-  () =>
-    category.value?.suggestions.map((entry) => ({ value: entry.id, label: t(entry.nameKey) })) ||
-    [],
-)
-const defaults = computed(() => ({
-  subcategoryId: selectedId.value,
-  itemName: 'General',
-  estimate: { amount: 0, frequency: 'monthly' },
-  ownership: createEqualMemberOwnership(props.members.map((member) => member.id)),
-}))
+
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) {
-      step.value = 'list'
-      load()
-    }
+    if (!open) return
+    expandedCategoryId.value = ''
+    pendingStopId.value = null
+    load()
   },
   { immediate: true },
 )
-function eligible(id) {
-  return allItems.value.some(
-    (item) => item.subcategoryId === id && isExpenseTrackingEligible(item, expenses.config),
-  )
+
+function isEnabled(id) {
+  return tracking.enabledSubcategories.includes(id)
+}
+function trackedIn(category) {
+  return category.rows.filter(({ id }) => isEnabled(id)).length
+}
+function toggleExpanded(categoryId) {
+  expandedCategoryId.value = expandedCategoryId.value === categoryId ? '' : categoryId
+  pendingStopId.value = null
 }
 async function load() {
   loading.value = true
@@ -265,12 +283,11 @@ async function load() {
       ),
     )
     if (expenses.error) throw expenses.error
-    if (props.initialSubcategoryId) {
-      selectedId.value = props.initialSubcategoryId
-      selectedCategoryId.value = expenseTrackingCategories.find(
-        (entry) => entry.id === selectedId.value,
-      )?.categoryId
-    }
+    expandedCategoryId.value =
+      categories.value.find(
+        (category) =>
+          !category.simpleId && category.rows.some(({ id }) => id === props.initialSubcategoryId),
+      )?.id || ''
   } catch {
     error.value = t('expenseTracker.errors.load')
   } finally {
@@ -278,75 +295,100 @@ async function load() {
   }
 }
 function toggle(id, enabled) {
-  selectedId.value = id
-  selectedCategoryId.value = expenseTrackingCategories.find((entry) => entry.id === id).categoryId
-  if (enabled) configure(true)
-  else step.value = 'disable'
+  if (locked.value) return
+  if (enabled) save(id, true)
+  else pendingStopId.value = id
 }
-function selectSubcategory() {
-  if (!selectedId.value || readOnly.value || !expenses.setupCompleted) return
-  if (eligible(selectedId.value)) return configure(true)
-  source.value =
-    categoryItems.value.find((item) => item.entryMode === 'simple' && !item.archived) ||
-    categoryItems.value.find((item) => item.isRemainingEstimate && !item.archived)
-  if (source.value?.entryMode === 'simple') beginBreakdown()
-  else step.value = source.value ? 'remaining' : 'form'
-}
-function beginBreakdown() {
-  expected.value = expensePlanningPreviewState(categoryItems.value, expenses.config)
-  stale.value = false
-  step.value = 'breakdown'
-}
-async function refreshPreview() {
-  const id = source.value.id
-  await load()
-  const updated = categoryItems.value.find((item) => item.id === id && !item.archived)
-  if (!updated || (updated.entryMode !== 'simple' && !updated.isRemainingEstimate)) {
-    step.value = 'list'
-    return
-  }
-  source.value = updated
-  beginBreakdown()
-}
-async function commit(operation, planning, itemId) {
-  if (saving.value || readOnly.value) return
+// One request at a time; preferences only change from the confirmed server selection, so a
+// failure leaves the toggles on the persisted state.
+async function save(id, enabled) {
+  if (locked.value) return
   saving.value = true
   try {
-    const result = await expenses.planMutation(props.workspaceId, operation, planning, itemId)
+    const result = await expenses.planMutation(props.workspaceId, 'configureExpenseTracking', {
+      subcategoryId: id,
+      enabled,
+    })
     tracking.acceptCommittedPreferences(props.workspaceId, result.enabledSubcategories)
-    step.value = 'list'
+    pendingStopId.value = null
     emit('changed')
-    $q.notify({ type: 'positive', message: t('expenseTracker.saved') })
   } catch (failure) {
-    if (failure.message?.includes('stale-preview')) stale.value = true
-    else
-      $q.notify({
-        type: 'negative',
-        message: t('expenseTracker.errors.save'),
-        caption: failure.message,
-      })
+    $q.notify({
+      type: 'negative',
+      message: t('expenseTracker.errors.save'),
+      caption: failure.message,
+    })
   } finally {
     saving.value = false
   }
-}
-function configure(enabled) {
-  return commit('configureExpenseTracking', { subcategoryId: selectedId.value, enabled })
-}
-function createAndEnable(item) {
-  return commit('configureExpenseTracking', {
-    subcategoryId: selectedId.value,
-    enabled: true,
-    item,
-  })
-}
-function saveBreakdown(items) {
-  return commit(
-    'breakdownExpense',
-    { expected: expected.value, items, enableSubcategoryId: selectedId.value },
-    source.value.id,
-  )
 }
 function close() {
   if (!saving.value) emit('update:modelValue', false)
 }
 </script>
+
+<style scoped lang="scss">
+// Layout only: fixed heading, scrolling list, rows come from the shared financial-list.
+.tracking-sheet {
+  --financial-list-padding: var(--space-5);
+
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
+  overflow: hidden;
+}
+
+.tracking-sheet__heading {
+  padding: var(--space-4) var(--financial-list-padding) var(--space-2);
+}
+
+.tracking-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--financial-list-padding) var(--space-4);
+}
+
+.tracking-sheet__summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 var(--space-1);
+}
+
+.tracking-sheet__group + .tracking-sheet__group {
+  border-top: 1px solid var(--color-line);
+}
+
+.tracking-sheet__state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+
+.tracking-sheet__confirm {
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-surface-soft);
+}
+
+.tracking-sheet__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.tracking-sheet__hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+</style>

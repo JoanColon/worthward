@@ -36,6 +36,23 @@ describe('canonical demo expense fixtures', () => {
     data[`${root}/financialYears/2026`].months['10'] = { expenses: { categories: { transportation: { subcategories: { fuel_charging: { items: { 'car-1': snapshot } } } } } } }
     expect(() => validateExpenseFixture(data)).not.toThrow()
   })
+  it('rejects pre-Unclassified names without translating them', () => {
+    const legacyItem = fixture()
+    legacyItem[`${root}/modelExpenses/car-1`] = { entryMode: 'detailed', isRemainingEstimate: true }
+    expect(() => validateExpenseFixture(legacyItem)).toThrow('Legacy')
+    const legacyId = fixture()
+    legacyId[`${root}/modelExpenses/car-1`] = { entryMode: 'simple', categoryId: 'food', subcategoryId: 'food_other' }
+    expect(() => validateExpenseFixture(legacyId)).toThrow('Legacy')
+    const legacyPreference = fixture()
+    legacyPreference[`${root}/modelConfig/expenseTracking`] = { schemaVersion: 2, enabledSubcategories: ['travel_other'] }
+    expect(() => validateExpenseFixture(legacyPreference)).toThrow('Legacy')
+    const legacySnapshot = fixture()
+    legacySnapshot[`${root}/financialYears/2026`].months['10'].expenses.categories.transportation.subcategories.transportation_other = { items: {} }
+    expect(() => validateExpenseFixture(legacySnapshot)).toThrow('Legacy')
+    const current = fixture()
+    current[`${root}/modelExpenses/car-1`] = { entryMode: 'simple', categoryId: 'other', subcategoryId: 'other_unclassified' }
+    expect(() => validateExpenseFixture(current)).not.toThrow()
+  })
   it('accepts a single canonical contract', () => expect(() => validateExpenseFixture(fixture())).not.toThrow())
   it('rejects tracking references missing from the month snapshot', () => {
     const data = fixture()
@@ -76,5 +93,22 @@ describe('canonical demo expense fixtures', () => {
     const data = fixture()
     data[`${root}/financialYears/2026`].months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1'].source = 'model'
     expect(() => validateExpenseFixture(data)).toThrow('source mismatch')
+  })
+
+  it('rejects data that does not follow the current Unclassified contract', () => {
+    const invalid = (items) => {
+      const data = fixture()
+      for (const [id, item] of Object.entries(items)) data[`${root}/modelExpenses/${id}`] = item
+      return () => validateExpenseFixture(data)
+    }
+    const simple = { entryMode: 'simple', categoryId: 'food', subcategoryId: 'food_unclassified' }
+    const known = { entryMode: 'detailed', categoryId: 'food', subcategoryId: 'groceries' }
+    const residual = { entryMode: 'detailed', categoryId: 'food', subcategoryId: 'food_unclassified', isUnclassified: true, unclassifiedLevel: 'category' }
+    expect(invalid({ a: simple, b: known })).toThrow('simple total')
+    expect(invalid({ a: { ...known, subcategoryId: 'food_unclassified' } })).toThrow('known detailed expense')
+    expect(invalid({ a: { ...residual, unclassifiedLevel: undefined } })).toThrow('without level')
+    expect(invalid({ a: { ...residual, entryMode: 'simple' } })).toThrow('must be detailed')
+    expect(invalid({ a: simple })).not.toThrow()
+    expect(invalid({ a: known, b: residual })).not.toThrow()
   })
 })

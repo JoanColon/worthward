@@ -149,14 +149,39 @@ no sustituyen este registro.
   clasificación que no se editan no se modifican: no hay migraciones, backfills ni recálculo de meses.
 - **Lectura:** el motor y What If siguen interpretando gastos históricos sin clasificar.
 
+### Expenses — Unclassified como concepto único
+
+- **Estado:** implementado (refactor de Tracker, fase 1).
+- **Naming:** `isUnclassified`, `unclassifiedLevel`, `isEmptyUnclassified`, subcategoría
+  `${categoryId}_unclassified` (`unclassifiedSubcategoryId`) y claves i18n `unclassified`. Sin
+  aliases ni lectura de nombres antiguos; el seeder del demo rechaza fixtures con la nomenclatura
+  anterior y deben regenerarse. `remaining` solo nombra el cálculo matemático del breakdown.
+- **Existencia, elegibilidad y visibilidad:** el ítem Unclassified existe en Planning (nunca se
+  archiva ni elimina al llegar a cero); es elegible para tracking con cualquier presupuesto; la
+  visibilidad es un filtro de cada pantalla (`isEmptyUnclassified` solo para Planning).
+  Confirmado: Manage tracking lo ofrece aunque valga 0, y Tracker muestra su tarjeta mientras el
+  tracking esté activo, con cualquier presupuesto y con o sin registros; el diálogo de alta
+  tampoco lo excluye.
+- **Contrato persistido y normalización:** un total simple es `simple` en `${categoryId}_unclassified`
+  sin flag y es el único ítem activo de la categoría; un residual de categoría es `detailed` en esa
+  subcategoría con `isUnclassified` y `unclassifiedLevel: category`; un residual de subcategoría
+  conserva su subcategoría con `unclassifiedLevel: subcategory`. Las comprobaciones viven en
+  `functions/shared/expenses/contract.js` y las usan el validador de fixtures y
+  `normalize-expense-model.mjs`, que lleva datos heredados (sin `entryMode`, `*_other`,
+  `isRemainingEstimate`) a este contrato sin cambiar valores financieros. La aplicación no lee el
+  formato anterior; véase [`operations/DEVELOPMENT.md`](operations/DEVELOPMENT.md).
+- **Breakdown:** el ítem simple conserva su ID y pasa a Unclassified; las nuevas subcategorías no
+  se activan automáticamente. Los registros no se redistribuyen.
+
 ### Expense Tracker — Activación y registro selectivo
 
 - **Estado:** implementado en Fase 3; revisión funcional/visual de la entrega antes de Fase 4.
 - **Configuración:** Expense Tracker centraliza Manage tracking y usa `enabledSubcategories`.
   Planning no carga preferencias ni ofrece acciones de configuración del seguimiento. Las
-  preferencias pasan a server-owned dentro de la frontera existente del modelo. Alta de General y
-  activación, o breakdown y activación, se confirman juntos. Activar/desactivar ítems existentes no
-  reconstruye el año.
+  preferencias pasan a server-owned dentro de la frontera existente del modelo. Tracker solo
+  activa gastos que ya existen en Planning: no crea General, categorías ni breakdowns (modelo
+  funcional fase 1 del refactor; el rediseño de Manage tracking es fase 2). Activar/desactivar ítems
+  existentes no reconstruye el año.
 - **Resumen:** mismo periodo, conjunto de ítems y scope; la ausencia de snapshot se distingue de un
   estimado numérico a cero y no se reinterpreta desde el modelo vigente.
 - **Registro:** respuesta confirmada del callable con fechas ISO hidratadas en cliente; no lectura

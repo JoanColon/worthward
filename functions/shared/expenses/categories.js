@@ -6,10 +6,13 @@ const suggestion = (id, frequency, variability, recurrence, necessity) => ({
   defaults: { frequency, variability, recurrence, necessity },
 })
 
-// Other inherits its category's classification default.
-const otherSuggestion = (categoryId, necessity) => ({
-  ...suggestion(`${categoryId}_other`, 'monthly', 'variable', 'recurring', necessity),
-  nameKey: 'expenses.suggestions.other',
+/** Canonical ID of a category's Unclassified subcategory; the only place that builds it. */
+export const unclassifiedSubcategoryId = (categoryId) => `${categoryId}_unclassified`
+
+// Unclassified inherits its category's classification default.
+const unclassifiedSuggestion = (categoryId, necessity) => ({
+  ...suggestion(unclassifiedSubcategoryId(categoryId), 'monthly', 'variable', 'recurring', necessity),
+  nameKey: 'expenses.suggestions.unclassified',
 })
 
 export const expenseCategories = [
@@ -142,10 +145,10 @@ export const expenseCategories = [
   },
 ].map((category) => ({
   ...category,
-  suggestions:
-    category.id === 'other' ?
-      category.suggestions :
-      [...category.suggestions, otherSuggestion(category.id, category.defaults.necessity)],
+  suggestions: [
+    ...category.suggestions,
+    unclassifiedSuggestion(category.id, category.defaults.necessity),
+  ],
   nameKey: `expenses.categories.${category.id}.name`,
   descriptionKey: `expenses.categories.${category.id}.description`,
 }))

@@ -109,8 +109,7 @@
       v-if="manageDialog"
       v-model="manageDialog"
       :workspace-id="activeWorkspaceId"
-      :members="members"
-      @changed="loadPage(true)"
+      @changed="loadPage(false, true)"
     />
 
     <ExpenseTrackingRecordsDialog
@@ -186,6 +185,7 @@ import {
 import {
   scopeTrackingEntries,
   trackingCardSummaries,
+  trackingSubcategoryLabel,
 } from '@/domain/financial/expense-tracker-cards'
 import { expenseReviewItems } from '../../functions/shared/expenses/review.js'
 import ExpenseTrackingEntryDialog from '@/components/expenses/ExpenseTrackingEntryDialog.vue'
@@ -196,7 +196,7 @@ import ExpenseSummaryPanel from '@/components/expenses/ExpenseSummaryPanel.vue'
 import ExpensesSectionNav from '@/components/expenses/ExpensesSectionNav.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
-import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
+import { expenseTrackingCategories as trackingSubcategories } from '@/config/expense-tracking-categories'
 import {
   financialMonthForWorkspace,
   financialYearForWorkspace,
@@ -255,6 +255,13 @@ const allExpenseItems = computed(() =>
     expensesStore.itemsForCategory(categoryId),
   ),
 )
+// A simple total is a category's Unclassified, shown under the category name.
+const expenseTrackingCategories = computed(() =>
+  trackingSubcategories.map((subcategory) => {
+    const { nameKey, captionKey } = trackingSubcategoryLabel(subcategory, allExpenseItems.value)
+    return captionKey ? subcategory : { ...subcategory, nameKey, simpleTotal: true }
+  }),
+)
 const enabledCategories = computed(() => {
   const enabled = new Set(trackingStore.enabledSubcategories)
   return availableTrackingCategories.value.filter(({ id }) => enabled.has(id))
@@ -263,7 +270,7 @@ const availableTrackingCategories = computed(() => {
   const usedSubcategories = new Set(
     allExpenseItems.value.filter(isEligibleForNewEntry).map(({ subcategoryId }) => subcategoryId),
   )
-  return expenseTrackingCategories.filter(({ id }) => usedSubcategories.has(id))
+  return expenseTrackingCategories.value.filter(({ id }) => usedSubcategories.has(id))
 })
 const activeExpenseItems = computed(() =>
   editingItem.value
@@ -278,6 +285,7 @@ const summary = computed(() =>
   expenseTrackerSummary({
     financialMonth: financialYear.value?.months?.[period.value.slice(5, 7)],
     modelItems: allExpenseItems.value,
+    config: expensesStore.config,
     enabledSubcategories: enabledCategories.value.map(({ id }) => id),
     entries: trackedEntries.value,
     memberId: entryMemberId.value,
@@ -313,7 +321,7 @@ const trackedEntries = computed(() => {
 const trackedSubcategories = computed(() => {
   const withRecords = new Set(trackedEntries.value.map(({ subcategoryId }) => subcategoryId))
   const enabled = new Set(enabledCategories.value.map(({ id }) => id))
-  return expenseTrackingCategories.filter(({ id }) => enabled.has(id) || withRecords.has(id))
+  return expenseTrackingCategories.value.filter(({ id }) => enabled.has(id) || withRecords.has(id))
 })
 const cardSummaries = computed(() =>
   trackingCardSummaries({
@@ -321,6 +329,7 @@ const cardSummaries = computed(() =>
     enabledSubcategories: enabledCategories.value.map(({ id }) => id),
     financialMonth: financialYear.value?.months?.[period.value.slice(5, 7)],
     modelItems: allExpenseItems.value,
+    config: expensesStore.config,
     entries: trackedEntries.value,
     memberId: entryMemberId.value,
   }),
@@ -464,9 +473,10 @@ function isEligibleForNewEntry(item) {
 }
 
 function resolveItem(itemId) {
+  // The selected month's snapshot resolves history before the editable model does.
   return (
-    allExpenseItems.value.find(({ id }) => id === itemId) ||
     snapshotItems.value.find(({ id }) => id === itemId) ||
+    allExpenseItems.value.find(({ id }) => id === itemId) ||
     null
   )
 }
@@ -474,7 +484,7 @@ function resolveItem(itemId) {
 function openEdit(item) {
   if (readOnly.value || trackingStore.saving) return
   const resolved = resolveItem(item.itemId)
-  activeSubcategory.value = expenseTrackingCategories.find(
+  activeSubcategory.value = expenseTrackingCategories.value.find(
     ({ id }) => id === resolved?.subcategoryId,
   )
   if (!activeSubcategory.value) return
@@ -575,7 +585,7 @@ async function saveEntry(payload) {
 function requestDelete(item) {
   if (readOnly.value || trackingStore.saving) return
   const resolved = resolveItem(item.itemId)
-  activeSubcategory.value = expenseTrackingCategories.find(
+  activeSubcategory.value = expenseTrackingCategories.value.find(
     ({ id }) => id === resolved?.subcategoryId,
   )
   deletingItem.value = item

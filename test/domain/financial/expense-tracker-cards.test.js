@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  groupTrackingCards,
   scopeTrackingEntries,
   trackingCardSummaries,
   trackingProgress,
+  trackingSubcategoryLabel,
 } from '../../../src/domain/financial/expense-tracker-cards.js'
 
 const shared = {
@@ -46,6 +48,7 @@ const input = (memberId) => ({
   enabledSubcategories: ['fuel_charging', 'medication', 'groceries'],
   financialMonth: month,
   modelItems: items,
+  config: { categories: { transportation: { enabled: true }, healthcare: { enabled: true } } },
   entries,
   memberId,
 })
@@ -110,5 +113,106 @@ describe('scopeTrackingEntries', () => {
       ['1', 60],
       ['3', 6],
     ])
+  })
+})
+
+describe('Unclassified tracking cards', () => {
+  const config = { categories: { food: { enabled: true } } }
+  const unclassified = (extra) => ({
+    id: 'rest',
+    categoryId: 'food',
+    subcategoryId: 'food_unclassified',
+    ...extra,
+  })
+  const foodMonth = (estimated) => ({
+    expenses: {
+      categories: {
+        food: {
+          subcategories: {
+            food_unclassified: {
+              items: { rest: { estimated, estimatedMemberValues: { a: estimated } } },
+            },
+          },
+        },
+      },
+    },
+  })
+  const record = [
+    {
+      id: 'e',
+      itemId: 'rest',
+      subcategoryId: 'food_unclassified',
+      amount: 150,
+      ownership: { mode: 'single', shares: [{ memberId: 'a', percentage: 100 }] },
+    },
+  ]
+
+  it('builds one card for a simple total and never calculates a percentage without budget', () => {
+    const modelItems = [unclassified({ entryMode: 'simple' })]
+    const { food_unclassified: card } = trackingCardSummaries({
+      subcategoryIds: ['food_unclassified'],
+      enabledSubcategories: ['food_unclassified'],
+      financialMonth: foodMonth(0),
+      modelItems,
+      config,
+      entries: record,
+    })
+    expect(card).toMatchObject({ recorded: 150, planned: 0, count: 1, itemCount: 1 })
+    expect(card.progress).toEqual({ hasBudget: false, percent: null, fill: 0, over: false })
+  })
+
+  it('counts a record once when the simple total later becomes Unclassified', () => {
+    const modelItems = [unclassified({ entryMode: 'detailed', isUnclassified: true })]
+    const cards = trackingCardSummaries({
+      subcategoryIds: ['food_unclassified', 'groceries'],
+      enabledSubcategories: ['food_unclassified'],
+      financialMonth: foodMonth(100),
+      modelItems,
+      config,
+      entries: record,
+    })
+    expect(cards.food_unclassified).toMatchObject({ recorded: 150, planned: 100, count: 1 })
+    expect(cards.groceries).toMatchObject({ recorded: 0, count: 0 })
+  })
+
+  it('labels a simple total with its category and Unclassified with its own name', () => {
+    const subcategory = {
+      id: 'food_unclassified',
+      nameKey: 'expenses.suggestions.unclassified',
+      categoryNameKey: 'expenses.categories.food.name',
+    }
+    expect(trackingSubcategoryLabel(subcategory, [unclassified({ entryMode: 'simple' })])).toEqual({
+      nameKey: 'expenses.categories.food.name',
+      captionKey: null,
+    })
+    expect(
+      trackingSubcategoryLabel(subcategory, [
+        unclassified({ entryMode: 'detailed', isUnclassified: true }),
+      ]),
+    ).toEqual({
+      nameKey: 'expenses.suggestions.unclassified',
+      captionKey: 'expenses.categories.food.name',
+    })
+  })
+})
+
+describe('groupTrackingCards', () => {
+  const card = (id, categoryId, extra = {}) => ({
+    subcategory: { id, categoryId, categoryNameKey: `c.${categoryId}`, ...extra },
+  })
+
+  it('groups by category, puts Unclassified last and flags simple totals', () => {
+    const groups = groupTrackingCards([
+      card('food_unclassified', 'food'),
+      card('transport_fuel', 'transport'),
+      card('groceries', 'food'),
+      card('housing_unclassified', 'housing', { simpleTotal: true }),
+    ])
+    expect(groups.map(({ categoryId }) => categoryId)).toEqual(['food', 'transport', 'housing'])
+    expect(groups[0].cards.map(({ subcategory }) => subcategory.id)).toEqual([
+      'groceries',
+      'food_unclassified',
+    ])
+    expect(groups.map(({ simple }) => simple)).toEqual([false, false, true])
   })
 })

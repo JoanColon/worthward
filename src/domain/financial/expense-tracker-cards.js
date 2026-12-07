@@ -1,5 +1,6 @@
 import { moneyForOwnershipScope } from '../../../functions/shared/core/ownership.js'
 import { expenseTrackerSummary } from '../../../functions/shared/expenses/tracker-ux.js'
+import { unclassifiedSubcategoryId } from '../../../functions/shared/expenses/categories.js'
 
 /**
  * Presentation view of the Tracker's Record tab. Amounts come from the canonical
@@ -41,6 +42,7 @@ export function trackingCardSummaries({
   enabledSubcategories,
   financialMonth,
   modelItems,
+  config,
   entries,
   memberId = 'all',
 }) {
@@ -51,6 +53,7 @@ export function trackingCardSummaries({
       const summary = expenseTrackerSummary({
         financialMonth,
         modelItems,
+        config,
         enabledSubcategories: enabled.has(id) ? [id] : [],
         entries: own,
         memberId,
@@ -66,4 +69,43 @@ export function trackingCardSummaries({
       ]
     }),
   )
+}
+
+/**
+ * Presentation name of a tracked subcategory. A simple total is Unclassified internally but shows
+ * its category name; every other subcategory, Unclassified included, keeps its own name.
+ */
+export function trackingSubcategoryLabel(subcategory, items = []) {
+  const simple = items.some(
+    (item) =>
+      item.subcategoryId === subcategory.id &&
+      item.entryMode === 'simple' &&
+      item.archived !== true,
+  )
+  return simple
+    ? { nameKey: subcategory.categoryNameKey, captionKey: null }
+    : { nameKey: subcategory.nameKey, captionKey: subcategory.categoryNameKey }
+}
+
+/**
+ * Record cards grouped by category for presentation. Categories keep the order in which they first
+ * appear; inside a broken-out category Unclassified goes last. A simple total has no children: its
+ * single card is the whole group.
+ */
+export function groupTrackingCards(cards = []) {
+  const groups = new Map()
+  for (const card of cards) {
+    const { categoryId, categoryNameKey } = card.subcategory
+    if (!groups.has(categoryId)) groups.set(categoryId, { categoryId, categoryNameKey, cards: [] })
+    groups.get(categoryId).cards.push(card)
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    simple: group.cards.length === 1 && group.cards[0].subcategory.simpleTotal === true,
+    cards: [...group.cards].sort(
+      (a, b) =>
+        Number(a.subcategory.id === unclassifiedSubcategoryId(group.categoryId)) -
+        Number(b.subcategory.id === unclassifiedSubcategoryId(group.categoryId)),
+    ),
+  }))
 }

@@ -171,7 +171,7 @@
                       v-if="subcategoryRemaining(subcategory.id) !== null"
                       class="config-value config-items__row"
                     >
-                      <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
+                      <span class="app-caption">{{ t('expenses.planning.unclassified') }}</span>
                       <span class="config-value__inline">
                         <strong class="app-row-value">{{
                           formatCurrency(subcategoryRemaining(subcategory.id))
@@ -213,6 +213,24 @@
           </article>
         </div>
 
+        <article v-if="reusedUnclassified && !additiveOperation" class="config-row">
+          <q-checkbox
+            :model-value="true"
+            disable
+            :label="t('expenses.suggestions.unclassified')"
+            class="config-row__check"
+          />
+          <div class="config-row__detail">
+            <ExpenseEstimateInput
+              :model-value="reusedUnclassified"
+              :disabled="saving || readOnly"
+              compact
+              @update:model-value="replaceItem(reusedUnclassified, $event)"
+              @edit="openForm(reusedUnclassified, 'general')"
+            />
+          </div>
+        </article>
+
         <template v-if="operation === 'continue' && residualSource">
           <dl class="config-summary">
             <div>
@@ -226,7 +244,7 @@
               </dd>
             </div>
             <div>
-              <dt class="app-caption">{{ t('expenses.planning.remaining') }}</dt>
+              <dt class="app-caption">{{ t('expenses.planning.remainingAmount') }}</dt>
               <dd class="app-row-value">{{ formatCurrency(unallocatedAnnual) }}</dd>
             </div>
           </dl>
@@ -247,8 +265,11 @@
             :disable="saving"
           />
         </template>
-        <div v-else-if="unallocatedAnnual > 0" class="config-value config-value--remaining">
-          <span class="app-caption">{{ t('expenses.planning.remaining') }}</span>
+        <div
+          v-else-if="unallocatedAnnual > 0 && !reusedUnclassified"
+          class="config-value config-value--remaining"
+        >
+          <span class="app-caption">{{ t('expenses.planning.unclassified') }}</span>
           <span class="config-value__inline">
             <strong class="app-row-value">{{ formatCurrency(unallocatedAnnual) }}</strong>
             <span class="app-caption">/ {{ t('dashboard.year') }}</span>
@@ -300,7 +321,11 @@ import { useQuasar } from 'quasar'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import ExpenseEstimateInput from './ExpenseEstimateInput.vue'
 import ExpenseForm from './ExpenseForm.vue'
-import { defaultExpenseNecessity, getExpenseCategory } from '@/config/expense-categories'
+import {
+  defaultExpenseNecessity,
+  getExpenseCategory,
+  unclassifiedSubcategoryId,
+} from '@/config/expense-categories'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { formatCurrency } from '@/utils/formatters'
 import { createEqualMemberOwnership } from '../../../functions/shared/core/ownership.js'
@@ -309,7 +334,7 @@ import {
   calculateExpenseBreakdown,
   expensePlanningAnnualAmount,
   expensePlanningPreviewState,
-  isExhaustedRemainingEstimate,
+  isEmptyUnclassified,
 } from '../../../functions/shared/expenses/planning.js'
 
 const props = defineProps({
@@ -358,7 +383,7 @@ let temporaryId = 0
 
 const category = computed(() => getExpenseCategory(props.categoryId))
 const activeItems = computed(() =>
-  draftItems.value.filter((item) => !item.archived && !isExhaustedRemainingEstimate(item)),
+  draftItems.value.filter((item) => !item.archived && !isEmptyUnclassified(item)),
 )
 const simpleItem = computed(() => activeItems.value.find((item) => item.entryMode === 'simple'))
 const editingItem = computed(() =>
@@ -379,12 +404,24 @@ const panelContext = computed(() => {
 const additiveOperation = computed(() => ['add', 'continue'].includes(props.operation))
 const subcategoryItemOperation = computed(() => props.operation === 'breakdownSubcategory')
 // Existing subcategories are kept as they are; these operations only create new ones.
-const visibleSubcategories = computed(() =>
-  additiveOperation.value
-    ? category.value.suggestions.filter(
+// Unclassified is never created here: its item always exists in Planning and is reused.
+const visibleSubcategories = computed(() => {
+  const selectable = (category.value?.suggestions || []).filter(
+    ({ id }) => id !== unclassifiedSubcategoryId(props.categoryId),
+  )
+  return additiveOperation.value
+    ? selectable.filter(
         ({ id }) => !activeItems.value.some((item) => !item._new && item.subcategoryId === id),
       )
-    : category.value?.suggestions || [],
+    : selectable
+})
+// Category Unclassified that was empty when the dialog opened: it stays editable here so a new
+// budget reuses the item instead of creating another one.
+const reusedUnclassifiedKey = ref('')
+const reusedUnclassified = computed(() =>
+  reusedUnclassifiedKey.value
+    ? draftItems.value.find((item) => itemKey(item) === reusedUnclassifiedKey.value) || null
+    : null,
 )
 const newItems = computed(() => activeItems.value.filter((item) => item._new))
 const residualSource = computed(() =>
@@ -460,6 +497,9 @@ function seed() {
   const source = expenses.itemsForCategory(props.categoryId)
   draftItems.value = source.map(cloneItem)
   baseline.value = expensePlanningPreviewState(source, expenses.config)
+  reusedUnclassifiedKey.value =
+    source.find((item) => isCategoryResidual(item) && !item.archived && isEmptyUnclassified(item))
+      ?.id || ''
   rootView.value = source.some((item) => item.entryMode === 'simple' && !item.archived)
     ? 'simple'
     : 'breakdown'
@@ -511,7 +551,7 @@ function itemsForSubcategory(subcategoryId) {
 }
 
 function isCategoryResidual(item) {
-  return item.isRemainingEstimate && (item.remainingEstimateLevel || 'category') === 'category'
+  return item.isUnclassified && (item.unclassifiedLevel || 'category') === 'category'
 }
 
 /** Items that belong to a subcategory row; category-level estimates are shown separately. */
@@ -534,7 +574,7 @@ function persistedSubcategory(subcategoryId) {
 }
 
 function quickItem(subcategoryId) {
-  const items = rowItems(subcategoryId).filter((item) => !item.isRemainingEstimate)
+  const items = rowItems(subcategoryId).filter((item) => !item.isUnclassified)
   return items.length === 1 && items[0].itemName.toLowerCase() === 'general' ? items[0] : null
 }
 
@@ -558,10 +598,7 @@ function listedItems(subcategoryId) {
   const quick = quickItem(subcategoryId)
   return rowItems(subcategoryId).filter(
     (item) =>
-      item !== source &&
-      item !== quick &&
-      !item.isRemainingEstimate &&
-      !isEmptyImplicitGeneral(item),
+      item !== source && item !== quick && !item.isUnclassified && !isEmptyImplicitGeneral(item),
   )
 }
 
@@ -669,8 +706,8 @@ function subcategoryBreakdownSource(subcategoryId) {
       (item) =>
         !item._new &&
         !item.liabilityId &&
-        item.isRemainingEstimate &&
-        item.remainingEstimateLevel === 'subcategory',
+        item.isUnclassified &&
+        item.unclassifiedLevel === 'subcategory',
     ) || null
   )
 }

@@ -12,7 +12,11 @@
           <span class="category-breakdown__share">{{ formatShare(entry.percentage) }}</span>
         </div>
         <span class="category-breakdown__track" aria-hidden="true">
-          <i v-if="entry.percentage > 0" :style="{ width: `${entry.percentage}%` }" />
+          <i
+            v-if="entry.percentage > 0"
+            :class="{ 'category-breakdown__fill--neutral': entry.neutral }"
+            :style="{ width: `${entry.percentage}%` }"
+          />
         </span>
       </li>
     </ul>
@@ -132,6 +136,10 @@ function formatShare(value) {
   background: var(--distribution-color);
 }
 
+.category-breakdown__track i.category-breakdown__fill--neutral {
+  background: var(--color-muted);
+}
+
 .category-breakdown__toggle {
   display: inline-flex;
   align-items: center;
@@ -169,6 +177,20 @@ function formatShare(value) {
 
 .category-breakdown__empty .q-icon {
   font-size: 2rem;
+}
+
+// Narrow cards: a compact one-line empty state instead of a tall centred block.
+@container financial-overview (max-width: 39.99rem) {
+  .category-breakdown__empty {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+  }
+
+  .category-breakdown__empty .q-icon {
+    font-size: 1.25rem;
+  }
 }
 
 @container financial-overview (min-width: 40rem) {

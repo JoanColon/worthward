@@ -91,7 +91,7 @@ function normalizeExpenseItem(expense) {
   }
   normalized.entryMode = expense.entryMode
   if (expense.archived === true) normalized.archived = true
-  if (expense.isRemainingEstimate === true) normalized.isRemainingEstimate = true
+  if (expense.isUnclassified === true) normalized.isUnclassified = true
 
   return normalized
 }

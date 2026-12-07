@@ -1,7 +1,6 @@
 <template>
-  <q-dialog v-model="dialogModel" persistent :maximized="$q.screen.lt.sm">
+  <q-dialog v-model="dialogModel" persistent>
     <AppFormDialog
-      class="entry-card"
       :title="t(subcategory.nameKey)"
       :cancel-label="t('common.cancel')"
       width="34rem"
@@ -231,14 +230,6 @@ function submit() {
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
-@use '@/css/foundation/breakpoints' as bp;
-
-@media (max-width: bp.$xs-max) {
-  .entry-card :deep(.app-form-dialog__layout) {
-    height: 100%;
-    max-height: 100%;
-  }
-}
 
 .entry-fields {
   border: 0;

@@ -92,9 +92,12 @@ muestra exclusivamente el modelo financiero vigente, incluida su distribución m
 anual; no presenta importes registrados, reconciliados ni aplicados.
 
 Expense Tracker centraliza la activación selectiva, la configuración del seguimiento, el registro y
-la comparación entre Planned, Tracked y Effective. Reutiliza el
-breakdown cuando hay una estimación simple y permite General con cualquier importe numérico, incluido
-cero. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y decisiones.
+la comparación entre Planned, Tracked y Effective. Solo permite activar gastos que ya
+existen en Planning (totales simples, ítems y Unclassified, incluso a cero); crear gastos o desglosar
+se hace en Planning. Una categoría simple se muestra con el nombre de la categoría; tras un
+breakdown, su gasto pasa a Unclassified conservando ID, registros, decisiones y activación. Desactivar impide nuevas entradas, pero conserva estimaciones, registros y decisiones.
+Un Unclassified activado muestra su tarjeta en Tracker con cualquier presupuesto, tenga o no
+registros; solo Planning oculta un Unclassified vacío.
 El registro diario selecciona automáticamente un único ítem elegible; el histórico permite corregir
 entradas archivadas o desactivadas sin cambiar su identidad. En Record, cada subcategoría con seguimiento muestra lo registrado frente a lo planificado del
 snapshot mensual y su historial de registros del mes y miembro seleccionados. El resumen compara registros y

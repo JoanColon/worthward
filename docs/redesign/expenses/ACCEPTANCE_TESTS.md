@@ -1,5 +1,11 @@
 # Acceptance scenarios
 
+> **Especificación congelada.** Describe el diseño aprobado del rediseño de Expenses y puede
+> mencionar nombres anteriores (`isRemainingEstimate`, `remainingEstimateLevel`, subcategoría
+> `Other`, «Remaining estimate»). El contrato vigente está en [`DATA_MODEL.md`](../../DATA_MODEL.md),
+> [`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md) y [`DECISIONS.md`](../../DECISIONS.md)
+> («Expenses — Unclassified como concepto único»); ante cualquier diferencia prevalecen esos documentos.
+
 ## Contrato y onboarding
 
 - El onboarding exige al menos una categoría y crea las seleccionadas con estimación numérica cero.

@@ -63,9 +63,7 @@ describe('atomic expense tracking mutations', () => {
     expect(db.writes[1].data.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1']).toMatchObject({ estimated: 77, effective: 212 })
   })
   it.each([
-    { entryMode: 'simple' },
     { archived: true },
-    { isRemainingEstimate: true },
   ])('rejects new tracking for ineligible items: %j', async (changes) => {
     const { firestore, writes } = createFirestore({ itemChanges: changes })
     await expect(mutateExpenseTracking(firestore, {
@@ -73,6 +71,30 @@ describe('atomic expense tracking mutations', () => {
       entry: { itemId: 'car-1', amount: 135, date: '2026-10-10', ownership },
     })).rejects.toThrow('not eligible')
     expect(writes).toEqual([])
+  })
+
+  it.each([
+    ['a simple category total', { entryMode: 'simple', subcategoryId: 'transportation_unclassified' }, 'transportation_unclassified'],
+    ['a zero-budget Unclassified', { entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category', subcategoryId: 'transportation_unclassified', estimate: { amount: 0, frequency: 'monthly' } }, 'transportation_unclassified'],
+  ])('records into %s and keeps history after tracking is disabled', async (_name, itemChanges, subcategoryId) => {
+    const db = createFirestore({ itemChanges, enabledSubcategories: [subcategoryId] })
+    const result = await mutateExpenseTracking(db.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'createEntry',
+      entry: { itemId: 'car-1', amount: 150, date: '2026-10-10', ownership },
+    })
+    expect(result.month.entries).toHaveLength(1)
+    const item = db.writes.find(({ path }) => path.endsWith('financialYears/2026')).data.months['10'].expenses.categories.transportation.subcategories[subcategoryId].items['car-1']
+    expect(item).toMatchObject({ actual: 150 })
+    // Preferences changed later: the entry stays editable and visible in the snapshot.
+    const disabled = createFirestore({ itemChanges, enabledSubcategories: [], month: result.month })
+    await mutateExpenseTracking(disabled.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'updateEntry',
+      entryId: result.month.entries[0].id, entry: { amount: 160, date: '2026-10-10', ownership },
+    })
+    await expect(mutateExpenseTracking(disabled.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'createEntry',
+      entry: { itemId: 'car-1', amount: 5, date: '2026-10-11', ownership },
+    })).rejects.toThrow('not eligible')
   })
 
   it('requires membership on the backend', async () => {

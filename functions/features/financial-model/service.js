@@ -8,6 +8,7 @@ import {
   defaultExpenseNecessity,
   getExpenseCategory,
   getExpenseSubcategory,
+  unclassifiedSubcategoryId,
 } from '../../shared/expenses/categories.js'
 import {
   EXPENSE_NECESSITIES,
@@ -17,7 +18,7 @@ import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
 import {
   calculateExpenseBreakdown,
   expensePlanningPreviewState,
-  isExhaustedRemainingEstimate,
+  isEmptyUnclassified,
   sameExpensePreview,
 } from '../../shared/expenses/planning.js'
 import { updateFinancialYearProjection } from '../financial-years/projection.js'
@@ -273,7 +274,7 @@ async function mutateFinancialModel(
         subcategoryId: previous.subcategoryId,
       })
       const updated = section === 'expenses' ? plannedExpense(validated, previous) : validated
-      if (section === 'expenses' && (updated.entryMode !== previous.entryMode || Boolean(updated.isRemainingEstimate) !== Boolean(previous.isRemainingEstimate))) {
+      if (section === 'expenses' && (updated.entryMode !== previous.entryMode || Boolean(updated.isUnclassified) !== Boolean(previous.isUnclassified))) {
         throw new Error('Use the explicit breakdown operation to change an expense structure')
       }
       assertAdvancedModelAccess(workspace, { previous, item: updated, relations })
@@ -804,29 +805,29 @@ function canonicalExpense(item, category) {
   if (item.archived != null && item.archived !== true) {
     throw new Error('A valid expense archive state is required')
   }
-  if (item.isRemainingEstimate != null && item.isRemainingEstimate !== true) {
-    throw new Error('A valid remaining estimate state is required')
+  if (item.isUnclassified != null && item.isUnclassified !== true) {
+    throw new Error('A valid unclassified state is required')
   }
   if (
-    item.remainingEstimateLevel != null &&
-    !['category', 'subcategory'].includes(item.remainingEstimateLevel)
+    item.unclassifiedLevel != null &&
+    !['category', 'subcategory'].includes(item.unclassifiedLevel)
   ) {
-    throw new Error('A valid remaining estimate level is required')
+    throw new Error('A valid unclassified level is required')
   }
   if (item.archived === true) {
     if (item.estimate.amount !== 0 || Object.values(item.monthlyAmounts || {}).some(Number)) {
       throw new Error('An archived expense must have a zero estimate')
     }
   }
-  if (item.isRemainingEstimate === true && item.entryMode !== 'detailed') {
-    throw new Error('A remaining estimate must be detailed')
+  if (item.isUnclassified === true && item.entryMode !== 'detailed') {
+    throw new Error('Unclassified must be detailed')
   }
-  let remainingEstimateLevel = null
-  if (item.isRemainingEstimate) {
-    remainingEstimateLevel = item.remainingEstimateLevel || 'category'
+  let unclassifiedLevel = null
+  if (item.isUnclassified) {
+    unclassifiedLevel = item.unclassifiedLevel || 'category'
   }
-  if (item.isRemainingEstimate === true && remainingEstimateLevel === 'category' && item.subcategoryId !== (category === 'other' ? 'other' : `${category}_other`)) {
-    throw new Error('A remaining estimate must belong to Other')
+  if (item.isUnclassified === true && unclassifiedLevel === 'category' && item.subcategoryId !== unclassifiedSubcategoryId(category)) {
+    throw new Error('Unclassified must belong to the category Unclassified subcategory')
   }
   if (item.liabilityId != null) {
     assertCanonicalText(item.liabilityId, 'A valid linked mortgage is required')
@@ -836,8 +837,8 @@ function canonicalExpense(item, category) {
   }
   assertCanonicalMonthlyAmounts(item.monthlyAmounts)
   const normalized = { ...item, categoryId: category }
-  if (remainingEstimateLevel) normalized.remainingEstimateLevel = remainingEstimateLevel
-  else delete normalized.remainingEstimateLevel
+  if (unclassifiedLevel) normalized.unclassifiedLevel = unclassifiedLevel
+  else delete normalized.unclassifiedLevel
   delete normalized.estimateStatus
   return cleanItem(normalized)
 }
@@ -1373,7 +1374,7 @@ function assertExpenseItemsUnreferenced(items, trackingSnapshot) {
 }
 
 function assertMortgageExpenseEligibility(expense) {
-  if (expense.entryMode !== 'detailed' || expense.archived === true || expense.isRemainingEstimate === true) {
+  if (expense.entryMode !== 'detailed' || expense.archived === true || expense.isUnclassified === true) {
     throw new Error('A mortgage-controlled expense must be an active detailed item')
   }
 }
@@ -1480,21 +1481,9 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       if (!config.setupCompleted) throw new Error('Complete expense onboarding first')
       const subcategory = getExpenseSubcategory(planning?.subcategoryId)
       if (!subcategory || typeof planning?.enabled !== 'boolean') throw new Error('A valid tracking selection is required')
-      const categoryId = subcategory.categoryId
+      // Tracker only switches preferences; it never creates, enables or reshapes Planning.
       if (planning.enabled && !items.some((candidate) => candidate.subcategoryId === subcategory.id && isExpenseTrackingEligible(candidate, config))) {
-        if (items.some((candidate) => candidate.categoryId === categoryId && candidate.entryMode === 'simple')) throw new Error('Use breakdown before enabling tracking')
-        if (items.some((candidate) => candidate.subcategoryId === subcategory.id && !candidate.archived && !candidate.isRemainingEstimate)) throw new Error('Review the existing subcategory before enabling tracking')
-        const expense = plannedExpense(validatedCanonicalItem('expenses', { ...planning.item,
-          categoryId, subcategoryId: subcategory.id, itemName: 'General', entryMode: 'detailed', liabilityId: null,
-        }))
-        if (expense.archived || expense.isRemainingEstimate) throw new Error('An active ordinary item is required')
-        assertOwnershipMembers(expense.ownership, workspace.memberIds)
-        const ref = itemsRef.doc()
-        const data = withAuditFields(expense, userId, true)
-        nextItems.push({ id: ref.id, ...data })
-        writes.push({ ref, data })
-        config.categories[categoryId] = { enabled: true }
-        configChanged = true
+        throw new Error('There is no eligible expense in Planning to track')
       }
       enabledSubcategories = planning.enabled ? [...new Set([...enabledSubcategories, subcategory.id])] : enabledSubcategories.filter((id) => id !== subcategory.id)
       trackingConfigChanged = true
@@ -1512,12 +1501,12 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           (candidate) =>
             candidate.categoryId === category.id &&
             !candidate.archived &&
-            !isExhaustedRemainingEstimate(candidate),
+            !isEmptyUnclassified(candidate),
         )
         if (activeItems.length) throw new Error('This category already exists')
         const estimate = { amount: 0, frequency: 'monthly' }
         const expense = validatedCanonicalItem('expenses', {
-          categoryId: category.id, subcategoryId: category.id === 'other' ? 'other' : `${category.id}_other`,
+          categoryId: category.id, subcategoryId: unclassifiedSubcategoryId(category.id),
           itemName: category.nameKey, notes: '', estimate, monthlyAmounts: buildMonthlyExpenseSchedule(estimate),
           variability: 'variable', recurrence: 'recurring', necessity: defaultExpenseNecessity(category.id),
           ownership: createEqualMemberOwnership(workspace.memberIds), entryMode: 'simple', liabilityId: null,
@@ -1590,6 +1579,11 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         synchronizeExpenseCandidate('expenses', expense, liabilities)
         return { id: entry.id || null, clientId: entry.clientId || null, existing, expense }
       })
+      const unclassifiedId = unclassifiedSubcategoryId(category.id)
+      if (draftEntries.some(({ existing, expense }) => !existing && expense.subcategoryId === unclassifiedId) &&
+        categoryItems.some((candidate) => candidate.subcategoryId === unclassifiedId)) {
+        throw new Error('Unclassified already exists; assign its budget instead of creating another item')
+      }
       const byId = new Map(draftEntries.filter(({ id }) => id).map((entry) => [entry.id, entry]))
       const byClientId = new Map(
         draftEntries.filter(({ clientId }) => clientId).map((entry) => [entry.clientId, entry]),
@@ -1605,7 +1599,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
             (entry) =>
               entry !== source &&
               !entry.expense.archived &&
-              !entry.expense.isRemainingEstimate &&
+              !entry.expense.isUnclassified &&
               entry.expense.entryMode === 'detailed',
           )
           .map(({ expense }) => expense)
@@ -1614,10 +1608,10 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         source.expense = validatedCanonicalItem('expenses', {
           ...source.expense,
           entryMode: 'detailed',
-          isRemainingEstimate: true,
-          remainingEstimateLevel: 'category',
-          subcategoryId: category.id === 'other' ? 'other' : `${category.id}_other`,
-          estimate: result.remainingEstimate,
+          isUnclassified: true,
+          unclassifiedLevel: 'category',
+          subcategoryId: unclassifiedSubcategoryId(category.id),
+          estimate: result.unclassifiedEstimate,
           monthlyAmounts: result.remaining,
         })
       }
@@ -1625,10 +1619,10 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       for (const breakdown of planning.subcategoryBreakdowns || []) {
         const source = byId.get(breakdown?.sourceId)
         // A General that is already the subcategory residual can keep being broken down;
-        // a category residual cannot, because it must stay under Other.
+        // a category Unclassified cannot, because it must stay in its own subcategory.
         const categoryResidual =
-          source?.existing?.isRemainingEstimate &&
-          source.existing.remainingEstimateLevel !== 'subcategory'
+          source?.existing?.isUnclassified &&
+          source.existing.unclassifiedLevel !== 'subcategory'
         if (
           !source ||
           source.existing?.entryMode !== 'detailed' ||
@@ -1655,18 +1649,18 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         )
         source.expense = validatedCanonicalItem('expenses', {
           ...source.expense,
-          isRemainingEstimate: true,
-          remainingEstimateLevel: 'subcategory',
-          estimate: result.remainingEstimate,
+          isUnclassified: true,
+          unclassifiedLevel: 'subcategory',
+          estimate: result.unclassifiedEstimate,
           monthlyAmounts: result.remaining,
         })
       }
 
       for (const { id, existing, expense } of draftEntries) {
         if (!existing) continue
-        let existingRemainingEstimateLevel = null
-        if (existing.isRemainingEstimate) {
-          existingRemainingEstimateLevel = existing.remainingEstimateLevel || 'category'
+        let existingUnclassifiedLevel = null
+        if (existing.isUnclassified) {
+          existingUnclassifiedLevel = existing.unclassifiedLevel || 'category'
         }
         if (
           expense.subcategoryId !== existing.subcategoryId &&
@@ -1680,16 +1674,16 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         if (
           !structuralSourceIds.has(id) &&
           (expense.entryMode !== existing.entryMode ||
-            Boolean(expense.isRemainingEstimate) !== Boolean(existing.isRemainingEstimate) ||
-            (expense.remainingEstimateLevel || null) !==
-              existingRemainingEstimateLevel)
+            Boolean(expense.isUnclassified) !== Boolean(existing.isUnclassified) ||
+            (expense.unclassifiedLevel || null) !==
+              existingUnclassifiedLevel)
         ) {
           throw new Error('Use an explicit breakdown to change expense structure')
         }
       }
 
       const activeDrafts = draftEntries.filter(
-        ({ expense }) => !expense.archived && !isExhaustedRemainingEstimate(expense),
+        ({ expense }) => !expense.archived && !isEmptyUnclassified(expense),
       )
       const activeSimple = activeDrafts.filter(({ expense }) => expense.entryMode === 'simple')
       if (activeSimple.length > 1 || (activeSimple.length && activeDrafts.length > 1)) {
@@ -1726,7 +1720,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       let updated = cleanItem(source)
       if (operation === 'breakdownExpense') {
         assertCategoryEnabled(config, source.categoryId, 'expenses')
-        if (source.archived || (source.entryMode !== 'simple' && !source.isRemainingEstimate)) throw new Error('Breakdown requires a category or remaining estimate')
+        if (source.archived || (source.entryMode !== 'simple' && !source.isUnclassified)) throw new Error('Breakdown requires a category or Unclassified')
         const state = expensePlanningPreviewState(items.filter((candidate) => candidate.categoryId === source.categoryId), config)
         if (!sameExpensePreview(planning?.expected, state)) throw new Error('stale-preview')
         if (!Array.isArray(planning?.items) || !planning.items.length || planning.items.length > 100) throw new Error('Add at least one known expense')
@@ -1734,21 +1728,24 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           // New items take their own classification or their subcategory default, never the source's.
           const validated = validatedCanonicalItem('expenses', { ...cleanItem(source), ...entry,
             categoryId: source.categoryId, entryMode: 'detailed', necessity: entry.necessity,
-            archived: undefined, isRemainingEstimate: undefined, liabilityId: null,
+            archived: undefined, isUnclassified: undefined, liabilityId: null,
           })
           delete validated.archived
-          delete validated.isRemainingEstimate
+          delete validated.isUnclassified
           const candidate = plannedExpense(validated)
           assertOwnershipMembers(candidate.ownership, workspace.memberIds)
           return candidate
         })
+        if (knownItems.some((expense) => expense.subcategoryId === unclassifiedSubcategoryId(source.categoryId))) {
+          throw new Error('Known expenses cannot be created in Unclassified')
+        }
         preview = calculateExpenseBreakdown(source, knownItems)
         // Keep the original estimate frequency and exact residual calendar, never redistribute it.
-        updated = { ...updated, entryMode: 'detailed', isRemainingEstimate: true,
-          remainingEstimateLevel: 'category',
-          subcategoryId: source.categoryId === 'other' ? 'other' : `${source.categoryId}_other`,
+        updated = { ...updated, entryMode: 'detailed', isUnclassified: true,
+          unclassifiedLevel: 'category',
+          subcategoryId: unclassifiedSubcategoryId(source.categoryId),
           monthlyAmounts: preview.remaining,
-          estimate: preview.remainingEstimate,
+          estimate: preview.unclassifiedEstimate,
         }
         for (const expense of knownItems) {
           const ref = itemsRef.doc()
@@ -1769,12 +1766,6 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       if (!updated.archived) delete data.archived
       nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
       writes.push({ ref: itemsRef.doc(itemId), data })
-    }
-    if (operation === 'breakdownExpense' && planning?.enableSubcategoryId != null) {
-      const id = planning.enableSubcategoryId
-      if (!nextItems.some((candidate) => candidate.subcategoryId === id && isExpenseTrackingEligible(candidate, config))) throw new Error('Break down the selected subcategory before enabling tracking')
-      enabledSubcategories = [...new Set([...enabledSubcategories, id])]
-      trackingConfigChanged = true
     }
     if (operation === 'configureExpenseTracking' && !writes.length && !configChanged) {
       transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })

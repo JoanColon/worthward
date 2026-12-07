@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { expenseCategories } from '../../../src/config/expense-categories'
+import {
+  expenseCategories,
+  unclassifiedSubcategoryId,
+} from '../../../src/config/expense-categories'
 import {
   expenseTrackingCategories,
   expenseTrackingCategoryIds,
@@ -30,14 +33,21 @@ describe('canonical expense tracking month', () => {
     expect(expenseTrackingCategories).toHaveLength(expenseTrackingCategoryIds.length)
   })
 
-  it('keeps one category-specific Other suggestion at the end of each category', () => {
+  it('keeps one category-specific Unclassified suggestion at the end of each category', () => {
     for (const category of expenseCategories) {
-      const other = category.suggestions.filter(
-        ({ nameKey }) => nameKey === 'expenses.suggestions.other',
+      const unclassified = category.suggestions.filter(
+        ({ nameKey }) => nameKey === 'expenses.suggestions.unclassified',
       )
-      expect(other).toHaveLength(1)
-      expect(category.suggestions.at(-1)).toEqual(other[0])
+      expect(unclassified).toHaveLength(1)
+      expect(unclassified[0].id).toBe(unclassifiedSubcategoryId(category.id))
+      expect(category.suggestions.at(-1)).toEqual(unclassified[0])
     }
+  })
+
+  it('keeps the Other category with its own Other subcategory plus Unclassified', () => {
+    const other = expenseCategories.find(({ id }) => id === 'other')
+    expect(other.suggestions.map(({ id }) => id)).toEqual(['other', 'other_unclassified'])
+    expect(JSON.stringify(expenseCategories)).not.toMatch(/_other"/)
   })
 
   it('creates only the canonical persisted fields', () => {

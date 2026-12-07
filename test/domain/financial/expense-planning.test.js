@@ -36,8 +36,8 @@ describe('expense planning selectors and preview', () => {
       expect(preview.remaining).toEqual({ ...schedule(75), july: 175 })
       expect(preview.annual.remaining).toBe(1000)
       expect(preview.annual.delta).toBe(0)
-      expect(preview.remainingEstimate.frequency).toBe(frequency)
-      expect(preview.remainingEstimate.amount).toBe(
+      expect(preview.unclassifiedEstimate.frequency).toBe(frequency)
+      expect(preview.unclassifiedEstimate.amount).toBe(
         { monthly: 83.33, quarterly: 250, yearly: 1000, irregular: 1000 }[frequency],
       )
     },

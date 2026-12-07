@@ -4,6 +4,11 @@ Este directorio contiene el alcance funcional, UX y técnico aprobado para el re
 Worthward está en MVP: se adopta un único contrato canónico y no se mantienen formatos anteriores,
 lectores alternativos ni protecciones para clientes antiguos.
 
+> **Especificación congelada.** El contrato vigente de Expenses vive en
+> [`DATA_MODEL.md`](../../DATA_MODEL.md), [`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md) y
+> [`DECISIONS.md`](../../DECISIONS.md); estos documentos conservan el diseño aprobado y su
+> terminología original.
+
 Orden de lectura:
 
 1. `PRODUCT_SPEC.md` y `USER_FLOWS.md`;

@@ -2216,12 +2216,13 @@ export default {
       simpleCopy: 'Want a more detailed picture? You can start with just the expenses you know.',
       breakdown: 'Break down expenses',
       breakdownCopy:
-        "You don't need to know every detail. Break down what you know and we'll keep the rest of your estimate under Other.",
+        "You don't need to know every detail. Break down what you know and we'll keep the rest of your estimate under Unclassified.",
       continueBreakdown: 'Continue breakdown',
       saveBreakdown: 'Save breakdown',
       original: 'Original estimate',
       allocated: 'Known expenses',
-      remaining: 'Remaining estimate',
+      unclassified: 'Unclassified',
+      remainingAmount: 'Remaining',
       newTotal: 'New total',
       newGroupTotal:
         'New annual subcategory estimate: {amount}. Existing items will not be adjusted.',
@@ -2485,6 +2486,7 @@ export default {
     },
     suggestions: {
       other: 'Other',
+      unclassified: 'Unclassified',
       mortgage_rent: 'Mortgage / rent',
       property_taxes: 'Property taxes',
       home_insurance: 'Home insurance',
@@ -2591,22 +2593,15 @@ export default {
   expenseTracker: {
     manage: {
       title: 'Manage tracking',
-      intro:
-        "Track the expenses you want to understand better. There's no need to record everything.",
-      add: 'Track another subcategory',
-      category: 'Category',
-      disable: 'Stop tracking',
-      disableCopy:
-        'You can no longer add records here. Existing records, estimates and review decisions are kept. You can still correct previous records.',
-      remainingChoice:
-        'Continue the breakdown to use part of the remaining estimate, or add an independent item. An independent item adds to your plan without redistributing existing estimates.',
-      additional: 'Add an independent item',
-      createCopy:
-        'Create General to start tracking this subcategory. You can refine it later in Planning. Saving creates the item and enables tracking together.',
-      unavailable: 'No active items available for new records',
-      unknown: 'I do not know the estimate yet',
-      unknownCopy:
-        "I'm not sure yet. Start tracking and use your actual spending to build a more accurate estimate over time.",
+      subtitle: 'Choose which expenses you want to track.',
+      yourExpenses: 'Your expenses',
+      enabledCount: 'No tracking enabled | 1 tracking enabled | {count} tracking enabled',
+      categoryTotal: 'Category total',
+      trackedOf: '{tracked} of {total} tracked',
+      stopConfirm: 'Stop tracking? Existing records and review decisions will be kept.',
+      stop: 'Stop tracking',
+      planningHint: 'Manage your expense structure in Planning.',
+      empty: 'Add expenses in Planning to start tracking them.',
     },
     daily: {
       incomplete: 'Some estimates are still unknown. This is not money available to spend.',
@@ -2643,7 +2638,7 @@ export default {
     },
     list: {
       title: 'Tracked expenses',
-      subcategory: 'Subcategory',
+      expense: 'Expense',
       recordedPlanned: 'Recorded / Planned',
     },
     overview: {

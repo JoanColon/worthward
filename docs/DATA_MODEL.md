@@ -92,18 +92,26 @@ Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directame
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.
 
 En Expenses, `entryMode: simple | detailed` es obligatorio. `necessity: essential | lifestyle` se
-garantiza al crear o editar; `null` solo persiste en gastos históricos no editados. `archived` e `isRemainingEstimate` son
-opcionales y solo admiten `true`; un residual añade `remainingEstimateLevel: category | subcategory`
-para distinguir su alcance. Un archivado tiene estimación y calendario a cero. Las identidades con
+garantiza al crear o editar; `null` solo persiste en gastos históricos no editados. `archived` e `isUnclassified` son
+opcionales y solo admiten `true`; un Unclassified añade `unclassifiedLevel: category | subcategory`
+para distinguir su alcance. El Unclassified de una categoría vive en la subcategoría
+`${categoryId}_unclassified` (`unclassifiedSubcategoryId`, también para Other, que conserva además su
+subcategoría ordinaria `other`); el total simple de una categoría usa ese mismo ID sin flag ni ítem
+adicional. Un ítem detallado dentro de esa subcategoría es siempre el residual de categoría
+(`isUnclassified: true`, `unclassifiedLevel: category`); un total simple es el único ítem activo
+de su categoría. `contractViolations` (`functions/shared/expenses/contract.js`) comprueba estas
+invariantes en fixtures y en la normalización. Un Unclassified a cero sigue existiendo, se reutiliza al asignarle presupuesto y no
+admite un segundo ítem en su subcategoría. Un archivado tiene estimación y calendario a cero. Las identidades con
 tracking o revisión no pueden eliminarse.
 
 `modelConfig/expenses` es server-owned: onboarding y alta de categorías pasan por
 `mutateFinancialModel`. El onboarding crea a cero únicamente las categorías seleccionadas. La
 configuración completa de una categoría se confirma mediante `saveExpenseCategoryConfiguration`:
-ítems, residuales y proyección anual se escriben en la misma transacción. Breakdown conserva el ID
-origen como residual; el request contiene el estado esperado de los ítems y de su configuración, sin
-persistir versiones de preview. Continuar el desglose de un residual de categoría usa
-`breakdownExpense` con solo los ítems nuevos, en una única transacción; un residual de
+ítems, Unclassified y proyección anual se escriben en la misma transacción. Breakdown conserva el ID
+origen como Unclassified (con su `subcategoryId`, registros, decisiones y activación de tracking); el request contiene el estado esperado de los ítems y de su configuración, sin
+persistir versiones de preview. Continuar el desglose del Unclassified de categoría usa
+`breakdownExpense` con solo los ítems nuevos (nunca dentro de Unclassified), en una única
+transacción; un Unclassified de
 subcategoría continúa con `subcategoryBreakdowns` y permanece en su subcategoría. Archive pone estimación y doce meses a cero; Restore elimina
 `archived` manteniendo cero. No se añaden periodos de actividad ni copias del importe anterior.
 
@@ -123,10 +131,10 @@ miembros inexistentes.
 
 `modelConfig/expenseTracking` conserva `schemaVersion: 2`, `enabledSubcategories` y auditoría.
 Es server-owned: `configureExpenseTracking` dentro de `mutateFinancialModel` modifica una selección
-de forma aditiva/transaccional, sin reemplazar preferencias concurrentes. Si falta el modelo, crea
-General y actualiza configuración/proyección en la misma transacción; `breakdownExpense` acepta
-`enableSubcategoryId` para coordinar desglose y activación. Habilitar/deshabilitar un modelo ya
-elegible escribe solo preferencias, no estimaciones ni snapshots. No se persiste elegibilidad por ítem.
+de forma aditiva/transaccional, sin reemplazar preferencias concurrentes. Solo modifica
+preferencias: activar exige un ítem elegible ya existente en Planning (total simple, detallado o
+Unclassified, aunque su presupuesto sea cero) y nunca crea ítems, categorías ni desgloses; desactivar
+siempre es posible. `breakdownExpense` no toca preferencias. No se persiste elegibilidad por ítem.
 
 `workspaces/{id}/expenseTracking/{YYYY-MM}` usa exclusivamente `schemaVersion: 2`, `entries`,
 `reconciliation` y auditoría. Cada registro conserva `id`, `itemId`, importe, fecha, notas y ownership.

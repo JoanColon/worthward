@@ -84,9 +84,10 @@ diferir intencionadamente del efectivo del ejercicio, que procede de `financialY
 snapshots anteriores distintos del modelo actual. Esta separación no cambia los selectores usados por
 Dashboard, Plan, Progress o milestones.
 
-Breakdown y su preview delegan en `calculateExpenseBreakdown`: para cada mes, el residual es
-`max(0, original - nuevos importes)`. El calendario explícito es autoritativo y no se aproxima.
-El importe orientativo del residual mantiene la frecuencia original y se deriva de la suma restante
+Breakdown y su preview delegan en `calculateExpenseBreakdown`: para cada mes, el Unclassified resultante es
+`max(0, original - nuevos importes)` (`remaining` en el cálculo). El calendario explícito es
+autoritativo y no se aproxima.
+El importe orientativo (`unclassifiedEstimate`) mantiene la frecuencia original y se deriva de la suma restante
 dividida por su multiplicador anual; los redondeos de esa etiqueta no sustituyen el calendario.
 
 Implementación: `functions/shared/positions/annual-projection.js`,
@@ -139,7 +140,7 @@ conservan sus valores consolidados; los agregados se recomputan desde todos los 
 
 El resumen de registro diario compara el estimado del snapshot con los registros del mismo conjunto:
 ítems activos monitorizados más ítems con observaciones en ese periodo, incluso desactivados o
-archivados. No incluye estimaciones residuales sin registros. Aplica el scope por miembro a cada
+archivados. Incluye totales simples y Unclassified con el criterio compartido `isExpenseTrackingEligible`, también a cero. Aplica el scope por miembro a cada
 lado mediante sus distribuciones respectivas. Una observación sin ítem en el snapshot marca la
 cobertura como incompleta; una estimación presente con valor cero sigue siendo un cero numérico.
 Este resumen no modifica effective, el modelo ni las decisiones de Review.

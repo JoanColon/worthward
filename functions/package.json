@@ -9,7 +9,10 @@
     "shell": "firebase functions:shell",
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "logs": "firebase functions:log",
+    "reset:expense-tracker": "node scripts/reset-expense-tracker.mjs",
+    "normalize:expense-model": "node scripts/normalize-expense-model.mjs",
+    "cleanup:users-workspaces": "node scripts/cleanup-users-workspaces.mjs"
   },
   "engines": {
     "node": "24"

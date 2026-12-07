@@ -157,12 +157,19 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
 - `FinancialKpiOverview`: composición KPI/chart responsive con slot `period`; base de
   `FinancialOverviewCard` (nivel 1) y `FinancialCategoryOverviewCard` (nivel 2).
 - `.financial-list`: listado editable independiente de nivel 1 y 2 (`_financial-list.scss`).
+- Record (Expense Tracker) agrupa las filas por categoría dentro de una única card
+  (`financial-list__group--plain`): cabecera estática compacta (nombre en negrita) y filas
+  `financial-list__row--sub` sin punto, alineadas con el texto de la cabecera y con peso regular. Solo
+  hay divisor entre grupos. Una categoría simple es una fila con su icono. En `--sources`,
+  `financial-list__chevron-slot` reserva la columna fija del chevron anterior a Planned y Tracked.
 - `.financial-list--sources`: filas con dos importes seleccionables (`financial-list__source`,
   `aria-pressed`, borde y fondo suave `--color-blue-soft` más icono check, mismo tamaño en cualquier
   estado), categorías y subcategorías expandibles (`q-expansion-item` con `ExpenseSummaryGroupHeader`: icono
   y acento de categoría, importes agregados informativos, `financial-list__row--sub` / `--item` para la
   indentación; `__group`, `__chevron` y `--item` son las mismas reglas que usa Planning), todas contraídas al inicio y con una sola categoría y una sola subcategoría abiertas
   (`group`); los selectores viven solo en los ítems (`ExpenseSummaryItem`), con rejilla común para alinear Planned y Tracked,
+  las filas no repiten la decisión en texto (los selectores la indican; las agrupaciones solo añaden
+  "Mixed sources" cuando difieren), y en listas estrechas compactan padding y usan selectores de 44 px,
   y barra de cambios sin guardar (`financial-list__actions`, `financial-list__notice`). En listas estrechas (container
   query) los botones pasan bajo el texto con su etiqueta. Ocupa el ancho habitual de los containers
   de nivel 2. Usado por Monthly Summary, que lo precede de un `FinancialCategoryOverviewCard`
@@ -263,6 +270,14 @@ Expenses nivel 1 sustituye "Edit categories" por "Add category" como `financial-
 `add`, alineado a la izquierda). Su cabecera solo contiene el chip Tracker; Manage tracking se abre
 desde los menús de subcategoría y desde Tracker.
 
+Manage tracking (`ExpenseTrackingManager`) es una hoja responsive: bottom sheet bajo `sm` y diálogo
+centrado de `app-info-dialog` (32 rem) en desktop, con el mismo contenido, cabecera fija y lista con
+scroll. Reutiliza `financial-list__row`, `--sub`, `--compact`, `__chevron` y `__dot` (neutro para
+Unclassified) con el color de categoría de `financialCategoryColor`. Una categoría simple muestra un
+toggle directo ("Category total"); una desglosada es un accordion de una sola categoría abierta, sin
+toggle en la cabecera. El orden sigue a Planning, no al estado de tracking; los toggles guardan al
+instante y desactivar pide una confirmación inline.
+
 Expenses nivel 2 conserva la estructura funcional de Planning (subcategorías, ítems, expansiones,
 residuales, archivados y menús) sobre las clases de `.financial-list`: cabecera de columnas
 ("Subcategory" / periodo, sin unidad bajo cada importe), iconos redondos con el acento de la
@@ -275,7 +290,7 @@ no se encadenan diálogos. Dentro del configurador las subcategorías son filas 
 cajas), los campos de estimación usan la geometría de `financial-dialog-field` y los totales muestran
 el importe anual como valor principal y "Monthly average" como contexto secundario. El desglose en
 ítems es inline: cada subcategoría seleccionada se expande en acordeón (una abierta a la vez, mismo
-chevron que el nivel 2) con sus ítems, el "Remaining estimate" y dos acciones distintas: "Break down
+chevron que el nivel 2) con sus ítems, el "Unclassified" restante y dos acciones distintas: "Break down
 into items" / "Continue breakdown" (consume la estimación de la subcategoría) y "Add item" (suma).
 Plegar no descarta el borrador; ExpenseForm es la única vista interna y al volver restaura la
 subcategoría abierta y el scroll. No existe vista de ítems separada ni botón Done.
@@ -299,10 +314,14 @@ estimaciones desconocidas) como `metrics` y la distribución de lo registrado po
 `ExpenseTrackingPanel` es un único `.financial-list.financial-list--expenses` con título, cabecera de
 columnas y una fila interactiva (`financial-list__row`, `role="button"`, Enter/Espacio) por
 subcategoría, con icono redondo del color de su categoría vía `--financial-list-item-accent`. Pulsar
-la fila abre el historial (`ExpenseTrackingRecordsDialog`, también sin registros); el `+`, que detiene
-la propagación, abre el formulario de registro: una única acción visual explícita por fila.
+la fila abre el formulario de registro; el botón `list`, que detiene la propagación, abre el historial
+(`ExpenseTrackingRecordsDialog`, también sin registros). En demo o sin registro posible, la fila abre
+el historial.
 `financial-list__progress` muestra Recorded / Planned (`financial-list__amount--inline`) sobre la barra
-con su porcentaje; en listas estrechas pasa bajo el copy y la cabecera de columna se oculta. Manage
+con su porcentaje. En listas estrechas (container query) el importe permanece a la derecha de la fila,
+junto al `+` (`display: contents` sobre `__progress`), la barra con su porcentaje ocupa una segunda
+línea y la cabecera de columna se oculta; sin presupuesto se muestra "No budget" bajo el importe y no
+hay barra. Manage
 tracking es la última fila (`financial-list__add`). Sin plan no hay barra ni porcentaje ("No budget").
 
 `.financial-progress` (`_financial-progress.scss`) es la barra de progreso registrado/planificado:

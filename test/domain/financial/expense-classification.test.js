@@ -24,7 +24,7 @@ describe('expense classification defaults', () => {
   it('classifies every Other subcategory like its category', () => {
     for (const category of expenseCategories) {
       const other = category.suggestions.find(
-        ({ id }) => id === 'other' || id === `${category.id}_other`,
+        ({ id }) => id === 'other' || id === `${category.id}_unclassified`,
       )
       expect(other.defaults.necessity, category.id).toBe(category.defaults.necessity)
     }

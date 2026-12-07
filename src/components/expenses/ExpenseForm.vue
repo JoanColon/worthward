@@ -399,7 +399,7 @@ const estimateIdentity = computed(
   () =>
     props.hideIdentity ||
     props.expense?.entryMode === 'simple' ||
-    props.expense?.isRemainingEstimate === true ||
+    props.expense?.isUnclassified === true ||
     props.expense?.itemName?.toLowerCase() === 'general',
 )
 // The subcategory is only chosen when nothing in the context determines it.
@@ -416,7 +416,7 @@ const contextSubtitle = computed(() => {
   if (props.expense?.entryMode === 'simple') return categoryName
   const subcategory = subcategoryOptions.value.find(({ value }) => value === subcategoryId.value)
   const parts = [categoryName, subcategory?.label]
-  if (props.expense?.isRemainingEstimate) parts.push(t('expenses.planning.remaining'))
+  if (props.expense?.isUnclassified) parts.push(t('expenses.planning.unclassified'))
   return parts.filter(Boolean).join(' · ')
 })
 // Archive/Restore and Delete live at the footer start, as Delete does in IncomeForm; grouped in

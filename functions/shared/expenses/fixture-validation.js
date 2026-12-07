@@ -1,12 +1,24 @@
+import { expenseCategoryIds } from './categories.js'
+import { contractViolations } from './contract.js'
 import { reconcileExpenseItems } from './reconciliation.js'
 import { normalizeTrackingMonth } from './tracking.js'
 
+// Pre-Unclassified identifiers are rejected, never translated: fixtures are regenerated.
+export const isLegacyUnclassifiedSubcategoryId = (id) =>
+  expenseCategoryIds.some((categoryId) => categoryId !== 'other' && id === `${categoryId}_other`)
+
 /** Validates canonical expense contracts before a demo fixture can be seeded. */
 export function validateExpenseFixture(documents = {}) {
+  const items = []
   for (const [path, value] of Object.entries(documents)) {
     if (/\/modelExpenses\/[^/]+$/.test(path)) {
+      items.push({ id: path.split('/').pop(), data: value })
       if (!['simple', 'detailed'].includes(value.entryMode)) {
         throw new Error(`Non-canonical expense model: ${path}`)
+      }
+      if (['isRemainingEstimate', 'remainingEstimateLevel'].some((key) => Object.hasOwn(value, key)) ||
+        isLegacyUnclassifiedSubcategoryId(value.subcategoryId)) {
+        throw new Error(`Legacy remaining estimate in expense model: ${path}`)
       }
     }
     if (/\/expenseTracking\/[^/]+$/.test(path)) {
@@ -23,11 +35,18 @@ export function validateExpenseFixture(documents = {}) {
     if (/\/modelConfig\/expenseTracking$/.test(path) && value.schemaVersion !== 2) {
       throw new Error(`Non-canonical tracking configuration: ${path}`)
     }
+    if (/\/modelConfig\/expenseTracking$/.test(path) &&
+      (value.enabledSubcategories || []).some(isLegacyUnclassifiedSubcategoryId)) {
+      throw new Error(`Legacy tracking preference: ${path}`)
+    }
     if (/\/financialYears\/[^/]+$/.test(path)) {
       if (value.schemaVersion !== 2) throw new Error(`Non-canonical financial year: ${path}`)
       for (const month of Object.values(value.months || {})) {
         for (const category of Object.values(month.expenses?.categories || {})) {
-          for (const subcategory of Object.values(category.subcategories || {})) {
+          for (const [subcategoryId, subcategory] of Object.entries(category.subcategories || {})) {
+            if (isLegacyUnclassifiedSubcategoryId(subcategoryId)) {
+              throw new Error(`Legacy remaining estimate in financial year: ${path}`)
+            }
             if (Object.hasOwn(subcategory, 'source')) {
               throw new Error(`Subcategory source is not supported: ${path}`)
             }
@@ -36,6 +55,8 @@ export function validateExpenseFixture(documents = {}) {
       }
     }
   }
+  const violations = contractViolations(items)
+  if (violations.length) throw new Error(`Non-canonical expense contract: ${violations.join('; ')}`)
 }
 
 function validateTrackingProjection(documents, path, trackingMonth) {

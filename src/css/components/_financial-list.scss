@@ -268,11 +268,28 @@
   gap: var(--space-2);
 }
 
+// Narrow lists keep the amounts beside the copy (as the row's right column) and drop only the
+// bar and its percentage under them.
 @container financial-list (max-width: 40rem) {
+  .financial-list__row--progress {
+    padding-block: var(--space-2);
+  }
+
   .financial-list__row > .financial-list__progress {
-    grid-row: 2;
+    display: contents;
+  }
+
+  .financial-list__progress > .financial-list__amount {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+
+  .financial-list__progress > .financial-list__progress-track {
     grid-column: 1 / -1;
-    width: auto;
+    grid-row: 2;
   }
 
   .financial-list__heading--progress {
@@ -286,6 +303,7 @@
 // the copy and show their own labels.
 .financial-list--sources {
   --financial-list-source-width: 6.25rem;
+  --financial-list-chevron-width: var(--space-6);
 }
 
 .financial-list__titlebar {
@@ -308,10 +326,16 @@
 .financial-list__row--sources {
   display: grid;
   grid-template-columns:
-    minmax(0, 1fr) var(--financial-list-source-width)
+    minmax(0, 1fr) var(--financial-list-chevron-width) var(--financial-list-source-width)
     var(--financial-list-source-width);
   gap: var(--space-2);
   align-items: center;
+}
+
+// Fixed column before the amounts: group rows put their chevron here, the heading and item rows
+// keep it empty so every amount lines up.
+.financial-list__chevron-slot {
+  min-width: 0;
 }
 
 .financial-list__heading--sources > span:not(:first-child) {
@@ -324,6 +348,49 @@
 // the row a second time.
 .financial-list .q-focus-helper {
   display: none;
+}
+
+// Grouped rows (Expense Tracker Record): one divider above each group, none between its rows.
+// The category header and its rows read as one compact block: the header is a little heavier and
+// tighter, rows align with the header text and keep the touch target without growing the row.
+.financial-list__group--plain {
+  padding-block: var(--space-2);
+}
+
+.financial-list__group--plain .financial-list__row::before {
+  display: none;
+}
+
+.financial-list__group--plain .financial-list__row {
+  min-height: 2.5rem;
+  padding-block: var(--space-1);
+}
+
+.financial-list__group--plain .financial-list__row--static {
+  min-height: 0;
+  padding-block: calc(var(--space-1) / 2);
+}
+
+.financial-list__group--plain .financial-list__row--static .financial-list__copy strong {
+  font-weight: var(--font-weight-bold);
+}
+
+.financial-list__group--plain .financial-list__row--sub {
+  padding-left: calc(
+    var(--financial-list-padding) + var(--financial-list-icon-size) + var(--space-3)
+  );
+}
+
+.financial-list__group--plain .financial-list__row--sub .financial-list__copy strong {
+  font-weight: 400;
+}
+
+.financial-list__group--plain .financial-list__progress {
+  gap: calc(var(--space-1) / 2);
+}
+
+.financial-list__group--plain .financial-list__menu.q-btn {
+  margin-block: calc((var(--touch-target-min) - 2rem) / -2);
 }
 
 // A group holds a row and, optionally, its expansion: the divider moves to the group, which
@@ -357,6 +424,24 @@
 // Subcategory rows sit slightly inside their category.
 .financial-list__row--sub {
   padding-left: calc(var(--financial-list-padding) + var(--space-4));
+}
+
+// Single-line rows (toggle lists) do not need the default two-line height.
+.financial-list__row--compact {
+  min-height: var(--touch-target-min);
+}
+
+// Colour marker of a subcategory; neutral for Unclassified.
+.financial-list__dot {
+  flex: 0 0 0.5rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--financial-list-item-accent, var(--color-muted));
+}
+
+.financial-list__dot--neutral {
+  background: var(--color-muted);
 }
 
 // Items sit below their subcategory, aligned with its copy column.
@@ -488,6 +573,31 @@
 
   .financial-list__row--sources > .financial-list__main {
     grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  // The amounts move below the copy: the chevron stays at the end of the first line.
+  .financial-list__row--sources > .financial-list__chevron {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .financial-list__row--sources > .financial-list__main:has(+ .financial-list__chevron) {
+    padding-right: var(--financial-list-chevron-width);
+  }
+
+  .financial-list__chevron-slot {
+    display: none;
+  }
+
+  .financial-list__row--sources {
+    padding-block: var(--space-2);
+    row-gap: var(--space-1);
+  }
+
+  .financial-list__source {
+    min-height: var(--touch-target-min);
   }
 
   .financial-list__source,

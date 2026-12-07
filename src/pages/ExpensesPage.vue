@@ -266,7 +266,7 @@ import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import {
-  isExhaustedRemainingEstimate,
+  isEmptyUnclassified,
   expensePlanningAnnualAmount,
 } from '../../functions/shared/expenses/planning.js'
 import {
@@ -349,9 +349,7 @@ const enabledCategories = computed(() =>
 const unavailableCategoryIds = computed(() =>
   expenseCategories
     .filter((category) =>
-      categoryItems(category.id).some(
-        (item) => !item.archived && !isExhaustedRemainingEstimate(item),
-      ),
+      categoryItems(category.id).some((item) => !item.archived && !isEmptyUnclassified(item)),
     )
     .map((category) => category.id),
 )
@@ -449,7 +447,7 @@ function categoryAnnualValue(categoryId) {
 function categoryStatus(categoryId) {
   if (simpleExpense(categoryId)) return t('expenses.simpleTotal')
   const count = categoryItems(categoryId).filter(
-    (item) => !item.archived && !isExhaustedRemainingEstimate(item),
+    (item) => !item.archived && !isEmptyUnclassified(item),
   ).length
   const key = count === 1 ? 'expenses.itemName' : 'expenses.itemNamePlural'
   return t('expenses.itemSummary', { count, items: t(key) })

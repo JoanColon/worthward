@@ -113,10 +113,10 @@ registros se corrigen en la vista Record, no en una segunda vía de escritura.
 Las escrituras directas validan IDs y envelopes en Rules. Los documentos de Tracker son
 server-owned y solo admiten el contrato canónico v2.
 
-`ExpenseTrackingManager` es la única configuración UI de Tracker. Reutiliza `ExpenseForm` y
-`ExpenseBreakdownDialog`; `configureExpenseTracking` amplía la frontera existente de Planning para
-crear modelo y activar preferencias atómicamente. `enabledSubcategories` no se escribe desde el
-cliente. El registro usa la respuesta confirmada del callable y la suscripción existente a
+`ExpenseTrackingManager` es la única configuración UI de Tracker y solo activa o desactiva gastos
+que ya existen en Planning; crear gastos o desglosarlos ocurre únicamente en Planning.
+`configureExpenseTracking` solo escribe preferencias dentro de la frontera existente de Planning.
+`enabledSubcategories` no se escribe desde el cliente. El registro usa la respuesta confirmada del callable y la suscripción existente a
 `financialYears`, sin recargar la página ni volver a leer el mes después de guardar.
 `functions/shared/expenses/tracker-ux.js` reúne elegibilidad y comparación mensual de presentación;
 no sustituye el reconciliador financiero.

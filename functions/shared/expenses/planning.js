@@ -19,8 +19,12 @@ export function expensePlanningPreviewState(items, config) {
   }
 }
 
-export function isExhaustedRemainingEstimate(item) {
-  return item?.isRemainingEstimate === true && item.estimate?.amount === 0 &&
+/**
+ * Unclassified with nothing planned. A visual criterion only: the item still exists, stays
+ * eligible for tracking and is reused when the user assigns it a budget again.
+ */
+export function isEmptyUnclassified(item) {
+  return item?.isUnclassified === true && item.estimate?.amount === 0 &&
     Boolean(normalizeMonthlyExpenseSchedule(item.monthlyAmounts)) &&
     Object.values(item.monthlyAmounts).every((amount) => amount === 0)
 }
@@ -44,8 +48,8 @@ export function calculateExpenseBreakdown(source, items) {
   }
   const sum = (schedule) => roundMoneyOrZero(Object.values(schedule).reduce((a, b) => a + b, 0))
   const annualMultiplier = calculateAnnualExpenseAmount({ ...source.estimate, amount: 1 })
-  const remainingEstimate = { ...source.estimate, amount: roundMoneyOrZero(sum(remaining) / annualMultiplier) }
-  return { original, allocated, remaining, remainingEstimate, total, delta,
+  const unclassifiedEstimate = { ...source.estimate, amount: roundMoneyOrZero(sum(remaining) / annualMultiplier) }
+  return { original, allocated, remaining, unclassifiedEstimate, total, delta,
     annual: { original: sum(original), allocated: sum(allocated), remaining: sum(remaining), total: sum(total), delta: sum(delta) } }
 }
 

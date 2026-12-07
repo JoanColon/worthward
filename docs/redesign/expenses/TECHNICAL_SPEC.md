@@ -1,5 +1,11 @@
 # Technical specification — canonical MVP contract
 
+> **Especificación congelada.** Describe el diseño aprobado del rediseño de Expenses y puede
+> mencionar nombres anteriores (`isRemainingEstimate`, `remainingEstimateLevel`, subcategoría
+> `Other`, «Remaining estimate»). El contrato vigente está en [`DATA_MODEL.md`](../../DATA_MODEL.md),
+> [`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md) y [`DECISIONS.md`](../../DECISIONS.md)
+> («Expenses — Unclassified como concepto único»); ante cualquier diferencia prevalecen esos documentos.
+
 Estado: aprobado para implementación por fases. Existe un único formato soportado. No se crean
 colecciones paralelas ni lectores alternativos.
 

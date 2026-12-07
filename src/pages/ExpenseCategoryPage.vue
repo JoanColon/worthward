@@ -303,8 +303,8 @@
                 >
                   <span class="financial-list__copy">
                     <strong>{{ visibleItemName(item, subcategory.name) }}</strong>
-                    <small v-if="item.isRemainingEstimate">{{
-                      t('expenses.planning.remaining')
+                    <small v-if="item.isUnclassified">{{
+                      t('expenses.planning.unclassified')
                     }}</small>
                   </span>
                   <span aria-hidden="true" />
@@ -478,7 +478,7 @@ import ExpenseForm from '@/components/expenses/ExpenseForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
-import { getExpenseCategory } from '@/config/expense-categories'
+import { getExpenseCategory, unclassifiedSubcategoryId } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
@@ -497,7 +497,7 @@ import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
 import {
   expensePlanningAnnualAmount,
-  isExhaustedRemainingEstimate,
+  isEmptyUnclassified,
 } from '../../functions/shared/expenses/planning.js'
 import { CALENDAR_MONTH_IDS } from '../../functions/shared/core/calendar-months.js'
 import { calculateAnnualExpenseScheduleAmount } from '../../functions/shared/expenses/calculations.js'
@@ -561,7 +561,7 @@ const selectedMemberId = computed({
 })
 const allExpenses = computed(() => expensesStore.itemsForCategory(categoryId.value))
 const activeExpenses = computed(() =>
-  allExpenses.value.filter((item) => !item.archived && !isExhaustedRemainingEstimate(item)),
+  allExpenses.value.filter((item) => !item.archived && !isEmptyUnclassified(item)),
 )
 const categorySimple = computed(() =>
   activeExpenses.value.find((item) => item.entryMode === 'simple'),
@@ -655,12 +655,17 @@ const subcategoryRows = computed(() => {
         itemCount: items.length,
       }
     })
-    .sort((left, right) => right.annualValue - left.annualValue)
+    .sort(
+      (left, right) =>
+        Number(isUnclassifiedSubcategory(left.id)) - Number(isUnclassifiedSubcategory(right.id)) ||
+        right.annualValue - left.annualValue,
+    )
 })
 // A simple estimate is stored under a fallback subcategory; label it by its meaning instead.
 const breakdownEntries = computed(() =>
   subcategoryRows.value.map(({ id, name, annualValue }) => ({
     id,
+    neutral: isUnclassifiedSubcategory(id) && categorySimple.value?.subcategoryId !== id,
     name:
       categorySimple.value?.subcategoryId === id
         ? t('expenses.categoryDetail.simpleEstimate')
@@ -702,15 +707,18 @@ function openConfiguration(initialView = '', operation = '', subcategoryId = '')
   configurationDialog.value = true
 }
 
+function isUnclassifiedSubcategory(id) {
+  return id === unclassifiedSubcategoryId(categoryId.value)
+}
+
 // List order only: the subcategory holding the category residual goes last.
-// breakdownEntries keeps subcategoryRows' value order for the chart.
 const listRows = computed(() => [
   ...subcategoryRows.value.filter((row) => !categoryResidual(row)),
   ...subcategoryRows.value.filter((row) => categoryResidual(row)),
 ])
 
 function isCategoryResidualItem(item) {
-  return item.isRemainingEstimate && (item.remainingEstimateLevel || 'category') === 'category'
+  return item.isUnclassified && (item.unclassifiedLevel || 'category') === 'category'
 }
 
 function categoryResidual(row) {
@@ -726,7 +734,7 @@ function canContinueBreakdown(row) {
 function genericEstimate(row) {
   const [only] = row.items
   return row.items.length === 1 &&
-    !only.isRemainingEstimate &&
+    !only.isUnclassified &&
     only.itemName?.toLowerCase() === 'general'
     ? only
     : null
@@ -744,9 +752,7 @@ function canContinueSubcategory(row) {
     !readOnly.value &&
     row.items.some(
       (item) =>
-        item.isRemainingEstimate &&
-        item.remainingEstimateLevel === 'subcategory' &&
-        !item.liabilityId,
+        item.isUnclassified && item.unclassifiedLevel === 'subcategory' && !item.liabilityId,
     ),
   )
 }
@@ -764,7 +770,7 @@ function visibleItemName(item, fallback) {
 // A single generic item, or one named like its subcategory, adds nothing below the subcategory
 // name; a residual says what it is.
 function singleItemCaption(item, subcategoryName) {
-  if (item.isRemainingEstimate) return t('expenses.planning.remaining')
+  if (item.isUnclassified) return t('expenses.planning.unclassified')
   const name = visibleItemName(item, '')
   return ['general', subcategoryName.toLowerCase()].includes(name.toLowerCase()) ? '' : name
 }

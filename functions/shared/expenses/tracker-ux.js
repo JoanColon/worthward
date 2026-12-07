@@ -3,10 +3,13 @@ import { trackingTotal } from './tracking.js'
 import { currentFinancialDate } from '../positions/annual-projection.js'
 import { moneyForOwnershipScope } from '../core/ownership.js'
 
-/** Activation is a subcategory preference; item eligibility is never persisted separately. */
+/**
+ * Activation is a subcategory preference; item eligibility is never persisted separately.
+ * Simple totals, detailed items and Unclassified (whatever its budget) can be tracked.
+ */
 export function isExpenseTrackingEligible(item, config) {
-  return item?.entryMode === 'detailed' && item.archived !== true &&
-    item.isRemainingEstimate !== true && config?.categories?.[item.categoryId]?.enabled === true
+  return Boolean(item) && ['simple', 'detailed'].includes(item.entryMode) && item.archived !== true &&
+    config?.categories?.[item.categoryId]?.enabled === true
 }
 
 export function trackingEntryDate(period, date = new Date()) {
@@ -26,7 +29,7 @@ export function validTrackingEntryDate(date, period) {
 }
 
 /** Compare only snapshot items in enabled groups or with observations this month, including disabled history. */
-export function expenseTrackerSummary({ financialMonth, modelItems, enabledSubcategories, entries = [], memberId = 'all' }) {
+export function expenseTrackerSummary({ financialMonth, modelItems, config, enabledSubcategories, entries = [], memberId = 'all' }) {
   const recordedIds = new Set(entries.map((entry) => entry.itemId))
   const enabled = new Set(enabledSubcategories)
   const modelById = new Map(modelItems.map((item) => [item.id, item]))
@@ -36,7 +39,7 @@ export function expenseTrackerSummary({ financialMonth, modelItems, enabledSubca
     for (const [subcategoryId, subcategory] of Object.entries(category.subcategories || {})) {
       for (const [id, snapshot] of Object.entries(subcategory.items || {})) {
         const model = modelById.get(id)
-        if (!recordedIds.has(id) && (!enabled.has(subcategoryId) || !model || model.archived || model.isRemainingEstimate || model.entryMode !== 'detailed')) continue
+        if (!recordedIds.has(id) && (!enabled.has(subcategoryId) || !isExpenseTrackingEligible(model, config))) continue
         included.add(id)
         estimated += memberId === 'all' ? snapshot.estimated || 0 : snapshot.estimatedMemberValues?.[memberId] || 0
       }

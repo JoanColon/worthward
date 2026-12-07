@@ -1,0 +1,190 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Worthward — Tracker mobile prototype</title><style>:root {
+  color-scheme: light;
+
+  
+  --color-page: #f4f6f8;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f8fafb;
+  --color-surface-muted: #edf1f5;
+  --color-surface-raised: rgb(255 255 255 / 94%);
+  --color-ink: #172b40;
+  --color-ink-soft: #3d5268;
+  --color-copy: #52677c;
+  --color-muted: #607387;
+  --color-line: #e1e6eb;
+  --color-line-strong: #d1dae3;
+
+  
+  --color-primary: #345f8d;
+  --color-primary-dark: #284b73;
+  --color-success: #25866f;
+  --color-success-dark: #1d6d59;
+  --color-purple: #8271b8;
+  --color-purple-dark: #67549e;
+  --color-danger: #bb6268;
+  --color-danger-dark: #98464e;
+  --color-warning: #c18a32;
+  --color-warning-dark: #93651f;
+  --color-blue-soft: #e7edf4;
+  --color-green-soft: #e4f2ed;
+  --color-purple-soft: #f0ecf7;
+  --color-red-soft: #f7e9ea;
+  --color-warning-soft: #f8f0e1;
+  --color-chart-cash: #25866f;
+  --color-chart-investments: #345f8d;
+  --color-chart-lifestyle: #c18a32;
+  --color-danger-on-dark: #ffb8ba;
+
+  
+  --color-financial-assets: var(--color-success);
+  --color-financial-liabilities: var(--color-danger);
+  --color-financial-income: var(--color-success);
+  --color-financial-expenses: var(--color-danger);
+  --color-financial-neutral: var(--color-primary);
+
+  
+  --color-primary-border: rgb(52 95 141 / 35%);
+  --color-primary-focus: rgb(52 95 141 / 22%);
+  --color-primary-glow: rgb(52 95 141 / 12%);
+  --color-ink-border: rgb(82 103 124 / 18%);
+  --color-inverse: #ffffff;
+  --color-inverse-muted: rgb(255 255 255 / 72%);
+  --color-inverse-line: rgb(255 255 255 / 20%);
+  --color-inverse-soft: rgb(255 255 255 / 10%);
+
+  --font-family-app:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-family-display: Georgia, 'Times New Roman', serif;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 650;
+  --font-weight-bold: 700;
+  --line-height-body: 1.55;
+  
+  --font-size-page-title: clamp(1.75rem, calc(1.6rem + 0.55vw), 2.125rem);
+  --font-size-page-title-hero: clamp(2rem, calc(1.8rem + 1vw), 2.75rem);
+  --font-size-page-subtitle: clamp(0.875rem, calc(0.84rem + 0.12vw), 0.9375rem);
+  --font-size-section-title: clamp(1.25rem, calc(1.12rem + 0.45vw), 1.5rem);
+  --font-size-section-label: 0.75rem;
+  --font-size-card-title: clamp(1.0625rem, calc(1rem + 0.3vw), 1.25rem);
+  --font-size-card-subtitle: clamp(0.8125rem, calc(0.78rem + 0.12vw), 0.875rem);
+  --font-size-kpi-label: clamp(0.875rem, calc(0.82rem + 0.2vw), 1rem);
+  --font-size-kpi-value: clamp(2.25rem, calc(2rem + 1.6vw), 3.75rem);
+  
+  --font-size-overview-title: 1.0625rem;
+  
+  --font-size-hero-kpi: 2.375rem;
+  --font-size-hero-kpi-wide: clamp(3rem, 5.7vh, 4.1rem);
+  --font-size-hero-kpi-label: 0.875rem;
+  --font-size-hero-kpi-label-wide: 0.95rem;
+  --font-size-hero-kpi-secondary: 1.1875rem;
+  --font-size-hero-kpi-secondary-wide: clamp(1.5rem, 2.7vh, 1.85rem);
+  --font-size-hero-kpi-secondary-label: 0.8125rem;
+  --font-size-hero-kpi-secondary-label-wide: 0.92rem;
+  --letter-spacing-hero-kpi: -0.0625rem;
+  --font-size-kpi-value-secondary: clamp(1.5rem, calc(1.32rem + 0.75vw), 1.75rem);
+  --font-size-kpi-supporting: clamp(0.8125rem, calc(0.78rem + 0.15vw), 0.95rem);
+  
+  --font-size-kpi-label-compact: 0.875rem;
+  --font-size-kpi-supporting-compact: 0.8125rem;
+  --font-size-row-title: clamp(0.9375rem, calc(0.9rem + 0.12vw), 1rem);
+  --font-size-row-value: clamp(0.9375rem, calc(0.9rem + 0.18vw), 1.0625rem);
+  --font-size-body: 0.9375rem;
+  --font-size-caption: clamp(0.75rem, calc(0.72rem + 0.1vw), 0.8125rem);
+  --font-size-table-header: clamp(0.75rem, calc(0.72rem + 0.12vw), 0.84rem);
+  --opacity-disabled: 0.5;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --radius-button: 0.65rem;
+  --button-height-sm: 2.25rem;
+  --button-height-md: 2.75rem;
+  --button-height-lg: 3.1rem;
+  --button-padding-inline: 1rem;
+  --button-font-weight: 650;
+  
+  --segmented-control-padding: 0.1875rem;
+  --segmented-control-radius: 0.625rem;
+  --segmented-option-min-width: 3.5rem;
+  --segmented-option-height: 1.75rem;
+  --segmented-option-padding: 0.25rem 0.65rem;
+  --segmented-option-font-size: 0.75rem;
+  
+  --segmented-option-height-large: 2rem;
+  --segmented-option-font-size-large: 0.875rem;
+  --segmented-option-min-width-small: 2.5rem;
+  --segmented-option-height-small: 1.5rem;
+  --segmented-option-padding-small: 0.125rem 0.3rem;
+  --segmented-option-font-size-small: 0.6875rem;
+  
+  --financial-chart-bar-height: 0.6875rem;
+  --financial-chart-bar-height-compact: 0.5625rem;
+  
+  --financial-distribution-bar-height: 0.4375rem;
+  --color-chart-track: #edf1f5;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-card: 1rem;
+  --shadow-card: 0 0.25rem 1rem rgb(23 43 64 / 4%);
+  --shadow-dialog: 0 24px 70px rgb(11 22 51 / 18%);
+  --shadow-control: 0 1px 3px rgb(23 43 64 / 7%);
+  --shadow-control-selected: 0 1px 3px rgb(23 43 64 / 12%);
+  
+  --layout-width-standard: 72rem;
+  --layout-width-wide: 80rem;
+  --layout-width-analytical: 90rem;
+  --content-max-width: var(--layout-width-wide);
+  --mobile-nav-height: 74px;
+  
+  --page-padding-block: clamp(0.75rem, 1.8vh, 1.15rem);
+  --page-padding-inline: clamp(1rem, 2vw, 1.75rem);
+  --page-bottom-padding: var(--page-padding-block);
+  --page-header-gap: clamp(0.75rem, 1.5vw, 2rem);
+  --page-section-gap: clamp(0.75rem, 1.6vw, 1rem);
+  --card-gap: clamp(0.75rem, 1.4vw, 1.25rem);
+  --card-padding: clamp(1rem, 1.5vw, 1.5rem);
+  --card-header-gap: clamp(0.75rem, 1.2vw, 1rem);
+  --card-title-subtitle-gap: 0.25rem;
+  --overview-period-width: 12.5rem;
+  
+  --financial-card-padding: var(--card-padding);
+  --icon-size-card: clamp(2.375rem, 2.2rem + 0.6vw, 3rem);
+  --icon-size-kpi: clamp(2.7rem, 2.3rem + 1.3vw, 3.75rem);
+  --icon-size-kpi-overview: 2.25rem;
+  --touch-target-min: 2.75rem;
+}
+
+@media (min-width: 900px) {
+  :root {
+    --financial-card-padding: var(--space-6);
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --page-padding-block: 0.75rem;
+    --page-padding-inline: 0.75rem;
+    --page-bottom-padding: calc(var(--mobile-nav-height) + 1rem + env(safe-area-inset-bottom));
+    --page-section-gap: 0.75rem;
+    --card-padding: 1rem;
+    --radius-card: 1rem;
+  }
+}
+
+*{box-sizing:border-box}body{margin:0;background:var(--color-page);color:var(--color-ink);font-family:var(--font-family-app);font-size:15px}button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}button:focus-visible{outline:2px solid var(--color-primary)}.app{max-width:430px;margin:auto;background:var(--color-page);min-height:100vh}header{height:65px;background:white;border-bottom:1px solid var(--color-line);display:flex;align-items:center;padding:0 16px;gap:8px;position:sticky;top:0;z-index:2}header .spacer{flex:1}.avatar{border-radius:50%;width:35px;height:35px;display:grid;place-items:center;background:var(--color-surface-muted);font-weight:700}.purple{background:#a345b5;color:white}.family{border:2px solid var(--color-primary);color:var(--color-primary)}main{padding:12px 12px 100px}h1{font-size:var(--font-size-page-title);letter-spacing:-.04em;margin:0 0 16px}h2{font-size:var(--font-size-overview-title);margin:0;font-weight:700}.tabs{display:flex;margin-bottom:12px;border-bottom:1px solid var(--color-line)}.tabs button{flex:1;padding:13px;font-weight:600;color:var(--color-copy);border-bottom:3px solid transparent}.tabs .active{border-color:var(--color-primary);color:var(--color-ink)}.card{background:white;border:1px solid var(--color-line);border-radius:var(--radius-card);padding:16px;margin-bottom:12px;box-shadow:var(--shadow-card)}.heading,.row,.pair{display:flex;align-items:center;gap:12px}.heading{margin-bottom:12px}.symbol{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,white);color:var(--accent)}.square{border-radius:var(--radius-button)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.period{display:flex;align-items:center;justify-content:space-between;background:var(--color-blue-soft);border-radius:var(--segmented-control-radius);color:var(--color-primary);font-size:13px;font-weight:700;height:32px}.period button{height:32px;min-width:36px}.period button:disabled{opacity:.35}.hero{text-align:center;font-size:var(--font-size-hero-kpi);font-weight:700;letter-spacing:-1px;margin:12px 0}.metrics{display:grid;grid-template-columns:1fr 1fr;text-align:center;margin:0 0 12px}.metrics>div+div{border-left:1px solid var(--color-line)}.metrics strong{font-size:var(--font-size-hero-kpi-secondary);display:block}.muted,small{color:var(--color-copy);font-size:13px;line-height:1.35}.chart{border-top:1px solid var(--color-line);padding-top:12px}.chartrow{font-size:12px;margin:8px 0}.spread{display:flex;justify-content:space-between;align-items:center;gap:8px}.bar{height:7px;background:var(--color-chart-track);border-radius:20px;overflow:hidden}.bar i{display:block;height:100%;border-radius:20px;background:var(--color-primary)}.chart .bar i{background:var(--color-danger)}.more{font-size:12px;color:var(--color-primary);font-weight:600;padding:7px 0}.expense{padding:12px 0;border-bottom:1px solid var(--color-line)}.expense:last-child{border-bottom:0}.copy{flex:1;min-width:0}.copy strong{display:block;font-size:14px;line-height:1.3}.copy small{display:block;margin-top:3px}.amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.amount strong{font-size:15px;display:block}.amount small{font-size:11px}.add{color:var(--color-primary);width:32px;height:40px;padding:4px;flex-shrink:0}.add svg{width:23px;height:23px}.progress{display:flex;align-items:center;gap:10px;margin-top:10px}.progress .bar{flex:1}.progress small{font-size:11px}.summary-intro{font-size:13px;line-height:1.5;margin:9px 0 12px;color:var(--color-copy)}.category{border-bottom:1px solid var(--color-line);padding:12px 0}.category:last-of-type{border:0}.category .row{cursor:pointer}.totals{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px;padding-left:4px;font-size:12px;color:var(--color-copy)}.totals strong{color:var(--color-ink);font-size:14px}.child{margin-top:12px;padding:10px 0 2px 12px;border-top:1px solid var(--color-line)}.sources{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.source{border:1px solid var(--color-line);border-radius:var(--radius-button);padding:9px 7px;display:flex;align-items:center;justify-content:space-between;gap:3px;font-size:12px}.source.on{background:var(--color-blue-soft);border-color:var(--color-primary)}.source b{font-size:14px}.check{color:var(--color-primary)}.actions{border-top:1px solid var(--color-line);padding-top:12px;margin-top:10px}.actions .pair{margin-top:8px}.actions button{flex:1;border:1px solid var(--color-primary);border-radius:var(--radius-button);padding:12px;color:var(--color-primary);font-weight:600;font-size:13px}.actions .save{background:var(--color-primary);color:white}.actions button:disabled{opacity:.5}.manage{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--color-primary);font-weight:600;width:100%;padding:12px}nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(430px,100%);height:74px;background:white;border-top:1px solid var(--color-line);display:flex;justify-content:space-around;align-items:center;z-index:3}nav button{flex:1;display:grid;justify-items:center;gap:5px;font-size:11px;color:var(--color-copy)}nav svg{width:23px;height:23px}nav .featured{color:var(--color-primary);font-weight:700}nav .bubble{width:44px;height:44px;background:var(--color-primary);color:white;display:grid;place-items:center;border-radius:50%;margin-top:-17px;box-shadow:0 4px 12px #345f8d25}dialog{border:0;border-radius:16px 16px 0 0;padding:20px;width:min(430px,100%);max-width:100%;margin:auto auto 0;color:var(--color-ink)}dialog::backdrop{background:#172b4066}dialog input{width:100%;padding:12px;border:1px solid var(--color-line);border-radius:8px;margin:10px 0}dialog .save{background:var(--color-primary);color:white;border-radius:8px;padding:12px;width:100%}.empty{text-align:center;padding:10px 0;color:var(--color-copy);font-size:12px}@media(max-width:350px){.row{gap:7px}.card{padding:12px}.copy strong{font-size:13px}}
+</style><div class="app"><header><span id="menu"></span><span class="spacer"></span><span class="avatar">J</span><span class="avatar purple">C</span><span class="avatar family" id="family"></span><span id="logout"></span></header><main><h1>Expense Tracker <span style="font-size:18px;color:var(--color-primary)">ⓘ</span></h1><div class="tabs"><button id="recordTab" onclick="switchView('record')">Record</button><button id="summaryTab" onclick="switchView('summary')">Summary</button></div><div id="content"></div></main><nav id="nav"></nav></div><dialog id="dlg"></dialog><script>
+const paths={menu:'M4 6h16M4 12h16M4 18h16',family:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8',logout:'M10 17l5-5-5-5M15 12H3M14 3h7v18h-7',home:'M3 10l9-7 9 7v11h-7v-7h-4v7H3z',model:'M3 8l9-5 9 5M4 10h16M6 10v8M12 10v8M18 10v8M3 21h18',plus:'M12 5v14M5 12h14',add:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 7v10M7 12h10',progress:'M5 20V10M12 20V4M19 20v-7',plan:'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l8-8M15 4h5v5',receipt:'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h4M8 12h4M14 13l2 2 3-4',fuel:'M3 21V4h11v17M3 10h11M14 13h3v5a2 2 0 0 0 4 0V9l-3-3M1 21h15',health:'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM12 8v7M8.5 11.5h7',person:'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-3a8 5 0 0 1 16 0v3',shirt:'M8 4l4 3 4-3 6 4-3 5-3-2v10H8V11l-3 2-3-5z',film:'M3 9h18v12H3zM3 9l-1-5 17-3 2 5M7 3l3 5M14 2l3 5',school:'M2 9l10-6 10 6-10 6zM6 12v5l6 4 6-4v-5',settings:'M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6',chevron:'M6 9l6 6 6-6'};const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n]||paths.receipt}"/></svg>`;const eur=n=>'€'+n.toLocaleString('en-GB',{maximumFractionDigits:2});
+const groups=[{n:'Transportation',i:'fuel',c:'#528caf',items:[{n:'Fuel / charging',p:250,r:180}]},{n:'Healthcare',i:'health',c:'#46998b',items:[{n:'Dental / vision',p:0,r:null},{n:'Medication',p:50,r:25}]},{n:'Personal',i:'person',c:'#8271b8',items:[{n:'Clothes & shoes',i:'shirt',p:50,r:65},{n:'Personal care',p:0,r:null}]},{n:'Leisure & Entertainment',i:'film',c:'#749b76',items:[{n:'Hobbies',p:100,r:25,children:[{n:'Cinema',p:60,r:15},{n:'Books',p:40,r:10}]}]},{n:'Education & Childcare',i:'school',c:'#5596a3',items:[{n:'Daycare',p:160,r:null}]}];
+let view=new URLSearchParams(location.search).get('view')==='summary'?'summary':'record',open=0,expanded=false,more=false,offset=0;let items=groups.flatMap(g=>g.items.flatMap(x=>x.children||[x]));items.forEach((x,i)=>{x.id=i;x.saved=x.r===null?1:2;x.d=x.saved});const flatten=g=>g.items.flatMap(x=>x.children||[x]);const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);const rec=x=>x.r??0;const eff=x=>((x.d&1)?x.p:0)+((x.d&2)?rec(x):0);const tracked=a=>a.some(x=>x.r!==null)?eur(sum(a,rec)):'—';const symbol=(g,i)=>`<span class="symbol" style="--accent:${g.c}">${icon(i||g.i)}</span>`;const dirty=()=>items.some(x=>x.d!==x.saved);
+function switchView(v){view=v;render()}function changeMonth(d){if(offset+d>0)return;if(dirty()&&!confirm('Discard unsaved changes?'))return;items.forEach(x=>x.d=x.saved);offset+=d;render()}function toggle(id,bit){let x=items[id];x.d=(x.d^bit)||x.d;render()}function save(){if(items.some(x=>x.d===2&&x.r===null&&x.d!==x.saved)&&!confirm('Use zero for expenses without records?'))return;items.forEach(x=>x.saved=x.d);render()}function discard(){items.forEach(x=>x.d=x.saved);render()}
+function render(){recordTab.className=view==='record'?'active':'';summaryTab.className=view==='summary'?'active':'';const planned=sum(items,x=>x.p),actual=sum(items,view==='record'?rec:eff),delta=view==='record'?planned-actual:actual-planned;const bars=groups.map(g=>({n:g.n,v:sum(flatten(g),view==='record'?rec:eff)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);let month=new Date(2026,11+offset,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});let overview=`<section class="card"><div class="heading"><span class="symbol square" style="--accent:var(--color-danger)">${icon('receipt')}</span><h2>${view==='record'?'Recorded':'Effective'} expenses</h2></div><div class="period"><button onclick="changeMonth(-1)" aria-label="Previous month">‹</button><span>${month}</span><button onclick="changeMonth(1)" ${offset===0?'disabled':''} aria-label="Next month">›</button></div><div class="hero">${eur(actual)}</div><div class="metrics"><div><strong>${eur(planned)}</strong><small>Total planned</small></div><div><strong>${view==='summary'&&delta>0?'+':''}${delta<0?'−':''}${eur(Math.abs(delta))}</strong><small>${view==='record'?(delta<0?'Over budget':'Remaining'):'Difference from planning'}</small></div></div><div class="chart">${bars.length?bars.slice(0,more?99:3).map(b=>`<div class="chartrow"><div class="spread"><span>${b.n}</span><small>${Math.round(b.v/actual*100)}%</small></div><div class="bar" style="margin-top:5px"><i style="width:${b.v/actual*100}%"></i></div></div>`).join(''):'<div class="empty">No expenses to display yet.</div>'}${bars.length>3?`<button class="more" onclick="more=!more;render()">${more?'Show fewer categories':'Show more categories ('+(bars.length-3)+')'} ⌄</button>`:''}</div></section>`;
+let list=view==='record'?`<section class="card"><h2>Tracked expenses</h2>${groups.map((g,gi)=>g.items.map((x,j)=>{let a=x.children||[x],r=sum(a,rec),p=sum(a,y=>y.p),pct=p?Math.round(r/p*100):0;return `<div class="expense" onclick="historyDialog(${gi},${j})" role="button" tabindex="0" onkeydown="if(event.key==='Enter'&&event.target===this)historyDialog(${gi},${j})"><div class="row">${symbol(g,x.i)}<div class="copy"><strong>${x.n}</strong><small>${g.n}</small></div><div class="amount"><strong>${eur(r)}</strong><small>${p?'of '+eur(p):'No budget'}</small></div><button class="add" aria-label="Add expense" onclick="event.stopPropagation();entry(${gi},${j})">${icon('add')}</button></div>${p?`<div class="progress"><div class="bar"><i style="width:${Math.min(100,pct)}%;background:${pct>100?'var(--color-danger)':'var(--color-primary)'}"></i></div><small style="${pct>100?'color:var(--color-danger)':''}">${pct}%</small></div>`:''}</div>`}).join('')).join('')}</section>`:`<section class="card"><h2>Monthly summary <span style="color:var(--color-primary);font-size:14px">ⓘ</span></h2><p class="summary-intro">Select planned expenses, tracked expenses or both. Changes apply when you save.</p>${groups.map((g,gi)=>`<div class="category"><div class="row" role="button" tabindex="0" onclick="open=open===${gi}?null:${gi};expanded=false;render()" onkeydown="if(event.key==='Enter')this.click()">${symbol(g)}<div class="copy"><strong>${g.n}</strong><small>${g.items.length} ${g.items.length===1?'subcategory':'subcategories'}</small></div><span style="transform:rotate(${open===gi?180:0}deg)">${icon('chevron')}</span></div><div class="totals"><div class="spread">Planned <strong>${eur(sum(flatten(g),x=>x.p))}</strong></div><div class="spread">Tracked <strong>${tracked(flatten(g))}</strong></div></div>${open===gi?g.items.map(x=>x.children?`<div class="child"><button onclick="expanded=!expanded;render()" style="padding:0;font-weight:600">${x.n} ${expanded?'⌃':'⌄'}</button><div class="totals"><div class="spread">Planned <strong>${eur(sum(x.children,y=>y.p))}</strong></div><div class="spread">Tracked <strong>${tracked(x.children)}</strong></div></div>${new Set(x.children.map(y=>y.d)).size>1?'<small>Mixed sources</small>':''}${expanded?x.children.map(y=>sourceRow(y)).join(''):''}</div>`:sourceRow(x)).join(''):''}</div>`).join('')}<div class="actions"><small>${dirty()?'Unsaved changes':'No unsaved changes'}</small><div class="pair"><button onclick="discard()" ${dirty()?'':'disabled'}>Discard</button><button class="save" onclick="save()" ${dirty()?'':'disabled'}>Save changes</button></div></div></section>`;content.innerHTML=overview+list+`<button class="manage" onclick="alert('Manage tracking is outside this prototype.')">${icon('settings')} Manage tracking</button>`}
+function sourceRow(x){return `<div class="child"><strong style="font-size:14px">${x.n}</strong><div class="sources">${[1,2].map(b=>`<button aria-pressed="${!!(x.d&b)}" class="source ${x.d&b?'on':''}" onclick="toggle(${x.id},${b})"><span>${b===1?'Planned':'Tracked'}</span><b><span class="check">${x.d&b?'✓ ':''}</span>${b===1?eur(x.p):x.r===null?'—':eur(x.r)}</b></button>`).join('')}</div></div>`}
+function historyDialog(gi,j){let x=groups[gi].items[j],a=x.children||[x];dlg.innerHTML=`<div class="spread"><h2>${x.n}</h2><button onclick="dlg.close()">×</button></div><p class="muted">Records · simulated monthly total</p>${a.map(y=>`<div class="spread expense"><span>${y.n}</span><strong>${eur(rec(y))}</strong></div>`).join('')}<button class="save" onclick="dlg.close();entry(${gi},${j})">+ Add expense</button>`;dlg.showModal()}
+function entry(gi,j){let x=groups[gi].items[j],a=x.children||[x];dlg.innerHTML=`<div class="spread"><h2>Add expense</h2><button onclick="dlg.close()">×</button></div><p>${x.n}</p><select id="entryItem">${a.map(y=>`<option value="${y.id}">${y.n}</option>`).join('')}</select><input id="entryAmount" type="number" min="0" step="0.01" placeholder="Amount (€)"><button class="save" onclick="let n=Number(entryAmount.value);if(entryAmount.value&&n>=0){let y=items[Number(entryItem.value)];y.r=rec(y)+n;dlg.close();render()}">Save expense</button>`;dlg.showModal()}
+menu.innerHTML=icon('menu');family.innerHTML=icon('family');logout.innerHTML=icon('logout');nav.innerHTML=[['Home','home'],['Model','model'],['Tracker','plus'],['Progress','progress'],['Plan','plan']].map(([n,i])=>`<button class="${n==='Tracker'?'featured':''}" onclick="${n==='Tracker'?"switchView('record')":"alert('Outside this prototype')"}">${n==='Tracker'?`<span class="bubble">${icon(i)}</span>`:icon(i)}${n}</button>`).join('');render();</script></html>

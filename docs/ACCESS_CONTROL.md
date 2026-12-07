@@ -133,8 +133,9 @@ Rules no replica todo el schema financiero. Functions valida relaciones, atomici
 avanzados y operaciones privilegiadas.
 
 Tracker se muta mediante `mutateExpenseTracking`, que verifica membership, workspace activo,
-onboarding, referencias y ownership dentro de la transacción. Registrar requiere un ítem detallado
-activo, no residual y de subcategoría habilitada. Corregir una entrada existente conserva su `itemId`
+onboarding, referencias y ownership dentro de la transacción. Registrar requiere un ítem activo
+(total simple, detallado o Unclassified, con cualquier presupuesto), de categoría habilitada y de
+subcategoría activada (`isExpenseTrackingEligible`, compartido con el cliente). Corregir una entrada existente conserva su `itemId`
 y permite archivo/desactivación. Ninguna de estas operaciones concede Pro y el demo se rechaza antes
 de cualquier escritura.
 
