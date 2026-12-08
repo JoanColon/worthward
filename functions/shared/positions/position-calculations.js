@@ -117,4 +117,42 @@ function isLiabilityPaymentDueInMonth(
   return isMortgagePaymentDueInCalendarMonth(mortgage, year, monthIndex)
 }
 
-export { calculatePositionsAt, isLiabilityPaymentDueInMonth }
+/**
+ * Values, at `asOfDate`, of the items whose deterministic L2 value an active model controls
+ * (versioned real estate and mortgages). Manual, paused and every other item are absent: their
+ * recorded value is the only truth. Returns `{ assets: { [id]: value }, liabilities: { [id]: value } }`.
+ */
+function calculateManagedValuesAt({ assets = [], liabilities = [], asOfDate, workspaceEntitlement }) {
+  const active = (item, hasModel) => {
+    if (!hasModel) return false
+    try {
+      return (
+        resolveModelManagement({
+          hasModel,
+          valueSource: item.valueSource,
+          workspaceEntitlement,
+        }) === MODEL_MANAGEMENT_STATES.ACTIVE
+      )
+    } catch {
+      return false
+    }
+  }
+  const values = { assets: {}, liabilities: {} }
+  for (const asset of assets) {
+    if (!active(asset, asset?.detail?.realEstate?.schemaVersion === 2)) continue
+    values.assets[asset.id] = effectiveRealEstateValue(asset, asOfDate, workspaceEntitlement)
+  }
+  for (const liability of liabilities) {
+    const hasModel =
+      liability?.categoryId === 'mortgage' && liability?.detail?.mortgage?.schemaVersion === 2
+    if (!active(liability, hasModel)) continue
+    values.liabilities[liability.id] = effectiveLiabilityBalance(
+      liability,
+      asOfDate,
+      workspaceEntitlement,
+    )
+  }
+  return values
+}
+
+export { calculateManagedValuesAt, calculatePositionsAt, isLiabilityPaymentDueInMonth }

@@ -47,7 +47,10 @@ proteger `/home`; un redirect local seguro permite regresar a la ruta solicitada
 
 `AppLayout` coordina el workspace activo, stores y gates de ruta. Los stores de modelo cachean por
 workspace/categoría y exponen `reset()`. `financial-years-store` mantiene una suscripción en tiempo
-real al workspace/año activo. Cambiar de workspace debe rebindear o limpiar todo estado dependiente.
+real al workspace/año activo. Las suscripciones al Financial Model (`model-subscriptions.service.js`)
+escuchan metadatos para recibir la confirmación del servidor de una caché vacía, aceptan una caché no
+vacía (uso offline) y solo reenvían cambios de datos o de estado asentado, de modo que un evento solo
+de metadatos no recalcula el plan. Cambiar de workspace debe rebindear o limpiar todo estado dependiente.
 El store de workspaces mantiene también una suscripción de membership para que los cambios de
 entitlement del owner lleguen a miembros. El reloj de entitlements considera vencimientos de cuenta
 y workspace; una ruta Pro renderiza alternativamente su página o el bloqueo, nunca ambos.
@@ -129,7 +132,9 @@ no sustituye el reconciliador financiero.
 
 El cierre mensual procesa workspaces con concurrencia acotada y registra progreso y fallos por
 workspace. Por workspace ejecuta primero `rolloverFinancialMonth` (cierra los meses observados
-anteriores sin recalcularlos y abre el mes actual si falta; idempotente) y después sincroniza
+anteriores y abre el mes actual si falta; idempotente. Un cierre ordinario solo mueve al último día del
+mes los valores deterministas de hipotecas e inmuebles con modelo activo, con garantías de validez
+temporal; uno de recuperación no recalcula) y después sincroniza
 portfolios sobre el mes nuevo sin convertir Google Sheets en requisito del cierre. Un fallo del
 rollover relanza el schedule; el reintento no cambia valores ni reconciliaciones ya cerrados.
 `ensureFinancialYear` solo abre o refresca el mes abierto. Los valores calculables de inmuebles e

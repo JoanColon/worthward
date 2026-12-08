@@ -99,6 +99,13 @@ Implementación: `functions/shared/positions/annual-projection.js`,
   abierto (calendario Europe/Madrid) y los meses ya cerrados. Las rutas ordinarias no generan meses
   futuros ni reconstruyen meses pasados (los documentos anteriores a la transición pueden conservar
   meses futuros persistidos, que ninguna lectura utiliza).
+- Al cerrar un mes ordinariamente, el valor de las hipotecas e inmuebles gestionados por un modelo
+  activo se calcula con el motor compartido a la fecha de fin de mes y sustituye al registrado solo si
+  la fuente no cambió tras el fin de mes y el modelo reproduce el valor registrado; no se reconstruye
+  historia desde el modelo actual ni se recuperan valores periódicos.
+- Progress y Dashboard representan las posiciones del mes en curso con las del modelo vivo
+  (`withCurrentPosition`); `financialYears` aporta las posiciones históricas y los flujos efectivos del
+  mes abierto, con sus reconciliaciones.
 - Actualizar una fuente aplica el modelo vigente únicamente a las secciones afectadas del mes abierto
   (`applyModelToOpenMonth`), conservando registros y decisiones del Tracker.
 - Un mes anterior al calendario no se modifica por mutaciones ordinarias aunque siga sin cerrar.

@@ -49,6 +49,35 @@ export function dateInFinancialTimeZone(value = new Date(), timeZone = 'Europe/M
   return `${parts.year}-${parts.month}-${parts.day}`
 }
 
+/** First instant (epoch milliseconds) of a calendar date in the financial time zone. */
+export function startOfFinancialDayMillis(value, timeZone = 'Europe/Madrid') {
+  const date = requireCanonicalDate(value)
+  const utc = Date.parse(`${date}T00:00:00Z`)
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    })
+      .formatToParts(new Date(utc))
+      .map(({ type, value: part }) => [type, Number(part)]),
+  )
+  const wallClockAsUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  )
+  return utc - (wallClockAsUtc - utc)
+}
+
 /** Counts full anniversary years completed between two canonical calendar dates. */
 export function completedAnniversaryYears(startDate, endDate) {
   const canonicalStart = requireCanonicalDate(startDate, 'start date')

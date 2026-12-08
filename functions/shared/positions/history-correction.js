@@ -60,6 +60,15 @@ export function correctHistoricalItem(month, { section, itemId, value }) {
   }
 }
 
+/** Returns the single snapshot item with this ID in a section, or null when absent or ambiguous. */
+export function historicalItemOf(section, itemId) {
+  try {
+    return findItem(section, itemId).item
+  } catch {
+    return null
+  }
+}
+
 /** Reports whether a snapshot expense is reconciled with the Tracker (not editable here). */
 export function isReconciledExpense(item) {
   return item?.source !== 'model' || item?.actual != null

@@ -217,7 +217,13 @@ El mes abierto lleva `positionStatus: 'current'` y `positionAsOf` (fecha de la �
 modelo). El rollover mensual (`rolloverFinancialMonth`, transacción única) solo marca como `closed`
 los meses existentes con `positionStatus: 'current'` anteriores al mes del calendario, añadiendo
 `positionClosure` (`scheduled` si se cierra el día 1 del mes siguiente, `recovery` si es tardío) y
-`positionClosedAt`; sus valores y las reconciliaciones del Tracker se conservan sin recalcular. Un mes
+`positionClosedAt`; sus valores y las reconciliaciones del Tracker se conservan, con una única
+excepción: un cierre `scheduled` mueve a `positionAsOf` = último día del mes el valor de los ítems
+que un modelo activo controla (hipotecas y inmuebles versionados, `applyClosingValuations`), solo si el
+documento fuente no se escribió desde el fin de mes (`updatedAt` anterior a las 00:00 de Madrid del
+día siguiente) y el modelo vigente aún reproduce el valor registrado en su fecha; si no, se conserva
+el valor registrado. Ownership, estructura, flujos, valores manuales, congelados, de portfolio y
+modelos pausados no cambian, y un cierre `recovery` nunca recalcula. Un mes
 ausente no se fabrica; un mes sin `positionStatus` (proyección antigua nunca observada) no se
 convierte en histórico cerrado; un año anterior sin meses `current` pasa a `status: 'closed'`. El mes
 actual solo se crea desde el modelo si falta, de modo que un mes abierto antes del schedule se

@@ -11,8 +11,10 @@ import {
 } from '../../../functions/shared/positions/annual-projection.js'
 import {
   buildMonthlyFlowSeries,
+  buildNetWorthSeries,
   buildProgressSeries,
   isIncompleteYear,
+  withCurrentPosition,
 } from '@/domain/financial/history'
 
 const ownership = { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] }
@@ -122,5 +124,57 @@ describe('Progress current year composition', () => {
     const points = buildProgressSeries(documents, { throughPeriod: '2026-10' })
     expect(points.at(-1).period).toBe('2026-10')
     expect(points.at(-1).netWorth).toBe(1000)
+  })
+  describe('current position of the open month', () => {
+    // The record was synced earlier in the month; the Financial Model now says the account is 1500.
+    const livePlan = buildAnnualPlan({
+      ...model,
+      assets: [{ ...model.assets[0], currentValue: 1500 }],
+    })
+    const recorded = () => recordedYear('tracked')
+    const progressDocuments = () =>
+      withCurrentPosition(
+        [composeCurrentYear({ recorded: recorded(), plan: livePlan, month: '10' })],
+        livePlan,
+        '10',
+      )
+
+    it('uses the live positions but keeps the effective flows and reconciliations of the record', () => {
+      const [year] = progressDocuments()
+
+      expect(financialYearMonthValue(year, '10', 'netWorth')).toBe(1500)
+      expect(financialYearMonthValue(recorded(), '10', 'netWorth')).toBe(1000)
+      expect(financialYearMonthValue(year, '10', 'expenses')).toBe(437)
+      expect(year.months['10'].positionStatus).toBe('current')
+      expect(year.months['09']).toEqual(recorded().months['09'])
+    })
+
+    it('keeps closed months as recorded and the annual basis of an incomplete year', () => {
+      const partial = recorded()
+      for (const month of ['01', '02', '03', '04', '05', '06', '07', '08', '09']) {
+        delete partial.months[month]
+      }
+      const composed = composeCurrentYear({ recorded: partial, plan: livePlan, month: '10' })
+      const [year] = withCurrentPosition([composed], livePlan, '10')
+
+      expect(year.flowBasis).toBe(composed.flowBasis)
+      expect(Object.keys(year.months).sort()).toEqual(['10', '11', '12'])
+    })
+
+    it.each([['all'], ['member-a'], ['member-b']])(
+      'gives Progress and the Dashboard the same current net worth for scope %s',
+      (memberId) => {
+        const options = { throughPeriod: '2026-10', memberId }
+        const progress = buildProgressSeries(progressDocuments(), options).at(-1)
+        const dashboard = buildNetWorthSeries(
+          withCurrentPosition([recorded()], livePlan, '10'),
+          options,
+        ).at(-1)
+
+        expect(progress.period).toBe(dashboard.period)
+        expect(progress.netWorth).toBe(dashboard.value)
+        expect(progress.netWorth).toBe(memberId === 'member-b' ? 0 : 1500)
+      },
+    )
   })
 })

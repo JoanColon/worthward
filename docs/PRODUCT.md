@@ -45,7 +45,8 @@ Los documentos de modelo son editables. El Financial Model es la única fuente d
 actual y del plan anual completo. `financialYears` solo conserva los meses registrados y el mes
 abierto (nunca meses futuros); los meses cerrados preservan su estado y solo cambian mediante una
 corrección histórica explícita. Progress compone el año actual con los registros hasta el mes abierto
-más las estimaciones del modelo, y señala los ejercicios incompletos sin presentar sus totales
+más las estimaciones del modelo, con las posiciones vivas del modelo en el mes en curso (igual que el
+Dashboard), y señala los ejercicios incompletos sin presentar sus totales
 parciales como anuales. Las simulaciones guardan inputs y configuración, no sus resultados.
 
 ## Workspaces y colaboración

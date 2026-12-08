@@ -7,6 +7,8 @@ import {
 } from '../../functions/features/financial-years/service.js'
 import { DEMO_WORKSPACE_ID } from '../../functions/shared/workspaces/demo.js'
 import { financialYearMonthValue } from '../../functions/shared/positions/annual-projection.js'
+import { buildPositionMonth } from '../../functions/shared/positions/month-builders.js'
+import { calculatePositionsAt } from '../../functions/shared/positions/position-calculations.js'
 
 function documentSnapshot(data) {
   return { exists: data != null, data: () => data ?? undefined }
@@ -414,6 +416,101 @@ describe('monthly rollover', () => {
     expect(stored.months['07'].positionClosure).toBe('recovery')
     expect(stored.months['09'].positionClosure).toBe('recovery')
     expect(stored.months['09'].assets.categories.cash.total).toBe(900)
+  })
+
+  describe('deterministic valuations at the close', () => {
+    const pro = { tier: 'pro', expiresAt: '2099-01-01T00:00:00.000Z' }
+    const loan = (extra = {}) => ({
+      id: 'home-loan',
+      categoryId: 'mortgage',
+      subcategoryId: 'mortgage',
+      itemName: 'Home loan',
+      notes: '',
+      balance: 10_000,
+      valueSource: 'model',
+      ownership,
+      updatedAt: new Date('2026-10-03T10:00:00Z'),
+      detail: {
+        mortgage: {
+          schemaVersion: 2,
+          annualInterestRate: 12,
+          monthlyPayment: 1_000,
+          startDate: '2025-12-15',
+          balanceAnchor: { amount: 10_000, date: '2026-01-15' },
+        },
+      },
+      ...extra,
+    })
+    const liabilityConfig = { categories: { mortgage: { enabled: true } } }
+    // The open month as the last sync recorded it, on the 3rd, before the mid-month payment.
+    const recorded = () => {
+      const [position] = calculatePositionsAt({
+        liabilities: [loan()],
+        asOfDate: '2026-10-03',
+        workspaceEntitlement: pro,
+      }).liabilities
+      return {
+        ...observed(1000),
+        positionAsOf: '2026-10-03',
+        liabilities: buildPositionMonth(liabilityConfig.categories, [position], 'balance'),
+      }
+    }
+    const balanceOf = (month) =>
+      month.liabilities.categories.mortgage.subcategories.mortgage.items['home-loan'].total
+    const balanceAt = (date) =>
+      calculatePositionsAt({
+        liabilities: [loan()],
+        asOfDate: date,
+        workspaceEntitlement: pro,
+      }).liabilities[0].balance
+    const run = (today, model = loan()) => {
+      const fake = createFirestore({
+        workspace: { entitlement: pro },
+        financialYear: yearOf({ '10': recorded() }),
+        configs: { liabilities: liabilityConfig },
+        models: { liabilities: [model] },
+      })
+      return rolloverFinancialMonth(fake.firestore, 'workspace-a', today).then(() => fake)
+    }
+
+    it('moves an unchanged mortgage to the last day of the month at an ordinary close', async () => {
+      const { writes } = await run('2026-11-01')
+      const closed = writes[0].data.months['10']
+
+      expect(balanceOf(recorded())).toBe(balanceAt('2026-10-03'))
+      expect(balanceOf(closed)).toBe(balanceAt('2026-10-31'))
+      expect(balanceOf(closed)).toBeLessThan(balanceAt('2026-10-03'))
+      expect(closed.positionClosure).toBe('scheduled')
+      expect(closed.positionAsOf).toBe('2026-10-31')
+      expect(closed.income).toEqual(recorded().income)
+      expect(closed.expenses).toEqual(recorded().expenses)
+    })
+
+    it('does not recalculate positions in a recovery close', async () => {
+      const { writes } = await run('2026-11-20')
+      const closed = writes[0].data.months['10']
+
+      expect(balanceOf(closed)).toBe(balanceAt('2026-10-03'))
+      expect(closed.positionClosure).toBe('recovery')
+      expect(closed.positionAsOf).toBe('2026-10-03')
+    })
+
+    it('ignores a model written between midnight and the schedule', async () => {
+      const afterMidnight = loan({ updatedAt: new Date('2026-10-31T23:05:00Z') })
+      const { writes } = await run('2026-11-01', afterMidnight)
+
+      expect(balanceOf(writes[0].data.months['10'])).toBe(balanceAt('2026-10-03'))
+    })
+
+    it('is idempotent after a refreshed close', async () => {
+      const fake = await run('2026-11-01')
+      fake.writes.length = 0
+
+      const again = await rolloverFinancialMonth(fake.firestore, 'workspace-a', '2026-11-01')
+
+      expect(again.status).toBe('existing')
+      expect(fake.writes).toEqual([])
+    })
   })
 
   it('never applies today’s model to a closed month', async () => {

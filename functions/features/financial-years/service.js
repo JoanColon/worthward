@@ -6,6 +6,7 @@ import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { applyModelToOpenMonth } from './projection.js'
 import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
 import { calculatePositionsAt } from '../../shared/positions/position-calculations.js'
+import { applyClosingValuations } from '../../shared/positions/close-valuation.js'
 
 const PROJECTION_SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
 /**
@@ -124,8 +125,10 @@ async function readOpenMonthSources(
  * Closes the finished months of the calendar and opens the current one, idempotently and in one
  * transaction.
  *
- * Closing only marks existing observed months (`positionStatus: 'current'`) as `closed`; their
- * persisted values and Tracker reconciliations are preserved exactly. A closed month is never
+ * Closing marks existing observed months (`positionStatus: 'current'`) as `closed`; their
+ * persisted values and Tracker reconciliations are preserved exactly. An ordinary close also moves
+ * the deterministic valuations of active mortgages and real-estate models to the last day of the
+ * month (`applyClosingValuations`), and only when the recorded value is provably theirs. A closed month is never
  * recalculated from the current model, an absent month is never fabricated, and months that were
  * never observed (no status) are left as they are. A month closed on the first day of the next
  * one is an ordinary close (`scheduled`); anything older is a late recovery (`recovery`).
@@ -159,6 +162,7 @@ async function rolloverFinancialMonth(firestore, workspaceId, today = madridToda
     for (const snapshot of activeSnapshot.docs || []) years.set(snapshot.id, snapshot.data())
     if (currentSnapshot.exists) years.set(String(year), currentSnapshot.data())
     const writes = new Map()
+    let closingSources = null
     for (const [id, financialYear] of years) {
       if (Number(id) > year) continue
       const months = { ...(financialYear.months || {}) }
@@ -166,8 +170,19 @@ async function rolloverFinancialMonth(firestore, workspaceId, today = madridToda
       for (const [key, value] of Object.entries(months)) {
         const period = `${id}-${key}`
         if (period >= currentPeriod || value?.positionStatus !== 'current') continue
+        let closing = value
+        if (period === ordinaryClosePeriod) {
+          // Only an ordinary close moves deterministic valuations to month end; a recovery close
+          // keeps what was recorded because the model may have changed since the month ended.
+          closingSources ||= await readClosingSources(transaction, workspace)
+          closing = applyClosingValuations(value, {
+            period,
+            ...closingSources,
+            workspaceEntitlement: entitlement,
+          }).month
+        }
         months[key] = {
-          ...value,
+          ...closing,
           positionStatus: 'closed',
           positionClosure: period === ordinaryClosePeriod ? 'scheduled' : 'recovery',
           positionClosedAt: FieldValue.serverTimestamp(),
@@ -214,6 +229,18 @@ async function rolloverFinancialMonth(firestore, workspaceId, today = madridToda
     result.status = writes.size ? 'rolled' : 'existing'
   })
   return { ...result, closed: [...result.closed].sort() }
+}
+
+/**
+ * Reads, inside the closing transaction and before any write, the position sources whose
+ * deterministic valuations an ordinary close may move to the last day of the month.
+ */
+async function readClosingSources(transaction, workspace) {
+  const [assetsSnapshot, liabilitiesSnapshot] = await Promise.all([
+    transaction.get(workspace.collection('modelAssets')),
+    transaction.get(workspace.collection('modelLiabilities')),
+  ])
+  return { assets: documents(assetsSnapshot), liabilities: documents(liabilitiesSnapshot) }
 }
 
 /**

@@ -75,6 +75,11 @@ export function incompleteYearsOf(
     .sort((first, second) => first - second)
 }
 
+/**
+ * Replaces the positions of the current month with the live ones from the Financial Model while
+ * keeping everything else the history knows about that month (flows, reconciliations, metadata)
+ * and the rest of the year (closed snapshots, `flowBasis`). The current month is then `current`.
+ */
 export function withCurrentPosition(historyDocuments, financialYear, month) {
   if (!financialYear || !/^\d{2}$/.test(String(month || '')))
     return historyDocuments.filter(Boolean)
@@ -86,6 +91,7 @@ export function withCurrentPosition(historyDocuments, financialYear, month) {
   return [
     ...historyDocuments.filter((document) => Number(document?.year || document?.id) !== year),
     {
+      ...existing,
       id: String(year),
       year,
       months: {
@@ -93,6 +99,7 @@ export function withCurrentPosition(historyDocuments, financialYear, month) {
         ...(current
           ? {
               [month]: {
+                ...(existing?.months?.[month] || {}),
                 assets: current.assets,
                 liabilities: current.liabilities,
                 positionStatus: 'current',

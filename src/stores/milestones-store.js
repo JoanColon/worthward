@@ -5,6 +5,7 @@ import {
   currentFinancialMonth,
   currentFinancialYear,
 } from '../../functions/shared/positions/annual-projection.js'
+import { withCurrentPosition } from '@/domain/financial/history'
 import { primaryHomeMortgageLiabilityIds } from '@/domain/financial/investable-wealth'
 import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import {
@@ -63,12 +64,18 @@ export const useMilestonesStore = defineStore('milestones', () => {
     const recorded =
       recordedCurrentYear.value ||
       historyDocuments.value.find((document) => Number(document?.year || document?.id) === year)
-    return [
-      ...historyDocuments.value.filter(
-        (document) => Number(document?.year || document?.id) !== year,
-      ),
-      composeCurrentYear({ recorded, plan: financialYear.value, month: currentMonth.value }),
-    ]
+    // Positions of the open month are the live ones (as in the Dashboard); the record keeps its
+    // flows and reconciliations.
+    return withCurrentPosition(
+      [
+        ...historyDocuments.value.filter(
+          (document) => Number(document?.year || document?.id) !== year,
+        ),
+        composeCurrentYear({ recorded, plan: financialYear.value, month: currentMonth.value }),
+      ],
+      financialYear.value,
+      currentMonth.value,
+    )
   })
   const workspace = computed(
     () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,

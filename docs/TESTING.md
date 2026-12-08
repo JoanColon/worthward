@@ -96,6 +96,9 @@ transacciones reales y una reconciliación del Tracker concurrente.
 `syncOpenMonth` con transacciones reales del Admin SDK (rollovers simultáneos, escrituras tardías
 sobre un mes cerrado, reintento sin reescritura); ejecuta las suites de Rules e integración por
 separado porque comparten emulador.
+`test/integration/model-subscriptions.emulator.test.js` usa el SDK cliente real para fijar qué
+entregan los listeners (caché vacía y servidor vacío, caché parcial). `monthly-rollover.emulator.test.js`
+cubre también el cierre con valoración determinista.
 `test/integration/history-transition.emulator.test.js` cubre el script de transición de datos
 (dry-run, aplicación, segunda ejecución, bloqueos, conflictos y restauración selectiva).
 

@@ -63,6 +63,7 @@ vi.mock('@/composables/useFinancialModel', async () => {
   return { useFinancialModel: () => model }
 })
 
+import { currentFinancialMonth } from '../../functions/shared/positions/annual-projection.js'
 import { useMilestonesStore } from '../../src/stores/milestones-store'
 import { useWorkspaceStore } from '../../src/stores/workspace-store'
 
@@ -201,6 +202,46 @@ describe('milestones store', () => {
 
     expect(store.progressDocuments.at(-1).months['01']).toEqual(live.months['01'])
     expect(store.progressDocuments.at(-1).months['12']).toMatchObject({ marker: 'plan' })
+  })
+
+  it('shows live model positions for the open month while keeping the record flows', async () => {
+    const month = currentFinancialMonth()
+    const livePositions = {
+      assets: { marker: 'live-assets' },
+      liabilities: { marker: 'live-debt' },
+    }
+    const planMonth = modelMock.plan.months[month]
+    Object.assign(planMonth, livePositions)
+    const recorded = {
+      year: 2026,
+      months: {
+        [month]: {
+          positionStatus: 'current',
+          assets: { marker: 'stale-assets' },
+          liabilities: { marker: 'stale-debt' },
+          expenses: { marker: 'reconciled-expenses' },
+          income: { marker: 'recorded-income' },
+        },
+      },
+    }
+    getFinancialYear.mockResolvedValue(recorded)
+    getFinancialHistory.mockResolvedValue([recorded])
+    const store = useMilestonesStore()
+
+    try {
+      await store.load('workspace-a')
+      await vi.waitFor(() => expect(store.progressDocuments.at(-1).months[month]).toBeDefined())
+
+      expect(store.progressDocuments.at(-1).months[month]).toEqual({
+        positionStatus: 'current',
+        ...livePositions,
+        expenses: { marker: 'reconciled-expenses' },
+        income: { marker: 'recorded-income' },
+      })
+    } finally {
+      delete planMonth.assets
+      delete planMonth.liabilities
+    }
   })
 
   it('loads frozen demo achievements without maintenance or synchronization', async () => {

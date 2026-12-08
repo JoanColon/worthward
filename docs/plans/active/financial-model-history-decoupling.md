@@ -1001,6 +1001,30 @@ arquitectura anterior.
   copia JSON no restaura exactamente los tipos reales del documento; comprobado con los datos reales de
   producción en el dry-run (sin bloqueos).
 
+#### Correcciones posteriores al punto de control (defectos confirmados y resueltos)
+
+- **Cierre mensual y valoraciones deterministas.** Un mes abierto no se actualizaba entre su última
+  mutación y el cierre, así que una hipoteca o un inmueble con modelo activo se cerraba con el valor de la
+  última sincronización. Ahora un cierre ordinario (`scheduled`) llama a `applyClosingValuations`
+  (`functions/shared/positions/close-valuation.js`, motor compartido `calculateManagedValuesAt`) dentro de la
+  misma transacción: parchea solo los ítems gestionados por un modelo activo, con la distribución histórica
+  de ownership, y solo si (a) el documento fuente no se escribió desde las 00:00 de Madrid del día
+  siguiente al fin de mes (`updatedAt`, escrito por todas las mutaciones; ausente = se conserva el valor) y
+  (b) el modelo vigente reproduce el valor registrado en su fecha (prueba de que parámetros y Pro no
+  cambiaron). Un cierre `recovery` no recalcula. Sin colecciones nuevas ni persistencia periódica (D-5).
+  Limitación: una edición manual de un valor entre las 00:00 y el schedule se atribuye al mes anterior
+  (los manuales no se tocan, solo los deterministas).
+- **Progress.** Las posiciones del mes en curso son las vivas del modelo (`withCurrentPosition`, que ahora
+  conserva flujos, reconciliaciones y `flowBasis`); `financialYears` aporta el histórico y los flujos
+  efectivos. El patrimonio actual coincide con el del Dashboard para la misma fecha y scope.
+- **Suscripciones.** `includeMetadataChanges: true` en las dos suscripciones; solo se reenvían cambios de
+  datos o de estado asentado (un evento solo de metadatos no recalcula el plan). Reproducido con el SDK real:
+  sin la opción, una colección vacía con caché vacía o caliente nunca se asentaba y el watch fallaba a los 20 s.
+  Se mantiene la aceptación de caché no vacía (offline); una caché parcial se corrige con el snapshot del servidor.
+- **Tests:** `closing-valuation.test.js` (14), cierre en `financial-years-service.test.js`, `monthly-rollover`
+  (emulador, escenario de la hipoteca), coherencia Progress/Dashboard, `model-subscriptions.test.js` y
+  `model-subscriptions.emulator.test.js` (SDK real).
+
 #### Operaciones pendientes (las realiza el propietario)
 
 No se implementan PITR, copias programadas ni servicios adicionales: la única copia es el JSON temporal del
