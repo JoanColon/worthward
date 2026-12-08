@@ -6,7 +6,7 @@ import process from 'node:process'
 import { applicationDefault, initializeApp } from 'firebase-admin/app'
 import { Timestamp, getFirestore } from 'firebase-admin/firestore'
 import { DEMO_WORKSPACE_ID } from '../shared/workspaces/demo.js'
-import { validateExpenseFixture } from '../shared/expenses/fixture-validation.js'
+import { validateExpenseFixture, validateFinancialYearFixture } from '../shared/expenses/fixture-validation.js'
 
 const PRODUCTION_CONFIRMATION_ENV = 'WORTHWARD_DEMO_PRODUCTION_CONFIRM'
 
@@ -153,6 +153,7 @@ function validateAndConvertFixture(value) {
     throw new Error('Fixture documents must be a document-path map')
   }
   validateExpenseFixture(value.documents)
+  validateFinancialYearFixture(value.documents)
 
   const documents = Object.entries(value.documents).map(([path, documentValue]) => {
     assertReservedDocumentPath(path)

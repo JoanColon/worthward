@@ -217,7 +217,9 @@ function withCurrentFinancialYear(financialHistory, financialYear, month) {
       year,
       months: {
         ...(existing?.months || {}),
-        ...(financialYear.months?.[month] ? { [month]: financialYear.months[month] } : {}),
+        ...(financialYear.months?.[month]
+          ? { [month]: { ...financialYear.months[month], positionStatus: 'current' } }
+          : {}),
       },
     },
   ]

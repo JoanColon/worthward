@@ -1,9 +1,9 @@
+import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { describe, expect, it } from 'vitest'
 import {
   expenseTrackingMutationInput,
   mutateExpenseTracking,
 } from '../../functions/features/expense-tracking/service.js'
-import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
 import { expenseReviewState, expenseReviewPreview } from '../../functions/shared/expenses/review.js'
 
 const ownership = {
@@ -256,6 +256,21 @@ describe('atomic expense tracking mutations', () => {
     expect(year.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1'].actual).toBe(35)
   })
 
+  it('creates the open month from the model when Tracker is used before it exists', async () => {
+    const db = createFirestore({ withoutFinancialYear: true })
+    await mutateExpenseTracking(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10', operation: 'createEntry', entry: { itemId: 'car-1', amount: 35, date: '2026-10-11', ownership } }, { now: new Date('2026-10-15T12:00:00Z') })
+    const year = db.writes.find(({ path }) => path.endsWith('financialYears/2026')).data
+    expect(Object.keys(year.months)).toEqual(['10'])
+    expect(year.months['10'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1']).toMatchObject({ estimated: 120, actual: 35 })
+    expect(db.writes.some(({ path }) => path.endsWith('expenseTracking/2026-10'))).toBe(true)
+  })
+
+  it('does not rebuild a past month that was never recorded', async () => {
+    const db = createFirestore({ withoutMonths: ['09'] })
+    await expect(mutateExpenseTracking(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-09', operation: 'createEntry', entry: { itemId: 'car-1', amount: 35, date: '2026-09-11', ownership } }, { now: new Date('2026-10-15T12:00:00Z') })).rejects.toThrow('month must exist')
+    expect(db.writes).toEqual([])
+  })
+
   it('corrects history whose item no longer exists in Planning using the month snapshot', async () => {
     const month = { schemaVersion: 2, entries: [{ id: 'entry-a', itemId: 'car-1', amount: 25, date: timestamp(new Date('2026-10-10T12:00:00Z')), ownership, notes: '' }], reconciliation: { 'car-1': { decision: 'tracked' } } }
     const update = createFirestore({ month, deletedModelIds: ['car-1'] })
@@ -306,18 +321,19 @@ describe('atomic expense tracking mutations', () => {
   })
 })
 
-function createFirestore({ month = null, itemChanges = {}, setupCompleted = true, enabledSubcategories = ['fuel_charging'], deletedModelIds = [], extraModelItems = [] } = {}) {
+function createFirestore({ month = null, itemChanges = {}, setupCompleted = true, enabledSubcategories = ['fuel_charging'], deletedModelIds = [], extraModelItems = [], withoutFinancialYear = false, withoutMonths = [] } = {}) {
   const writes = []
   const projected = [
     { ...modelExpense('car-1', 120), ...itemChanges },
     modelExpense('car-2', 80),
   ]
-  const financialYear = updateFinancialYearProjection({}, {
+  const financialYear = buildFinancialYearFixture({}, {
     year: 2026,
     config: { expenses: { categories: { transportation: { enabled: true } } } },
     expenses: projected,
     sections: ['expenses'],
   })
+  for (const id of withoutMonths) delete financialYear.months[id]
   // The editable model may drift from the month snapshot after the month was projected.
   const expenses = [...projected.filter(({ id }) => !deletedModelIds.includes(id)), ...extraModelItems]
 
@@ -339,11 +355,20 @@ function createFirestore({ month = null, itemChanges = {}, setupCompleted = true
     if (target.path === 'workspaces/workspace-a') {
       return documentSnapshot({ memberIds: ['member-a'] })
     }
+    if (target.path === 'workspaces/workspace-a/expenseTracking/2026-09') {
+      return documentSnapshot(null)
+    }
     if (target.path === 'workspaces/workspace-a/expenseTracking/2026-10') {
       return documentSnapshot(month)
     }
     if (target.path === 'workspaces/workspace-a/financialYears/2026') {
-      return documentSnapshot(financialYear)
+      return documentSnapshot(withoutFinancialYear ? null : financialYear)
+    }
+    if (['assets', 'liabilities', 'income'].some((id) => target.path.endsWith(`/modelConfig/${id}`))) {
+      return documentSnapshot({ categories: {} })
+    }
+    if (['modelAssets', 'modelLiabilities', 'modelIncome'].some((name) => target.path.endsWith(`/${name}`))) {
+      return querySnapshot([])
     }
     if (target.path === 'workspaces/workspace-a/modelConfig/expenses') {
       return documentSnapshot({ setupCompleted, categories: { transportation: { enabled: true } } })

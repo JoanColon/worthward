@@ -112,6 +112,7 @@
 </template>
 
 <script setup>
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -131,6 +132,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
+const model = useFinancialModel()
 const workspaceStore = useWorkspaceStore()
 const preparing = ref(false)
 const pageError = ref(null)
@@ -153,9 +155,7 @@ const cashRoute = computed(() => ({
   name: 'asset-category',
   params: { workspaceId: workspaceId.value, category: 'cash' },
 }))
-const pageLoading = computed(
-  () => preparing.value || assetsStore.loading || assetsStore.categoryLoading,
-)
+const pageLoading = computed(() => preparing.value || assetsStore.loading)
 const hasModel = computed(() => asset.value?.detail?.cash?.schemaVersion === 1)
 const horizonOptions = computed(() =>
   [5, 10, 20].map((years) => ({
@@ -190,9 +190,7 @@ async function prepare(force = false) {
   preparing.value = true
   pageError.value = null
   try {
-    await assetsStore.loadConfig(workspaceId.value, force)
-    if (current !== preparationId) return
-    await assetsStore.loadCategory(workspaceId.value, 'cash', force)
+    await model.ensureLoaded(workspaceId.value, { force })
     if (current !== preparationId) return
     if (!asset.value) await router.replace(cashRoute.value)
   } catch (error) {

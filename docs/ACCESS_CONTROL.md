@@ -132,6 +132,11 @@ Rules deniega:
 Rules no replica todo el schema financiero. Functions valida relaciones, atomicidad, modelos
 avanzados y operaciones privilegiadas.
 
+`correctFinancialHistoryValue` corrige un valor histórico: exige autenticación, membership con
+`canWrite` (no es una capacidad Pro), rechaza el demo y revalida membership, mes cerrado anterior al
+calendario e ítem existente dentro de la transacción. `financialYears` sigue siendo de solo lectura
+para el cliente (Rules sin cambios).
+
 Tracker se muta mediante `mutateExpenseTracking`, que verifica membership, workspace activo,
 onboarding, referencias y ownership dentro de la transacción. Registrar requiere un ítem activo
 (total simple, detallado o Unclassified, con cualquier presupuesto), de categoría habilitada y de

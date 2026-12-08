@@ -4,7 +4,7 @@
       <div v-if="pageLoading" class="state">
         <q-spinner color="primary" size="2rem" /><span>{{ t('income.loading') }}</span>
       </div>
-      <section v-else-if="incomeStore.error || financialYearError" class="state">
+      <section v-else-if="incomeStore.error || model.hasError.value" class="state">
         <q-icon name="cloud_off" size="2rem" />
         <h1>{{ t('income.errors.loadTitle') }}</h1>
         <p>{{ t('income.errors.load') }}</p>
@@ -201,7 +201,6 @@ import { financialCategoryColor } from '@/config/chart-theme'
 import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import { positiveCompositionShares } from '@/utils/flow-period'
 import {
-  currentFinancialYear,
   financialYearFlowCategoryValue,
   financialYearFlowValue,
 } from '../../functions/shared/positions/annual-projection.js'
@@ -213,18 +212,17 @@ import {
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useIncomeStore } from '@/stores/income-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const incomeStore = useIncomeStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const saving = ref(false)
@@ -236,10 +234,6 @@ const confirmCategoryDelete = ref(false)
 const deletingCategory = ref(null)
 const pendingSelection = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
-const currentYear = financialYearForWorkspace(
-  String(route.params.workspaceId),
-  currentFinancialYear(),
-)
 const amountHeading = computed(() =>
   isMonthly.value ? t('income.overview.monthlyAverage') : t('income.overview.annualAmount'),
 )
@@ -258,21 +252,14 @@ const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const enabledCategories = computed(() =>
   incomeCategories
     .filter((category) => incomeStore.enabledCategories.includes(category.id))
     .sort((left, right) => categoryAnnualValue(right.id) - categoryAnnualValue(left.id)),
 )
-const financialYearError = computed(() =>
-  financialYearsStore.errorFor(workspaceId.value, currentYear),
-)
 const pageLoading = computed(
-  () =>
-    loadingItems.value ||
-    incomeStore.loading ||
-    incomeStore.categoryLoading ||
-    financialYearsStore.loading,
+  () => loadingItems.value || incomeStore.loading || model.isPending.value,
 )
 const total = computed(() =>
   financialYearFlowValue(financialYear.value, 'income', selectedMemberId.value),
@@ -311,13 +298,7 @@ watch(workspaceId, () => loadPage(), { immediate: true })
 async function loadPage(force = false) {
   loadingItems.value = true
   try {
-    await Promise.allSettled([
-      incomeStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentYear, force),
-    ])
-    for (const categoryId of incomeStore.enabledCategories) {
-      await incomeStore.loadCategory(workspaceId.value, categoryId, force)
-    }
+    await model.ensureLoaded(workspaceId.value, { force })
   } finally {
     loadingItems.value = false
   }

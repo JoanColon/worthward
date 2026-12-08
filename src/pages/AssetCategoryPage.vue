@@ -8,7 +8,10 @@
 
       <section
         v-else-if="
-          pageError || assetsStore.error || (categoryId === 'real_estate' && liabilitiesStore.error)
+          pageError ||
+          model.hasError.value ||
+          assetsStore.error ||
+          (categoryId === 'real_estate' && liabilitiesStore.error)
         "
         class="error-state"
       >
@@ -199,12 +202,11 @@ import { getAssetCategory } from '@/config/asset-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
   currentFinancialMonth,
-  currentFinancialYear,
   financialYearMonthCategoryValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
 import { useAssetsStore } from '@/stores/assets-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -223,10 +225,7 @@ import {
 } from '../../functions/shared/core/ownership.js'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import {
-  financialMonthForWorkspace,
-  financialYearForWorkspace,
-} from '@/domain/access/demo-workspace'
+import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
 import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 
@@ -235,7 +234,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
@@ -251,7 +250,6 @@ const confirmSwitchManual = ref(false)
 const confirmResumeModel = ref(false)
 let preparationId = 0
 const routeWorkspaceId = String(route.params.workspaceId)
-const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
 const workspaceId = computed(() => String(route.params.workspaceId))
@@ -318,7 +316,7 @@ const availableMortgages = computed(() => {
     .itemsForCategory('mortgage')
     .filter((mortgage) => !unavailableIds.has(mortgage.id))
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const assetDefaults = computed(() => {
   const config = categoryConfig.value
   if (!config) return null
@@ -373,12 +371,7 @@ const itemSummary = computed(() => {
   return t('assets.itemSummary', { count, items: t(itemKey) })
 })
 const pageLoading = computed(
-  () =>
-    preparing.value ||
-    assetsStore.loading ||
-    assetsStore.categoryLoading ||
-    liabilitiesStore.loading ||
-    liabilitiesStore.categoryLoading,
+  () => preparing.value || assetsStore.loading || liabilitiesStore.loading,
 )
 
 watch([workspaceId, categoryId], () => preparePage(), { immediate: true })
@@ -389,13 +382,7 @@ async function preparePage(force = false) {
   pageError.value = null
 
   try {
-    await Promise.all([
-      assetsStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentYear, force),
-      categoryId.value === 'real_estate'
-        ? liabilitiesStore.loadConfig(workspaceId.value, force)
-        : Promise.resolve(),
-    ])
+    await model.ensureLoaded(workspaceId.value, { force })
     if (currentPreparation !== preparationId) return
 
     const currentCategory = category.value
@@ -403,11 +390,6 @@ async function preparePage(force = false) {
     if (!assetsStore.setupCompleted || !currentCategory || !config?.enabled) {
       await router.replace(assetsRoute.value)
       return
-    }
-
-    await assetsStore.loadCategory(workspaceId.value, categoryId.value, force)
-    if (categoryId.value === 'real_estate' && liabilitiesStore.config?.categories?.mortgage) {
-      await liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force)
     }
   } catch (error) {
     pageError.value = error

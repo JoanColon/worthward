@@ -51,7 +51,6 @@ describe('investment portfolio client validation', () => {
         lastCheckedAt: 100,
         refreshAfter: 200,
       },
-      sync: { financialProjectionDirty: false },
     }
     expect(investmentPortfolioCache(portfolio)).toMatchObject({
       holdings: [{ ticker: 'VWCE' }],
@@ -61,15 +60,15 @@ describe('investment portfolio client validation', () => {
     expect(investmentPortfolioCacheIsFresh(portfolio, 200)).toBe(false)
   })
 
-  it('ignores invalid or financially dirty caches', () => {
+  it('ignores invalid caches and legacy projection flags', () => {
     expect(investmentPortfolioCache({ schemaVersion: 3, cache: { schemaVersion: 3 } })).toBeNull()
-    const dirty = {
+    const legacy = {
       schemaVersion: 3,
       summary: {},
       cache: { schemaVersion: 3, holdings: [], dividends: [], refreshAfter: 200 },
       sync: { financialProjectionDirty: true },
     }
-    expect(investmentPortfolioCacheIsFresh(dirty, 100)).toBe(false)
+    expect(investmentPortfolioCacheIsFresh(legacy, 100)).toBe(true)
   })
 
   it('uses cached workspace portfolios automatically and forces only explicit refreshes', async () => {

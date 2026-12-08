@@ -1,8 +1,6 @@
+import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { describe, expect, it } from 'vitest'
-import {
-  applyTrackingMonth,
-  updateFinancialYearProjection,
-} from '../../functions/features/financial-years/projection.js'
+import { applyTrackingMonth } from '../../functions/features/financial-years/projection.js'
 import {
   financialYearMonthItemValue,
   financialYearMonthValue,
@@ -12,7 +10,7 @@ import {
 const ownership = { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] }
 
 function buildCompleteProjection(options) {
-  return updateFinancialYearProjection({}, {
+  return buildFinancialYearFixture({}, {
     ...options,
     sections: ['assets', 'liabilities', 'income', 'expenses'],
   })
@@ -158,46 +156,13 @@ describe('server financial year projection', () => {
     ).toBe('Primary employment')
   })
 
-  it('does not rewrite closed position months when assets change in December', () => {
-    const original = projection()
-    original.months['11'].positionStatus = 'closed'
-    original.months['11'].positionAsOf = '2026-11-30'
-    const updated = updateFinancialYearProjection(original, {
-      year: 2026,
-      config: { assets: { categories: { cash: { enabled: true } } } },
-      assets: [
-        {
-          id: 'account',
-          categoryId: 'cash',
-          subcategoryId: 'current_account',
-          itemName: 'Account',
-          notes: '',
-          currentValue: 1200,
-          ownership,
-        },
-      ],
-      sections: ['assets'],
-      positionFromMonths: { assets: '12' },
-    })
-
-    expect(financialYearMonthValue(updated, '01', 'assets')).toBe(1000)
-    expect(financialYearMonthValue(updated, '12', 'assets')).toBe(1200)
-    expect(updated.months['01'].liabilities).toEqual(original.months['01'].liabilities)
-    expect(updated.months['01'].expenses).toEqual(original.months['01'].expenses)
-    expect(financialYearMonthValue(updated, '01', 'netWorth')).toBe(600)
-    expect(financialYearMonthValue(updated, '12', 'netWorth')).toBe(800)
-    expect(updated.months['11']).toMatchObject({
-      positionStatus: 'closed',
-      positionAsOf: '2026-11-30',
-    })
-  })
 
   it('does not rewrite closed flow months when income and expense models change', () => {
     const original = projection()
     original.months['02'].positionStatus = 'closed'
     const previousExpense = original.months['02'].expenses
     const previousIncome = original.months['02'].income
-    const updated = updateFinancialYearProjection(original, {
+    const updated = buildFinancialYearFixture(original, {
       year: 2026,
       config: {
         expenses: { categories: { food: { enabled: true } } },
@@ -234,30 +199,6 @@ describe('server financial year projection', () => {
     expect(financialYearMonthValue(updated, '03', 'income')).toBe(3000)
   })
 
-  it('does not rewrite past income when its position month is not closed yet', () => {
-    const original = projection()
-    original.months['02'].income = {
-      categories: { employment: { subcategories: { salary: { total: 2000, memberValues: { 'member-a': 2000 }, items: {} } } } },
-    }
-    expect(original.months['02'].positionStatus).toBeUndefined()
-    const updated = updateFinancialYearProjection(original, {
-      year: 2026,
-      sections: ['income'],
-      incomeFromMonth: '03',
-      config: { income: { categories: { employment: { enabled: true } } } },
-      income: [{
-        id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '',
-        calculation: { mode: 'monthly_schedule', monthlyAmount: 3000 }, ownership,
-      }],
-    })
-    for (const month of ['01', '02']) expect(updated.months[month].income).toEqual(original.months[month].income)
-    expect(financialYearMonthValue(updated, '03', 'income')).toBe(3000)
-    expect(financialYearMonthValue(updated, '12', 'income')).toBe(3000)
-    expect(updateFinancialYearProjection(original, {
-      year: 2026, sections: ['income'], incomeFromMonth: '13',
-      config: { income: { categories: { employment: { enabled: true } } } }, income: [],
-    }).months).toEqual(original.months)
-  })
 
   it('stops a linked mortgage expense after payoff without changing its model amount', () => {
     const result = buildCompleteProjection({
@@ -440,48 +381,6 @@ describe('server financial year projection', () => {
     expect(subcategory.items['car-2']).toMatchObject({ effective: 80, source: 'model' })
   })
 
-  it('preserves past snapshots after archive, later edits, rebuild and year change', () => {
-    const original = projection()
-    const archived = updateFinancialYearProjection(original, {
-      year: 2026,
-      sections: ['expenses'],
-      expenseFromMonth: '07',
-      config: { expenses: { categories: { food: { enabled: true } } } },
-      expenses: [{
-        id: 'groceries', categoryId: 'food', subcategoryId: 'groceries',
-        itemName: 'Weekly groceries', notes: '', estimate: { amount: 0, frequency: 'monthly' },
-        archived: true, ownership,
-      }],
-    })
-    const edited = updateFinancialYearProjection(archived, {
-      year: 2026, sections: ['expenses'], expenseFromMonth: '08',
-      config: { expenses: { categories: { food: { enabled: true } } } },
-      expenses: [{
-        id: 'groceries', categoryId: 'food', subcategoryId: 'groceries',
-        itemName: 'Weekly groceries', notes: '', estimate: { amount: 0, frequency: 'monthly' },
-        archived: true, ownership,
-      }, {
-        id: 'restaurants', categoryId: 'food', subcategoryId: 'restaurants_takeaway',
-        itemName: 'Restaurants', notes: '', estimate: { amount: 90, frequency: 'monthly' }, ownership,
-      }],
-    })
-    for (const month of ['01', '02', '03', '04', '05', '06']) {
-      expect(edited.months[month].expenses).toEqual(original.months[month].expenses)
-    }
-    expect(edited.months['07'].expenses).toEqual(archived.months['07'].expenses)
-    const priorYear = updateFinancialYearProjection(edited, {
-      year: 2026, sections: ['expenses'], expenseFromMonth: '13', expenses: [],
-    })
-    expect(priorYear.months).toEqual(edited.months)
-    const corrected = applyTrackingMonth(edited, '03', {
-      entries: [{ itemId: 'groceries', amount: 437, ownership }],
-      reconciliation: { groceries: { decision: 'tracked' } },
-    }, ['groceries'])
-    expect(corrected.months['03'].expenses.categories.food.subcategories.groceries).toMatchObject({
-      estimated: 500, actual: 437, effective: 437,
-    })
-    expect(corrected.months['02']).toEqual(edited.months['02'])
-  })
 
   it('uses the same item reconciliation in full builds and Tracker updates with different owners', () => {
     const expense = { id: 'groceries', categoryId: 'food', subcategoryId: 'groceries', itemName: 'Food', notes: '', estimate: { amount: 120, frequency: 'monthly' }, ownership }
@@ -490,8 +389,8 @@ describe('server financial year projection', () => {
       reconciliation: { groceries: { decision: 'combined' } },
     }
     const input = { year: 2026, sections: ['expenses'], config: { expenses: { categories: { food: { enabled: true } } } }, expenses: [expense] }
-    const full = updateFinancialYearProjection({}, { ...input, trackingMonths: { '2026-10': tracking } })
-    const incremental = applyTrackingMonth(updateFinancialYearProjection({}, input), '10', tracking, ['groceries'])
+    const full = buildFinancialYearFixture({}, { ...input, trackingMonths: { '2026-10': tracking } })
+    const incremental = applyTrackingMonth(buildFinancialYearFixture({}, input), '10', tracking, ['groceries'])
     expect(incremental.months['10']).toEqual(full.months['10'])
     expect(full.months['10'].expenses.categories.food.subcategories.groceries.memberValues).toEqual({ 'member-a': 120, 'member-b': 135 })
   })
@@ -543,39 +442,9 @@ describe('server financial year projection', () => {
     for (const month of Object.keys(original.months).filter((month) => month !== '10')) {
       expect(updated.months[month]).toEqual(original.months[month])
     }
-    expect(updated.projectionState).toEqual(original.projectionState)
   })
 
-  it('uses the month snapshot estimate, not the current model, for a past correction', () => {
-    const original = siblingProjection()
-    const replanned = updateFinancialYearProjection(original, {
-      year: 2026, sections: ['expenses'], expenseFromMonth: '11',
-      config: { expenses: { categories: { transportation: { enabled: true } } } },
-      expenses: [carExpense('car-1', 300), carExpense('car-2', 80)],
-    })
-    expect(replanned.months['03']).toEqual(original.months['03'])
-    expect(replanned.months['11'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1'].estimated).toBe(300)
-    const updated = applyTrackingMonth(replanned, '03', {
-      entries: [{ itemId: 'car-1', amount: 10, ownership }],
-      reconciliation: { 'car-1': { decision: 'combined' } },
-    }, ['car-1'])
-    expect(updated.months['03'].expenses.categories.transportation.subcategories.fuel_charging.items['car-1'])
-      .toMatchObject({ estimated: 120, actual: 10, effective: 130, source: 'combined' })
-  })
 
-  it('never lets Planning rewrite closed or previous years', () => {
-    const original = siblingProjection()
-    original.months['11'].positionStatus = 'closed'
-    const input = {
-      year: 2026, sections: ['expenses'],
-      config: { expenses: { categories: { transportation: { enabled: true } } } },
-      expenses: [carExpense('car-1', 999), carExpense('car-2', 999)],
-    }
-    expect(updateFinancialYearProjection(original, { ...input, expenseFromMonth: '13' }).months).toEqual(original.months)
-    const current = updateFinancialYearProjection(original, { ...input, expenseFromMonth: '11' })
-    expect(current.months['11'].expenses).toEqual(original.months['11'].expenses)
-    expect(current.months['12'].expenses.categories.transportation.subcategories.fuel_charging.estimated).toBe(1998)
-  })
 })
 
 function carExpense(id, amount) {
@@ -586,7 +455,7 @@ function carExpense(id, amount) {
 }
 
 function siblingProjection() {
-  return updateFinancialYearProjection({}, {
+  return buildFinancialYearFixture({}, {
     year: 2026, sections: ['expenses'],
     config: { expenses: { categories: { transportation: { enabled: true } } } },
     expenses: [carExpense('car-1', 120), carExpense('car-2', 80)],

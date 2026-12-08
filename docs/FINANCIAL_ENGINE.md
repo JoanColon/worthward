@@ -95,8 +95,13 @@ Implementación: `functions/shared/positions/annual-projection.js`,
 
 - Assets y liabilities son posiciones observadas.
 - Income y expenses son flujos.
-- El año actual materializa doce meses desde los documentos fuente.
-- Actualizar una fuente recompone solo secciones y meses permitidos.
+- El plan anual completo se calcula en memoria desde el modelo; `financialYears` solo registra el mes
+  abierto (calendario Europe/Madrid) y los meses ya cerrados. Las rutas ordinarias no generan meses
+  futuros ni reconstruyen meses pasados (los documentos anteriores a la transición pueden conservar
+  meses futuros persistidos, que ninguna lectura utiliza).
+- Actualizar una fuente aplica el modelo vigente únicamente a las secciones afectadas del mes abierto
+  (`applyModelToOpenMonth`), conservando registros y decisiones del Tracker.
+- Un mes anterior al calendario no se modifica por mutaciones ordinarias aunque siga sin cerrar.
 - Una posición mensual cerrada no se sobrescribe.
 - Años anteriores se consideran historia cerrada.
 
@@ -156,17 +161,17 @@ El preview identifica aparte el total aplicado de todo el mes. La variación anu
 la variación de ese mes, no se multiplica por doce ni altera meses futuros. La validación esperada
 de inputs dentro de la transacción evita confirmar importes calculados sobre una vista obsoleta.
 
-Expenses e Income de todos los meses anteriores al corriente se conservan como snapshot, aunque la
-posición no esté cerrada. La frontera de reconstrucción se calcula en servidor usando Europe/Madrid
-y no se persiste como periodo de actividad. Reconstruir un año previo existente conserva todas sus
-secciones de Expenses e Income; solo la creación inicial de un año proyecta Income desde enero. Una corrección histórica de Tracker usa el estimado materializado de ese mes.
+Los meses cerrados de Expenses e Income se conservan como snapshot y no se reconstruyen. Solo una
+corrección histórica explícita (`correctFinancialHistoryValue`) o una corrección de Tracker de ese mes,
+que usa el estimado registrado en el snapshot, los modifica. La frontera del mes abierto se calcula en
+servidor con Europe/Madrid.
 
 Preserva por separado:
 
 - estimación del modelo;
 - importes registrados;
 - estado de reconciliación;
-- proyección anual resultante.
+- plan anual resultante (calculado en memoria).
 
 ## Cash
 
@@ -221,10 +226,11 @@ manuales si falla.
 
 Cada sincronización persistida tiene un `operationId`. La reconstrucción y los metadatos de error o
 éxito solo pueden modificar la misma operación; cambios concurrentes en el portfolio o sus ingresos
-de dividendos invalidan la respuesta externa. El cierre mensual intenta refrescar Google Sheets,
-pero un fallo externo no bloquea el histórico: usa el último valor efectivo persistido y guarda en
-la posición su fuente, fecha real de observación y estado `stale`. `positionAsOf` continúa siendo la
-fecha del cierre y no sustituye esa procedencia.
+de dividendos invalidan la respuesta externa. El cierre mensual cierra primero el mes anterior con sus valores persistidos y después intenta
+refrescar Google Sheets sobre el mes nuevo; un fallo externo no bloquea el rollover y la posición
+guarda su fuente, fecha real de observación y estado `stale`. `positionAsOf` no sustituye esa
+procedencia. Inmuebles e hipotecas se calculan en memoria desde sus parámetros con
+`calculatePositionsAt` (activo, pausado con corte de Pro, manual conserva el valor persistido).
 
 ## What If
 

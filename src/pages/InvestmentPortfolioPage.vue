@@ -430,6 +430,7 @@
 </template>
 
 <script setup>
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -465,6 +466,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
+const model = useFinancialModel()
 const preparing = ref(false)
 const pageError = ref(null)
 const saving = ref(false)
@@ -505,9 +507,7 @@ const configured = computed(() =>
     ? Boolean(investmentPortfolioCache(portfolio.value))
     : Boolean(portfolio.value?.spreadsheetUrl),
 )
-const loading = computed(
-  () => preparing.value || assetsStore.loading || assetsStore.categoryLoading,
-)
+const loading = computed(() => preparing.value || assetsStore.loading)
 const error = computed(() => pageError.value || assetsStore.error)
 const activePortfolioSummary = computed(
   () => portfolioSummary.value || portfolio.value?.summary || {},
@@ -681,7 +681,7 @@ async function prepare(force = false) {
   pageError.value = null
 
   try {
-    await assetsStore.loadConfig(workspaceId.value, force)
+    await model.ensureLoaded(workspaceId.value, { force })
     if (currentPreparation !== preparationId) return
 
     const investmentConfig = assetsStore.config?.categories?.investment
@@ -690,8 +690,6 @@ async function prepare(force = false) {
       return
     }
 
-    await assetsStore.loadCategory(workspaceId.value, 'investment', force)
-    if (currentPreparation !== preparationId) return
     if (!investment.value) {
       await router.replace(investmentsRoute.value)
       return

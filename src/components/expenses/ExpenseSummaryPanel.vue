@@ -1,6 +1,5 @@
 <template>
   <FinancialCategoryOverviewCard
-    v-if="categories.length"
     tone="expenses"
     icon="fact_check"
     :label="t('monthlySummary.effective')"
@@ -16,8 +15,6 @@
   >
     <template v-if="$slots.period" #period><slot name="period" /></template>
   </FinancialCategoryOverviewCard>
-  <!-- Without rows there is no overview, so the month selector stays reachable here. -->
-  <div v-else-if="$slots.period" class="expense-summary__period"><slot name="period" /></div>
   <section
     class="financial-list financial-list--expenses financial-list--sources"
     :aria-labelledby="titleId"
@@ -376,10 +373,3 @@ async function load() {
   }
 }
 </script>
-
-<style scoped>
-.expense-summary__period {
-  max-width: 14rem;
-  margin-top: var(--space-2);
-}
-</style>

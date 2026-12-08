@@ -1,5 +1,5 @@
 /**
- * Coordinates Google Sheets portfolio imports with Firestore. It validates access, manages cache freshness, synchronizes linked assets and dividend income, and rebuilds affected financial projections.
+ * Coordinates Google Sheets portfolio imports with Firestore. It validates access, manages cache freshness, synchronizes linked assets and dividend income, and applies them to the open financial month.
  */
 import { FieldValue } from 'firebase-admin/firestore'
 import { randomUUID } from 'node:crypto'
@@ -7,7 +7,8 @@ import { roundMoneyOrNull } from '../../shared/core/money.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import { resolveModelValueSource } from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
-import { currentYear, rebuildFinancialYear } from '../financial-years/service.js'
+import { applyModelToOpenMonth } from '../financial-years/projection.js'
+import { madridToday, readOpenMonthSources } from '../financial-years/service.js'
 import {
   PORTFOLIO_SCHEMA,
   normalizeDividends,
@@ -31,7 +32,6 @@ async function updateInvestmentPortfolio(
   firestore,
   { workspaceId, userId, assetId, spreadsheetUrl = null },
   fetchImpl = fetch,
-  rebuildFinancialYearImpl = rebuildFinancialYear,
   nowImpl = Date.now,
 ) {
   assertRequest(workspaceId, userId, assetId)
@@ -45,7 +45,6 @@ async function updateInvestmentPortfolio(
     firestore,
     { workspaceId, userId, assetId, force: true, resume: true },
     fetchImpl,
-    rebuildFinancialYearImpl,
     nowImpl,
     canonicalUrl,
   )
@@ -58,7 +57,6 @@ async function syncInvestmentPortfolio(
   firestore,
   { workspaceId, userId, assetId, force = false, resume = false },
   fetchImpl = fetch,
-  rebuildFinancialYearImpl = rebuildFinancialYear,
   nowImpl = Date.now,
 ) {
   assertRequest(workspaceId, userId, assetId)
@@ -67,7 +65,6 @@ async function syncInvestmentPortfolio(
     firestore,
     { workspaceId, userId, assetId, force: Boolean(force), resume: Boolean(resume) },
     fetchImpl,
-    rebuildFinancialYearImpl,
     nowImpl,
   )
 }
@@ -79,7 +76,6 @@ async function syncWorkspaceInvestmentPortfolios(
   firestore,
   { workspaceId, userId = null, force = false, throwOnError = false },
   fetchImpl = fetch,
-  rebuildFinancialYearImpl = rebuildFinancialYear,
   nowImpl = Date.now,
 ) {
   assertText(workspaceId, 'A workspace is required')
@@ -123,8 +119,7 @@ async function syncWorkspaceInvestmentPortfolios(
           resume: false,
         },
         fetchImpl,
-        rebuildFinancialYearImpl,
-        nowImpl,
+            nowImpl,
         null,
         {
           workspaceReference,
@@ -150,7 +145,6 @@ async function synchronizeInvestmentPortfolio(
   firestore,
   { workspaceId, userId, assetId, force, resume = false },
   fetchImpl,
-  rebuildFinancialYearImpl,
   nowImpl,
   spreadsheetUrlOverride = null,
   contextOverride = null,
@@ -230,8 +224,6 @@ async function synchronizeInvestmentPortfolio(
       },
       sync: {
         operationId,
-        financialProjectionDirty: false,
-        pendingSections: [],
         lastSuccessAt: now,
         lastErrorAt: null,
         lastErrorMessage: null,
@@ -278,25 +270,64 @@ async function synchronizeInvestmentPortfolio(
           (document) => !incomeMatchesAnnualDividends(document.data(), normalized.summary),
         ) :
         []
-      const currentPortfolio = currentContext.asset?.detail?.portfolio
-      const pendingSections = currentPortfolio?.sync?.financialProjectionDirty ?
-        currentPortfolio.sync.pendingSections || [] :
-        []
       sections = [
         ...new Set([
-          ...pendingSections,
           ...(assetValueChanged ? ['assets'] : []),
           ...(incomeDocumentsToUpdate.length ? ['income'] : []),
         ]),
       ]
-      nextPortfolio = {
-        ...importedPortfolio,
-        sync: {
-          ...importedPortfolio.sync,
-          financialProjectionDirty: sections.length > 0,
-          pendingSections: sections,
-          lastSuccessAt: sections.length ? currentPortfolio?.sync?.lastSuccessAt || null : now,
-        },
+      nextPortfolio = importedPortfolio
+
+      // The source documents and the open month change in one transaction: all reads first.
+      const today = madridToday()
+      const year = Number(today.slice(0, 4))
+      const month = today.slice(5, 7)
+      const financialYearReference = context.workspaceReference
+        .collection('financialYears')
+        .doc(String(year))
+      const dividendCalculation = {
+        mode: 'recurring',
+        amount: normalized.summary.annualDividendIncome,
+        frequency: 'yearly',
+      }
+      let openMonth = null
+      if (sections.length) {
+        const financialYearSnapshot = await transaction.get(financialYearReference)
+        const latest = financialYearSnapshot.exists ? financialYearSnapshot.data() : null
+        const monthSections = latest?.months?.[month] ?
+          sections :
+          ['assets', 'liabilities', 'income', 'expenses']
+        const source = await readOpenMonthSources(transaction, context.workspaceReference, {
+          sections: monthSections,
+          period: `${year}-${month}`,
+          today,
+          workspaceEntitlement: currentContext.workspace.entitlement,
+          overrides: {
+            assets: assetValueChanged ?
+              {
+                [assetId]: {
+                  currentValue: normalized.summary.totalPortfolioValue,
+                  valueSource: 'model',
+                },
+              } :
+              {},
+            income: Object.fromEntries(
+              incomeDocumentsToUpdate.map((document) => [
+                document.id,
+                { calculation: dividendCalculation },
+              ]),
+            ),
+          },
+        })
+        const applied = applyModelToOpenMonth(latest, {
+          year,
+          month,
+          today,
+          sections: monthSections,
+          ...source,
+        })
+        // A month the calendar close already froze keeps its values; the sources still update.
+        if (applied.status !== 'closed') openMonth = { applied, latest }
       }
 
       transaction.update(context.assetReference, {
@@ -308,33 +339,20 @@ async function synchronizeInvestmentPortfolio(
       })
       for (const document of incomeDocumentsToUpdate) {
         transaction.update(document.ref, {
-          calculation: {
-            mode: 'recurring',
-            amount: normalized.summary.annualDividendIncome,
-            frequency: 'yearly',
-          },
+          calculation: dividendCalculation,
           updatedAt: FieldValue.serverTimestamp(),
           updatedBy: userId,
         })
       }
-    })
-
-    if (sections.length) {
-      await rebuildFinancialYearImpl(firestore, workspaceId, currentYear(), { sections })
-      nextPortfolio.sync = {
-        ...nextPortfolio.sync,
-        financialProjectionDirty: false,
-        pendingSections: [],
-        lastSuccessAt: now,
+      if (openMonth) {
+        transaction.set(financialYearReference, {
+          ...openMonth.applied.financialYear,
+          status: 'active',
+          ...(openMonth.latest?.generatedAt ? {} : { generatedAt: FieldValue.serverTimestamp() }),
+          updatedAt: FieldValue.serverTimestamp(),
+        })
       }
-      await updatePortfolioSyncIfAuthorized(firestore, context, {
-        userId,
-        nowImpl,
-        spreadsheetId: nextPortfolio.spreadsheetId,
-        operationId,
-        sync: nextPortfolio.sync,
-      })
-    }
+    })
 
     return portfolioResult(
       nextPortfolio,
@@ -660,7 +678,6 @@ function portfolioCacheIsFresh(portfolio, now = Date.now()) {
     portfolio?.cache?.schemaVersion === PORTFOLIO_SCHEMA.version &&
     Array.isArray(portfolio.cache.holdings) &&
     Array.isArray(portfolio.cache.dividends) &&
-    !portfolio?.sync?.financialProjectionDirty &&
     Number(portfolio.cache.refreshAfter) > Number(now),
   )
 }

@@ -173,7 +173,6 @@ import {
 } from '@/domain/financial/debt-payoff'
 import {
   currentFinancialMonth,
-  currentFinancialYear,
   financialYearAvailableIncomeValue,
   financialYearExpenseNecessityValue,
   financialYearFlowValue,
@@ -192,7 +191,7 @@ import {
 } from '../../functions/shared/plan/what-if.js'
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
@@ -204,21 +203,18 @@ import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
   DEMO_REFERENCE_DATE,
   financialMonthForWorkspace,
-  financialYearForWorkspace,
   isDemoWorkspaceId,
 } from '@/domain/access/demo-workspace'
 
 const { t } = useI18n()
 const route = useRoute()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const entitlementsStore = useEntitlementsStore()
-const routeWorkspaceId = String(route.params.workspaceId)
-const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
 const period = ref('monthly')
 const periodOptions = computed(() => [
   { value: 'annual', label: t('dashboard.costOfLife.annual') },
@@ -240,15 +236,10 @@ const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const loading = computed(
   () =>
-    financialYearsStore.loading ||
-    whatIfStore.loading ||
-    liabilitiesStore.loading ||
-    liabilitiesStore.categoryLoading ||
-    assetsStore.loading ||
-    assetsStore.categoryLoading,
+    model.isPending.value || whatIfStore.loading || liabilitiesStore.loading || assetsStore.loading,
 )
 const error = computed(
   () =>
@@ -256,7 +247,7 @@ const error = computed(
     whatIfStore.error ||
     assetsStore.error ||
     liabilitiesStore.error ||
-    financialYearsStore.errorFor(workspaceId.value, currentYear),
+    (model.hasError.value ? model.error.value || true : null),
 )
 const annualIncome = computed(() =>
   financialYearAvailableIncomeValue(financialYear.value, selectedMemberId.value),
@@ -487,10 +478,8 @@ async function load(force = false) {
   pageError.value = null
   try {
     await Promise.all([
-      financialYearsStore.load(workspaceId.value, currentYear, force),
+      model.ensureLoaded(workspaceId.value, { force }),
       whatIfStore.load(workspaceId.value, force, { includeStrategy: workspaceHasPro.value }),
-      assetsStore.loadCategory(workspaceId.value, 'cash', force),
-      liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force),
     ])
   } catch (loadError) {
     pageError.value = loadError

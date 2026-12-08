@@ -6,6 +6,9 @@ import {
   buildNetWorthBridge,
   buildNetWorthSeries,
   buildProgressSeries,
+  flowMonthsOf,
+  incompleteYearsOf,
+  recordedMonthsOf,
   positionHistoryDocuments,
   filterAnnualFlowSeries,
   withCurrentPosition,
@@ -18,6 +21,7 @@ function flowMonth({
   source = 'model',
 } = {}) {
   return {
+    positionStatus: 'closed',
     income: {
       categories: {
         salary: {
@@ -54,6 +58,7 @@ function flowMonth({
 function positionMonth(assets, liabilities = 0) {
   const memberValues = { member: assets }
   return {
+    positionStatus: 'closed',
     assets: {
       categories: {
         assets: { subcategories: { assets: { total: assets, memberValues } } },
@@ -108,6 +113,9 @@ describe('financial history series', () => {
         savingsCapacity: 18_000,
         coverage: 'model',
         projected: false,
+        incomplete: false,
+        estimatedFromModel: false,
+        recordedMonths: 12,
       },
       {
         period: '2026',
@@ -117,6 +125,9 @@ describe('financial history series', () => {
         savingsCapacity: 16_833.3,
         coverage: 'mixed',
         projected: true,
+        incomplete: false,
+        estimatedFromModel: false,
+        recordedMonths: 12,
       },
     ])
   })
@@ -127,6 +138,10 @@ describe('financial history series', () => {
         {
           year: 2026,
           months: {
+            '01': flowMonth({ income: 10_000, expenses: 4_000, disposablePercentage: 50 }),
+            '02': flowMonth({ income: 20_000, expenses: 8_000, disposablePercentage: 25 }),
+          },
+          flowBasis: {
             '01': flowMonth({ income: 10_000, expenses: 4_000, disposablePercentage: 50 }),
             '02': flowMonth({ income: 20_000, expenses: 8_000, disposablePercentage: 25 }),
           },
@@ -142,13 +157,82 @@ describe('financial history series', () => {
     })
   })
 
+  it('identifies incomplete years and ignores months that were never observed', () => {
+    const points = buildAnnualFlowSeries(
+      [
+        {
+          year: 2026,
+          months: {
+            '08': flowMonth({ income: 1_000, expenses: 500 }),
+            '09': { ...flowMonth({ income: 9_999, expenses: 9_999 }), positionStatus: undefined },
+            10: flowMonth({ income: 1_000, expenses: 500 }),
+            11: { ...flowMonth({ income: 1_000, expenses: 500 }), positionStatus: 'current' },
+            12: { ...flowMonth({ income: 1_000, expenses: 500 }), positionStatus: 'projected' },
+          },
+          flowBasis: Object.fromEntries(
+            ['08', '10', '11', '12'].map((id) => [id, flowMonth({ income: 1_000, expenses: 500 })]),
+          ),
+        },
+      ],
+      { throughYear: 2026 },
+    )
+
+    expect(points[0]).toMatchObject({
+      income: 4_000,
+      costOfLife: 2_000,
+      incomplete: true,
+      estimatedFromModel: true,
+      recordedMonths: 3,
+    })
+  })
+
+  it('never presents partial totals of an incomplete year without a model basis', () => {
+    const years = [
+      {
+        year: 2025,
+        months: {
+          10: { ...flowMonth({ income: 1_000, expenses: 500 }), ...positionMonth(50_000) },
+        },
+      },
+    ]
+
+    expect(buildAnnualFlowSeries(years, { throughYear: 2026 })).toEqual([])
+    expect(incompleteYearsOf(years, { throughYear: 2026 })).toEqual([2025])
+    expect(buildProgressSeries(years)[0]).toMatchObject({
+      costOfLife: null,
+      income: null,
+      savingsCapacity: null,
+      yearsFunded: null,
+    })
+  })
+
+  it('does not count the open month taken from the model as a recorded month', () => {
+    const months = {
+      '01': flowMonth({ income: 1_000, expenses: 500 }),
+      '02': {
+        ...flowMonth({ income: 1_000, expenses: 500 }),
+        positionStatus: 'current',
+        positionSource: 'model',
+      },
+      '03': { ...flowMonth({ income: 1_000, expenses: 500 }), positionStatus: 'projected' },
+    }
+
+    expect(recordedMonthsOf({ months })).toBe(1)
+    expect(flowMonthsOf({ months })).toHaveLength(3)
+  })
+
   it('omits documents without flow data instead of inventing zero-valued years', () => {
     expect(
       buildAnnualFlowSeries(
         [
           { year: 2024, months: {} },
           { year: 2025, months: { '01': { income: { categories: {} } } } },
-          { year: 2026, months: { '01': flowMonth() } },
+          {
+            year: 2026,
+            months: Object.fromEntries(
+              Array.from({ length: 12 }, (_, i) => [String(i + 1).padStart(2, '0'), flowMonth()]),
+            ),
+          },
         ],
         { throughYear: 2026 },
       ).map(({ year }) => year),
@@ -170,9 +254,8 @@ describe('financial history series', () => {
   it('uses only observed financial year months as position history', () => {
     const history = {
       year: 2026,
-      projectionState: { assetsInitializedMonth: '10', liabilitiesInitializedMonth: '11' },
       months: {
-        '09': positionMonth(90),
+        '09': { ...positionMonth(90), positionStatus: undefined },
         10: positionMonth(100),
         11: positionMonth(110),
         12: positionMonth(120),
@@ -279,6 +362,7 @@ describe('financial history series', () => {
 
   it('builds category series with liabilities below zero', () => {
     const month = {
+      positionStatus: 'closed',
       assets: {
         categories: {
           cash: { subcategories: { cash: { total: 15_000 } } },
@@ -303,6 +387,7 @@ describe('financial history series', () => {
 
   it('filters net worth and category history by member', () => {
     const month = {
+      positionStatus: 'closed',
       assets: {
         categories: {
           cash: {
@@ -368,7 +453,9 @@ describe('financial history series', () => {
       },
     }
 
-    expect(buildProgressSeries([{ year: 2026, months: { 11: month } }])).toEqual([
+    expect(
+      buildProgressSeries([{ year: 2026, months: { 11: month }, flowBasis: { 11: month } }]),
+    ).toEqual([
       {
         period: '2026-11',
         netWorth: 105_000,

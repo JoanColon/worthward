@@ -156,4 +156,23 @@ describe('financial years store', () => {
     )
     expect(ensureFinancialYear).not.toHaveBeenCalled()
   })
+
+  it('ensures the current period without reading or listening to the year', async () => {
+    const store = useFinancialYearsStore()
+
+    await store.ensureOpenMonth('workspace-a')
+    await store.ensureOpenMonth('workspace-a')
+
+    expect(ensureFinancialYear).toHaveBeenCalledTimes(1)
+    expect(getFinancialYear).not.toHaveBeenCalled()
+    expect(subscribeFinancialYear).not.toHaveBeenCalled()
+  })
+
+  it('never materializes the demo period', async () => {
+    const store = useFinancialYearsStore()
+
+    await store.ensureOpenMonth('worthward_demo')
+
+    expect(ensureFinancialYear).not.toHaveBeenCalled()
+  })
 })

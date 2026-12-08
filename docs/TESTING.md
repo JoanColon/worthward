@@ -57,13 +57,13 @@ Comprueba, según el cambio:
 - ownership total y por miembro;
 - periodicidad y distribución exacta por meses;
 - periodos abiertos frente a cerrados;
-- documento fuente y proyección anual;
+- documento fuente y mes abierto del historial;
 - prevención de doble contabilización;
 - What If frente a Strategy;
 - momento de milestone frente a resultado final;
 - hipoteca, inmueble y deuda relacionada.
 
-Los tests canónicos se localizan por dominio en `test/domain/financial/` y para materialización en
+Los tests canónicos se localizan por dominio en `test/domain/financial/` y para el historial y el mes abierto en
 `test/functions/financial-year*.test.js` y `financial-model-service.test.js`.
 
 ## Seguridad y capacidades
@@ -84,6 +84,20 @@ precarga gastos elegibles en Planning, porque Tracker solo conmuta preferencias 
 Planning. Si el puerto 8080 está ocupado por otro emulador, usa una configuración temporal con otro
 puerto en lugar de detenerlo. `test/functions/seed-demo.test.js` cubre el seeder con un fixture mínimo
 y `test/domain/access/demo-access-flag.test.js` el interruptor de acceso al demo.
+
+`test/integration/model-realtime.emulator.test.js` ejecuta stores, `useFinancialModel` y el motor
+compartido contra Firestore real del emulador (tiempo real entre miembros, cambio de workspace,
+error de permisos, scope por miembro, Free/Pro). Se omite sin `FIRESTORE_EMULATOR_HOST`; con otro
+puerto: `firebase emulators:exec --config <config temporal> --only firestore --project
+worthward-rules-test "npx vitest run test/integration"`.
+`test/integration/history-correction.emulator.test.js` ejerce `correctFinancialHistory` con
+transacciones reales y una reconciliación del Tracker concurrente.
+`test/integration/monthly-rollover.emulator.test.js` ejerce `rolloverFinancialMonth` y
+`syncOpenMonth` con transacciones reales del Admin SDK (rollovers simultáneos, escrituras tardías
+sobre un mes cerrado, reintento sin reescritura); ejecuta las suites de Rules e integración por
+separado porque comparten emulador.
+`test/integration/history-transition.emulator.test.js` cubre el script de transición de datos
+(dry-run, aplicación, segunda ejecución, bloqueos, conflictos y restauración selectiva).
 
 ## Validación visual
 

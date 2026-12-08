@@ -113,7 +113,7 @@ tracking o revisión no pueden eliminarse.
 `modelConfig/expenses` es server-owned: onboarding y alta de categorías pasan por
 `mutateFinancialModel`. El onboarding crea a cero únicamente las categorías seleccionadas. La
 configuración completa de una categoría se confirma mediante `saveExpenseCategoryConfiguration`:
-ítems, Unclassified y proyección anual se escriben en la misma transacción. Breakdown conserva el ID
+ítems, Unclassified y mes abierto se escriben en la misma transacción. Breakdown conserva el ID
 origen como Unclassified (con su `subcategoryId`, registros, decisiones y activación de tracking); el request contiene el estado esperado de los ítems y de su configuración, sin
 persistir versiones de preview. Continuar el desglose del Unclassified de categoría usa
 `breakdownExpense` con solo los ítems nuevos (nunca dentro de Unclassified), en una única
@@ -176,24 +176,59 @@ evitando referencias huérfanas concurrentes. El demo permanece read-only.
 
 ## `financialYears/{YYYY}`
 
-Vista materializada de solo lectura para clientes, actualmente `schemaVersion: 2`:
+Historial de solo lectura para clientes (meses registrados y mes abierto), actualmente `schemaVersion: 2`:
 
-- estado anual y metadatos de proyección;
-- doce meses;
+- estado anual y metadatos;
+- hasta doce meses: los registrados y el abierto, nunca meses futuros;
 - secciones de assets, liabilities, income y expenses;
 - desgloses por categoría, ítem y miembro;
 - estados de posición observada/cerrada.
 - para portfolios, fuente, instante real de observación (`valuationObservedAt`, con fallback
   compatible a `lastCheckedAt`) y estado vigente/desactualizado de la valoración usada en el cierre.
 
-El año actual se crea bajo demanda y se actualiza al cambiar las fuentes. Años y meses cerrados
-preservan historia. No debe mantenerse otra colección paralela de posiciones históricas.
+El mes abierto se crea bajo demanda (workspace nuevo, año nuevo, fallo del schedule o primera
+mutación/registro del Tracker) completo desde el modelo, y se actualiza al cambiar las fuentes. Las
+escrituras ordinarias solo tocan el mes del calendario; ningún otro mes se reescribe ni se crea hacia
+el futuro. Un mes ya cerrado no se reescribe aunque el reloj aún lo considere actual. Años y meses
+cerrados preservan historia. No debe mantenerse otra colección paralela de posiciones históricas.
+
+Estados de mes: `closed` (registro cerrado), `current` (mes abierto) y `projected` (solo en memoria:
+`composeCurrentYear` marca así las estimaciones del plan; nunca se persiste). Un mes sin
+`positionStatus` nunca se observó: ni es histórico ni cuenta en los flujos de Progress. Las series de
+patrimonio usan solo `closed`/`current`; los flujos anuales usan `closed`, `current` y `projected`; un
+año con menos de doce meses así es **incompleto** y Progress lo señala. `composeCurrentYear` añade
+`flowBasis` (el plan anual completo del modelo): el año actual incompleto usa esa base estimada
+(`estimatedFromModel`); un año pasado incompleto no tiene base anual y sus totales y ratios derivados
+no se muestran. El mes abierto tomado del modelo sin registro (`positionSource: 'model'`) no cuenta
+en `recordedMonths`. `projectionState` ya no se
+escribe ni se lee: se descarta en la siguiente escritura del año.
+
+La corrección histórica explícita (`correctFinancialHistoryValue`, transacción) solo sustituye
+`months.{MM}.{sección}` de un mes `closed` anterior al calendario: cambia el importe de un ítem
+existente (`total`, o `estimated`/`effective` en un gasto no reconciliado), reparte `memberValues`
+según la proporción histórica de los valores por miembro del propio ítem (nunca el ownership
+vigente), recalcula los agregados de su subcategoría y retira `valuation` (procedencia externa que
+ya no describe el valor). No cambia `positionStatus`, `positionClosure` ni `positionClosedAt`; la
+traza es el `updatedAt` del año. Un ítem con entradas o decisión `tracked`/`combined` en el
+Tracker del mes se rechaza. Si el ítem se registró en cero con varios miembros, el reparto no puede
+inferirse y se rechaza.
+
+El mes abierto lleva `positionStatus: 'current'` y `positionAsOf` (fecha de la última aplicación del
+modelo). El rollover mensual (`rolloverFinancialMonth`, transacción única) solo marca como `closed`
+los meses existentes con `positionStatus: 'current'` anteriores al mes del calendario, añadiendo
+`positionClosure` (`scheduled` si se cierra el día 1 del mes siguiente, `recovery` si es tardío) y
+`positionClosedAt`; sus valores y las reconciliaciones del Tracker se conservan sin recalcular. Un mes
+ausente no se fabrica; un mes sin `positionStatus` (proyección antigua nunca observada) no se
+convierte en histórico cerrado; un año anterior sin meses `current` pasa a `status: 'closed'`. El mes
+actual solo se crea desde el modelo si falta, de modo que un mes abierto antes del schedule se
+respeta. No se persiste el valor de inmuebles e hipotecas calculable desde sus parámetros y una fecha:
+se deriva en memoria con el motor compartido (`calculatePositionsAt`); el documento fuente conserva el
+último valor manual o congelado, que los mutadores y `setValueSource` escriben en cada transición.
 
 En Expenses se mantienen `estimated`, `actual`, `effective` y sus mapas por miembro, con `source`
 exclusivamente por ítem. Los agregados usan `effective`; history deriva coverage desde fuentes por
-ítem. Toda mutación y reconstrucción conserva Expenses e Income de los meses anteriores al corriente,
-independientemente de `positionStatus` (`expenseFromMonth` e `incomeFromMonth`). La creación inicial
-de un año proyecta Income en sus doce meses. Las correcciones de Tracker recalculan solo los ítems
+ítem. Toda mutación conserva los meses anteriores al corriente por referencia, independientemente de
+`positionStatus`. Las correcciones de Tracker recalculan solo los ítems
 afectados (`affectedItemIds`) con el estimado de su snapshot, preservan intactos los demás ítems,
 assets, liabilities, income, metadatos de posición y otros meses, y recomputan los agregados de
 subcategoría desde el conjunto completo de ítems resultantes.

@@ -12,7 +12,7 @@ el código, Firestore Rules y los tests determinan el comportamiento implementad
 - autenticación con email/contraseña y Google;
 - workspaces personales y compartidos mediante invitaciones de un solo uso;
 - activos, pasivos, ingresos y gastos con ownership porcentual;
-- proyección anual materializada en `financialYears`;
+- plan anual calculado desde el Financial Model e historial registrado en `financialYears`;
 - Expense Tracker y reconciliación con el modelo estimado;
 - historial, Progress y milestones;
 - modelos de Cash, inmueble e hipoteca;
@@ -111,7 +111,7 @@ page/component -> store -> service -> Firebase
 ```
 
 Las mutaciones del modelo financiero pasan por `mutateFinancialModel` para actualizar de forma
-atómica el documento fuente y su proyección anual. What If, Strategy, achievements y Expense Tracker
+atómica el documento fuente y el mes abierto del historial. What If, Strategy, achievements y Expense Tracker
 tienen fronteras de persistencia específicas descritas en la documentación técnica.
 
 ## Documentación

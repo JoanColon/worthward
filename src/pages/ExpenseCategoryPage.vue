@@ -402,7 +402,6 @@
       :initial-view="configurationView"
       :operation="configurationOperation"
       :subcategory-id="configurationSubcategoryId"
-      @saved="refreshConfiguredCategory"
     />
 
     <q-dialog v-model="expenseDialog" persistent>
@@ -469,6 +468,7 @@
 </template>
 
 <script setup>
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
@@ -481,20 +481,17 @@ import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { getExpenseCategory, unclassifiedSubcategoryId } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
-import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import {
   createEqualMemberOwnership,
   createSingleMemberOwnership,
 } from '../../functions/shared/core/ownership.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
 import {
   expensePlanningAnnualAmount,
   isEmptyUnclassified,
@@ -510,7 +507,7 @@ const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const expensesStore = useExpensesStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
@@ -535,10 +532,6 @@ const lifecycleDialog = ref(false)
 const lifecycleItem = ref(null)
 const lifecycleOperation = ref('archiveExpense')
 let preparationId = 0
-const currentYear = financialYearForWorkspace(
-  String(route.params.workspaceId),
-  currentFinancialYear(),
-)
 
 const workspaceId = computed(() => String(route.params.workspaceId))
 const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
@@ -614,12 +607,7 @@ const availableMortgages = computed(() => {
     .filter((mortgage) => !unavailableIds.has(mortgage.id))
 })
 const pageLoading = computed(
-  () =>
-    preparing.value ||
-    expensesStore.loading ||
-    expensesStore.categoryLoading ||
-    liabilitiesStore.loading ||
-    liabilitiesStore.categoryLoading,
+  () => preparing.value || expensesStore.loading || liabilitiesStore.loading,
 )
 const categoryTotal = computed(() =>
   expensePlanningAnnualAmount(allExpenses.value, selectedMemberId.value),
@@ -791,24 +779,11 @@ async function preparePage(force = false) {
   preparing.value = true
   pageError.value = null
   try {
-    await Promise.all([
-      expensesStore.loadConfig(workspaceId.value, force),
-      categoryId.value === 'housing'
-        ? liabilitiesStore.loadConfig(workspaceId.value, force)
-        : Promise.resolve(),
-    ])
+    await model.ensureLoaded(workspaceId.value, { force })
     if (current !== preparationId) return
     if (!expensesStore.setupCompleted || !category.value || !categoryConfig.value?.enabled) {
       await router.replace(expensesRoute.value)
       return
-    }
-    await Promise.all(
-      expensesStore.enabledCategories.map((id) =>
-        expensesStore.loadCategory(workspaceId.value, id, force),
-      ),
-    )
-    if (categoryId.value === 'housing' && liabilitiesStore.config?.categories?.mortgage) {
-      await liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force)
     }
   } catch (error) {
     pageError.value = error
@@ -834,9 +809,6 @@ function closeExpenseDialog() {
   expenseDialog.value = false
   editingExpense.value = null
   addingSubcategoryId.value = null
-}
-async function refreshConfiguredCategory() {
-  await financialYearsStore.load(workspaceId.value, currentYear, true)
 }
 function requestLifecycle(item, operation) {
   lifecycleItem.value = item
@@ -917,7 +889,6 @@ function cancelDeleteExpense() {
 async function persist(operation) {
   try {
     await operation()
-    await financialYearsStore.load(workspaceId.value, currentYear, true)
     $q.notify({ type: 'positive', message: t('expenses.saved'), position: 'top' })
     return true
   } catch (error) {

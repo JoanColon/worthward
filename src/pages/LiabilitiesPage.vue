@@ -1,12 +1,15 @@
 <template>
   <q-page class="liabilities-page">
     <main class="liabilities-shell">
-      <div v-if="liabilitiesStore.loading || loadingMetrics" class="loading-state">
+      <div
+        v-if="liabilitiesStore.loading || loadingMetrics || model.isPending.value"
+        class="loading-state"
+      >
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('liabilities.loading') }}</span>
       </div>
 
-      <section v-else-if="liabilitiesStore.error" class="error-state">
+      <section v-else-if="liabilitiesStore.error || model.hasError.value" class="error-state">
         <q-icon name="cloud_off" />
         <h1>{{ t('liabilities.errors.loadTitle') }}</h1>
         <p>{{ t('liabilities.errors.load') }}</p>
@@ -16,7 +19,7 @@
           color="primary"
           icon="refresh"
           :label="t('common.retry')"
-          @click="liabilitiesStore.loadConfig(workspaceId, true)"
+          @click="loadLiabilities(workspaceId, true)"
         />
       </section>
 
@@ -245,7 +248,6 @@ import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialCategoryColor } from '@/config/chart-theme'
 import {
   currentFinancialMonth,
-  currentFinancialYear,
   financialYearCategoryItemCount,
   financialYearMonthCategoryValue,
   financialYearMonthValue,
@@ -256,7 +258,7 @@ import {
 } from '../../functions/shared/positions/overview-metrics.js'
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import {
@@ -266,17 +268,14 @@ import {
 import { positiveCompositionShares } from '@/utils/flow-period'
 import { formatCurrency, formatPercentage } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import {
-  financialMonthForWorkspace,
-  financialYearForWorkspace,
-} from '@/domain/access/demo-workspace'
+import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const liabilitiesStore = useLiabilitiesStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const saving = ref(false)
@@ -292,7 +291,6 @@ const editingOwnershipCategoryId = ref(null)
 const editingOwnership = ref({ mode: 'single', shares: [] })
 const ownershipValid = ref(false)
 const routeWorkspaceId = String(route.params.workspaceId)
-const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
 const workspaceId = computed(() => String(route.params.workspaceId))
@@ -310,7 +308,7 @@ const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const enabledCategories = computed(() =>
   liabilityCategories
     .filter((category) => liabilitiesStore.enabledCategories.includes(category.id))
@@ -364,16 +362,10 @@ function categoryColor(categoryId) {
 onMounted(() => loadLiabilities(workspaceId.value))
 watch(workspaceId, (value) => loadLiabilities(value))
 
-async function loadLiabilities(activeWorkspaceId) {
+async function loadLiabilities(activeWorkspaceId, force = false) {
   loadingMetrics.value = true
   try {
-    await Promise.allSettled([
-      liabilitiesStore.loadConfig(activeWorkspaceId),
-      financialYearsStore.load(activeWorkspaceId, currentYear),
-    ])
-    if (liabilitiesStore.enabledCategories.includes('mortgage')) {
-      await liabilitiesStore.loadCategory(activeWorkspaceId, 'mortgage')
-    }
+    await model.ensureLoaded(activeWorkspaceId, { force })
   } finally {
     loadingMetrics.value = false
   }

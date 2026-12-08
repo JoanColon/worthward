@@ -1,63 +1,76 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  closeWorkspaceFinancialPosition,
+  rolloverWorkspace,
   mapWithConcurrency,
 } from '../../functions/features/financial-years/close-month.schedule.js'
 
 describe('monthly financial position close', () => {
-  it('closes the month with the persisted valuation when an external portfolio fails', async () => {
-    const syncPortfolios = vi.fn(async () => ({
-      results: [],
-      failures: [{ assetId: 'portfolio-a', error: 'Google unavailable' }],
-    }))
-    const closeMonth = vi.fn(async () => ({ status: 'written', period: '2026-10' }))
+  const rolled = { status: 'rolled', period: '2026-11', closed: ['2026-10'], opened: true }
 
-    const result = await closeWorkspaceFinancialPosition({}, 'workspace-a', '2026-11-01', {
-      syncPortfolios,
-      closeMonth,
-      isMonthClosed: vi.fn(async () => false),
+  it('rolls the month over before synchronizing portfolios into the new month', async () => {
+    const order = []
+    const rollover = vi.fn(async () => {
+      order.push('rollover')
+      return rolled
+    })
+    const syncPortfolios = vi.fn(async () => {
+      order.push('portfolios')
+      return { results: [], failures: [{ assetId: 'portfolio-a', error: 'Google unavailable' }] }
     })
 
-    expect(closeMonth).toHaveBeenCalledOnce()
+    const result = await rolloverWorkspace({}, 'workspace-a', '2026-11-01', {
+      syncPortfolios,
+      rollover,
+    })
+
+    expect(order).toEqual(['rollover', 'portfolios'])
+    expect(rollover).toHaveBeenCalledWith({}, 'workspace-a', '2026-11-01')
     expect(result).toMatchObject({
-      status: 'written',
-      period: '2026-10',
+      status: 'rolled',
+      period: '2026-11',
+      closed: ['2026-10'],
       portfolioFailureCount: 1,
     })
   })
 
-  it('still closes the month when the portfolio synchronization fails before aggregation', async () => {
-    const closeMonth = vi.fn(async () => ({ status: 'written', period: '2026-10' }))
-
-    const result = await closeWorkspaceFinancialPosition({}, 'workspace-a', '2026-11-01', {
+  it('keeps the rollover when the portfolio synchronization fails before aggregation', async () => {
+    const result = await rolloverWorkspace({}, 'workspace-a', '2026-11-01', {
       syncPortfolios: vi.fn(async () => {
         throw new Error('sync unavailable')
       }),
-      closeMonth,
-      isMonthClosed: vi.fn(async () => false),
+      rollover: vi.fn(async () => rolled),
     })
 
-    expect(closeMonth).toHaveBeenCalledOnce()
     expect(result).toMatchObject({
-      status: 'written',
+      status: 'rolled',
       portfolioSyncStatus: 'failed',
       portfolioFailureCount: 1,
     })
   })
 
-  it('does not repeat external synchronization for an already closed month', async () => {
-    const syncPortfolios = vi.fn()
-    const closeMonth = vi.fn()
+  it('retries the portfolio synchronization when the rollover was already applied', async () => {
+    const syncPortfolios = vi.fn(async () => ({ results: [], failures: [] }))
 
-    const result = await closeWorkspaceFinancialPosition({}, 'workspace-a', '2026-11-01', {
+    const result = await rolloverWorkspace({}, 'workspace-a', '2026-11-01', {
       syncPortfolios,
-      closeMonth,
-      isMonthClosed: vi.fn(async () => true),
+      rollover: vi.fn(async () => ({ ...rolled, status: 'existing', closed: [], opened: false })),
     })
 
     expect(result.status).toBe('existing')
+    expect(syncPortfolios).toHaveBeenCalledOnce()
+  })
+
+  it('does not synchronize portfolios when the rollover itself fails, so the run is retried', async () => {
+    const syncPortfolios = vi.fn()
+    await expect(
+      rolloverWorkspace({}, 'workspace-a', '2026-11-01', {
+        syncPortfolios,
+        rollover: vi.fn(async () => {
+          throw new Error('transaction failed')
+        }),
+      }),
+    ).rejects.toThrow('transaction failed')
     expect(syncPortfolios).not.toHaveBeenCalled()
-    expect(closeMonth).not.toHaveBeenCalled()
   })
 
   it('bounds concurrent workspace processing', async () => {

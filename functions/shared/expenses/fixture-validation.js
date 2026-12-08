@@ -102,3 +102,21 @@ function expenseProjectionItems(expenses) {
   }
   return items
 }
+
+/**
+ * Validates that demo financial years follow the current contract: only months the backend would
+ * have recorded (`closed` or the open `current`) and no legacy projection metadata.
+ */
+export function validateFinancialYearFixture(documents = {}) {
+  for (const [path, value] of Object.entries(documents)) {
+    if (!/\/financialYears\/[^/]+$/.test(path)) continue
+    if (Object.hasOwn(value, 'projectionState')) {
+      throw new Error(`Legacy projection state in financial year: ${path}`)
+    }
+    for (const [month, data] of Object.entries(value.months || {})) {
+      if (!['closed', 'current'].includes(data?.positionStatus)) {
+        throw new Error(`Financial year month ${month} must be closed or current: ${path}`)
+      }
+    }
+  }
+}

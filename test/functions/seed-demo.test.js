@@ -37,6 +37,28 @@ describe('demo seeder (canonical fixtures only)', () => {
     expect(report).not.toHaveProperty('strategyCorrections')
   })
 
+  it('accepts only recorded financial year months and rejects legacy projection metadata', () => {
+    const financialYear = (extra, status = 'closed') => ({
+      documents: {
+        ...minimalFixture().documents,
+        'workspaces/worthward_demo/financialYears/2026': {
+          schemaVersion: 2,
+          year: 2026,
+          months: { '10': { positionStatus: status } },
+          ...extra,
+        },
+      },
+    })
+
+    expect(dryRun(minimalFixture(financialYear({}))).status).toBe(0)
+    const unobserved = dryRun(minimalFixture(financialYear({}, null)))
+    expect(unobserved.status).not.toBe(0)
+    expect(unobserved.stderr).toContain('must be closed or current')
+    const legacy = dryRun(minimalFixture(financialYear({ projectionState: {} })))
+    expect(legacy.status).not.toBe(0)
+    expect(legacy.stderr).toContain('Legacy projection state')
+  })
+
   it('rejects non-canonical timestamps instead of correcting them', () => {
     const result = dryRun(
       minimalFixture({

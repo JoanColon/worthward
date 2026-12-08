@@ -41,9 +41,12 @@ Las fórmulas e invariantes se detallan en [FINANCIAL_ENGINE.md](FINANCIAL_ENGIN
 
 ### Datos fuente y derivados
 
-Los documentos de modelo son editables. `financialYears` es una vista materializada que conserva el
-detalle mensual y el historial: el año actual se actualiza desde el modelo, mientras los periodos
-cerrados preservan su estado. Las simulaciones guardan inputs y configuración, no sus resultados.
+Los documentos de modelo son editables. El Financial Model es la única fuente de la situación
+actual y del plan anual completo. `financialYears` solo conserva los meses registrados y el mes
+abierto (nunca meses futuros); los meses cerrados preservan su estado y solo cambian mediante una
+corrección histórica explícita. Progress compone el año actual con los registros hasta el mes abierto
+más las estimaciones del modelo, y señala los ejercicios incompletos sin presentar sus totales
+parciales como anuales. Las simulaciones guardan inputs y configuración, no sus resultados.
 
 ## Workspaces y colaboración
 
@@ -107,8 +110,12 @@ dinero disponible.
 
 El coste anual del modelo vigente puede diferir intencionadamente de los gastos efectivos del
 ejercicio: Planning describe el plan actual, mientras Tracker y las vistas históricas usan snapshots,
-registros y reconciliación. Progress presenta la evolución financiera; una fase posterior incorporará
-Financial History para consultar y corregir directamente los datos históricos de `financialYears`.
+registros y reconciliación. Progress presenta únicamente el histórico registrado, el mes abierto y las estimaciones del modelo para
+los meses restantes, e identifica los ejercicios incompletos. Además, en «Historical records»,
+permite corregir el valor económico de ítems existentes de meses cerrados (assets, liabilities,
+income y gastos no reconciliados). Las correcciones nunca modifican el Financial Model; los gastos
+reconciliados se corrigen en el Tracker del mes. No hay creación o borrado de ítems históricos,
+cambios de categoría u ownership, edición masiva ni reapertura de meses.
 
 - **Planning** representa exclusivamente el modelo vigente. Sus cambios afectan al mes corriente y a
   los futuros; nunca modifican automáticamente meses pasados, aunque pertenezcan al mismo ejercicio.

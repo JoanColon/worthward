@@ -1,33 +1,51 @@
 /**
- * Persistence and orchestration layer for financial years. It loads source documents, invokes projection calculations, writes dated positions, and manages monthly close operations.
+ * Persistence layer for the materialized financial months. It reads the model sources, applies them to the open month, and rolls the calendar month over (closing finished months and opening the current one).
  */
-import { FieldPath, FieldValue } from 'firebase-admin/firestore'
+import { FieldValue } from 'firebase-admin/firestore'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
-import { buildPositionMonth, updateFinancialYearProjection } from './projection.js'
-import { calculatePositionsAt } from './position-calculations.js'
-import {
-  MODEL_MANAGEMENT_STATES,
-  resolveModelManagement,
-} from '../../shared/billing/model-management.js'
+import { applyModelToOpenMonth } from './projection.js'
+import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
+import { calculatePositionsAt } from '../../shared/positions/position-calculations.js'
 
 const PROJECTION_SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
 /**
- * Loads sources and transactionally creates or refreshes the requested financial-year sections.
+ * Applies the current model to the open month of the calendar year, in one transaction.
+ *
+ * It is the only ordinary writer of materialized months: it creates the month (all sections) when
+ * it does not exist, otherwise refreshes only `sections`, never touching another month, Tracker
+ * records or reconciliation decisions. A month already closed is never rewritten; if the calendar
+ * moved on while the write was prepared, the new month is opened instead.
  */
-async function rebuildFinancialYear(
+async function syncOpenMonth(
   firestore,
   workspaceId,
-  year,
-  { createOnly = false, sections = PROJECTION_SECTIONS, positionMonth = currentMonth() } = {},
+  { sections = PROJECTION_SECTIONS, createOnly = false, today = null } = {},
 ) {
   assertWorkspaceId(workspaceId)
   assertMutableWorkspaceId(workspaceId)
-  assertYear(year)
+  const requested = normalizeSections(sections)
+  let reference = today || madridToday()
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const result = await syncOpenMonthAt(firestore, workspaceId, reference, { requested, createOnly })
+    const latest = madridToday()
+    if (result.status === 'closed' && !today && latest !== reference) {
+      reference = latest
+      continue
+    }
+    return result
+  }
+  throw new Error('The open financial month could not be determined')
+}
+
+async function syncOpenMonthAt(firestore, workspaceId, today, { requested, createOnly }) {
+  assertDate(today)
+  const year = Number(today.slice(0, 4))
+  const month = today.slice(5, 7)
   const workspace = firestore.collection('workspaces').doc(workspaceId)
   const target = workspace.collection('financialYears').doc(String(year))
-  let status = 'rebuilt'
+  let status = 'skipped'
   await firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, latestSnapshot] = await Promise.all([
+    const [workspaceSnapshot, targetSnapshot] = await Promise.all([
       transaction.get(workspace),
       transaction.get(target),
     ])
@@ -35,331 +53,167 @@ async function rebuildFinancialYear(
       status = 'skipped'
       return
     }
-    const latest = latestSnapshot.data() || {}
-    if (createOnly && latestSnapshot.exists && latest.months) {
+    const latest = targetSnapshot.exists ? targetSnapshot.data() : null
+    if (createOnly && latest?.months?.[month]) {
       status = 'existing'
       return
     }
-    const affectedSections = latest.months ? normalizeSections(sections) : PROJECTION_SECTIONS
-    const config = await loadConfig(workspace, affectedSections, transaction)
-    const [assetsSnapshot, liabilitiesSnapshot, incomeSnapshot, expenseSnapshot, trackingSnapshot] =
-      await Promise.all([
-        affectedSections.includes('assets') ?
-          transaction.get(workspace.collection('modelAssets')) :
-          null,
-        affectedSections.includes('liabilities') || affectedSections.includes('expenses') ?
-          transaction.get(workspace.collection('modelLiabilities')) :
-          null,
-        affectedSections.includes('income') ?
-          transaction.get(workspace.collection('modelIncome')) :
-          null,
-        affectedSections.includes('expenses') ?
-          transaction.get(workspace.collection('modelExpenses')) :
-          null,
-        affectedSections.includes('expenses') ?
-          transaction.get(
-              workspace
-                .collection('expenseTracking')
-                .where(FieldPath.documentId(), '>=', `${year}-01`)
-                .where(FieldPath.documentId(), '<=', `${year}-12`),
-            ) :
-          null,
-      ])
-    // Model changes never rewrite flows before the current month, whatever the position status.
-    const flowFromMonth =
-      year < currentYear() ? '13' : year === currentYear() ? currentMonth() : '01'
-    const positions = calculatePositionsAt({
-      assets: documents(assetsSnapshot),
-      liabilities: documents(liabilitiesSnapshot),
-      asOfDate: madridToday(),
+    const sections = latest?.months?.[month] ? requested : PROJECTION_SECTIONS
+    const source = await readOpenMonthSources(transaction, workspace, {
+      sections,
+      period: `${year}-${month}`,
+      today,
       workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     })
-    const source = {
-      year,
-      config,
-      assets: positions.assets,
-      liabilities: positions.liabilities,
-      income: documents(incomeSnapshot),
-      expenses: documents(expenseSnapshot),
-      trackingMonths: Object.fromEntries(
-        documents(trackingSnapshot).map((item) => [item.id, item]),
-      ),
-      sections: affectedSections,
-      positionFromMonths: {
-        assets: positionStartMonth(latest, 'assets', positionMonth),
-        liabilities: positionStartMonth(latest, 'liabilities', positionMonth),
-      },
-      expenseFromMonth: flowFromMonth,
-      incomeFromMonth: latest.months ? flowFromMonth : '01',
-      positionObservedMonth: positionMonth,
-      workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
-    }
+    const result = applyModelToOpenMonth(latest, { year, month, today, sections, ...source })
+    status = result.status
+    if (result.status === 'closed') return
     transaction.set(target, {
-      ...updateFinancialYearProjection(latest, source),
-      status: year === currentYear() ? 'active' : 'closed',
-      generatedAt: FieldValue.serverTimestamp(),
+      ...result.financialYear,
+      status: 'active',
+      ...(latest?.generatedAt ? { generatedAt: latest.generatedAt } : {}),
+      ...(latest?.generatedAt ? {} : { generatedAt: FieldValue.serverTimestamp() }),
       updatedAt: FieldValue.serverTimestamp(),
     })
   })
-  return { status, workspaceId, year }
+  return { status, workspaceId, year, month }
 }
 
 /**
- * Writes observed positions into one month without altering closed historical positions.
+ * Reads, inside a transaction and before any write, the model documents the open month needs.
+ * Positions are returned as effective positions at `today`. `overrides` patch documents that the
+ * caller is writing in the same transaction (`{ assets: { [id]: patch }, income: { [id]: patch } }`).
  */
-async function writeFinancialYearPositionMonth(
-  firestore,
-  workspaceId,
-  { period, asOfDate, status },
+async function readOpenMonthSources(
+  transaction,
+  workspace,
+  { sections, period, today, workspaceEntitlement, overrides = {} },
 ) {
-  assertWorkspaceId(workspaceId)
-  assertMutableWorkspaceId(workspaceId)
-  assertPeriod(period)
-  assertDate(asOfDate)
-  if (!['current', 'closed'].includes(status)) {
-    throw new Error('A valid financial position status is required')
-  }
-
-  const year = Number(period.slice(0, 4))
-  const month = period.slice(5, 7)
-  const workspace = firestore.collection('workspaces').doc(workspaceId)
-  const target = workspace.collection('financialYears').doc(String(year))
-  let result = null
-  await firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, targetSnapshot] = await Promise.all([
-      transaction.get(workspace),
-      transaction.get(target),
+  const affected = normalizeSections(sections)
+  const config = await loadConfig(workspace, affected, transaction)
+  const [assetsSnapshot, liabilitiesSnapshot, incomeSnapshot, expenseSnapshot, trackingSnapshot] =
+    await Promise.all([
+      affected.includes('assets') ? transaction.get(workspace.collection('modelAssets')) : null,
+      affected.includes('liabilities') || affected.includes('expenses') ?
+        transaction.get(workspace.collection('modelLiabilities')) :
+        null,
+      affected.includes('income') ? transaction.get(workspace.collection('modelIncome')) : null,
+      affected.includes('expenses') ? transaction.get(workspace.collection('modelExpenses')) : null,
+      affected.includes('expenses') ?
+        transaction.get(workspace.collection('expenseTracking').doc(period)) :
+        null,
     ])
-    if (!workspaceSnapshot.exists || workspaceSnapshot.data()?.deletionPendingAt) {
-      result = { status: 'skipped', period }
-      return
-    }
-    if (!targetSnapshot.exists || !targetSnapshot.data()?.months?.[month]) {
-      result = { status: 'missing', period }
-      return
-    }
-    const financialYear = targetSnapshot.data()
-    if (financialYear.months[month]?.positionStatus === 'closed') {
-      result = { status: 'existing', period }
-      return
-    }
-    const [assetsConfig, liabilitiesConfig, assets, liabilities] = await Promise.all([
-      transaction.get(workspace.collection('modelConfig').doc('assets')),
-      transaction.get(workspace.collection('modelConfig').doc('liabilities')),
-      transaction.get(workspace.collection('modelAssets')),
-      transaction.get(workspace.collection('modelLiabilities')),
-    ])
-
-    const positions = calculatePositionsAt({
-      assets: documents(assets),
-      liabilities: documents(liabilities),
-      asOfDate,
-      workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
-    })
-    const assetsPosition = buildPositionMonth(
-      assetsConfig.data()?.categories || {},
-      positions.assets,
-      'currentValue',
-      { asOfDate },
-    )
-    const liabilitiesPosition = buildPositionMonth(
-      liabilitiesConfig.data()?.categories || {},
-      positions.liabilities,
-      'balance',
-    )
-    const previousMonth = financialYear.months[month]
-    transaction.set(target, {
-      ...financialYear,
-      status: year < currentYear() ? 'closed' : 'active',
-      months: {
-        ...financialYear.months,
-        [month]: {
-          ...previousMonth,
-          assets: assetsPosition,
-          liabilities: liabilitiesPosition,
-          positionStatus: status,
-          positionAsOf: asOfDate,
-          positionCalculatedAt: FieldValue.serverTimestamp(),
-        },
-      },
-      updatedAt: FieldValue.serverTimestamp(),
-    })
-    result = { status: 'written', period }
+  const positions = calculatePositionsAt({
+    assets: withOverrides(documents(assetsSnapshot), overrides.assets),
+    liabilities: documents(liabilitiesSnapshot),
+    asOfDate: today,
+    workspaceEntitlement,
   })
-  return result || { status: 'skipped', period }
+  return {
+    config,
+    assets: positions.assets,
+    liabilities: positions.liabilities,
+    income: withOverrides(documents(incomeSnapshot), overrides.income),
+    expenses: documents(expenseSnapshot),
+    trackingMonth: trackingSnapshot?.exists ? trackingSnapshot.data() : undefined,
+    workspaceEntitlement,
+  }
 }
 
 /**
- * Backfills eligible observed position months through the requested date.
+ * Closes the finished months of the calendar and opens the current one, idempotently and in one
+ * transaction.
+ *
+ * Closing only marks existing observed months (`positionStatus: 'current'`) as `closed`; their
+ * persisted values and Tracker reconciliations are preserved exactly. A closed month is never
+ * recalculated from the current model, an absent month is never fabricated, and months that were
+ * never observed (no status) are left as they are. A month closed on the first day of the next
+ * one is an ordinary close (`scheduled`); anything older is a late recovery (`recovery`).
+ * The current month is created from the model only when missing, so an open month initialized
+ * before the scheduler is kept. No future month is generated.
  */
-async function synchronizeFinancialYearPositions(firestore, workspaceId, asOfDate) {
+async function rolloverFinancialMonth(firestore, workspaceId, today = madridToday()) {
   assertWorkspaceId(workspaceId)
   assertMutableWorkspaceId(workspaceId)
-  assertDate(asOfDate)
-  const year = Number(asOfDate.slice(0, 4))
-  const month = asOfDate.slice(5, 7)
-  const workspace = firestore.collection('workspaces').doc(workspaceId)
-  const [currentSnapshot, previousSnapshot] = await Promise.all([
-    workspace.collection('financialYears').doc(String(year)).get(),
-    workspace.collection('financialYears').doc(String(year - 1)).get(),
-  ])
-
-  if (
-    previousSnapshot.exists &&
-    firstObservedPositionMonth(previousSnapshot.data()) &&
-    previousSnapshot.data()?.months?.['12']?.positionStatus !== 'closed'
-  ) {
-    await writeFinancialYearPositionMonth(firestore, workspaceId, {
-      period: `${year - 1}-12`,
-      asOfDate: `${year - 1}-12-31`,
-      status: 'closed',
-    })
-  }
-
-  if (!currentSnapshot.exists) return { status: 'missing', period: `${year}-${month}` }
-  const currentFinancialYear = currentSnapshot.data()
-  const firstMonth = firstObservedPositionMonth(currentFinancialYear)
-  if (!firstMonth) return { status: 'skipped', period: `${year}-${month}` }
-
+  assertDate(today)
+  const year = Number(today.slice(0, 4))
+  const month = today.slice(5, 7)
   const currentPeriod = `${year}-${month}`
-  for (const period of periodsBetween(`${year}-${firstMonth}`, previousPeriod(currentPeriod))) {
-    if (currentFinancialYear.months?.[period.slice(5, 7)]?.positionStatus === 'closed') continue
-    await writeFinancialYearPositionMonth(firestore, workspaceId, {
-      period,
-      asOfDate: lastDateOfPeriod(period),
-      status: 'closed',
-    })
-  }
-  return writeFinancialYearPositionMonth(firestore, workspaceId, {
-    period: currentPeriod,
-    asOfDate,
-    status: 'current',
-  })
-}
-
-/**
- * Finalizes the previous calendar month as a closed financial position.
- */
-async function closePreviousFinancialPositionMonth(firestore, workspaceId, today) {
-  assertMutableWorkspaceId(workspaceId)
-  assertDate(today)
-  const period = previousPeriod(today.slice(0, 7))
-  const request = {
-    period,
-    asOfDate: lastDateOfPeriod(period),
-    status: 'closed',
-  }
-  const result = await writeFinancialYearPositionMonth(firestore, workspaceId, request)
-  if (result.status !== 'missing') return result
-
-  await rebuildFinancialYear(firestore, workspaceId, Number(period.slice(0, 4)), {
-    positionMonth: period.slice(5, 7),
-  })
-  return writeFinancialYearPositionMonth(firestore, workspaceId, request)
-}
-
-async function previousFinancialPositionMonthIsClosed(firestore, workspaceId, today) {
-  assertWorkspaceId(workspaceId)
-  assertMutableWorkspaceId(workspaceId)
-  assertDate(today)
-  const period = previousPeriod(today.slice(0, 7))
-  const year = period.slice(0, 4)
-  const month = period.slice(5, 7)
-  const snapshot = await firestore
-    .collection('workspaces')
-    .doc(workspaceId)
-    .collection('financialYears')
-    .doc(year)
-    .get()
-  return snapshot.data()?.months?.[month]?.positionStatus === 'closed'
-}
-
-/**
- * Recalculates model-driven assets, liabilities, and linked expenses before projection.
- */
-async function refreshModeledPositions(
-  firestore,
-  workspaceId,
-  userId,
-  asOfDate = madridToday(),
-) {
-  assertWorkspaceId(workspaceId)
-  assertMutableWorkspaceId(workspaceId)
+  const ordinaryClosePeriod = today.endsWith('-01') ? previousPeriod(currentPeriod) : null
   const workspace = firestore.collection('workspaces').doc(workspaceId)
-  const assets = workspace.collection('modelAssets').where('categoryId', '==', 'real_estate')
-  const mortgages = workspace
-    .collection('modelLiabilities')
-    .where('categoryId', '==', 'mortgage')
-  const result = {
-    assetsUpdated: 0,
-    liabilitiesUpdated: 0,
-    expensesUpdated: 0,
-  }
+  const financialYears = workspace.collection('financialYears')
+  const result = { status: 'skipped', workspaceId, period: currentPeriod, closed: [], opened: false }
   await firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, assetsSnapshot, mortgagesSnapshot] = await Promise.all([
+    result.status = 'skipped'
+    result.closed = []
+    result.opened = false
+    const [workspaceSnapshot, activeSnapshot, currentSnapshot] = await Promise.all([
       transaction.get(workspace),
-      transaction.get(assets),
-      transaction.get(mortgages),
+      transaction.get(financialYears.where('status', '==', 'active')),
+      transaction.get(financialYears.doc(String(year))),
     ])
-    const workspaceData = workspaceSnapshot.data?.()
-    if (workspaceSnapshot.exists === false || workspaceData?.deletionPendingAt) return
-    const positions = calculatePositionsAt({
-      assets: documents(assetsSnapshot),
-      liabilities: documents(mortgagesSnapshot),
-      asOfDate,
-      workspaceEntitlement: workspaceData?.entitlement,
-    })
-    const assetsById = new Map(positions.assets.map((asset) => [asset.id, asset]))
-    const liabilitiesById = new Map(
-      positions.liabilities.map((liability) => [liability.id, liability]),
-    )
-    for (const document of assetsSnapshot.docs || []) {
-      const asset = document.data()
-      if (asset.detail?.realEstate?.schemaVersion !== 2) continue
-      if (
-        resolveModelManagement({
-          hasModel: true,
-          valueSource: asset.valueSource,
-          workspaceEntitlement: workspaceData?.entitlement,
-        }) === MODEL_MANAGEMENT_STATES.MANUAL
-      ) {
-        continue
+    if (!workspaceSnapshot.exists || workspaceSnapshot.data()?.deletionPendingAt) return
+    const entitlement = workspaceSnapshot.data()?.entitlement
+
+    const years = new Map()
+    for (const snapshot of activeSnapshot.docs || []) years.set(snapshot.id, snapshot.data())
+    if (currentSnapshot.exists) years.set(String(year), currentSnapshot.data())
+    const writes = new Map()
+    for (const [id, financialYear] of years) {
+      if (Number(id) > year) continue
+      const months = { ...(financialYear.months || {}) }
+      let changed = false
+      for (const [key, value] of Object.entries(months)) {
+        const period = `${id}-${key}`
+        if (period >= currentPeriod || value?.positionStatus !== 'current') continue
+        months[key] = {
+          ...value,
+          positionStatus: 'closed',
+          positionClosure: period === ordinaryClosePeriod ? 'scheduled' : 'recovery',
+          positionClosedAt: FieldValue.serverTimestamp(),
+        }
+        result.closed.push(period)
+        changed = true
       }
-      const currentValue = assetsById.get(document.id).currentValue
-      if (Number(asset.currentValue) === currentValue && asset.valueSource === 'model') continue
-      transaction.update(document.ref, {
-        currentValue,
-        valueSource: 'model',
+      if (!changed) continue
+      const stillOpen = Object.values(months).some((value) => value?.positionStatus === 'current')
+      writes.set(id, {
+        ...financialYear,
+        months,
+        ...(Number(id) < year && !stillOpen ? { status: 'closed' } : {}),
         updatedAt: FieldValue.serverTimestamp(),
-        updatedBy: userId,
       })
-      result.assetsUpdated += 1
     }
-    for (const document of mortgagesSnapshot.docs || []) {
-      const liability = document.data()
-      const mortgage = liability.detail?.mortgage
-      if (!mortgage) continue
-      if (
-        resolveModelManagement({
-          hasModel: true,
-          valueSource: liability.valueSource,
-          workspaceEntitlement: workspaceData?.entitlement,
-        }) === MODEL_MANAGEMENT_STATES.MANUAL
-      ) {
-        continue
-      }
-      const balance = liabilitiesById.get(document.id).balance
-      if (Number(liability.balance) === balance && liability.valueSource === 'model') continue
-      transaction.update(document.ref, {
-        balance,
-        valueSource: 'model',
+
+    const base = writes.get(String(year)) || years.get(String(year)) || null
+    if (!base?.months?.[month]) {
+      const source = await readOpenMonthSources(transaction, workspace, {
+        sections: PROJECTION_SECTIONS,
+        period: currentPeriod,
+        today,
+        workspaceEntitlement: entitlement,
+      })
+      const opened = applyModelToOpenMonth(base, {
+        year,
+        month,
+        today,
+        sections: PROJECTION_SECTIONS,
+        ...source,
+      })
+      writes.set(String(year), {
+        ...opened.financialYear,
+        status: 'active',
+        ...(base?.generatedAt ? { generatedAt: base.generatedAt } : {
+          generatedAt: FieldValue.serverTimestamp(),
+        }),
         updatedAt: FieldValue.serverTimestamp(),
-        updatedBy: userId,
       })
-      result.liabilitiesUpdated += 1
+      result.opened = true
     }
+    for (const [id, data] of writes) transaction.set(financialYears.doc(id), data)
+    result.status = writes.size ? 'rolled' : 'existing'
   })
-  return result
+  return { ...result, closed: [...result.closed].sort() }
 }
 
 /**
@@ -391,47 +245,15 @@ function normalizeSections(sections) {
   return normalized
 }
 
+function withOverrides(items, patches = {}) {
+  return items.map((item) => (patches[item.id] ? { ...item, ...patches[item.id] } : item))
+}
+
 /**
  * Converts a Firestore snapshot into plain documents that include their IDs.
  */
 function documents(snapshot) {
   return (snapshot?.docs || []).map((document) => ({ id: document.id, ...document.data() }))
-}
-
-/**
- * Returns the first observed position month matching the requested boundary.
- */
-function firstObservedPositionMonth(financialYear) {
-  const months = [
-    financialYear?.projectionState?.assetsInitializedMonth,
-    financialYear?.projectionState?.liabilitiesInitializedMonth,
-  ].filter((value) => /^(0[1-9]|1[0-2])$/.test(String(value || '')))
-  if (months.length) return months.sort()[0]
-  return (
-    Object.entries(financialYear?.months || {})
-      .filter(([, month]) =>
-        ['assets', 'liabilities'].some(
-          (section) => Object.keys(month?.[section]?.categories || {}).length > 0,
-        ),
-      )
-      .map(([month]) => month)
-      .sort()[0] || null
-  )
-}
-
-/**
- * Returns every inclusive monthly period between two YYYY-MM boundaries.
- */
-function periodsBetween(first, last) {
-  if (first > last) return []
-  const periods = []
-  let period = first
-  while (period <= last) {
-    periods.push(period)
-    const [year, month] = period.split('-').map(Number)
-    period = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7)
-  }
-  return periods
 }
 
 /**
@@ -443,57 +265,10 @@ function previousPeriod(period) {
 }
 
 /**
- * Returns the canonical last date of a YYYY-MM period.
- */
-function lastDateOfPeriod(period) {
-  const [year, month] = period.split('-').map(Number)
-  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
-}
-
-/**
- * Returns the earliest month from which a position can be rewritten.
- */
-function positionStartMonth(financialYear, section, observedMonth) {
-  const initializedMonth = financialYear?.projectionState?.[`${section}InitializedMonth`]
-  return !initializedMonth || initializedMonth === observedMonth ? '01' : observedMonth
-}
-
-/**
- * Returns current year in the financial calendar.
- */
-function currentYear() {
-  return Number(
-    new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Madrid' }).format(
-      new Date(),
-    ),
-  )
-}
-
-/**
- * Returns current month in the financial calendar.
- */
-function currentMonth() {
-  return new Intl.DateTimeFormat('en', {
-    month: '2-digit',
-    timeZone: 'Europe/Madrid',
-  }).format(new Date())
-}
-
-/**
  * Returns today’s canonical date in the Europe/Madrid time zone.
  */
 function madridToday() {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      timeZone: 'Europe/Madrid',
-    })
-      .formatToParts(new Date())
-      .map(({ type, value }) => [type, value]),
-  )
-  return `${parts.year}-${parts.month}-${parts.day}`
+  return dateInFinancialTimeZone()
 }
 
 /**
@@ -501,24 +276,6 @@ function madridToday() {
  */
 function assertWorkspaceId(value) {
   if (!String(value || '').trim()) throw new Error('A workspace ID is required')
-}
-
-/**
- * Validates year and throws a descriptive error when its contract is not satisfied.
- */
-function assertYear(value) {
-  if (!Number.isInteger(value) || value < 2000 || value > 9999) {
-    throw new Error('A valid financial year is required')
-  }
-}
-
-/**
- * Validates period and throws a descriptive error when its contract is not satisfied.
- */
-function assertPeriod(value) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ''))) {
-    throw new Error('A valid financial position period is required')
-  }
 }
 
 /**
@@ -538,14 +295,8 @@ function assertDate(value) {
 }
 
 export {
-  closePreviousFinancialPositionMonth,
   madridToday,
-  currentMonth,
-  currentYear,
-  positionStartMonth,
-  previousFinancialPositionMonthIsClosed,
-  rebuildFinancialYear,
-  refreshModeledPositions,
-  synchronizeFinancialYearPositions,
-  writeFinancialYearPositionMonth,
+  readOpenMonthSources,
+  rolloverFinancialMonth,
+  syncOpenMonth,
 }

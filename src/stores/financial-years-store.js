@@ -17,7 +17,7 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
   const errors = ref({})
   const requestIds = new Map()
   const loadingKeys = new Set()
-  const ensuredPeriods = new Set()
+  const ensuredMonths = new Set()
   const ensureRequests = new Map()
   const readRequests = new Map()
   let activeSubscription = null
@@ -30,7 +30,7 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     watchFinancialYear(workspaceId, year)
     if (!force && Object.hasOwn(documents.value, key)) {
       if (!isDemoWorkspaceId(workspaceId) && year === currentFinancialYear()) {
-        refreshCurrentPeriod(workspaceId, year)
+        refreshOpenMonth(workspaceId, year)
       }
       return documents.value[key]
     }
@@ -40,7 +40,7 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     loading.value = true
     setError(key, null)
     if (!isDemoWorkspaceId(workspaceId) && year === currentFinancialYear()) {
-      refreshCurrentPeriod(workspaceId, year, force)
+      refreshOpenMonth(workspaceId, year, force)
     }
     try {
       const value = await readFinancialYear(workspaceId, year, key)
@@ -59,6 +59,12 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     }
   }
 
+  /** Keeps the backend annual materialization current without reading or watching the year. */
+  function ensureOpenMonth(workspaceId, year = currentFinancialYear()) {
+    if (isDemoWorkspaceId(workspaceId)) return Promise.resolve()
+    return refreshOpenMonth(workspaceId, year)
+  }
+
   function get(workspaceId, year = currentFinancialYear()) {
     year = financialYearForWorkspace(workspaceId, year)
     return documents.value[`${workspaceId}:${year}`] || null
@@ -74,7 +80,7 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     latestLoadId += 1
     requestIds.clear()
     loadingKeys.clear()
-    ensuredPeriods.clear()
+    ensuredMonths.clear()
     ensureRequests.clear()
     readRequests.clear()
     documents.value = {}
@@ -117,8 +123,8 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     for (const key of loadingKeys) {
       if (key.startsWith(prefix)) loadingKeys.delete(key)
     }
-    for (const key of ensuredPeriods) {
-      if (key.startsWith(prefix)) ensuredPeriods.delete(key)
+    for (const key of ensuredMonths) {
+      if (key.startsWith(prefix)) ensuredMonths.delete(key)
     }
     for (const key of ensureRequests.keys()) {
       if (key.startsWith(prefix)) ensureRequests.delete(key)
@@ -141,14 +147,14 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     errors.value = next
   }
 
-  function refreshCurrentPeriod(workspaceId, year, force = false) {
+  function refreshOpenMonth(workspaceId, year, force = false) {
     const key = periodKey(workspaceId, year)
-    if (force) ensuredPeriods.delete(key)
-    if (ensuredPeriods.has(key)) return Promise.resolve()
+    if (force) ensuredMonths.delete(key)
+    if (ensuredMonths.has(key)) return Promise.resolve()
     if (!ensureRequests.has(key)) {
       const request = ensureFinancialYear(workspaceId, year)
         .then(() => {
-          if (ensureRequests.get(key) === request) ensuredPeriods.add(key)
+          if (ensureRequests.get(key) === request) ensuredMonths.add(key)
         })
         .catch(() => {
           // The existing snapshot remains valid. The active listener will receive
@@ -181,6 +187,7 @@ export const useFinancialYearsStore = defineStore('financial-years', () => {
     loading,
     errors,
     load,
+    ensureOpenMonth,
     errorFor,
     get,
     clearWorkspace,

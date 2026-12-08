@@ -4,7 +4,10 @@
       <div v-if="pageLoading" class="loading-state">
         <q-spinner color="primary" size="2rem" /><span>{{ t('liabilities.loading') }}</span>
       </div>
-      <section v-else-if="pageError || liabilitiesStore.error" class="error-state">
+      <section
+        v-else-if="pageError || model.hasError.value || liabilitiesStore.error"
+        class="error-state"
+      >
         <q-icon name="cloud_off" />
         <h1>{{ t('liabilities.errors.loadTitle') }}</h1>
         <p>{{ t('liabilities.errors.load') }}</p>
@@ -228,12 +231,11 @@ import { getLiabilityCategory } from '@/config/liability-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
   currentFinancialMonth,
-  currentFinancialYear,
   financialYearMonthCategoryValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
@@ -251,10 +253,7 @@ import {
 } from '../../functions/shared/core/ownership.js'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import {
-  financialMonthForWorkspace,
-  financialYearForWorkspace,
-} from '@/domain/access/demo-workspace'
+import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
 
@@ -263,7 +262,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const liabilitiesStore = useLiabilitiesStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const entitlementsStore = useEntitlementsStore()
@@ -278,7 +277,6 @@ const confirmSwitchManual = ref(false)
 const resumeMortgageDialog = ref(false)
 let preparationId = 0
 const routeWorkspaceId = String(route.params.workspaceId)
-const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
 const workspaceId = computed(() => String(route.params.workspaceId))
@@ -328,7 +326,7 @@ const selectedMemberId = computed({
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
 const allCategoryLiabilities = computed(() => liabilitiesStore.itemsForCategory(categoryId.value))
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const liabilityDefaults = computed(() => {
   const config = categoryConfig.value
   if (!config) return null
@@ -381,9 +379,7 @@ const itemSummary = computed(() => {
   const key = count === 1 ? category.value.itemNameKey : category.value.itemNamePluralKey
   return t('liabilities.itemSummary', { count, items: t(key) })
 })
-const pageLoading = computed(
-  () => preparing.value || liabilitiesStore.loading || liabilitiesStore.categoryLoading,
-)
+const pageLoading = computed(() => preparing.value || liabilitiesStore.loading)
 
 watch([workspaceId, categoryId], () => preparePage(), { immediate: true })
 
@@ -392,16 +388,12 @@ async function preparePage(force = false) {
   preparing.value = true
   pageError.value = null
   try {
-    await Promise.all([
-      liabilitiesStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentYear, force),
-    ])
+    await model.ensureLoaded(workspaceId.value, { force })
     if (currentPreparation !== preparationId) return
     if (!liabilitiesStore.setupCompleted || !category.value || !categoryConfig.value?.enabled) {
       await router.replace(liabilitiesRoute.value)
       return
     }
-    await liabilitiesStore.loadCategory(workspaceId.value, categoryId.value, force)
   } catch (error) {
     pageError.value = error
   } finally {

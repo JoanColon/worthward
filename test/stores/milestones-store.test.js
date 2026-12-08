@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
 const {
+  modelMock,
   activateMilestoneTracking,
   calculateMilestoneProgress,
   ensureFinancialYear,
@@ -10,6 +11,7 @@ const {
   getFinancialYear,
   syncMilestoneAchievements,
 } = vi.hoisted(() => ({
+  modelMock: { ensureLoaded: vi.fn(), current: null },
   activateMilestoneTracking: vi.fn(),
   calculateMilestoneProgress: vi.fn(),
   ensureFinancialYear: vi.fn(),
@@ -32,6 +34,34 @@ vi.mock('@/services/firebase/financial-years.service', () => ({
   getFinancialYear,
   subscribeFinancialYear: vi.fn(() => vi.fn()),
 }))
+// The milestones store reads the current situation only from the Financial Model.
+vi.mock('@/composables/useFinancialModel', async () => {
+  const { computed, ref } = await import('vue')
+  const workspaceId = ref(null)
+  const plan = ref({
+    schemaVersion: 2,
+    year: 2026,
+    months: Object.fromEntries(
+      Array.from({ length: 12 }, (_, index) => [
+        String(index + 1).padStart(2, '0'),
+        { marker: 'plan' },
+      ]),
+    ),
+  })
+  modelMock.plan = plan.value
+  const model = {
+    workspaceId,
+    plan,
+    isPending: computed(() => false),
+    hasError: computed(() => false),
+    error: computed(() => null),
+    ensureLoaded: (id, options) => {
+      workspaceId.value = id
+      return modelMock.ensureLoaded(id, options)
+    },
+  }
+  return { useFinancialModel: () => model }
+})
 
 import { useMilestonesStore } from '../../src/stores/milestones-store'
 import { useWorkspaceStore } from '../../src/stores/workspace-store'
@@ -39,6 +69,7 @@ import { useWorkspaceStore } from '../../src/stores/workspace-store'
 describe('milestones store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    modelMock.ensureLoaded.mockReset().mockResolvedValue([])
     ensureFinancialYear.mockReset().mockResolvedValue({})
     getFinancialYear.mockReset().mockResolvedValue({ year: 2026, months: {} })
     getFinancialHistory.mockReset().mockResolvedValue([{ year: 2025, months: {} }])
@@ -70,6 +101,39 @@ describe('milestones store', () => {
     expect(store.progress).toHaveLength(1)
   })
 
+  it('reflects a historical correction in the shared history without touching the model', async () => {
+    const store = useMilestonesStore()
+    await store.load('workspace-a')
+    const plan = store.financialYear
+    const corrected = [
+      { year: 2025, months: { 10: { positionStatus: 'closed', marker: 'corrected' } } },
+    ]
+    getFinancialHistory.mockResolvedValueOnce(corrected)
+    modelMock.ensureLoaded.mockClear()
+
+    await store.refreshHistory()
+
+    expect(store.historyDocuments).toEqual(corrected)
+    expect(store.progressDocuments.find((document) => document.year === 2025)).toEqual(corrected[0])
+    // Current situation and plan are independent of history: no model reload, same plan object.
+    expect(store.financialYear).toBe(plan)
+    expect(modelMock.ensureLoaded).not.toHaveBeenCalled()
+  })
+
+  it('ignores a history refresh that resolves after the workspace changed', async () => {
+    const store = useMilestonesStore()
+    await store.load('workspace-a')
+    let resolveRead
+    getFinancialHistory.mockReturnValueOnce(new Promise((resolve) => (resolveRead = resolve)))
+
+    const pending = store.refreshHistory()
+    store.reset()
+    resolveRead([{ year: 2025, months: { stale: true } }])
+    await pending
+
+    expect(store.historyDocuments).toEqual([])
+  })
+
   it('clears milestone state when the application resets', async () => {
     const store = useMilestonesStore()
 
@@ -82,16 +146,18 @@ describe('milestones store', () => {
   })
 
   it('clears loading state and can retry when the initial financial load fails', async () => {
-    getFinancialYear.mockRejectedValueOnce(new Error('Temporary Firestore error'))
+    getFinancialHistory.mockRejectedValueOnce(new Error('Temporary Firestore error'))
     const store = useMilestonesStore()
 
-    await expect(store.load('workspace-a')).rejects.toThrow('Temporary Firestore error')
+    await store.load('workspace-a')
+    expect(store.historyError).toBeTruthy()
     expect(store.historyLoading).toBe(false)
     expect(store.achievementsLoading).toBe(false)
 
-    await store.load('workspace-a')
+    await store.load('workspace-a', true)
 
-    expect(getFinancialYear).toHaveBeenCalledTimes(2)
+    expect(getFinancialHistory).toHaveBeenCalledTimes(2)
+    expect(store.historyError).toBeNull()
     expect(store.progress).toHaveLength(1)
   })
 
@@ -124,6 +190,19 @@ describe('milestones store', () => {
     expect(store.trackingActive).toBe(true)
   })
 
+  it('composes the current year from the live record of the Tracker, not the history read', async () => {
+    const live = { year: 2026, months: { '01': { marker: 'live', positionStatus: 'closed' } } }
+    getFinancialYear.mockResolvedValue(live)
+    getFinancialHistory.mockResolvedValue([{ year: 2026, months: { '01': { marker: 'history' } } }])
+    const store = useMilestonesStore()
+
+    await store.load('workspace-a')
+    await vi.waitFor(() => expect(store.progressDocuments.at(-1).months['01']).toBeDefined())
+
+    expect(store.progressDocuments.at(-1).months['01']).toEqual(live.months['01'])
+    expect(store.progressDocuments.at(-1).months['12']).toMatchObject({ marker: 'plan' })
+  })
+
   it('loads frozen demo achievements without maintenance or synchronization', async () => {
     const workspaceStore = useWorkspaceStore()
     workspaceStore.workspaces = [{ id: 'worthward_demo', milestoneTracking: { status: 'active' } }]
@@ -132,6 +211,7 @@ describe('milestones store', () => {
     await store.load('worthward_demo')
 
     expect(getFinancialYear).toHaveBeenCalledWith('worthward_demo', 2026)
+    expect(modelMock.ensureLoaded).toHaveBeenCalledWith('worthward_demo', { force: false })
     expect(ensureFinancialYear).not.toHaveBeenCalled()
     expect(syncMilestoneAchievements).not.toHaveBeenCalled()
   })

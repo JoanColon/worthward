@@ -1,17 +1,17 @@
 /**
- * Application adapter for dated asset and liability positions. It translates persisted model documents into effective values by delegating financial formulas to the shared engine.
+ * Pure asset and liability position calculations. They translate model documents into effective values at a date by delegating financial formulas to the shared engine.
  */
 import {
   calculateMortgageBalanceFromAnchor,
   isMortgagePaymentDueInCalendarMonth,
-} from '../../shared/liabilities/mortgage.js'
-import { calculateAnniversaryRealEstateValuation } from '../../shared/assets/real-estate.js'
+} from '../liabilities/mortgage.js'
+import { calculateAnniversaryRealEstateValuation } from '../assets/real-estate.js'
 import {
   MODEL_MANAGEMENT_STATES,
   effectiveModelDate,
   modelAutomationCutoffMillis,
   resolveModelManagement,
-} from '../../shared/billing/model-management.js'
+} from '../billing/model-management.js'
 
 // Converts the persisted asset document into its effective value on the requested date.
 // Assets without a versioned real-estate model retain their manually recorded value.

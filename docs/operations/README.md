@@ -5,6 +5,8 @@ Procedimientos activos que no forman parte de los contratos conceptuales:
 - [DEVELOPMENT.md](DEVELOPMENT.md): instalación, emuladores y comandos locales.
 - [DEPLOYMENT.md](DEPLOYMENT.md): builds y despliegues web, backend y Android.
 - [DEMO.md](DEMO.md): validación y seed del workspace demo.
+- [FINANCIAL_HISTORY_TRANSITION.md](FINANCIAL_HISTORY_TRANSITION.md): transición única de datos
+  heredados del historial (copia, dry-run, restauración).
 - [BRAND_MIGRATION.md](BRAND_MIGRATION.md): dominios e identidad pendiente.
 
 Los comandos sensibles son referencias, no autorización para ejecutarlos. Verifica proyecto, cuenta

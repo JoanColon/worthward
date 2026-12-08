@@ -699,7 +699,12 @@ export default {
     },
     evolution: {
       navigationLabel: 'Financial evolution perspectives',
+      currentYearBasis:
+        'Based on financial records through the current month and model estimates for the remaining months.',
       otherChanges: 'Other changes',
+      incompleteYears: 'Annual totals are not shown for years without a full record: {years}.',
+      estimatedYears:
+        'Not every month of {years} is recorded, so its annual figures use your Financial Model estimates.',
       wealthCreation: {
         label: 'Wealth creation',
         question: 'How did your net worth change?',
@@ -783,6 +788,28 @@ export default {
       description:
         'A clear view of how your financial situation has changed over the selected period.',
       yearsFunded: 'Years funded',
+    },
+    records: {
+      title: 'Historical records',
+      description: 'Correct the value of an item in a closed month.',
+      month: 'Month',
+      section: 'Section',
+      sections: {
+        assets: 'Assets',
+        liabilities: 'Liabilities',
+        income: 'Income',
+        expenses: 'Expenses',
+      },
+      empty: 'There are no items to correct in this section.',
+      reconciled: 'Reconciled in Tracker',
+      openTracker: 'Open Tracker',
+      edit: 'Correct {name}',
+      dialogTitle: 'Correct {name}',
+      amount: 'Amount',
+      invalid: 'Enter a valid amount of zero or more.',
+      note: 'Historical corrections do not change your Financial Model.',
+      saved: 'Historical value corrected.',
+      error: 'We could not save the correction.',
     },
     detail: {
       income: 'Income',

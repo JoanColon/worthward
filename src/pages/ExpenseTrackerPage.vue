@@ -168,6 +168,7 @@
 </template>
 
 <script setup>
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -213,12 +214,19 @@ const route = useRoute()
 const trackingStore = useExpenseTrackingStore()
 const expensesStore = useExpensesStore()
 const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const workspaceStore = useWorkspaceStore()
 const scopeStore = useFinancialScopeStore()
 const tab = computed(() =>
   route.query.view === 'review' || route.query.mode === 'reconcile' ? 'review' : 'record',
 )
-const period = ref(currentPeriod())
+// A deep link from Progress opens the requested past month; anything invalid or future is ignored.
+const requestedPeriod = String(route.query.period || '')
+const period = ref(
+  /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedPeriod) && requestedPeriod <= currentPeriod()
+    ? requestedPeriod
+    : currentPeriod(),
+)
 const pageError = ref(null)
 const preparing = ref(false)
 const entryDialog = ref(false)
@@ -420,15 +428,9 @@ async function loadPage(force = false, silent = false) {
       // Always refresh the selected month so entries and decisions stay current.
       trackingStore.load(activeWorkspaceId.value, period.value, true),
       financialYearsStore.load(activeWorkspaceId.value, selectedYear.value, force),
-      expensesStore.loadConfig(activeWorkspaceId.value, force),
+      model.ensureLoaded(activeWorkspaceId.value, { force }),
     ])
     if (requestId !== loadRequestId) return
-    if (expensesStore.error) throw expensesStore.error
-    await Promise.all(
-      Object.keys(expensesStore.config?.categories || {}).map((categoryId) =>
-        expensesStore.loadCategory(activeWorkspaceId.value, categoryId),
-      ),
-    )
     if (expensesStore.error) throw expensesStore.error
   } catch (error) {
     if (requestId === loadRequestId) pageError.value = error

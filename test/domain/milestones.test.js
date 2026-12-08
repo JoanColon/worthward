@@ -331,6 +331,7 @@ function financialYear({
       return [
         month,
         {
+          positionStatus: 'closed',
           assets: {
             categories: {
               ...(cash ? { cash: positionCategory('cash', cash) } : {}),

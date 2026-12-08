@@ -1,4 +1,4 @@
-import { collection, getDocs, query, serverTimestamp, where, writeBatch } from 'firebase/firestore'
+import { serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
 import { getIncomeCategory, getIncomeSubcategory } from '@/config/income-categories'
 import {
@@ -17,29 +17,11 @@ import {
   deleteFinancialModelItem,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
-import { getModelConfig, modelConfigRef } from '@/services/firebase/model-config.service'
+import { modelConfigRef } from '@/services/firebase/model-config.service'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
 function configRef(workspaceId) {
   return modelConfigRef(workspaceId, 'income')
-}
-
-function modelIncomeRef(workspaceId) {
-  return collection(db, 'workspaces', workspaceId, 'modelIncome')
-}
-
-export async function getIncomeConfig(workspaceId) {
-  return getModelConfig(workspaceId, 'income')
-}
-
-export async function getCategoryIncome(workspaceId, categoryId) {
-  const snapshot = await getDocs(
-    query(modelIncomeRef(workspaceId), where('categoryId', '==', categoryId)),
-  )
-  return snapshot.docs.map((incomeDocument) => ({
-    id: incomeDocument.id,
-    ...incomeDocument.data(),
-  }))
 }
 
 export async function saveIncomeSetup(workspaceId, categories) {

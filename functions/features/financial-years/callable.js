@@ -1,17 +1,11 @@
 /**
- * Firebase callable boundary for ensuring the current financial year. It validates membership, refreshes modeled positions, rebuilds affected projections, and returns synchronization status.
+ * Firebase callable boundary for ensuring the current financial year. It validates membership, refreshes modeled positions, applies the model to the open month, and returns synchronization status.
  */
 import { getFirestore } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/https'
 import * as logger from 'firebase-functions/logger'
 import { assertWorkspaceCapability } from '../workspaces/access.js'
-import {
-  madridToday,
-  currentYear,
-  rebuildFinancialYear,
-  refreshModeledPositions,
-  synchronizeFinancialYearPositions,
-} from './service.js'
+import { madridToday, syncOpenMonth } from './service.js'
 
 /**
  * Exposes the authenticated callable that ensures and synchronizes the current financial year.
@@ -25,8 +19,6 @@ const ensureFinancialYear = onCall({ region: 'europe-west1' }, async (request) =
       year: request.data?.year || null,
       durationMs: Date.now() - startedAt,
       status: result.status,
-      modeledPositions: result.modeledPositions,
-      financialPosition: result.financialPosition,
     })
     return result
   } catch (error) {
@@ -41,7 +33,7 @@ const ensureFinancialYear = onCall({ region: 'europe-west1' }, async (request) =
 })
 
 /**
- * Validates a callable request and coordinates refresh, rebuild, and position synchronization.
+ * Validates a callable request and opens or refreshes the open month.
  */
 async function handleFinancialYearRequest(request) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
@@ -50,7 +42,7 @@ async function handleFinancialYearRequest(request) {
   if (!workspaceId || !Number.isInteger(year)) {
     throw new HttpsError('invalid-argument', 'A workspace and valid year are required')
   }
-  if (year !== currentYear()) {
+  if (year !== Number(madridToday().slice(0, 4))) {
     throw new HttpsError('invalid-argument', 'Only the current financial year can be ensured')
   }
   const firestore = getFirestore()
@@ -59,37 +51,10 @@ async function handleFinancialYearRequest(request) {
     { workspaceId, userId: request.auth.uid },
     'canWrite',
   )
+  // Only the open month is ever written: it is created when missing, and a refresh re-applies
+  // the current model to all its sections. Dynamic values are derived in memory, not persisted.
   const refresh = request.data?.refresh === true
-  const modeledPositions = await refreshModeledPositions(firestore, workspaceId, request.auth.uid)
-  const assetsChanged = modeledPositions.assetsUpdated > 0
-  const liabilitiesChanged = modeledPositions.liabilitiesUpdated > 0
-  const expensesChanged = modeledPositions.expensesUpdated > 0
-  let sections
-  if (refresh) {
-    sections = [
-      'income',
-      'expenses',
-      ...(assetsChanged ? ['assets'] : []),
-      ...(liabilitiesChanged ? ['liabilities'] : []),
-    ]
-  } else {
-    sections = [
-      ...(assetsChanged ? ['assets'] : []),
-      ...(liabilitiesChanged ? ['liabilities'] : []),
-      ...(expensesChanged ? ['expenses'] : []),
-    ]
-    if (!sections.length) sections = undefined
-  }
-  const financialYear = await rebuildFinancialYear(firestore, workspaceId, year, {
-    createOnly: !refresh && !assetsChanged && !liabilitiesChanged && !expensesChanged,
-    sections,
-  })
-  const financialPosition = await synchronizeFinancialYearPositions(
-    firestore,
-    workspaceId,
-    madridToday(),
-  )
-  return { ...financialYear, modeledPositions, financialPosition }
+  return syncOpenMonth(firestore, workspaceId, { createOnly: !refresh })
 }
 
 export { ensureFinancialYear }

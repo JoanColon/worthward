@@ -6,7 +6,9 @@ import {
 } from '../../shared/expenses/tracker-ux.js'
 import { expenseReviewItems, expenseReviewState } from '../../shared/expenses/review.js'
 import { sameExpensePreview } from '../../shared/expenses/planning.js'
-import { applyTrackingMonth } from '../financial-years/projection.js'
+import { applyModelToOpenMonth, applyTrackingMonth } from '../financial-years/projection.js'
+import { readOpenMonthSources } from '../financial-years/service.js'
+import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { isValidOwnershipAllocation, cloneOwnershipAllocation } from '../../shared/core/ownership.js'
 import { normalizeNonNegativeMoneyOrNull } from '../../shared/core/money.js'
@@ -73,12 +75,29 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
       ])
 
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
-    const financialMonth = financialYearSnapshot.exists ?
-      financialYearSnapshot.data()?.months?.[monthKey] :
-      null
-    if (!financialMonth) {
-      throw new Error('The financial year month must exist before tracking expenses')
+    // The open month is created from the current model when it does not exist yet; a past month
+    // that was never recorded is absent data and cannot be tracked.
+    const today = dateInFinancialTimeZone(now)
+    let financialYearData = financialYearSnapshot.exists ? financialYearSnapshot.data() : null
+    if (!financialYearData?.months?.[monthKey]) {
+      if (period !== today.slice(0, 7)) {
+        throw new Error('The financial year month must exist before tracking expenses')
+      }
+      const sections = ['assets', 'liabilities', 'income', 'expenses']
+      financialYearData = applyModelToOpenMonth(financialYearData, {
+        year: Number(year),
+        month: monthKey,
+        today,
+        sections,
+        ...(await readOpenMonthSources(transaction, workspaceRef, {
+          sections,
+          period,
+          today,
+          workspaceEntitlement: workspace.entitlement,
+        })),
+      }).financialYear
     }
+    const financialMonth = financialYearData.months[monthKey]
     if (expensesConfigSnapshot.data()?.setupCompleted !== true) {
       throw new Error('Complete expense onboarding before using Tracker')
     }
@@ -155,7 +174,7 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
       updatedBy: userId,
     }
     const financialYear = applyTrackingMonth(
-      financialYearSnapshot.data(),
+      financialYearData,
       monthKey,
       month,
       affectedItemIds,
@@ -163,6 +182,8 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
     transaction.set(monthRef, persistedMonth)
     transaction.set(financialYearRef, {
       ...financialYear,
+      status: financialYearData.status || 'active',
+      ...(financialYearData.generatedAt ? {} : { generatedAt: FieldValue.serverTimestamp() }),
       updatedAt: FieldValue.serverTimestamp(),
     })
     return { month, financialYear: { year: Number(year), month: monthKey } }

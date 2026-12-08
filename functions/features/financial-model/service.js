@@ -27,13 +27,13 @@ import {
   isEmptyUnclassified,
   sameExpensePreview,
 } from '../../shared/expenses/planning.js'
-import { updateFinancialYearProjection } from '../financial-years/projection.js'
-import { calculatePositionsAt } from '../financial-years/position-calculations.js'
+import { applyModelToOpenMonth } from '../financial-years/projection.js'
+import { calculatePositionsAt } from '../../shared/positions/position-calculations.js'
 import { calculateAnniversaryRealEstateValuation } from '../../shared/assets/real-estate.js'
 import { normalizeAnnualReturnPercent } from '../../shared/core/rates.js'
 import { roundMoneyOrZero } from '../../shared/core/money.js'
 import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mortgage.js'
-import { isCanonicalDate } from '../../shared/core/dates.js'
+import { dateInFinancialTimeZone, isCanonicalDate } from '../../shared/core/dates.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import {
   financialItemHasAdvancedDetail,
@@ -42,7 +42,9 @@ import {
   resolveModelValueSource,
 } from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
-import { currentMonth, currentYear, positionStartMonth } from '../financial-years/service.js'
+import { readOpenMonthSources } from '../financial-years/service.js'
+
+const ALL_SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
 
 const MONTHS = [
   'january',
@@ -119,8 +121,9 @@ async function mutateFinancialModel(
     return mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning })
   }
 
-  const year = currentYear()
-  const month = currentMonth()
+  const today = dateInFinancialTimeZone()
+  const year = Number(today.slice(0, 4))
+  const month = today.slice(5, 7)
   const workspaceReference = firestore.collection('workspaces').doc(workspaceId)
   const configReference = workspaceReference.collection('modelConfig').doc(section)
   const trackingConfigReference = workspaceReference.collection('modelConfig').doc('expenseTracking')
@@ -167,9 +170,6 @@ async function mutateFinancialModel(
       transaction.get(financialYearReference),
     ])
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
-    if (!financialYearSnapshot.exists || !financialYearSnapshot.data()?.months) {
-      throw new Error('The current financial year must exist before changing the financial model')
-    }
 
     const config = {
       ...(configSnapshot.data() || {}),
@@ -233,6 +233,14 @@ async function mutateFinancialModel(
     ])
     const existingItems = documents(itemsSnapshot)
     const relatedLiabilities = documents(relatedLiabilitiesSnapshot)
+    // A missing open month is created from the current model; every read happens before any write.
+    const openMonthBase = await openFinancialMonth(transaction, workspaceReference, {
+      financialYear: financialYearSnapshot.exists ? financialYearSnapshot.data() : null,
+      year,
+      month,
+      today,
+      workspaceEntitlement: workspace.entitlement,
+    })
     const existingItem = itemId ? existingItems.find(({ id }) => id === itemId) : null
     let nextItems = existingItems
     let syncedExpenses = null
@@ -294,7 +302,7 @@ async function mutateFinancialModel(
         }) === 'manual' &&
         Number(updated.balance) !== Number(previous.balance)
       ) {
-        updated.valueAsOfDate = madridToday()
+        updated.valueAsOfDate = dateInFinancialTimeZone()
         updated.valueAsOfKind = 'observed'
       }
       if (
@@ -388,12 +396,12 @@ async function mutateFinancialModel(
       if (valueSource === 'manual') {
         const positions = calculatePositionsAt({
           [section]: [existingItem],
-          asOfDate: madridToday(),
+          asOfDate: dateInFinancialTimeZone(),
           workspaceEntitlement: workspace.entitlement,
         })
         updated = { ...positions[section][0], valueSource: 'manual' }
         if (section === 'liabilities' && existingItem.detail?.mortgage?.schemaVersion === 2) {
-          updated.valueAsOfDate = madridToday()
+          updated.valueAsOfDate = dateInFinancialTimeZone()
           updated.valueAsOfKind = 'model_snapshot'
         }
       }
@@ -495,7 +503,7 @@ async function mutateFinancialModel(
     if (section === 'assets' || section === 'liabilities') {
       const positions = calculatePositionsAt({
         [section]: nextItems,
-        asOfDate: madridToday(),
+        asOfDate: dateInFinancialTimeZone(),
         workspaceEntitlement: workspace.entitlement,
       })
       nextItems = positions[section]
@@ -513,9 +521,13 @@ async function mutateFinancialModel(
     }
     if (pendingItemData) transaction.set(itemReference, pendingItemData)
 
-    const latest = financialYearSnapshot.data()
-    const projectionInput = {
+    const trackingMonth = documents(trackingSnapshot).find(
+      ({ id }) => id === `${year}-${month}`,
+    )
+    const open = applyModelToOpenMonth(openMonthBase, {
       year,
+      month,
+      today,
       config: {
         [section]: config,
         ...(syncedExpenses ? { expenses: expensesConfigSnapshot.data() || {} } : {}),
@@ -526,28 +538,11 @@ async function mutateFinancialModel(
         { liabilities: relatedLiabilities } :
         {}),
       sections: syncedExpenses ? [section, 'expenses'] : [section],
-      positionObservedMonth: month,
+      ...(section === 'expenses' || syncedExpenses ? { trackingMonth } : {}),
       workspaceEntitlement: workspace.entitlement,
-    }
-    if (section === 'assets' || section === 'liabilities') {
-      projectionInput.positionFromMonths = {
-        [section]: positionStartMonth(latest, section, month),
-      }
-    }
-    if (section === 'income' && latest?.months) projectionInput.incomeFromMonth = month
-    if (section === 'expenses' || syncedExpenses) {
-      projectionInput.expenseFromMonth = month
-      projectionInput.trackingMonths = Object.fromEntries(
-        documents(trackingSnapshot).map((tracking) => [tracking.id, tracking]),
-      )
-    }
-    const financialYear = updateFinancialYearProjection(latest, projectionInput)
-    transaction.set(financialYearReference, {
-      ...financialYear,
-      status: 'active',
-      generatedAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
     })
+    // A month the calendar close already froze is never rewritten by an ordinary mutation.
+    if (open.status !== 'closed') writeOpenMonth(transaction, financialYearReference, open, openMonthBase)
 
     return { ...response, year }
   })
@@ -740,7 +735,7 @@ function assertCanonicalRealEstate(realEstate, asset) {
   if (!isCanonicalDate(realEstate.purchaseDate)) {
     throw new Error('A valid purchase date is required')
   }
-  calculateAnniversaryRealEstateValuation(realEstate, madridToday())
+  calculateAnniversaryRealEstateValuation(realEstate, dateInFinancialTimeZone())
 }
 
 /** Validates the optional prospective return model attached to a Cash asset. */
@@ -754,23 +749,6 @@ function assertCanonicalCash(cash, asset) {
   ) {
     throw new Error('A canonical Cash model is required')
   }
-}
-
-/**
- * Returns today’s canonical date in the Europe/Madrid time zone.
- */
-function madridToday() {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      timeZone: 'Europe/Madrid',
-    })
-      .formatToParts(new Date())
-      .map(({ type, value }) => [type, value]),
-  )
-  return `${parts.year}-${parts.month}-${parts.day}`
 }
 
 /**
@@ -1435,12 +1413,48 @@ function assertText(value, message) {
   if (!String(value || '').trim()) throw new Error(message)
 }
 
+/**
+ * Returns the financial year that already contains the open month, creating the month in memory
+ * from the current model when it is missing. It only reads, so callers can still write afterwards.
+ */
+async function openFinancialMonth(
+  transaction,
+  workspaceReference,
+  { financialYear, year, month, today, workspaceEntitlement },
+) {
+  if (financialYear?.months?.[month]) return financialYear
+  const source = await readOpenMonthSources(transaction, workspaceReference, {
+    sections: ALL_SECTIONS,
+    period: `${year}-${month}`,
+    today,
+    workspaceEntitlement,
+  })
+  return applyModelToOpenMonth(financialYear, {
+    year,
+    month,
+    today,
+    sections: ALL_SECTIONS,
+    ...source,
+  }).financialYear
+}
+
+/** Persists the financial year produced by `applyModelToOpenMonth`. */
+function writeOpenMonth(transaction, reference, open, previous) {
+  transaction.set(reference, {
+    ...open.financialYear,
+    status: 'active',
+    ...(previous?.generatedAt ? {} : { generatedAt: FieldValue.serverTimestamp() }),
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+}
+
 export { financialModelMutationInput, mutateFinancialModel }
 
 /** Planning uses the same canonical model and projection boundary as ordinary edits. */
 async function mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning }) {
-  const year = currentYear()
-  const month = currentMonth()
+  const today = dateInFinancialTimeZone()
+  const year = Number(today.slice(0, 4))
+  const month = today.slice(5, 7)
   const workspaceRef = firestore.collection('workspaces').doc(workspaceId)
   const configRef = workspaceRef.collection('modelConfig').doc('expenses')
   const itemsRef = workspaceRef.collection('modelExpenses')
@@ -1454,10 +1468,16 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       transaction.get(trackingConfigRef),
     ])
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
-    if (!yearSnapshot.exists || !yearSnapshot.data()?.months) throw new Error('The current financial year must exist before changing the financial model')
     const config = { ...(configSnapshot.data() || {}), categories: { ...(configSnapshot.data()?.categories || {}) } }
     const items = documents(itemsSnapshot)
     const liabilities = documents(liabilitiesSnapshot)
+    const openMonthBase = await openFinancialMonth(transaction, workspaceRef, {
+      financialYear: yearSnapshot.exists ? yearSnapshot.data() : null,
+      year,
+      month,
+      today,
+      workspaceEntitlement: workspace.entitlement,
+    })
     let nextItems = [...items]
     const writes = []
     let preview = null
@@ -1756,16 +1776,16 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
       return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), enabledSubcategories }
     }
-    const financialYear = updateFinancialYearProjection(yearSnapshot.data(), {
-      year, config: { expenses: config }, expenses: nextItems, liabilities,
-      sections: ['expenses'], expenseFromMonth: month,
-      trackingMonths: Object.fromEntries(documents(trackingSnapshot).map((tracking) => [tracking.id, tracking])),
+    const open = applyModelToOpenMonth(openMonthBase, {
+      year, month, today, config: { expenses: config }, expenses: nextItems, liabilities,
+      sections: ['expenses'],
+      trackingMonth: documents(trackingSnapshot).find(({ id }) => id === `${year}-${month}`),
       workspaceEntitlement: workspace.entitlement,
     })
     writes.forEach(({ ref, data }) => transaction.set(ref, data))
     if (trackingConfigChanged) transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
     if (configChanged) transaction.set(configRef, { ...config, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
-    transaction.set(yearRef, { ...financialYear, status: 'active', generatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+    if (open.status !== 'closed') writeOpenMonth(transaction, yearRef, open, openMonthBase)
     return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), preview, enabledSubcategories }
   })
 }

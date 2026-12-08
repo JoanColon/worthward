@@ -42,7 +42,9 @@ El seed acepta únicamente un JSON con `workspaceId: "worthward_demo"` y documen
 
 El fixture debe cumplir además:
 
-- `financialYears` v2 con `assets.valuation` en inmuebles modelados (Real Estate v2);
+- `financialYears` v2 con `assets.valuation` en inmuebles modelados (Real Estate v2), solo con meses
+  registrados (`positionStatus: 'closed'` o el mes abierto `current`) y sin `projectionState`; el seeder
+  rechaza meses sin estado o con metadatos de proyección heredados;
 - `valueSource` explícito en inmueble, hipoteca y portfolio controladores;
 - escenarios de Strategy con `investmentMix` solo de distribución y `investmentReturns`;
 - achievements con `status` y timestamps canónicos;

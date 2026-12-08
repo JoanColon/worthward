@@ -158,7 +158,7 @@
                   v-else-if="activePerspective === 'freedom'"
                   mode="trend"
                   value-type="years"
-                  :points="filteredProgressPoints"
+                  :points="freedomPoints"
                   :series="freedomSeries"
                   :aria-label="t('progress.evolution.freedom.chartAria')"
                   :empty-label="t('progress.historyEmpty')"
@@ -172,6 +172,12 @@
                   :empty-label="t('progress.historyEmpty')"
                 />
                 <p class="chart-note app-caption">{{ activePerspectiveConfig.note }}</p>
+                <p
+                  v-if="activePerspective === 'cost-of-life' || activePerspective === 'freedom'"
+                  class="chart-note app-caption"
+                >
+                  {{ t('progress.evolution.currentYearBasis') }}
+                </p>
               </AppCard>
 
               <aside class="analysis-aside">
@@ -228,10 +234,44 @@
                     <q-icon name="info_outline" />
                     <span class="app-caption">{{ coverageDescription }}</span>
                   </div>
+                  <div
+                    v-if="activePerspective === 'cost-of-life' && hiddenIncompleteYears.length"
+                    class="coverage-note"
+                  >
+                    <q-icon name="event_busy" />
+                    <span class="app-caption">
+                      {{
+                        t('progress.evolution.incompleteYears', {
+                          years: hiddenIncompleteYears.join(', '),
+                        })
+                      }}
+                    </span>
+                  </div>
+                  <div
+                    v-if="activePerspective === 'cost-of-life' && modelEstimatedYears.length"
+                    class="coverage-note"
+                  >
+                    <q-icon name="event_busy" />
+                    <span class="app-caption">
+                      {{
+                        t('progress.evolution.estimatedYears', {
+                          years: modelEstimatedYears.join(', '),
+                        })
+                      }}
+                    </span>
+                  </div>
                 </AppCard>
               </aside>
             </div>
           </AppCard>
+
+          <HistoricalRecordsCard
+            v-if="!isDemoWorkspaceId(String(route.params.workspaceId))"
+            :workspace-id="String(route.params.workspaceId)"
+            :documents="historyDocuments"
+            :current-period="`${currentYear}-${currentMonth}`"
+            :save-correction="saveHistoricalCorrection"
+          />
         </section>
       </template>
     </main>
@@ -248,6 +288,8 @@ import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import EvolutionChart from '@/components/progress/EvolutionChart.vue'
+import HistoricalRecordsCard from '@/components/progress/HistoricalRecordsCard.vue'
+import { correctFinancialHistoryValue } from '@/services/firebase/history.service'
 import { assetCategories } from '@/config/asset-categories'
 import { CHART_COLORS, CHART_SERIES_COLORS } from '@/config/chart-theme'
 import { liabilityCategories } from '@/config/liability-categories'
@@ -258,6 +300,7 @@ import {
   buildNetWorthBridge,
   buildProgressSeries,
   filterAnnualFlowSeries,
+  incompleteYearsOf,
 } from '@/domain/financial/history'
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
@@ -282,8 +325,14 @@ const {
   excludedLiabilityIds,
   financialYear,
   historyDocuments,
+  progressDocuments,
   loading,
 } = storeToRefs(milestonesStore)
+
+async function saveHistoricalCorrection(correction) {
+  await correctFinancialHistoryValue(String(route.params.workspaceId), correction)
+  await milestonesStore.refreshHistory()
+}
 
 const tabs = computed(() => [
   { id: 'evolution', icon: 'trending_up', label: t('progress.tabs.evolution') },
@@ -375,14 +424,6 @@ const activePerspectiveConfig = computed(
     perspectives.value.find(({ id }) => id === activePerspective.value) || perspectives.value[0],
 )
 
-const progressDocuments = computed(() => {
-  if (!financialYear.value) return historyDocuments.value
-  const year = Number(financialYear.value.year || financialYear.value.id)
-  return [
-    ...historyDocuments.value.filter((document) => Number(document?.year || document?.id) !== year),
-    financialYear.value,
-  ]
-})
 const historyOptions = computed(() => ({
   throughPeriod: `${currentYear.value}-${currentMonth.value}`,
   memberId: selectedMemberId.value,
@@ -399,6 +440,18 @@ const annualFlowPoints = computed(() =>
     memberId: selectedMemberId.value,
     throughYear: currentYear.value,
   }),
+)
+// Incomplete years never show partial totals as annual: past ones are hidden, the current one
+// uses the model's complete annual figures and says so.
+const hiddenIncompleteYears = computed(() =>
+  incompleteYearsOf(progressDocuments.value, { throughYear: currentYear.value }).filter(
+    (year) => year !== currentYear.value,
+  ),
+)
+const modelEstimatedYears = computed(() =>
+  filteredAnnualFlowPoints.value
+    .filter(({ estimatedFromModel }) => estimatedFromModel)
+    .map(({ year }) => year),
 )
 const endPoint = computed(() => progressPoints.value.at(-1) || null)
 const startPoint = computed(() => {
@@ -422,6 +475,10 @@ const filteredProgressPoints = computed(() =>
   startPoint.value
     ? progressPoints.value.filter(({ period }) => period >= startPoint.value.period)
     : [],
+)
+// Years Funded needs a valid annual cost basis; points in incomplete past years have none.
+const freedomPoints = computed(() =>
+  filteredProgressPoints.value.filter(({ yearsFunded }) => yearsFunded != null),
 )
 const filteredBreakdownPoints = computed(() =>
   startPoint.value
@@ -520,7 +577,11 @@ const metric = computed(() => {
   if (!startPoint.value || !endPoint.value)
     return { label: '', value: '', change: '', valueNegative: false }
   if (activePerspective.value === 'freedom') {
-    const delta = endPoint.value.yearsFunded - startPoint.value.yearsFunded
+    const freedomStart = freedomPoints.value[0]
+    const delta =
+      freedomStart && freedomStart.period !== endPoint.value.period
+        ? endPoint.value.yearsFunded - freedomStart.yearsFunded
+        : 0
     return {
       label: t('progress.evolution.metrics.yearsFunded'),
       value: formatYears(endPoint.value.yearsFunded),

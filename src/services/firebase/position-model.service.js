@@ -1,12 +1,4 @@
-import {
-  collection,
-  getDocs,
-  query,
-  runTransaction,
-  serverTimestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore'
+import { runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
 import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import {
@@ -15,23 +7,12 @@ import {
 } from '../../../functions/shared/core/ownership.js'
 import { canonicalCategories } from '@/domain/financial/model-categories'
 import { currentUserId } from '@/services/firebase/current-user'
-import { getModelConfig, modelConfigRef } from '@/services/firebase/model-config.service'
+import { modelConfigRef } from '@/services/firebase/model-config.service'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
 const definitions = {
   assets: { collection: 'modelAssets', singular: 'asset' },
   liabilities: { collection: 'modelLiabilities', singular: 'liability' },
-}
-
-export function getPositionConfig(workspaceId, section) {
-  return getModelConfig(workspaceId, section)
-}
-
-export async function getCategoryPositionItems(workspaceId, section, categoryId) {
-  const definition = definitionFor(section)
-  const reference = collection(db, 'workspaces', workspaceId, definition.collection)
-  const snapshot = await getDocs(query(reference, where('categoryId', '==', categoryId)))
-  return snapshot.docs.map((document) => ({ id: document.id, ...document.data() }))
 }
 
 export async function savePositionSetup(workspaceId, section, categories) {

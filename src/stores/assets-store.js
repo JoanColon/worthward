@@ -1,10 +1,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { createModelWatch, groupModelItems } from '@/stores/model-watch'
 import { assetCategoryIds } from '@/config/asset-categories'
 import {
   createAsset as createAssetDocument,
-  getAssetsConfig,
-  getCategoryAssets,
   deleteAsset as deleteAssetDocument,
   deleteAssetCategory as deleteAssetCategoryDocuments,
   saveAssetsSetup,
@@ -13,6 +12,12 @@ import {
   updateSimpleCategoryOwnership as updateSimpleCategoryOwnershipDocument,
   updateSimpleCategoryValue as updateSimpleCategoryValueDocument,
 } from '@/services/firebase/assets.service'
+import {
+  effectivePositionContext,
+  withEffectiveAsset,
+} from '@/domain/financial/effective-positions'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import { buildModelCategories } from '@/domain/financial/model-categories'
 import { roundMoneyOrZero } from '../../functions/shared/core/money.js'
 import {
@@ -23,103 +28,25 @@ import {
 import { setFinancialModelValueSource } from '@/services/firebase/financial-model-mutations.service'
 
 export const useAssetsStore = defineStore('assets', () => {
+  const workspaceStore = useWorkspaceStore()
+  const entitlementsStore = useEntitlementsStore()
   const config = ref(null)
   const assetsByCategory = ref({})
   const loading = ref(false)
-  const categoryLoading = ref(false)
   const error = ref(null)
   const loadedWorkspaceId = ref(null)
-  const loadedCategoryIds = ref(new Set())
-  let configRequestId = 0
-  let categoryRequestId = 0
-  let pendingConfig = null
-  const categoryRequestIds = new Map()
-  const categoryRequests = new Map()
-  const categoryLoadingKeys = new Set()
+  const modelStatus = ref('idle')
+  const watchedWorkspaceId = ref(null)
+  const modelWatch = createModelWatch('assets')
 
+  /** Every persisted source document of the section, regardless of the categories visited. */
+  const allItems = computed(() => Object.values(assetsByCategory.value).flat())
   const setupCompleted = computed(() => Boolean(config.value?.setupCompleted))
   const enabledCategories = computed(() =>
     Object.entries(config.value?.categories || {})
       .filter(([, category]) => category.enabled)
       .map(([categoryId]) => categoryId),
   )
-
-  async function loadConfig(workspaceId, force = false) {
-    if (!workspaceId || (!force && loadedWorkspaceId.value === workspaceId)) return
-    if (!force && pendingConfig?.workspaceId === workspaceId) return pendingConfig.promise
-
-    loading.value = true
-    error.value = null
-    loadedWorkspaceId.value = null
-    config.value = null
-    assetsByCategory.value = {}
-    loadedCategoryIds.value = new Set()
-    categoryRequestId += 1
-    categoryRequestIds.clear()
-    categoryRequests.clear()
-    categoryLoadingKeys.clear()
-    categoryLoading.value = false
-    const requestId = ++configRequestId
-    const promise = (async () => {
-      try {
-        const state = await getAssetsConfig(workspaceId)
-        if (requestId !== configRequestId) return
-        config.value = state
-        loadedWorkspaceId.value = workspaceId
-      } catch (loadError) {
-        if (requestId !== configRequestId) return
-        error.value = loadError
-      } finally {
-        if (requestId === configRequestId) loading.value = false
-        if (pendingConfig?.promise === promise) pendingConfig = null
-      }
-    })()
-    pendingConfig = { workspaceId, promise }
-    return promise
-  }
-
-  async function loadCategory(workspaceId, categoryId, force = false) {
-    await loadConfig(workspaceId)
-    if (
-      loadedWorkspaceId.value !== workspaceId ||
-      error.value ||
-      !config.value?.categories?.[categoryId]
-    ) {
-      return
-    }
-    if (!force && loadedCategoryIds.value.has(categoryId)) return
-
-    const key = `${workspaceId}:${categoryId}`
-    if (categoryRequests.has(key)) return categoryRequests.get(key)
-    categoryLoading.value = true
-    const requestId = ++categoryRequestId
-    categoryRequestIds.set(key, requestId)
-    categoryLoadingKeys.add(key)
-    const request = (async () => {
-      try {
-        const assets = await getCategoryAssets(workspaceId, categoryId)
-        if (categoryRequestIds.get(key) !== requestId || loadedWorkspaceId.value !== workspaceId) {
-          return
-        }
-        assetsByCategory.value = { ...assetsByCategory.value, [categoryId]: assets }
-        loadedCategoryIds.value = new Set(loadedCategoryIds.value).add(categoryId)
-      } catch (loadError) {
-        if (categoryRequestIds.get(key) !== requestId || loadedWorkspaceId.value !== workspaceId) {
-          return
-        }
-        error.value = loadError
-      } finally {
-        if (categoryRequestIds.get(key) === requestId) {
-          categoryRequestIds.delete(key)
-          categoryLoadingKeys.delete(key)
-          categoryLoading.value = categoryLoadingKeys.size > 0
-        }
-        if (categoryRequests.get(key) === request) categoryRequests.delete(key)
-      }
-    })()
-    categoryRequests.set(key, request)
-    return request
-  }
 
   async function completeSetup(workspaceId, selectedCategoryIds, memberIds) {
     const categories = buildModelCategories(assetCategoryIds, selectedCategoryIds, {}, memberIds)
@@ -161,12 +88,11 @@ export const useAssetsStore = defineStore('assets', () => {
   async function addAsset(workspaceId, asset, memberIds) {
     const result = await createAssetDocument(workspaceId, asset, memberIds)
     if (!isCurrentWorkspace(workspaceId)) return result.asset
-    const categoryAssets = itemsForCategory(asset.categoryId)
+    const categoryAssets = rawItems(asset.categoryId)
     assetsByCategory.value = {
       ...assetsByCategory.value,
       [asset.categoryId]: [...categoryAssets, result.asset],
     }
-    loadedCategoryIds.value = new Set(loadedCategoryIds.value).add(asset.categoryId)
     return result.asset
   }
 
@@ -178,7 +104,7 @@ export const useAssetsStore = defineStore('assets', () => {
     if (!isCurrentWorkspace(workspaceId)) return result.asset
     assetsByCategory.value = {
       ...assetsByCategory.value,
-      [asset.categoryId]: itemsForCategory(asset.categoryId).map((candidate) =>
+      [asset.categoryId]: rawItems(asset.categoryId).map((candidate) =>
         candidate.id === assetId ? result.asset : candidate,
       ),
     }
@@ -192,7 +118,7 @@ export const useAssetsStore = defineStore('assets', () => {
     if (!isCurrentWorkspace(workspaceId)) return
     assetsByCategory.value = {
       ...assetsByCategory.value,
-      [result.categoryId]: itemsForCategory(result.categoryId).filter(
+      [result.categoryId]: rawItems(result.categoryId).filter(
         (candidate) => candidate.id !== assetId,
       ),
     }
@@ -262,13 +188,25 @@ export const useAssetsStore = defineStore('assets', () => {
     const nextAssetsByCategory = { ...assetsByCategory.value }
     delete nextAssetsByCategory[categoryId]
     assetsByCategory.value = nextAssetsByCategory
-    const nextLoadedIds = new Set(loadedCategoryIds.value)
-    nextLoadedIds.delete(categoryId)
-    loadedCategoryIds.value = nextLoadedIds
+  }
+
+  function rawItems(categoryId) {
+    return assetsByCategory.value[categoryId] || []
   }
 
   function itemsForCategory(categoryId) {
-    return assetsByCategory.value[categoryId] || []
+    return rawItems(categoryId).map(withEffectiveValue)
+  }
+
+  // Documents are stored as persisted; the effective model valuation is a read-time view.
+  function withEffectiveValue(asset) {
+    if (!asset.detail?.realEstate) return asset
+    const workspaceId = loadedWorkspaceId.value
+    const workspace = workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId)
+    return withEffectiveAsset(
+      asset,
+      effectivePositionContext({ workspace, workspaceId, now: entitlementsStore.now }),
+    )
   }
 
   function replaceCategory(categoryId, category) {
@@ -300,40 +238,66 @@ export const useAssetsStore = defineStore('assets', () => {
     )
   }
 
+  function watchesWorkspace(workspaceId) {
+    return watchedWorkspaceId.value === workspaceId && modelStatus.value !== 'error'
+  }
+
+  /**
+   * Loads the whole section and keeps it live: one config and one collection subscription per
+   * workspace, which also serve as the initial load for every category page.
+   */
+  function watchModel(workspaceId, force = false) {
+    if (!workspaceId) return Promise.resolve()
+    if (!force && watchesWorkspace(workspaceId)) return modelWatch.ready()
+    reset()
+    watchedWorkspaceId.value = workspaceId
+    modelStatus.value = 'loading'
+    loading.value = true
+    return modelWatch.start(workspaceId, {
+      apply: ({ config: nextConfig, items }) => {
+        config.value = nextConfig
+        assetsByCategory.value = groupModelItems(items, nextConfig)
+        loadedWorkspaceId.value = workspaceId
+        error.value = null
+        loading.value = false
+        modelStatus.value = 'ready'
+      },
+      onError: (watchError) => {
+        error.value = watchError
+        loading.value = false
+        modelStatus.value = 'error'
+      },
+    })
+  }
+
+  function stopModelWatch() {
+    modelWatch.stop()
+    watchedWorkspaceId.value = null
+    modelStatus.value = 'idle'
+  }
+
   function reset() {
-    configRequestId += 1
-    categoryRequestId += 1
-    pendingConfig = null
-    categoryRequestIds.clear()
-    categoryRequests.clear()
-    categoryLoadingKeys.clear()
+    stopModelWatch()
     config.value = null
     assetsByCategory.value = {}
     loading.value = false
-    categoryLoading.value = false
     error.value = null
     loadedWorkspaceId.value = null
-    loadedCategoryIds.value = new Set()
-  }
-
-  async function refreshLoadedCategories(workspaceId) {
-    if (loadedWorkspaceId.value !== workspaceId) return
-    await Promise.all(
-      [...loadedCategoryIds.value].map((categoryId) => loadCategory(workspaceId, categoryId, true)),
-    )
   }
 
   return {
     config,
+    allItems,
+    modelStatus,
+    watchedWorkspaceId,
+    watchModel,
+    stopModelWatch,
     assetsByCategory,
     loading,
-    categoryLoading,
     error,
     loadedWorkspaceId,
     setupCompleted,
     enabledCategories,
-    loadConfig,
-    loadCategory,
     completeSetup,
     saveCategorySelection,
     updateSimpleCategoryValue,
@@ -348,7 +312,6 @@ export const useAssetsStore = defineStore('assets', () => {
     applyInvestmentPortfolioSync,
     deleteCategory,
     itemsForCategory,
-    refreshLoadedCategories,
     reset,
   }
 })

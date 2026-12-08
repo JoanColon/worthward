@@ -98,6 +98,7 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useIncomeStore } from '@/stores/income-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
@@ -115,6 +116,7 @@ const expensesStore = useExpensesStore()
 const incomeStore = useIncomeStore()
 const liabilitiesStore = useLiabilitiesStore()
 const milestonesStore = useMilestonesStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const whatIfStore = useWhatIfStore()
@@ -128,6 +130,7 @@ const {
   excludedLiabilityIds,
   financialYear,
   historyDocuments,
+  progressDocuments,
   historyError,
   historyLoading,
 } = storeToRefs(milestonesStore)
@@ -170,14 +173,6 @@ const historyPoints = computed(() =>
       )
     : [],
 )
-const progressDocuments = computed(() => {
-  if (!financialYear.value) return historyDocuments.value
-  const year = Number(financialYear.value.year || financialYear.value.id)
-  return [
-    ...historyDocuments.value.filter((document) => Number(document?.year || document?.id) !== year),
-    financialYear.value,
-  ]
-})
 const progressHistoryOptions = computed(() => ({
   throughPeriod: `${currentYear.value}-${currentMonth.value}`,
   memberId: selectedMemberId.value,
@@ -694,12 +689,10 @@ function financialSectionHasItems(section) {
 
 async function loadDashboard(id, hasPro, forcePlanReload = false) {
   setupLoading.value = true
+  // History and achievements load in the background; the KPIs only need the model and the plan.
+  void milestonesStore.load(id).catch(() => {})
   await Promise.allSettled([
-    milestonesStore.load(id),
-    assetsStore.loadCategory(id, 'investment'),
-    liabilitiesStore.loadCategory(id, 'mortgage'),
-    incomeStore.loadConfig(id),
-    expensesStore.loadConfig(id),
+    model.ensureLoaded(id),
     whatIfStore.load(id, forcePlanReload, { includeStrategy: hasPro }),
   ])
   if (id === workspaceId.value) setupLoading.value = false

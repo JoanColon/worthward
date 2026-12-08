@@ -16,6 +16,11 @@ core
     └── progress
 ```
 
+`positions` also hosts the pure monthly engine: `position-calculations.js` (effective asset and
+liability values at a date), `month-builders.js` (one month of positions or flows) and
+`annual-plan.js` (`buildAnnualPlan`, the in-memory annual plan of the Financial Model, shaped like a
+financial-year document so the existing selectors read it unchanged).
+
 Lower-level domains must not import `plan` or application adapters. Imports should name the
 specific module rather than use a global barrel, keeping dependencies and frontend bundles clear.
 

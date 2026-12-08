@@ -1,5 +1,3 @@
-import { collection, getDocs, query, where } from 'firebase/firestore'
-import { db } from '@/firebase/firebase'
 import { getExpenseCategory, getExpenseSubcategory } from '@/config/expense-categories'
 import {
   EXPENSE_ENTRY_MODES,
@@ -18,25 +16,6 @@ import {
   deleteFinancialModelItem,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
-import { getModelConfig } from '@/services/firebase/model-config.service'
-
-function modelExpensesRef(workspaceId) {
-  return collection(db, 'workspaces', workspaceId, 'modelExpenses')
-}
-
-export async function getExpensesConfig(workspaceId) {
-  return getModelConfig(workspaceId, 'expenses')
-}
-
-export async function getCategoryExpenses(workspaceId, categoryId) {
-  const snapshot = await getDocs(
-    query(modelExpensesRef(workspaceId), where('categoryId', '==', categoryId)),
-  )
-  return snapshot.docs.map((expenseDocument) => ({
-    id: expenseDocument.id,
-    ...expenseDocument.data(),
-  }))
-}
 
 export async function createExpense(workspaceId, expense, memberIds) {
   assertValidOwnership(expense.ownership, memberIds)

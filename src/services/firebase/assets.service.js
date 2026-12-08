@@ -8,29 +8,17 @@ import {
 import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import { cloneOwnershipAllocation } from '../../../functions/shared/core/ownership.js'
 import { normalizeAnnualReturnPercent } from '../../../functions/shared/core/rates.js'
-import { effectiveRealEstateValue } from '@/domain/financial/real-estate-valuation'
 import {
   financialItemHasControllingModel,
   canonicalModelValueSource,
 } from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
-  getCategoryPositionItems,
-  getPositionConfig,
   savePositionSetup,
   updatePositionCategories,
   updateSimplePositionOwnership,
   updateSimplePositionValue,
 } from '@/services/firebase/position-model.service'
-
-export async function getAssetsConfig(workspaceId) {
-  return getPositionConfig(workspaceId, 'assets')
-}
-
-export async function getCategoryAssets(workspaceId, categoryId) {
-  const assets = await getCategoryPositionItems(workspaceId, 'assets', categoryId)
-  return assets.map((asset) => ({ ...asset, currentValue: effectiveRealEstateValue(asset) }))
-}
 
 export async function saveAssetsSetup(workspaceId, categories) {
   return savePositionSetup(workspaceId, 'assets', categories)

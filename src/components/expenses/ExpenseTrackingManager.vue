@@ -186,6 +186,7 @@
 </template>
 
 <script setup>
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
@@ -209,6 +210,7 @@ const $q = useQuasar()
 const expenses = useExpensesStore()
 const tracking = useExpenseTrackingStore()
 const years = useFinancialYearsStore()
+const model = useFinancialModel()
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -271,16 +273,10 @@ async function load() {
   error.value = ''
   try {
     await Promise.all([
-      expenses.loadConfig(props.workspaceId, true),
+      model.ensureLoaded(props.workspaceId),
       tracking.loadPreferences(props.workspaceId, true),
       years.load(props.workspaceId),
     ])
-    if (expenses.error) throw expenses.error
-    await Promise.all(
-      Object.keys(expenses.config?.categories || {}).map((id) =>
-        expenses.loadCategory(props.workspaceId, id, true),
-      ),
-    )
     if (expenses.error) throw expenses.error
     expandedCategoryId.value = ''
   } catch {

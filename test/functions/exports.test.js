@@ -5,6 +5,7 @@ const publicFunctionNames = [
   'acceptWorkspaceInvite',
   'claimProTrialEndNotice',
   'closeMonthlyFinancialPositions',
+  'correctFinancialHistoryValue',
   'createWorkspace',
   'createWorkspaceInvite',
   'deleteAccount',

@@ -7,7 +7,13 @@
       </div>
 
       <section
-        v-else-if="pageError || liabilitiesStore.error || expensesStore.error || assetsStore.error"
+        v-else-if="
+          pageError ||
+          model.hasError.value ||
+          liabilitiesStore.error ||
+          expensesStore.error ||
+          assetsStore.error
+        "
         class="page-state error-state"
       >
         <q-icon name="cloud_off" />
@@ -517,11 +523,10 @@ import {
   roundMoneyOrZero,
 } from '../../functions/shared/core/money.js'
 import { isCanonicalDate } from '../../functions/shared/core/dates.js'
-import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useExpensesStore } from '@/stores/expenses-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
@@ -534,7 +539,7 @@ const router = useRouter()
 const liabilitiesStore = useLiabilitiesStore()
 const expensesStore = useExpensesStore()
 const assetsStore = useAssetsStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const workspaceStore = useWorkspaceStore()
 const preparing = ref(false)
 const pageError = ref(null)
@@ -664,14 +669,7 @@ const amortizationColumns = computed(() => [
   moneyColumn('remainingBalance', 'liabilities.mortgage.table.remainingBalance'),
 ])
 const pageLoading = computed(
-  () =>
-    preparing.value ||
-    liabilitiesStore.loading ||
-    liabilitiesStore.categoryLoading ||
-    expensesStore.loading ||
-    expensesStore.categoryLoading ||
-    assetsStore.loading ||
-    assetsStore.categoryLoading,
+  () => preparing.value || liabilitiesStore.loading || expensesStore.loading || assetsStore.loading,
 )
 
 watch([workspaceId, liabilityId], () => prepare(), { immediate: true })
@@ -692,12 +690,7 @@ async function prepare(force = false) {
   preparing.value = true
   pageError.value = null
   try {
-    await Promise.all([
-      liabilitiesStore.loadConfig(workspaceId.value, force),
-      expensesStore.loadConfig(workspaceId.value, force),
-      assetsStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentFinancialYear(), force),
-    ])
+    await model.ensureLoaded(workspaceId.value, { force })
     if (currentPreparation !== preparationId) return
     if (
       !liabilitiesStore.setupCompleted ||
@@ -705,13 +698,6 @@ async function prepare(force = false) {
     ) {
       await router.replace({ name: 'liabilities', params: { workspaceId: workspaceId.value } })
       return
-    }
-    await liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force)
-    if (expensesStore.config?.categories?.housing) {
-      await expensesStore.loadCategory(workspaceId.value, 'housing', force)
-    }
-    if (assetsStore.config?.categories?.real_estate) {
-      await assetsStore.loadCategory(workspaceId.value, 'real_estate', force)
     }
     if (currentPreparation !== preparationId) return
     if (!mortgage.value) await router.replace(mortgagesRoute.value)
@@ -811,14 +797,8 @@ async function saveModel() {
         mortgageExpenseId: form.mortgageExpenseId,
       },
     )
-    if (expensesStore.config?.categories?.housing) {
-      await expensesStore.loadCategory(workspaceId.value, 'housing', true)
-    }
-    if (assetsStore.config?.categories?.real_estate) {
-      await assetsStore.loadCategory(workspaceId.value, 'real_estate', true)
-    }
+    // The listeners deliver the related asset and expense; the form already holds the saved values.
     editing.value = false
-    resetForm()
     $q.notify({ type: 'positive', message: t('liabilities.mortgage.saved'), position: 'top' })
   } catch {
     $q.notify({ type: 'negative', message: t('liabilities.errors.save'), position: 'top' })

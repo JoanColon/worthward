@@ -1,7 +1,7 @@
+import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mutateFinancialModel, financialModelMutationInput } from '../../functions/features/financial-model/service.js'
 import { financialYearExpenseNecessityValue, financialYearFlowValue, financialYearMonthValue } from '../../functions/shared/positions/annual-projection.js'
-import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
 import { expensePlanningAnnualAmount, expensePlanningPreviewState, isEmptyUnclassified } from '../../functions/shared/expenses/planning.js'
 import { contractViolations } from '../../functions/shared/expenses/contract.js'
 import { buildAnnualExpenseSchedule, buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
@@ -26,6 +26,24 @@ describe('expense planning transaction', () => {
 
   it('forwards planning input without adding a persisted preview version', () => {
     expect(financialModelMutationInput({ workspaceId: ' w ', operation: 'setupExpenses', planning: { estimates: [] } }, 'member-a')).toMatchObject({ workspaceId: 'w', planning: { estimates: [] } })
+  })
+
+  it('creates the open month, and only it, when a planning change finds no financial year', async () => {
+    const db = fixture([item()])
+    db.dropYear()
+    await db.breakdown([known(100)])
+    expect(Object.keys(db.year().months)).toEqual(['07'])
+    expect(financialYearMonthValue(db.year(), '07', 'expenses')).toBeGreaterThan(0)
+  })
+
+  it('writes only the open month and keeps every other month of a legacy year by reference', async () => {
+    const db = fixture([item()])
+    const before = db.year()
+    await db.breakdown([known(100)])
+    const after = db.year()
+    for (const month of Object.keys(before.months).filter((month) => month !== '07')) {
+      expect(after.months[month]).toBe(before.months[month])
+    }
   })
 
   it('rejects tracking an expense that does not exist in Planning without modifying anything', async () => {
@@ -554,7 +572,7 @@ function fixture(initialItems, { setup = true } = {}) {
   records.set(root, { memberIds: ['member-a', 'member-b'], entitlement: { tier: 'free' } })
   records.set(`${root}/modelConfig/expenses`, config)
   initialItems.forEach(({ id, ...data }) => records.set(`${root}/modelExpenses/${id}`, data))
-  records.set(`${root}/financialYears/2026`, updateFinancialYearProjection({}, { year: 2026, config: { expenses: config }, expenses: initialItems, sections: ['expenses'] }))
+  records.set(`${root}/financialYears/2026`, buildFinancialYearFixture({}, { year: 2026, config: { expenses: config }, expenses: initialItems, sections: ['expenses'] }))
   function ref(path, collection = false) { return { path, id: path.split('/').at(-1), collection: (name) => ref(`${path}/${name}`, true), doc: (id = `generated-${++generated}`) => ref(`${path}/${id}`), where() { return this }, isCollection: collection } }
   const firestore = { collection: (name) => ref(name, true), async runTransaction(callback) {
     const pending = []
@@ -575,6 +593,7 @@ function fixture(initialItems, { setup = true } = {}) {
     year: () => records.get(`${root}/financialYears/2026`),
     config: () => records.get(`${root}/modelConfig/expenses`),
     expenses: () => [...records].filter(([path]) => path.startsWith(`${root}/modelExpenses/`)).map(([path, data]) => ({ id: path.split('/').at(-1), ...data })),
+    dropYear: () => records.delete(`${root}/financialYears/2026`),
     putItem: ({ id, ...data }) => records.set(`${root}/modelExpenses/${id}`, data),
     putConfig: (data) => records.set(`${root}/modelConfig/expenses`, data),
     putTracking: (data) => records.set(`${root}/expenseTracking/2026-07`, data),

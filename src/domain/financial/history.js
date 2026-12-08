@@ -13,6 +13,68 @@ import {
 } from '../../../functions/shared/positions/metrics.js'
 import { investableWealthAt } from './investable-wealth'
 
+const OBSERVED_STATUSES = new Set(['closed', 'current'])
+const FLOW_STATUSES = new Set(['closed', 'current', 'projected'])
+
+/** Months of a year that count as flows: recorded months, the open month and model estimates. */
+export function flowMonthsOf(financialYear) {
+  return Object.entries(financialYear?.months || {}).filter(([, month]) =>
+    FLOW_STATUSES.has(month?.positionStatus),
+  )
+}
+
+/**
+ * Months actually recorded by the backend. The open month taken from the model while no record
+ * exists (`positionSource: 'model'`) and the projected estimates are not records.
+ */
+export function recordedMonthsOf(financialYear) {
+  return Object.values(financialYear?.months || {}).filter(
+    (month) => OBSERVED_STATUSES.has(month?.positionStatus) && month?.positionSource !== 'model',
+  ).length
+}
+
+/** A year is incomplete when some of its twelve months are neither recorded nor estimated. */
+export function isIncompleteYear(financialYear) {
+  return flowMonthsOf(financialYear).length < 12
+}
+
+/**
+ * Annual flow basis of a year. A complete year uses its own recorded months and estimates; the
+ * current incomplete year uses the model's complete annual plan (`flowBasis`, an estimate); any
+ * other incomplete year has no valid annual basis, so its partial totals are never presented as
+ * annual figures.
+ */
+function annualFlowDocument(financialYear) {
+  if (!financialYear) return null
+  if (!isIncompleteYear(financialYear)) {
+    return { ...financialYear, months: Object.fromEntries(flowMonthsOf(financialYear)) }
+  }
+  if (!financialYear.flowBasis) return null
+  return {
+    ...financialYear,
+    months: Object.fromEntries(
+      Object.entries(financialYear.flowBasis).map(([id, month]) => [
+        id,
+        { ...month, positionStatus: 'projected' },
+      ]),
+    ),
+  }
+}
+
+/** Years (up to `throughYear`) whose annual totals cannot be presented as complete. */
+export function incompleteYearsOf(
+  financialYears = [],
+  { throughYear = currentFinancialYear() } = {},
+) {
+  return financialYears
+    .filter((document) => {
+      const year = Number(document?.year || document?.id)
+      return Number.isInteger(year) && year <= Number(throughYear) && isIncompleteYear(document)
+    })
+    .map((document) => Number(document.year || document.id))
+    .sort((first, second) => first - second)
+}
+
 export function withCurrentPosition(historyDocuments, financialYear, month) {
   if (!financialYear || !/^\d{2}$/.test(String(month || '')))
     return historyDocuments.filter(Boolean)
@@ -86,11 +148,18 @@ export function buildProgressSeries(
 ) {
   return positionPeriods(historyDocuments, throughPeriod).map(({ history, month, period }) => {
     const year = Number(history.year || history.id)
-    const annualFinancialYear =
+    const annualFinancialYear = annualFlowDocument(
       historyDocuments.find((document) => Number(document?.year || document?.id) === year) ||
-      history
-    const costOfLife = financialYearFlowValue(annualFinancialYear, 'expenses', memberId)
-    const income = financialYearAvailableIncomeValue(annualFinancialYear, memberId)
+        history,
+    )
+    // Cost-based indicators only exist over a valid annual basis; they are never mixed with
+    // the partial totals of an incomplete year.
+    const costOfLife = annualFinancialYear
+      ? financialYearFlowValue(annualFinancialYear, 'expenses', memberId)
+      : null
+    const income = annualFinancialYear
+      ? financialYearAvailableIncomeValue(annualFinancialYear, memberId)
+      : null
     const investableWealth = investableWealthAt(history, month, {
       memberId,
       excludedLiabilityIds,
@@ -117,9 +186,9 @@ export function buildProgressSeries(
       ),
       costOfLife,
       income,
-      savingsCapacity: calculateSavingsCapacity(income, costOfLife),
+      savingsCapacity: annualFinancialYear ? calculateSavingsCapacity(income, costOfLife) : null,
       investableWealth,
-      yearsFunded: calculateFundedYears(investableWealth, costOfLife),
+      yearsFunded: annualFinancialYear ? calculateFundedYears(investableWealth, costOfLife) : null,
     }
   })
 }
@@ -148,9 +217,16 @@ export function buildAnnualFlowSeries(
   const lastYear = Number(throughYear)
 
   return financialYears
-    .map((financialYear) => {
-      const year = Number(financialYear?.year || financialYear?.id)
-      if (!Number.isInteger(year) || year > lastYear || !hasFlowData(financialYear)) return null
+    .map((document) => {
+      const year = Number(document?.year || document?.id)
+      const financialYear = annualFlowDocument(document)
+      if (
+        !Number.isInteger(year) ||
+        year > lastYear ||
+        !financialYear ||
+        !hasFlowData(financialYear)
+      )
+        return null
 
       const income = financialYearAvailableIncomeValue(financialYear, memberId)
       const costOfLife = financialYearFlowValue(financialYear, 'expenses', memberId)
@@ -162,6 +238,9 @@ export function buildAnnualFlowSeries(
         savingsCapacity: financialYearValue(financialYear, 'savings', memberId),
         coverage: annualExpenseCoverage(financialYear),
         projected: year === lastYear,
+        incomplete: isIncompleteYear(document),
+        estimatedFromModel: isIncompleteYear(document),
+        recordedMonths: recordedMonthsOf(document),
       }
     })
     .filter(Boolean)
@@ -213,13 +292,9 @@ function isHistoricalPositionMonth(history, month, projection, throughPeriod) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return false
   if (!projection?.assets || !projection?.liabilities) return false
   if (throughPeriod && period > throughPeriod) return false
-  if (['unobserved', 'projected'].includes(projection.positionStatus)) return false
-  const initializedMonths = [
-    history.projectionState?.assetsInitializedMonth,
-    history.projectionState?.liabilitiesInitializedMonth,
-  ].filter((value) => /^(0[1-9]|1[0-2])$/.test(String(value || '')))
-  const firstObservedMonth = initializedMonths.sort()[0] || '01'
-  return month >= firstObservedMonth
+  // Only months the backend recorded (closed, or the open month) are history; a month without
+  // status was never observed and an estimate is never a record.
+  return OBSERVED_STATUSES.has(projection.positionStatus)
 }
 
 function categoryValues(history, month, projection, section, memberId, multiplier = 1) {

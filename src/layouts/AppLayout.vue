@@ -298,6 +298,7 @@ import LearnPanel from '@/components/learn/LearnPanel.vue'
 import MobileBottomNav from '@/components/dashboard/MobileBottomNav.vue'
 import ProFeatureGate from '@/components/layout/ProFeatureGate.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useLearn } from '@/composables/useLearn'
 import { FINANCIAL_MODEL_MODULES } from '@/config/financial-model'
 import { BRAND } from '@/config/brand'
@@ -326,7 +327,6 @@ import { useWhatIfStore } from '@/stores/what-if-store'
 import { setWorkspaceCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
-import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -342,6 +342,7 @@ const milestonesStore = useMilestonesStore()
 const quickLinksStore = useQuickLinksStore()
 const scopeStore = useFinancialScopeStore()
 const financialYearsStore = useFinancialYearsStore()
+const financialModel = useFinancialModel()
 const workspaceStore = useWorkspaceStore()
 const whatIfStore = useWhatIfStore()
 const { closeLearn } = useLearn()
@@ -543,6 +544,7 @@ async function syncWorkspaceFromRoute() {
   const workspaceId = route.params.workspaceId
   if (typeof workspaceId !== 'string') {
     financialYearsStore.stopWatching()
+    financialModel.stop()
     if (route.name === 'home' && route.query.manage !== '1' && workspaceStore.activeWorkspaceId) {
       await router.replace(workspaceRoute(workspaceStore.activeWorkspaceId))
     }
@@ -552,6 +554,7 @@ async function syncWorkspaceFromRoute() {
   if (await workspaceStore.setActiveWorkspace(workspaceId)) return
 
   financialYearsStore.stopWatching()
+  financialModel.stop()
   await router.replace({ name: 'home' })
 }
 
@@ -611,6 +614,7 @@ async function logout() {
 }
 
 function resetApplicationState() {
+  financialModel.stop()
   setWorkspaceCurrency('EUR')
   portfolioSyncStarted.clear()
   assetsStore.reset()
@@ -642,15 +646,10 @@ async function synchronizeWorkspace(workspaceId) {
       : null
 
   try {
-    await financialYearsStore.load(
-      workspaceId,
-      financialYearForWorkspace(workspaceId, currentFinancialYear()),
-    )
-    if (!workspaceSyncIsCurrent(workspaceId, syncId)) return
-    await Promise.all([
-      assetsStore.refreshLoadedCategories(workspaceId),
-      liabilitiesStore.refreshLoadedCategories(workspaceId),
-    ])
+    // The annual materialization is still maintained by the backend during the transition;
+    // it no longer blocks the workspace and nothing reads it for the current model.
+    void financialYearsStore.ensureOpenMonth(workspaceId)
+    await financialModel.ensureLoaded(workspaceId)
     if (!workspaceSyncIsCurrent(workspaceId, syncId)) return
     if (portfolioSync) void applyPortfolioSync(workspaceId, syncId, portfolioSync)
   } catch {
@@ -664,7 +663,6 @@ async function applyPortfolioSync(workspaceId, syncId, portfolioSync) {
   for (const portfolio of result?.results || []) {
     assetsStore.applyInvestmentPortfolioSync(portfolio.assetId, portfolio)
   }
-  await assetsStore.refreshLoadedCategories(workspaceId)
 }
 
 function workspaceSyncIsCurrent(workspaceId, syncId) {

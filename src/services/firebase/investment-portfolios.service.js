@@ -64,7 +64,5 @@ export function investmentPortfolioCache(portfolio) {
 
 export function investmentPortfolioCacheIsFresh(portfolio, now = Date.now()) {
   const cache = investmentPortfolioCache(portfolio)
-  return Boolean(
-    cache && !portfolio?.sync?.financialProjectionDirty && Number(cache.refreshAfter) > Number(now),
-  )
+  return Boolean(cache && Number(cache.refreshAfter) > Number(now))
 }

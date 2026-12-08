@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculatePositionsAt,
   isLiabilityPaymentDueInMonth,
-} from '../../functions/features/financial-years/position-calculations.js'
+} from '../../functions/shared/positions/position-calculations.js'
 
 describe('managed financial positions', () => {
   const freeEntitlement = {

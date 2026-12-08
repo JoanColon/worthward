@@ -19,6 +19,10 @@ const defaults = {
   },
 }
 
+export function defaultModelConfig(model) {
+  return defaults[model] ? { ...defaults[model] } : null
+}
+
 export function modelConfigRef(workspaceId, model) {
   if (!Object.hasOwn(defaults, model)) throw new Error('A valid model config is required')
   return doc(db, 'workspaces', workspaceId, 'modelConfig', model)
@@ -27,5 +31,5 @@ export function modelConfigRef(workspaceId, model) {
 export async function getModelConfig(workspaceId, model) {
   const reference = modelConfigRef(workspaceId, model)
   const snapshot = await getDoc(reference)
-  return snapshot.exists() ? snapshot.data() : defaults[model] ? { ...defaults[model] } : null
+  return snapshot.exists() ? snapshot.data() : defaultModelConfig(model)
 }

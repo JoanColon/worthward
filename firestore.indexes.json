@@ -5,11 +5,6 @@
       "collectionGroup": "financialYears",
       "fieldPath": "months",
       "indexes": []
-    },
-    {
-      "collectionGroup": "financialYears",
-      "fieldPath": "totals",
-      "indexes": []
     }
   ]
 }

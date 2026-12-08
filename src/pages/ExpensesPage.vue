@@ -180,7 +180,6 @@
       :members="members"
       :read-only="readOnly"
       :initial-view="configurationView"
-      @saved="refreshProjection"
     />
 
     <q-dialog v-model="expenseDialog" persistent>
@@ -252,6 +251,7 @@
 </template>
 
 <script setup>
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
 import ExpenseForm from '@/components/expenses/ExpenseForm.vue'
 import { computed, ref, watch } from 'vue'
@@ -278,23 +278,20 @@ import {
 import { expenseCategories } from '@/config/expense-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { CHART_COLORS, financialCategoryColor } from '@/config/chart-theme'
-import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const expensesStore = useExpensesStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
@@ -313,10 +310,6 @@ const editingExpense = ref(null)
 const deleteDialog = ref(false)
 const deletingCategory = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
-const currentYear = financialYearForWorkspace(
-  String(route.params.workspaceId),
-  currentFinancialYear(),
-)
 const amountHeading = computed(() =>
   isMonthly.value ? t('expenses.overview.monthlyAmount') : t('expenses.overview.annualAmount'),
 )
@@ -408,9 +401,7 @@ const breakdownEntries = computed(() => {
 function expenseCategoryColor(categoryId) {
   return financialCategoryColor('expenses', categoryId)
 }
-const pageLoading = computed(
-  () => loadingItems.value || expensesStore.loading || expensesStore.categoryLoading,
-)
+const pageLoading = computed(() => loadingItems.value || expensesStore.loading)
 
 watch(workspaceId, () => loadPage(), { immediate: true })
 watch(
@@ -425,12 +416,7 @@ watch(
 async function loadPage(force = false) {
   loadingItems.value = true
   try {
-    await Promise.allSettled([expensesStore.loadConfig(workspaceId.value, force)])
-    await Promise.allSettled(
-      expensesStore.enabledCategories.map((categoryId) =>
-        expensesStore.loadCategory(workspaceId.value, categoryId, force),
-      ),
-    )
+    await model.ensureLoaded(workspaceId.value, { force })
   } finally {
     loadingItems.value = false
     if (route.query.configure === 'categories') {
@@ -508,7 +494,6 @@ async function saveSimpleExpense(categoryId, annualValue) {
       { ...expense, estimate, monthlyAmounts },
       memberIds.value,
     )
-    await refreshProjection()
   } catch {
     $q.notify({ type: 'negative', message: t('expenses.errors.save'), position: 'top' })
   } finally {
@@ -530,12 +515,7 @@ function openCategoryOrExpense(categoryId) {
 
 async function edit(expense) {
   if (!expense) return
-  if (expense.categoryId === 'housing') {
-    await liabilitiesStore.loadConfig(workspaceId.value)
-    if (liabilitiesStore.config?.categories?.mortgage) {
-      await liabilitiesStore.loadCategory(workspaceId.value, 'mortgage')
-    }
-  }
+  if (expense.categoryId === 'housing') await model.ensureLoaded(workspaceId.value)
   editingExpense.value = expense
   expenseDialog.value = true
 }
@@ -580,19 +560,11 @@ function configureCategory(categoryId, initialView = '') {
   configurationOpen.value = true
 }
 
-async function refreshProjection() {
-  await financialYearsStore.load(workspaceId.value, currentYear, true)
-}
-
 async function openCategoryEditor() {
   if (loadingCategoryEditor.value) return
   loadingCategoryEditor.value = true
   try {
-    await Promise.allSettled(
-      Object.keys(expensesStore.config?.categories || {}).map((categoryId) =>
-        expensesStore.loadCategory(workspaceId.value, categoryId),
-      ),
-    )
+    await model.ensureLoaded(workspaceId.value)
     editingCategories.value = true
   } finally {
     loadingCategoryEditor.value = false
@@ -644,7 +616,6 @@ async function runSaving(operation) {
   saving.value = true
   try {
     await operation()
-    await financialYearsStore.load(workspaceId.value, currentYear, true)
     $q.notify({ type: 'positive', message: t('expenses.saved'), position: 'top' })
     return true
   } catch {

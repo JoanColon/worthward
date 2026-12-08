@@ -14,21 +14,11 @@ import {
 } from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
-  getCategoryPositionItems,
-  getPositionConfig,
   savePositionSetup,
   updatePositionCategories,
   updateSimplePositionOwnership,
   updateSimplePositionValue,
 } from '@/services/firebase/position-model.service'
-
-export async function getLiabilitiesConfig(workspaceId) {
-  return getPositionConfig(workspaceId, 'liabilities')
-}
-
-export async function getCategoryLiabilities(workspaceId, categoryId) {
-  return getCategoryPositionItems(workspaceId, 'liabilities', categoryId)
-}
 
 export async function saveLiabilitiesSetup(workspaceId, categories) {
   return savePositionSetup(workspaceId, 'liabilities', categories)

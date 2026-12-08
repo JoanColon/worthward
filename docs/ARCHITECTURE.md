@@ -75,12 +75,18 @@ usen una fecha de suspensión autoritativa sin escribir masivamente cada modelo.
 
 ### Proyección anual
 
-`ensureFinancialYear` crea o asegura únicamente el año actual. El trigger de configuración reconstruye
-las secciones afectadas. `mutateExpenseTracking` actualiza fuente mensual y proyección en una
+`ensureFinancialYear`, el trigger de configuración, `mutateFinancialModel`, la planificación de
+Expenses y la sincronización de portfolios comparten una única primitiva,
+`applyModelToOpenMonth` (`financial-years/projection.js`, con `syncOpenMonth` y
+`readOpenMonthSources` en `financial-years/service.js`): crea el mes abierto si falta y refresca solo
+las secciones afectadas, en la misma transacción que la fuente. La sincronización de un portfolio
+actualiza activo, ingreso de dividendos y mes abierto atómicamente (`financialProjectionDirty` y
+`pendingSections` ya no se leen; un documento antiguo los conserva hasta que una sincronización real los
+descarta o la transición de datos los elimina). `mutateExpenseTracking` actualiza fuente mensual y proyección en una
 transacción, usando el mismo reconciliador puro que el builder anual; ya no hay trigger de Tracker.
 Cada operación pasa sus `affectedItemIds` a `applyTrackingMonth`, que corrige solo esos ítems del
-snapshot mensual; los builds ordinarios (`updateFinancialYearProjection`) siguen limitados al mes
-corriente y futuros.
+snapshot mensual. Ningún código de producción materializa un año completo; los tests usan
+`test/support/financial-year-fixture.js`.
 El schedule mensual cierra posiciones observadas. Los clientes solo leen `financialYears`.
 
 Monthly Summary usa `functions/shared/expenses/review.js` para seleccionar ítems relevantes y adaptar
@@ -121,9 +127,14 @@ que ya existen en Planning; crear gastos o desglosarlos ocurre únicamente en Pl
 `functions/shared/expenses/tracker-ux.js` reúne elegibilidad y comparación mensual de presentación;
 no sustituye el reconciliador financiero.
 
-El cierre mensual procesa workspaces con concurrencia acotada, registra progreso y fallos por
-workspace e intenta sincronizar portfolios sin convertir Google Sheets en requisito del cierre. Los
-reintentos omiten meses ya cerrados antes de repetir llamadas externas.
+El cierre mensual procesa workspaces con concurrencia acotada y registra progreso y fallos por
+workspace. Por workspace ejecuta primero `rolloverFinancialMonth` (cierra los meses observados
+anteriores sin recalcularlos y abre el mes actual si falta; idempotente) y después sincroniza
+portfolios sobre el mes nuevo sin convertir Google Sheets en requisito del cierre. Un fallo del
+rollover relanza el schedule; el reintento no cambia valores ni reconciliaciones ya cerrados.
+`ensureFinancialYear` solo abre o refresca el mes abierto. Los valores calculables de inmuebles e
+hipotecas se derivan en memoria (stores del cliente y `readOpenMonthSources` con el entitlement
+vigente); ya no existe persistencia periódica de esos valores.
 
 ### Operaciones privilegiadas
 
@@ -140,7 +151,7 @@ puede sobrescribir posteriormente un valor congelado o manual.
 `functions/index.js` inicializa Admin SDK una vez y exporta:
 
 - modelo: `mutateFinancialModel`;
-- años: `ensureFinancialYear`, triggers y cierre mensual;
+- años: `ensureFinancialYear`, `correctFinancialHistoryValue`, triggers y cierre mensual;
 - workspaces: creación, configuración, invitaciones y borrado;
 - cuenta: borrado de cuenta;
 - billing: verificación y reconciliación de Google Play;

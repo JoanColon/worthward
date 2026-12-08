@@ -1,10 +1,13 @@
+import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { mutateExpenseTracking } from '../../functions/features/expense-tracking/service.js'
 import { mutateFinancialModel } from '../../functions/features/financial-model/service.js'
-import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
-import { currentMonth, currentYear } from '../../functions/features/financial-years/service.js'
+import { madridToday } from '../../functions/features/financial-years/service.js'
+
+const currentYear = () => Number(madridToday().slice(0, 4))
+const currentMonth = () => madridToday().slice(5, 7)
 import { expensePlanningPreviewState } from '../../functions/shared/expenses/planning.js'
 import { buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
 import { expenseReviewState } from '../../functions/shared/expenses/review.js'
@@ -123,7 +126,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
       }
       const year = currentYear()
       const period = `${year}-${currentMonth()}`
-      const financialYear = updateFinancialYearProjection(
+      const financialYear = buildFinancialYearFixture(
         {},
         { year, config: { expenses: config }, expenses: [item], sections: ['expenses'] },
       )
@@ -226,7 +229,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
           car: { decision: 'model' },
         },
       }
-      const financialYear = updateFinancialYearProjection(
+      const financialYear = buildFinancialYearFixture(
         {},
         {
           year,
@@ -345,7 +348,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         .collection('financialYears')
         .doc(String(year))
         .set(
-          updateFinancialYearProjection(
+          buildFinancialYearFixture(
             {},
             { year, config: { expenses: config }, expenses: planned, sections: ['expenses'] },
           ),
@@ -391,7 +394,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     await workspaceRef
       .collection('financialYears')
       .doc(String(year))
-      .set(updateFinancialYearProjection({}, { year, sections: ['expenses'] }))
+      .set(buildFinancialYearFixture({}, { year, sections: ['expenses'] }))
     const member = environment.authenticatedContext('member').firestore()
     await assertFails(
       setDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'expenses'), {

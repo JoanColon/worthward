@@ -6,7 +6,7 @@
         <span>{{ t('assets.realEstate.loading') }}</span>
       </div>
       <section
-        v-else-if="pageError || assetsStore.error || liabilitiesStore.error"
+        v-else-if="pageError || model.hasError.value || assetsStore.error || liabilitiesStore.error"
         class="page-state error-state"
       >
         <q-icon name="cloud_off" />
@@ -211,10 +211,9 @@ import {
   projectRealEstate,
 } from '../../functions/shared/assets/real-estate-projection.js'
 import { normalizeNonNegativeMoneyOrNull } from '../../functions/shared/core/money.js'
-import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
@@ -227,7 +226,7 @@ const router = useRouter()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const workspaceStore = useWorkspaceStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const preparing = ref(false)
 const pageError = ref(null)
 const purchasePrice = ref('')
@@ -350,12 +349,7 @@ const chartDescription = computed(() =>
     : t('assets.realEstate.propertyOnlyDescription'),
 )
 const pageLoading = computed(
-  () =>
-    preparing.value ||
-    assetsStore.loading ||
-    assetsStore.categoryLoading ||
-    liabilitiesStore.loading ||
-    liabilitiesStore.categoryLoading,
+  () => preparing.value || assetsStore.loading || liabilitiesStore.loading,
 )
 
 watch([workspaceId, assetId], () => prepare(), { immediate: true })
@@ -366,18 +360,7 @@ async function prepare(force = false) {
   preparing.value = true
   pageError.value = null
   try {
-    await Promise.all([
-      assetsStore.loadConfig(workspaceId.value, force),
-      liabilitiesStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentFinancialYear(), force),
-    ])
-    if (current !== preparationId) return
-    await Promise.all([
-      assetsStore.loadCategory(workspaceId.value, 'real_estate', force),
-      liabilitiesStore.config?.categories?.mortgage
-        ? liabilitiesStore.loadCategory(workspaceId.value, 'mortgage', force)
-        : Promise.resolve(),
-    ])
+    await model.ensureLoaded(workspaceId.value, { force })
     if (current !== preparationId) return
     if (!asset.value) await router.replace(propertiesRoute.value)
   } catch (error) {

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { madridToday } from '../../functions/features/financial-years/service.js'
+import { financialYearMonthValue } from '../../functions/shared/positions/annual-projection.js'
 import {
   PORTFOLIO_CACHE_TTL_MS,
   canonicalGoogleSheetsUrl,
@@ -27,7 +29,6 @@ describe('investment portfolio synchronization', () => {
       grossDividends: '800',
       netDividends: '682,47',
     })
-    const rebuildProjection = vi.fn(async () => ({ status: 'rebuilt' }))
 
     const result = await updateInvestmentPortfolio(
       firestore,
@@ -38,7 +39,6 @@ describe('investment portfolio synchronization', () => {
         spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet_123/edit',
       },
       fetchSpreadsheet,
-      rebuildProjection,
       () => 1_000,
     )
 
@@ -71,12 +71,8 @@ describe('investment portfolio synchronization', () => {
         }),
       }),
     )
-    expect(rebuildProjection).toHaveBeenCalledWith(
-      firestore,
-      'workspace-a',
-      expect.any(Number),
-      { sections: ['assets'] },
-    )
+    expect(openMonthWrite(writes)).toBeDefined()
+    expect(monthValue(writes, 'assets')).toBe(27693.16)
   })
 
   it('does not replace an existing connection when the new Sheet is invalid', async () => {
@@ -107,39 +103,35 @@ describe('investment portfolio synchronization', () => {
     const portfolio = canonicalPortfolio({ refreshAfter: 20_000 })
     const { firestore, writes } = createFirestore({ portfolio, currentValue: 1000 })
     const fetchSpreadsheet = vi.fn()
-    const rebuildProjection = vi.fn()
 
     const result = await syncInvestmentPortfolio(
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a' },
       fetchSpreadsheet,
-      rebuildProjection,
       () => 10_000,
     )
 
     expect(result).toMatchObject({ cacheStatus: 'fresh', holdings: portfolio.cache.holdings })
     expect(fetchSpreadsheet).not.toHaveBeenCalled()
-    expect(rebuildProjection).not.toHaveBeenCalled()
+    expect(writes.some(({ path }) => path.includes('/financialYears/'))).toBe(false)
     expect(writes).toEqual([])
   })
 
   it('refreshes stale metadata but skips financial writes and rebuilds when values match', async () => {
     const portfolio = canonicalPortfolio({ refreshAfter: 5_000 })
     const { firestore, writes } = createFirestore({ portfolio, currentValue: 1000 })
-    const rebuildProjection = vi.fn()
 
     const result = await syncInvestmentPortfolio(
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a' },
       sheetFetch(),
-      rebuildProjection,
       () => 10_000,
     )
 
     expect(result).toMatchObject({ contentChanged: false, financialSections: [] })
     expect(writes).toHaveLength(1)
     expect(writes[0].data).not.toHaveProperty('currentValue')
-    expect(rebuildProjection).not.toHaveBeenCalled()
+    expect(writes.some(({ path }) => path.includes('/financialYears/'))).toBe(false)
   })
 
   it('updates only Income and rebuilds its section when net dividends change', async () => {
@@ -157,13 +149,11 @@ describe('investment portfolio synchronization', () => {
         },
       ],
     })
-    const rebuildProjection = vi.fn(async () => ({ status: 'rebuilt' }))
 
     const result = await syncInvestmentPortfolio(
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       sheetFetch({ netDividends: '120' }),
-      rebuildProjection,
       () => 10_000,
     )
 
@@ -176,12 +166,8 @@ describe('investment portfolio synchronization', () => {
         }),
       }),
     )
-    expect(rebuildProjection).toHaveBeenCalledWith(
-      firestore,
-      'workspace-a',
-      expect.any(Number),
-      { sections: ['income'] },
-    )
+    expect(openMonthWrite(writes)).toBeDefined()
+    expect(monthValue(writes, 'income')).toBe(10)
   })
 
   it('imports a valid valuation while preserving dividend data after a formula error', async () => {
@@ -199,13 +185,11 @@ describe('investment portfolio synchronization', () => {
         },
       ],
     })
-    const rebuildProjection = vi.fn(async () => ({ status: 'rebuilt' }))
 
     const result = await syncInvestmentPortfolio(
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       sheetFetch({ portfolioValue: '2.000', netDividends: '#DIV/0!' }),
-      rebuildProjection,
       () => 10_000,
     )
 
@@ -218,12 +202,8 @@ describe('investment portfolio synchronization', () => {
       expect.objectContaining({ scope: 'summary', field: 'annualDividendIncome' }),
     )
     expect(writes.find((write) => write.path.endsWith('dividends-a'))).toBeUndefined()
-    expect(rebuildProjection).toHaveBeenCalledWith(
-      firestore,
-      'workspace-a',
-      expect.any(Number),
-      { sections: ['assets'] },
-    )
+    expect(openMonthWrite(writes)).toBeDefined()
+    expect(monthValue(writes, 'assets')).toBe(2000)
   })
 
   it('preserves the previous valuation when the Summary portfolio value is invalid', async () => {
@@ -236,7 +216,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       sheetFetch({ portfolioValue: '#REF!' }),
-      vi.fn(),
       () => 10_000,
     )
 
@@ -265,7 +244,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       fetchSpreadsheet,
-      vi.fn(),
       () => 10_000,
     )
 
@@ -296,7 +274,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       fetchSpreadsheet,
-      vi.fn(),
       () => 10_000,
     )
 
@@ -325,7 +302,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       sheetFetch({ netDividends: '0' }),
-      vi.fn(async () => ({ status: 'rebuilt' })),
       () => 10_000,
     )
 
@@ -344,7 +320,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
       sheetFetch({ portfolioBody }),
-      vi.fn(),
       () => 10_000,
     )
 
@@ -356,49 +331,73 @@ describe('investment portfolio synchronization', () => {
   })
 
   it('does not rebuild Income when dividends change without a linked Income', async () => {
-    const { firestore } = createFirestore({
-      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
-      currentValue: 1000,
-    })
-    const rebuildProjection = vi.fn()
-    const result = await syncInvestmentPortfolio(
-      firestore,
-      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
-      sheetFetch({ netDividends: '120' }),
-      rebuildProjection,
-      () => 10_000,
-    )
-    expect(result.financialSections).toEqual([])
-    expect(rebuildProjection).not.toHaveBeenCalled()
-  })
-
-  it('retries a pending financial rebuild even when source data matches', async () => {
-    const portfolio = canonicalPortfolio({
-      refreshAfter: 20_000,
-      sync: { financialProjectionDirty: true, pendingSections: ['assets'] },
-    })
-    const { firestore } = createFirestore({ portfolio, currentValue: 1000 })
-    const rebuildProjection = vi.fn(async () => ({ status: 'rebuilt' }))
-
-    const result = await syncInvestmentPortfolio(
-      firestore,
-      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a' },
-      sheetFetch(),
-      rebuildProjection,
-      () => 10_000,
-    )
-
-    expect(result.financialSections).toEqual(['assets'])
-    expect(rebuildProjection).toHaveBeenCalledOnce()
-  })
-
-  it('keeps the financial projection marked dirty when its rebuild fails', async () => {
     const { firestore, writes } = createFirestore({
       portfolio: canonicalPortfolio({ refreshAfter: 0 }),
       currentValue: 1000,
     })
-    const rebuildProjection = vi.fn(async () => {
-      throw new Error('projection unavailable')
+    const result = await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      sheetFetch({ netDividends: '120' }),
+      () => 10_000,
+    )
+    expect(result.financialSections).toEqual([])
+    expect(writes.some(({ path }) => path.includes('/financialYears/'))).toBe(false)
+  })
+
+  it('no longer interprets legacy projection flags and drops them on a real sync', async () => {
+    const portfolio = canonicalPortfolio({
+      refreshAfter: 20_000,
+      sync: { financialProjectionDirty: true, pendingSections: ['assets'] },
+    })
+    const { firestore, writes, records } = createFirestore({ portfolio, currentValue: 1000 })
+    const input = { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a' }
+
+    // A fresh cache is served as such: the flag no longer forces a financial re-projection.
+    const cached = await syncInvestmentPortfolio(firestore, input, sheetFetch(), () => 10_000)
+    expect(cached.cacheStatus).toBe('fresh')
+    expect(writes.some(({ path }) => path.includes('/financialYears/'))).toBe(false)
+
+    const forced = await syncInvestmentPortfolio(
+      firestore,
+      { ...input, force: true },
+      sheetFetch(),
+      () => 10_000,
+    )
+    expect(forced.financialSections).not.toContain('income')
+    const sync = records['workspaces/workspace-a/modelAssets/investment-a'].detail.portfolio.sync
+    expect(sync).not.toHaveProperty('financialProjectionDirty')
+    expect(sync).not.toHaveProperty('pendingSections')
+  })
+
+  it('updates the source documents and the open month together, never other months', async () => {
+    const future = { months: { '12': { assets: { categories: {} } } } }
+    const { firestore, writes } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+      financialYear: { year: 2026, schemaVersion: 2, months: future.months },
+    })
+
+    await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      sheetFetch({ portfolioValue: '2.000,00' }),
+      () => 10_000,
+    )
+
+    const year = openMonthWrite(writes).data
+    expect(monthValue(writes, 'assets')).toBe(2000)
+    if (madridToday().slice(5, 7) !== '12') expect(year.months['12']).toBe(future.months['12'])
+    expect(writes.findIndex(({ path }) => path.endsWith('/modelAssets/investment-a'))).toBeLessThan(
+      writes.findIndex(({ path }) => path.includes('/financialYears/')),
+    )
+  })
+
+  it('stores neither the source nor the month when the open month cannot be computed', async () => {
+    const { firestore, writes } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+      failingReads: ['/modelConfig/assets'],
     })
 
     await expect(
@@ -406,16 +405,13 @@ describe('investment portfolio synchronization', () => {
         firestore,
         { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
         sheetFetch({ portfolioValue: '2.000,00' }),
-        rebuildProjection,
         () => 10_000,
       ),
-    ).rejects.toThrow('projection unavailable')
+    ).rejects.toThrow('open month unavailable')
 
-    const portfolioWrite = writes.find((write) => write.data?.['detail.portfolio'])
-    expect(portfolioWrite.data['detail.portfolio'].sync).toMatchObject({
-      financialProjectionDirty: true,
-      pendingSections: ['assets'],
-    })
+    expect(writes.some(({ data }) => data?.currentValue === 2000)).toBe(false)
+    expect(writes.some(({ data }) => data?.['detail.portfolio'])).toBe(false)
+    expect(writes.some(({ path }) => path.includes('/financialYears/'))).toBe(false)
   })
 
   it('discards a response when linked dividend Income changes during the external fetch', async () => {
@@ -450,7 +446,6 @@ describe('investment portfolio synchronization', () => {
         firestore,
         { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
         fetchWhileIncomeChanges,
-        vi.fn(),
         () => 10_000,
       ),
     ).rejects.toThrow('Linked dividend income changed')
@@ -459,52 +454,6 @@ describe('investment portfolio synchronization', () => {
     expect(writes.some(({ data }) => data?.currentValue === 2000)).toBe(false)
   })
 
-  it('does not let an older rebuild clear a newer synchronization state', async () => {
-    const { firestore, records } = createFirestore({
-      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
-      currentValue: 1000,
-    })
-    let releaseFirstRebuild
-    let firstRebuildStarted
-    const firstStarted = new Promise((resolve) => {
-      firstRebuildStarted = resolve
-    })
-    const firstRebuild = vi.fn(
-      () =>
-        new Promise((resolve) => {
-          releaseFirstRebuild = resolve
-          firstRebuildStarted()
-        }),
-    )
-    const firstSync = syncInvestmentPortfolio(
-      firestore,
-      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
-      sheetFetch({ portfolioValue: '2.000,00' }),
-      firstRebuild,
-      () => 10_000,
-    )
-    await firstStarted
-
-    await syncInvestmentPortfolio(
-      firestore,
-      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
-      sheetFetch({ portfolioValue: '3.000,00' }),
-      vi.fn(async () => ({ status: 'rebuilt' })),
-      () => 20_000,
-    )
-    const newerOperationId =
-      records['workspaces/workspace-a/modelAssets/investment-a'].detail.portfolio.sync.operationId
-    releaseFirstRebuild({ status: 'rebuilt' })
-    await firstSync
-
-    expect(
-      records['workspaces/workspace-a/modelAssets/investment-a'].detail.portfolio.sync,
-    ).toMatchObject({
-      operationId: newerOperationId,
-      lastSuccessAt: 20_000,
-      financialProjectionDirty: false,
-    })
-  })
 
   it('disconnects the Sheet and preserves linked Income as a manual value', async () => {
     const { firestore, writes } = createFirestore({
@@ -578,7 +527,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a', force: true },
       fetchSpreadsheet,
-      vi.fn(async () => ({ status: 'rebuilt' })),
       () => 10_000,
     )
 
@@ -600,7 +548,6 @@ describe('investment portfolio synchronization', () => {
       firestore,
       { workspaceId: 'workspace-a', userId: 'member-a' },
       fetchSpreadsheet,
-      vi.fn(async () => ({ status: 'rebuilt' })),
       () => 10_000,
     )
 
@@ -676,9 +623,19 @@ describe('investment portfolio synchronization', () => {
   })
 })
 
+function openMonthWrite(writes) {
+  return writes.find(({ path }) => path.includes('/financialYears/'))
+}
+
+function monthValue(writes, section) {
+  const year = openMonthWrite(writes).data
+  const month = madridToday().slice(5, 7)
+  return financialYearMonthValue(year, month, section)
+}
+
 function canonicalPortfolio({
   refreshAfter = 20_000,
-  sync = { financialProjectionDirty: false, pendingSections: [] },
+  sync = {},
 } = {}) {
   return {
     schemaVersion: 3,
@@ -823,6 +780,12 @@ function createFirestore({
   categoryId = 'investment',
   linkedIncome = [],
   entitlement = { tier: 'pro', expiresAt: '2099-01-01T00:00:00.000Z' },
+  financialYear = null,
+  configs = {
+    assets: { categories: { investment: { enabled: true } } },
+    income: { categories: { investments: { enabled: true } } },
+  },
+  failingReads = [],
 } = {}) {
   const writes = []
   let transactionHook = null
@@ -830,21 +793,56 @@ function createFirestore({
     'workspaces/workspace-a': { memberIds, entitlement },
     'workspaces/workspace-a/modelAssets/investment-a': {
       categoryId,
+      subcategoryId: 'stocks',
+      itemName: 'Portfolio',
+      notes: '',
+      ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] },
       valueSource: 'model',
       currentValue,
       detail: { notes: 'preserved', ...(portfolio ? { portfolio } : {}) },
     },
   }
   linkedIncome.forEach((income) => {
-    records[`workspaces/workspace-a/modelIncome/${income.id}`] = income
+    records[`workspaces/workspace-a/modelIncome/${income.id}`] = {
+      itemName: 'Dividends',
+      notes: '',
+      ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] },
+      ...income,
+    }
   })
+  for (const [section, config] of Object.entries(configs)) {
+    records[`workspaces/workspace-a/modelConfig/${section}`] = config
+  }
+  if (financialYear) records['workspaces/workspace-a/financialYears/2026'] = financialYear
 
   function reference(path) {
     return {
       path,
       async get() {
+        if (failingReads.some((fragment) => path.includes(fragment))) {
+          throw new Error('open month unavailable')
+        }
+        if (path.split('/').length % 2 === 1) {
+          const prefix = `${path}/`
+          return {
+            docs: Object.entries(records)
+              .filter(
+                ([recordPath]) =>
+                  recordPath.startsWith(prefix) && !recordPath.slice(prefix.length).includes('/'),
+              )
+              .map(([recordPath, data]) => ({
+                id: recordPath.slice(prefix.length),
+                data: () => data,
+                ref: reference(recordPath),
+              })),
+          }
+        }
         const data = records[path]
         return { exists: Boolean(data), data: () => data }
+      },
+      async set(data) {
+        writes.push({ path, data })
+        records[path] = data
       },
       async update(data) {
         writes.push({ path, data })
@@ -903,6 +901,7 @@ function createFirestore({
       return callback({
         get: (target) => target.get(),
         update: (target, data) => target.update(data),
+        set: (target, data) => target.set(data),
       })
     },
     beforeNextTransaction(callback) {

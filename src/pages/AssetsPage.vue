@@ -1,12 +1,12 @@
 <template>
   <q-page class="assets-page">
     <main class="assets-shell">
-      <div v-if="assetsStore.loading" class="loading-state">
+      <div v-if="assetsStore.loading || model.isPending.value" class="loading-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.loading') }}</span>
       </div>
 
-      <section v-else-if="assetsStore.error" class="error-state">
+      <section v-else-if="assetsStore.error || model.hasError.value" class="error-state">
         <q-icon name="cloud_off" />
         <h1>{{ t('assets.errors.loadTitle') }}</h1>
         <p>{{ t('assets.errors.load') }}</p>
@@ -16,7 +16,7 @@
           color="primary"
           icon="refresh"
           :label="t('common.retry')"
-          @click="assetsStore.loadConfig(workspaceId, true)"
+          @click="loadAssets(workspaceId, true)"
         />
       </section>
 
@@ -243,7 +243,6 @@ import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialCategoryColor } from '@/config/chart-theme'
 import {
   currentFinancialMonth,
-  currentFinancialYear,
   financialYearCategoryItemCount,
   financialYearMonthCategoryValue,
   financialYearMonthValue,
@@ -251,7 +250,7 @@ import {
 import { calculateAssetOverviewMetrics } from '../../functions/shared/positions/overview-metrics.js'
 import { authUser } from '@/services/auth'
 import { useAssetsStore } from '@/stores/assets-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import {
@@ -261,17 +260,14 @@ import {
 import { positiveCompositionShares } from '@/utils/flow-period'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import {
-  financialMonthForWorkspace,
-  financialYearForWorkspace,
-} from '@/domain/access/demo-workspace'
+import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const saving = ref(false)
@@ -286,7 +282,6 @@ const editingOwnershipCategoryId = ref(null)
 const editingOwnership = ref({ mode: 'single', shares: [] })
 const ownershipValid = ref(false)
 const routeWorkspaceId = String(route.params.workspaceId)
-const currentYear = financialYearForWorkspace(routeWorkspaceId, currentFinancialYear())
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
 const workspaceId = computed(() => String(route.params.workspaceId))
@@ -304,7 +299,7 @@ const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const enabledCategories = computed(() =>
   assetCategories
     .filter((category) => assetsStore.enabledCategories.includes(category.id))
@@ -349,11 +344,8 @@ function categoryColor(categoryId) {
 onMounted(() => loadAssets(workspaceId.value))
 watch(workspaceId, (value) => loadAssets(value))
 
-async function loadAssets(activeWorkspaceId) {
-  await Promise.allSettled([
-    assetsStore.loadConfig(activeWorkspaceId),
-    financialYearsStore.load(activeWorkspaceId, currentYear),
-  ])
+async function loadAssets(activeWorkspaceId, force = false) {
+  await model.ensureLoaded(activeWorkspaceId, { force })
 }
 
 async function completeSetup(selected) {

@@ -4,15 +4,15 @@
 import { getFirestore } from 'firebase-admin/firestore'
 import { onDocumentWritten } from 'firebase-functions/firestore'
 import { isDemoWorkspaceId } from '../../shared/workspaces/demo.js'
-import { currentYear, rebuildFinancialYear } from './service.js'
+import { syncOpenMonth } from './service.js'
 
-// Both triggers retry transient failures so the materialized financial year eventually matches
+// Both triggers retry transient failures so the open month of the materialized financial year eventually matches
 // its source model. Keep this option aligned for every financial-year projection trigger.
 const triggerOptions = { region: 'europe-west1', retry: true }
 const modelSections = new Set(['assets', 'liabilities', 'income', 'expenses'])
 
 /**
- * Rebuilds the affected current-year section after a supported model configuration changes.
+ * Applies a changed model configuration to the open month only.
  */
 const onModelConfigWritten = onDocumentWritten(
   { ...triggerOptions, document: 'workspaces/{workspaceId}/modelConfig/{section}' },
@@ -20,15 +20,8 @@ const onModelConfigWritten = onDocumentWritten(
     const { section, workspaceId } = event.params
     if (isDemoWorkspaceId(workspaceId)) return
     if (!modelSections.has(section)) return
-    return rebuildCurrentFinancialYear(workspaceId, [section])
+    return syncOpenMonth(getFirestore(), workspaceId, { sections: [section] })
   },
 )
-
-/**
- * Rebuilds selected sections of the current year after a relevant Firestore event.
- */
-async function rebuildCurrentFinancialYear(workspaceId, sections) {
-  await rebuildFinancialYear(getFirestore(), workspaceId, currentYear(), { sections })
-}
 
 export { onModelConfigWritten }

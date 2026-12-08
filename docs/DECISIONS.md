@@ -38,7 +38,7 @@ no sustituyen este registro.
 
 - **Estado:** aceptada e implementada.
 - **Decisión:** documentos `model*` son fuentes editables, `expenseTracking` conserva observaciones y
-  `financialYears` materializa el año y la historia.
+  `financialYears` conserva solo la historia registrada y el mes abierto; el plan anual se calcula.
 - **Consecuencia:** reconciliar no elimina tracking ni crea una segunda fuente de Cost of Life.
 
 ### D-004 — Preservar periodos financieros cerrados
@@ -104,10 +104,15 @@ no sustituyen este registro.
 ### D-012 — El cierre mensual no depende de integraciones externas
 
 - **Estado:** aceptada e implementada.
-- **Decisión:** el cierre intenta actualizar portfolios, pero un fallo de Google Sheets no impide
-  materializar el mes con el último valor efectivo persistido.
-- **Consecuencia:** la posición conserva fuente, fecha real de observación y estado desactualizado;
-  nunca presenta el valor reutilizado como una observación de la fecha de cierre.
+- **Decisión:** el cierre ordinario marca como cerrado el mes anterior con sus valores persistidos y
+  abre el mes nuevo; después intenta actualizar portfolios sobre el mes nuevo. Un fallo de Google
+  Sheets no impide el rollover.
+- **Consecuencia:** una valoración externa posterior nunca se registra en el mes que se cierra. La
+  posición conserva fuente, fecha real de observación y estado desactualizado; un cierre tardío
+  preserva los últimos valores persistidos y no fabrica meses ausentes.
+- **D-5 (aprobada):** los valores calculables desde parámetros del modelo y una fecha no se
+  persisten periódicamente; se derivan en memoria. Se persisten los valores manuales, congelados,
+  externos e históricos.
 - **Evidencia:** `functions/features/financial-years/close-month.schedule.js`, `service.js` y
   `projection.js`.
 

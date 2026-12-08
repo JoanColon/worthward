@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
+import { composeCurrentYear } from '../../functions/shared/positions/annual-plan.js'
 import {
   currentFinancialMonth,
   currentFinancialYear,
@@ -14,6 +15,7 @@ import {
 } from '@/services/firebase/achievements.service'
 import { getFinancialHistory } from '@/services/firebase/history.service'
 import { useAssetsStore } from '@/stores/assets-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -25,6 +27,7 @@ import {
 
 export const useMilestonesStore = defineStore('milestones', () => {
   const assetsStore = useAssetsStore()
+  const model = useFinancialModel()
   const financialYearsStore = useFinancialYearsStore()
   const liabilitiesStore = useLiabilitiesStore()
   const workspaceStore = useWorkspaceStore()
@@ -45,9 +48,28 @@ export const useMilestonesStore = defineStore('milestones', () => {
   let achievementSyncPending = false
   let confirmationTimer = null
 
+  // The current situation (positions, cost of life) comes only from the Financial Model.
   const financialYear = computed(() =>
+    workspaceId.value && model.workspaceId.value === workspaceId.value ? model.plan.value : null,
+  )
+  const recordedCurrentYear = computed(() =>
     workspaceId.value ? financialYearsStore.get(workspaceId.value, currentYear.value) : null,
   )
+  // Progress composition (D-9): recorded months through the open month plus model estimates.
+  const progressDocuments = computed(() => {
+    if (!financialYear.value) return historyDocuments.value
+    const year = Number(financialYear.value.year)
+    // The live record (kept current by the Tracker and the backend) wins over the history read.
+    const recorded =
+      recordedCurrentYear.value ||
+      historyDocuments.value.find((document) => Number(document?.year || document?.id) === year)
+    return [
+      ...historyDocuments.value.filter(
+        (document) => Number(document?.year || document?.id) !== year,
+      ),
+      composeCurrentYear({ recorded, plan: financialYear.value, month: currentMonth.value }),
+    ]
+  })
   const workspace = computed(
     () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
   )
@@ -70,21 +92,15 @@ export const useMilestonesStore = defineStore('milestones', () => {
   })
   const loading = computed(
     () =>
-      financialYearsStore.loading ||
+      model.isPending.value ||
       assetsStore.loading ||
-      assetsStore.categoryLoading ||
       liabilitiesStore.loading ||
-      liabilitiesStore.categoryLoading ||
       historyLoading.value ||
       achievementsLoading.value,
   )
   const error = computed(
     () =>
-      (workspaceId.value && financialYearsStore.errorFor(workspaceId.value, currentYear.value)) ||
-      assetsStore.error ||
-      liabilitiesStore.error ||
-      historyError.value ||
-      achievementsError.value,
+      (model.hasError.value && model.error.value) || historyError.value || achievementsError.value,
   )
 
   watch([financialYear, liabilities, excludedLiabilityIds, trackingActive], () =>
@@ -101,12 +117,11 @@ export const useMilestonesStore = defineStore('milestones', () => {
     currentYear.value = year
     currentMonth.value = month
 
+    // Recorded months of the current year follow the Tracker live; never blocks the model.
+    void financialYearsStore.load(id, year, force).catch(() => {})
+
     if (!force && loadedKey.value === key) {
-      await Promise.all([
-        financialYearsStore.load(id, year),
-        assetsStore.loadCategory(id, 'real_estate'),
-        liabilitiesStore.loadCategory(id, 'mortgage'),
-      ])
+      await model.ensureLoaded(id).catch(() => {})
       await syncAchievements(progress.value)
       return
     }
@@ -121,11 +136,7 @@ export const useMilestonesStore = defineStore('milestones', () => {
     achievementsLoading.value = true
 
     try {
-      await Promise.all([
-        financialYearsStore.load(id, year, force),
-        assetsStore.loadCategory(id, 'real_estate', force),
-        liabilitiesStore.loadCategory(id, 'mortgage', force),
-      ])
+      await model.ensureLoaded(id, { force }).catch(() => {})
       const [historyResult, achievementsResult] = await Promise.allSettled([
         getFinancialHistory(id),
         getAchievements(id),
@@ -147,6 +158,15 @@ export const useMilestonesStore = defineStore('milestones', () => {
         achievementsLoading.value = false
       }
     }
+  }
+
+  // Re-reads the recorded history after an explicit historical correction. It keeps the current
+  // list visible while loading and feeds Progress, Dashboard history and Milestones alike.
+  async function refreshHistory() {
+    const id = workspaceId.value
+    if (!id) return
+    const documents = await getFinancialHistory(id)
+    if (workspaceId.value === id) historyDocuments.value = documents
   }
 
   async function syncAchievements(currentProgress) {
@@ -259,9 +279,11 @@ export const useMilestonesStore = defineStore('milestones', () => {
     currentYear,
     error,
     financialYear,
+    progressDocuments,
     historyDocuments,
     historyError,
     historyLoading,
+    refreshHistory,
     liabilities,
     realEstateAssets,
     excludedLiabilityIds,

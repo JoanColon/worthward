@@ -1,19 +1,15 @@
 /**
- * Scheduled month-close workflow. It refreshes external portfolios before closing each workspace position and reports individual workspace failures for retry.
+ * Scheduled monthly rollover. It closes the finished months, opens the current one from the model, and then refreshes external portfolios into the new month; individual workspace failures are reported for retry.
  */
 import { getFirestore } from 'firebase-admin/firestore'
 import * as logger from 'firebase-functions/logger'
 import { onSchedule } from 'firebase-functions/scheduler'
 import { isDemoWorkspaceId } from '../../shared/workspaces/demo.js'
-import {
-  closePreviousFinancialPositionMonth,
-  madridToday,
-  previousFinancialPositionMonthIsClosed,
-} from './service.js'
+import { madridToday, rolloverFinancialMonth } from './service.js'
 import { syncWorkspaceInvestmentPortfolios } from '../investment-portfolios/service.js'
 
-// Portfolios must be synchronized immediately before the month is closed so every persisted
-// position uses the latest available external valuation and dividend data.
+// The rollover runs first so a later external valuation is never recorded in the month it closes;
+// portfolios are then synchronized into the freshly opened month. Every step is idempotent.
 const closeMonthlyFinancialPositions = onSchedule(
   {
     schedule: '5 0 1 * *',
@@ -41,7 +37,7 @@ const closeMonthlyFinancialPositions = onSchedule(
         workspacesPending: eligible.length - index - 1,
       })
       try {
-        const result = await closeWorkspaceFinancialPosition(firestore, workspace.id, madridToday())
+        const result = await rolloverWorkspace(firestore, workspace.id, madridToday())
         logger.info('Monthly financial position closed', result)
       } catch (error) {
         failures.push({ workspaceId: workspace.id, error })
@@ -64,25 +60,14 @@ const closeMonthlyFinancialPositions = onSchedule(
   },
 )
 
-async function closeWorkspaceFinancialPosition(
+async function rolloverWorkspace(
   firestore,
   workspaceId,
   today,
-  {
-    syncPortfolios = syncWorkspaceInvestmentPortfolios,
-    closeMonth = closePreviousFinancialPositionMonth,
-    isMonthClosed = previousFinancialPositionMonthIsClosed,
-  } = {},
+  { syncPortfolios = syncWorkspaceInvestmentPortfolios, rollover = rolloverFinancialMonth } = {},
 ) {
   const startedAt = Date.now()
-  if (await isMonthClosed(firestore, workspaceId, today)) {
-    return {
-      workspaceId,
-      status: 'existing',
-      portfolioFailureCount: 0,
-      durationMs: Date.now() - startedAt,
-    }
-  }
+  const rolloverResult = await rollover(firestore, workspaceId, today)
 
   let portfolioFailures = []
   let portfolioSyncStatus = 'completed'
@@ -98,11 +83,12 @@ async function closeWorkspaceFinancialPosition(
     portfolioFailures = [{ assetId: null, error: error?.message || String(error) }]
     portfolioSyncStatus = 'failed'
   }
-  const closeResult = await closeMonth(firestore, workspaceId, today)
   return {
     workspaceId,
-    status: closeResult.status,
-    period: closeResult.period,
+    status: rolloverResult.status,
+    period: rolloverResult.period,
+    closed: rolloverResult.closed,
+    opened: rolloverResult.opened,
     portfolioSyncStatus,
     portfolioFailureCount: portfolioFailures.length,
     portfolioFailures,
@@ -125,4 +111,4 @@ async function mapWithConcurrency(items, maximumConcurrency, operation) {
   await Promise.all(workers)
 }
 
-export { closeMonthlyFinancialPositions, closeWorkspaceFinancialPosition, mapWithConcurrency }
+export { closeMonthlyFinancialPositions, rolloverWorkspace, mapWithConcurrency }

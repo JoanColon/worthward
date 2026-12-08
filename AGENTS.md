@@ -54,7 +54,7 @@ fuente normativa.
   perfil, pero no sustituye esa comprobación.
 - No confíes únicamente en gates del cliente. Revisa Rules, callables y Admin SDK según la frontera
   afectada.
-- Las mutaciones del modelo deben mantener la atomicidad entre documentos fuente y proyección anual.
+- Las mutaciones del modelo se escriben junto con el mes abierto de `financialYears` en una misma transacción; ningún otro mes se reescribe y el futuro nunca se persiste.
 - El workspace `worthward_demo` es legible por usuarios autenticados y no admite persistencia.
 - Separa visibilidad de UI, capacidad comercial y autorización efectiva.
 - Ningún dato escribible por el cliente puede conceder Pro.

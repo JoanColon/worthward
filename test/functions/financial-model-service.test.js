@@ -1,3 +1,4 @@
+import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   financialModelMutationInput,
@@ -5,8 +6,8 @@ import {
 } from '../../functions/features/financial-model/service.js'
 import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
 import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
-import { updateFinancialYearProjection } from '../../functions/features/financial-years/projection.js'
-import { currentYear } from '../../functions/features/financial-years/service.js'
+import { madridToday } from '../../functions/features/financial-years/service.js'
+const currentYear = () => madridToday().slice(0, 4)
 import {
   financialYearMonthValue,
   financialYearValue,
@@ -31,7 +32,7 @@ describe('atomic financial model mutations', () => {
     })
     const first = item('first', 120)
     const other = item('other', 80)
-    const original = updateFinancialYearProjection({}, { year: 2026, config: { expenses: { categories: { housing: { enabled: true } } } }, expenses: [first, other], sections: ['expenses'] })
+    const original = buildFinancialYearFixture({}, { year: 2026, config: { expenses: { categories: { housing: { enabled: true } } } }, expenses: [first, other], sections: ['expenses'] })
     vi.setSystemTime(new Date('2026-07-15T12:00:00Z'))
     const july = createFirestore({ section: 'expenses', collection: 'modelExpenses', category: 'housing', items: [first, other], financialYear: original })
     const archived = await mutateFinancialModel(july.firestore, {
@@ -57,7 +58,7 @@ describe('atomic financial model mutations', () => {
       id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '',
       calculation: { mode: 'annual_salary', annualAmount: monthlyAmount * 12, paymentsPerYear: 12 }, ownership,
     })
-    const original = updateFinancialYearProjection({}, { year: 2026, config: { income: { categories: { employment: { enabled: true } } } }, income: [salary(2000)], sections: ['income'] })
+    const original = buildFinancialYearFixture({}, { year: 2026, config: { income: { categories: { employment: { enabled: true } } } }, income: [salary(2000)], sections: ['income'] })
     vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
     const august = createFirestore({ section: 'income', collection: 'modelIncome', category: 'employment', items: [salary(2000)], financialYear: original })
     await mutateFinancialModel(august.firestore, {
@@ -68,12 +69,115 @@ describe('atomic financial model mutations', () => {
     for (const month of ['01', '07']) expect(year.months[month].income).toEqual(original.months[month].income)
     expect(financialYearMonthValue(year, '08', 'income')).toBe(3000)
   })
+  it('creates the open month, and only it, when the financial year does not exist yet', async () => {
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    const { firestore, writes } = createFirestore({
+      section: 'income',
+      collection: 'modelIncome',
+      category: 'employment',
+      withoutFinancialYear: true,
+    })
+
+    await mutateFinancialModel(firestore, {
+      workspaceId: 'workspace-a',
+      userId: 'member-a',
+      section: 'income',
+      operation: 'create',
+      item: {
+        categoryId: 'employment',
+        subcategoryId: 'salary',
+        itemName: 'Salary',
+        notes: '',
+        calculation: { mode: 'annual_salary', annualAmount: 24000, paymentsPerYear: 12 },
+        ownership,
+      },
+    })
+
+    const year = writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+    expect(Object.keys(year.months)).toEqual(['08'])
+    expect(financialYearMonthValue(year, '08', 'income')).toBe(2000)
+    for (const section of ['assets', 'liabilities', 'expenses']) {
+      expect(year.months['08'][section]).toBeDefined()
+    }
+  })
+
+  it('leaves every other month of an existing year untouched, whether closed, past or persisted ahead', async () => {
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    const original = buildFinancialYearFixture({}, {
+      year: 2026,
+      sections: ['assets', 'liabilities', 'income', 'expenses'],
+    })
+    original.months['07'] = { ...original.months['07'], positionStatus: 'closed' }
+    const { firestore, writes } = createFirestore({
+      section: 'assets',
+      collection: 'modelAssets',
+      category: 'cash',
+      financialYear: original,
+    })
+
+    await mutateFinancialModel(firestore, {
+      workspaceId: 'workspace-a',
+      userId: 'member-a',
+      section: 'assets',
+      operation: 'create',
+      item: {
+        categoryId: 'cash',
+        subcategoryId: 'current_account',
+        itemName: 'Savings',
+        notes: '',
+        currentValue: 300,
+        detail: {},
+        ownership,
+      },
+    })
+
+    const year = writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+    for (const month of Object.keys(original.months).filter((month) => month !== '08')) {
+      expect(year.months[month]).toBe(original.months[month])
+    }
+    expect(financialYearMonthValue(year, '08', 'assets')).toBe(300)
+  })
+
+  it('stores the item but does not rewrite a month the calendar close already froze', async () => {
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+    const original = buildFinancialYearFixture({}, {
+      year: 2026,
+      sections: ['assets', 'liabilities', 'income', 'expenses'],
+    })
+    original.months['08'] = { ...original.months['08'], positionStatus: 'closed' }
+    const { firestore, writes } = createFirestore({
+      section: 'assets',
+      collection: 'modelAssets',
+      category: 'cash',
+      financialYear: original,
+    })
+
+    await mutateFinancialModel(firestore, {
+      workspaceId: 'workspace-a',
+      userId: 'member-a',
+      section: 'assets',
+      operation: 'create',
+      item: {
+        categoryId: 'cash',
+        subcategoryId: 'current_account',
+        itemName: 'Savings',
+        notes: '',
+        currentValue: 300,
+        detail: {},
+        ownership,
+      },
+    })
+
+    expect(writes.some(({ path }) => path.includes('/modelAssets/'))).toBe(true)
+    expect(writes.some(({ path }) => path.includes('/financialYears/'))).toBe(false)
+  })
+
   it('never persists the document ID as a field when updating an item', async () => {
     const salary = (monthlyAmount) => ({
       id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '',
       calculation: { mode: 'annual_salary', annualAmount: monthlyAmount * 12, paymentsPerYear: 12 }, ownership,
     })
-    const original = updateFinancialYearProjection({}, { year: 2026, config: { income: { categories: { employment: { enabled: true } } } }, income: [salary(2000)], sections: ['income'] })
+    const original = buildFinancialYearFixture({}, { year: 2026, config: { income: { categories: { employment: { enabled: true } } } }, income: [salary(2000)], sections: ['income'] })
     const db = createFirestore({ section: 'income', collection: 'modelIncome', category: 'employment', items: [salary(2000)], financialYear: original })
     await mutateFinancialModel(db.firestore, {
       workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'update', itemId: 'salary', item: salary(3000),
@@ -149,7 +253,7 @@ describe('atomic financial model mutations', () => {
         calculation: { mode: 'annual_salary', annualAmount: 1200, paymentsPerYear: 12 },
         ownership,
       },
-      expected: { income: 1200, savings: 1200 },
+      expected: { income: 100, savings: 100 },
     },
     {
       section: 'expenses',
@@ -168,7 +272,7 @@ describe('atomic financial model mutations', () => {
         monthlyAmounts: monthlyAmounts(10),
         ownership,
       },
-      expected: { expenses: 120, savings: -120 },
+      expected: { expenses: 10, savings: -10 },
     },
   ])('writes a $section item and its financial year together', async (testCase) => {
     const { firestore, writes } = createFirestore({
@@ -196,7 +300,11 @@ describe('atomic financial model mutations', () => {
     const financialYearWrite = writes.find(({ path }) => path.endsWith(`/financialYears/${currentYear()}`))
     expect(financialYearWrite.data.totals).toBeUndefined()
     for (const [section, value] of Object.entries(testCase.expected)) {
-      expect(financialYearValue(financialYearWrite.data, section)).toBe(value)
+      // Only the open month is written, so annual flow totals equal that month.
+      const observed = ['assets', 'liabilities', 'netWorth'].includes(section) ?
+        financialYearMonthValue(financialYearWrite.data, '01', section) :
+        financialYearValue(financialYearWrite.data, section)
+      expect(observed).toBe(value)
     }
   })
 
@@ -243,7 +351,7 @@ describe('atomic financial model mutations', () => {
     const financialYearWrite = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     )
-    expect(financialYearValue(financialYearWrite.data, 'liabilities')).toBe(146_230)
+    expect(financialYearMonthValue(financialYearWrite.data, '01', 'liabilities')).toBe(146_230)
   })
 
   it('materializes the effective mortgage balance during the model mutation', async () => {
@@ -504,8 +612,8 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'expenses')).toBe(240)
-    expect(financialYearValue(financialYear, 'savings')).toBe(-240)
+    expect(financialYearValue(financialYear, 'expenses')).toBe(20)
+    expect(financialYearValue(financialYear, 'savings')).toBe(-20)
   })
 
   it('normalizes a missing optional liability link to null', async () => {
@@ -597,7 +705,7 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'expenses')).toBe(360)
+    expect(financialYearValue(financialYear, 'expenses')).toBe(30)
   })
 
   it('allows multiple named items in the same income subcategory', async () => {
@@ -637,7 +745,7 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'income')).toBe(1800)
+    expect(financialYearValue(financialYear, 'income')).toBe(150)
   })
 
   it('preserves a simple income entry while rebuilding the financial year', async () => {
@@ -669,7 +777,7 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'income')).toBe(42000)
+    expect(financialYearValue(financialYear, 'income')).toBe(3500)
   })
 
   it('prevents two dividend income sources from linking to the same portfolio', async () => {
@@ -732,8 +840,8 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'income')).toBe(1000)
-    expect(financialYearValue(financialYear, 'savings')).toBe(600)
+    expect(financialYearValue(financialYear, 'income')).toBe(83.34)
+    expect(financialYearValue(financialYear, 'savings')).toBe(50)
   })
 
   it('preserves a simple expense entry while rebuilding the financial year', async () => {
@@ -770,8 +878,8 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'expenses')).toBe(12000)
-    expect(financialYearValue(financialYear, 'savings')).toBe(-12000)
+    expect(financialYearValue(financialYear, 'expenses')).toBe(1000)
+    expect(financialYearValue(financialYear, 'savings')).toBe(-1000)
   })
 
   it('turns linked dividend income into a manual value when deleting its portfolio asset', async () => {
@@ -1005,7 +1113,7 @@ describe('atomic financial model mutations', () => {
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'expenses')).toBe(15_900)
+    expect(financialYearValue(financialYear, 'expenses')).toBe(1_325)
 
     const previousWriteCount = writes.length
     await mutateFinancialModel(firestore, {
@@ -1163,12 +1271,13 @@ function createFirestore({
   linkedLiabilities = [],
   linkedExpenses = [],
   financialYear: initialFinancialYear = null,
+  withoutFinancialYear = false,
   entitlement = { tier: 'pro', expiresAt: new Date(Date.now() + 86_400_000) },
 }) {
   const writes = []
   let generatedId = 0
   const year = currentYear()
-  const financialYear = initialFinancialYear || updateFinancialYearProjection({}, {
+  const financialYear = initialFinancialYear || buildFinancialYearFixture({}, {
     year,
     sections: ['assets', 'liabilities', 'income', 'expenses'],
   })
@@ -1203,7 +1312,13 @@ function createFirestore({
       return documentSnapshot({ categories: { housing: { enabled: true } } })
     }
     if (target.path === `workspaces/workspace-a/financialYears/${year}`) {
-      return documentSnapshot(financialYear)
+      return documentSnapshot(withoutFinancialYear ? null : financialYear)
+    }
+    if (target.path.startsWith('workspaces/workspace-a/modelConfig/')) {
+      return documentSnapshot({ categories: {} })
+    }
+    if (target.path.startsWith('workspaces/workspace-a/expenseTracking/')) {
+      return documentSnapshot(null)
     }
     if (target.path === `workspaces/workspace-a/${collection}`) return querySnapshot(items)
     if (target.path === 'workspaces/workspace-a/modelAssets') {

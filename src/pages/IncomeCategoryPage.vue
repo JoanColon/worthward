@@ -4,7 +4,7 @@
       <div v-if="pageLoading" class="state">
         <q-spinner color="primary" size="2rem" /><span>{{ t('income.loading') }}</span>
       </div>
-      <section v-else-if="pageError || incomeStore.error" class="state">
+      <section v-else-if="pageError || model.hasError.value || incomeStore.error" class="state">
         <q-icon name="cloud_off" size="2rem" />
         <h1>{{ t('income.errors.loadTitle') }}</h1>
         <p>{{ t('income.errors.load') }}</p>
@@ -159,7 +159,6 @@ import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import { getIncomeCategory } from '@/config/income-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
-  currentFinancialYear,
   financialYearFlowCategoryValue,
   financialYearIncomeModelItemValue,
 } from '../../functions/shared/positions/annual-projection.js'
@@ -171,11 +170,10 @@ import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useIncomeStore } from '@/stores/income-store'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
+import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import { financialYearForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -183,7 +181,7 @@ const route = useRoute()
 const router = useRouter()
 const incomeStore = useIncomeStore()
 const assetsStore = useAssetsStore()
-const financialYearsStore = useFinancialYearsStore()
+const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
 const preparing = ref(false)
@@ -197,10 +195,6 @@ let preparationId = 0
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const amountHeading = computed(() =>
   isMonthly.value ? t('income.overview.monthlyAverage') : t('income.categoryDetail.annualAmount'),
-)
-const currentYear = financialYearForWorkspace(
-  String(route.params.workspaceId),
-  currentFinancialYear(),
 )
 const workspaceId = computed(() => String(route.params.workspaceId))
 const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
@@ -237,7 +231,7 @@ const linkedPortfolios = computed(() => {
       valueSource: asset.valueSource,
     }))
 })
-const financialYear = computed(() => financialYearsStore.get(workspaceId.value, currentYear))
+const financialYear = computed(() => model.plan.value)
 const incomeDefaults = computed(() => {
   if (!categoryConfig.value || !category.value) return null
   const ownership =
@@ -285,9 +279,8 @@ const pageLoading = computed(
   () =>
     preparing.value ||
     incomeStore.loading ||
-    incomeStore.categoryLoading ||
-    financialYearsStore.loading ||
-    (categoryId.value === 'investments' && (assetsStore.loading || assetsStore.categoryLoading)),
+    model.isPending.value ||
+    (categoryId.value === 'investments' && assetsStore.loading),
 )
 watch([workspaceId, categoryId], () => preparePage(), { immediate: true })
 
@@ -307,19 +300,12 @@ async function preparePage(force = false) {
   preparing.value = true
   pageError.value = null
   try {
-    await Promise.all([
-      incomeStore.loadConfig(workspaceId.value, force),
-      financialYearsStore.load(workspaceId.value, currentYear, force),
-      ...(categoryId.value === 'investments'
-        ? [assetsStore.loadCategory(workspaceId.value, 'investment', force)]
-        : []),
-    ])
+    await model.ensureLoaded(workspaceId.value, { force })
     if (current !== preparationId) return
     if (!incomeStore.setupCompleted || !category.value || !categoryConfig.value?.enabled) {
       await router.replace(incomeRoute.value)
       return
     }
-    await incomeStore.loadCategory(workspaceId.value, categoryId.value, force)
   } catch (error) {
     pageError.value = error
   } finally {

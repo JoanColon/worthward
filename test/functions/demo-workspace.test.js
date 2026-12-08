@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getWorkspaceAccess } from '../../functions/features/workspaces/access.js'
 import { mutateFinancialModel } from '../../functions/features/financial-model/service.js'
-import { rebuildFinancialYear } from '../../functions/features/financial-years/service.js'
+import { syncOpenMonth } from '../../functions/features/financial-years/service.js'
 import {
   syncInvestmentPortfolio,
   syncWorkspaceInvestmentPortfolios,
@@ -79,7 +79,7 @@ describe('demo workspace contract', () => {
         operation: 'delete',
       }),
     ).rejects.toMatchObject(blocked)
-    await expect(rebuildFinancialYear(null, DEMO_WORKSPACE_ID, 2026)).rejects.toMatchObject(blocked)
+    await expect(syncOpenMonth(null, DEMO_WORKSPACE_ID)).rejects.toMatchObject(blocked)
     await expect(
       updateInvestmentPortfolio(null, {
         workspaceId: DEMO_WORKSPACE_ID,
