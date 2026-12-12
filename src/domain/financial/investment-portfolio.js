@@ -83,8 +83,10 @@ export function portfolioTableRows(holdings, baseCurrency = '') {
   if (!Array.isArray(holdings)) return []
   return holdings.map((holding, index) => {
     const sharesValue = numericValue(holding.shares)
+    const avgCostLocalValue = numericValue(holding.avgCostLocal)
     const priceLocalValue = numericValue(holding.priceLocal)
     const dayChangeValue = numericValue(holding.dayChangePercent)
+    const returnValue = numericValue(holding.returnPercent)
     const dividendYieldValue = numericValue(holding.dividendYieldPercent)
     const marketValueBaseValue = numericValue(holding.marketValueBase)
     const portfolioWeightValue = numericValue(holding.portfolioWeightPercent)
@@ -98,11 +100,16 @@ export function portfolioTableRows(holdings, baseCurrency = '') {
       currency: textValue(holding.currency),
       shares: formatNumberValue(sharesValue, 0, 4),
       sharesValue,
+      avgCostLocal: formatCurrencyValue(avgCostLocalValue, holding.currency, 2),
+      avgCostLocalValue,
       priceLocal: formatCurrencyValue(priceLocalValue, holding.currency, 2),
       priceLocalValue,
       dayChange: formatPercentageValue(dayChangeValue, 2),
       dayChangeValue,
       dayChangeTone: numberTone(dayChangeValue),
+      returnPercent: formatPercentageValue(returnValue, 2),
+      returnValue,
+      returnTone: numberTone(returnValue),
       dividendYield: formatPercentageValue(dividendYieldValue, 2),
       dividendYieldValue,
       marketValueBase: formatCurrencyValue(marketValueBaseValue, baseCurrency, 0),

@@ -172,7 +172,7 @@ import { useFinancialModel } from '@/composables/useFinancialModel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import ExpenseMonthMetric from '@/components/expenses/ExpenseMonthMetric.vue'
 import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager.vue'
 import {
@@ -180,6 +180,7 @@ import {
   isExpenseTrackingEligible,
 } from '../../functions/shared/expenses/tracker-ux.js'
 import {
+  enabledTrackingSubcategoryIds,
   scopeTrackingEntries,
   trackingCardSummaries,
   trackingSubcategoryLabel,
@@ -211,6 +212,7 @@ import { getWorkspaceMembers } from '@/utils/workspace-members'
 const $q = useQuasar()
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const trackingStore = useExpenseTrackingStore()
 const expensesStore = useExpensesStore()
 const financialYearsStore = useFinancialYearsStore()
@@ -267,14 +269,15 @@ const expenseTrackingCategories = computed(() =>
   }),
 )
 const enabledCategories = computed(() => {
-  const enabled = new Set(trackingStore.enabledSubcategories)
-  return availableTrackingCategories.value.filter(({ id }) => enabled.has(id))
-})
-const availableTrackingCategories = computed(() => {
-  const usedSubcategories = new Set(
-    allExpenseItems.value.filter(isEligibleForNewEntry).map(({ subcategoryId }) => subcategoryId),
+  const enabled = new Set(
+    enabledTrackingSubcategoryIds({
+      enabledSubcategories: trackingStore.enabledSubcategories,
+      modelItems: allExpenseItems.value,
+      config: expensesStore.config,
+      financialMonth: financialYear.value?.months?.[period.value.slice(5, 7)],
+    }),
   )
-  return expenseTrackingCategories.value.filter(({ id }) => usedSubcategories.has(id))
+  return expenseTrackingCategories.value.filter(({ id }) => enabled.has(id))
 })
 const activeExpenseItems = computed(() =>
   editingItem.value
@@ -412,6 +415,17 @@ watch([entryDialog, deleteDialog], ([entryOpen, deleteOpen]) => {
   returnToRecords.value = false
   recordsDialog.value = true
 })
+// Home's "Record expense" deep link: open the existing entry dialog once the month has loaded.
+watch(
+  [pageLoading, () => route.query.record],
+  ([loading, subcategoryId]) => {
+    if (loading || !subcategoryId || tab.value !== 'record') return
+    const card = cardFor(String(subcategoryId))
+    router.replace({ query: { ...route.query, record: undefined } })
+    if (card?.canAdd) openAdd(card.subcategory)
+  },
+  { immediate: true },
+)
 watch(activeWorkspaceId, () => {
   period.value = currentPeriod()
 })

@@ -1,5 +1,7 @@
 <template>
-  <section :class="['strategy-milestone-card', `strategy-milestone-card--${milestone.tone}`]">
+  <section
+    :class="['strategy-milestone-card', 'milestone-tone', `milestone-tone--${milestone.tone}`]"
+  >
     <header class="strategy-milestone-card__header">
       <span class="strategy-milestone-card__icon">
         <q-icon :name="milestone.icon" />
@@ -82,28 +84,10 @@ const emit = defineEmits(['calculation-info'])
 @use '@/css/foundation/breakpoints' as bp;
 
 .strategy-milestone-card {
-  --milestone-accent: var(--color-primary);
-  --milestone-accent-soft: var(--color-blue-soft);
   margin-top: var(--space-4);
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
+  padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.strategy-milestone-card--cash {
-  --milestone-accent: var(--color-success-dark);
-  --milestone-accent-soft: var(--color-green-soft);
-}
-
-.strategy-milestone-card--freedom {
-  --milestone-accent: var(--color-purple);
-  --milestone-accent-soft: var(--color-purple-soft);
-}
-
-.strategy-milestone-card--debt {
-  --milestone-accent: var(--color-warning);
-  --milestone-accent-soft: var(--color-warning-soft);
+  background: var(--milestone-accent-soft);
 }
 
 .strategy-milestone-card__header {
@@ -111,8 +95,6 @@ const emit = defineEmits(['calculation-info'])
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-line);
 }
 
 .strategy-milestone-card__header > div {
@@ -127,7 +109,7 @@ const emit = defineEmits(['calculation-info'])
   width: 2.5rem;
   height: 2.5rem;
   border-radius: var(--radius-sm);
-  background: var(--milestone-accent-soft);
+  background: var(--color-surface);
   color: var(--milestone-accent);
   font-size: 1.2rem;
 }
@@ -147,7 +129,9 @@ const emit = defineEmits(['calculation-info'])
 .strategy-milestone-card__metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding-top: var(--space-5);
+  align-items: start;
+  gap: var(--space-6);
+  padding-top: var(--space-2);
 }
 
 .strategy-milestone-card__metric {
@@ -156,19 +140,6 @@ const emit = defineEmits(['calculation-info'])
   align-items: flex-start;
   gap: var(--space-1);
   min-width: 0;
-  padding: 0 var(--space-6);
-}
-
-.strategy-milestone-card__metric:first-child {
-  padding-left: 0;
-}
-
-.strategy-milestone-card__metric:last-child {
-  padding-right: 0;
-}
-
-.strategy-milestone-card__metric + .strategy-milestone-card__metric {
-  border-left: 1px solid var(--color-line);
 }
 
 .strategy-milestone-card__metric > small,
@@ -191,7 +162,7 @@ const emit = defineEmits(['calculation-info'])
   display: grid;
   align-items: center;
   width: 100%;
-  min-height: var(--space-2);
+  min-height: var(--space-1);
 }
 
 .strategy-milestone-card__progress > span {
@@ -218,18 +189,51 @@ const emit = defineEmits(['calculation-info'])
   display: grid;
   gap: var(--space-1);
   width: 100%;
-  margin-top: var(--space-1);
+}
+
+// Wide card: the three KPI blocks are equal columns with their content centred; the header stays left.
+@media (min-width: #{bp.$content-compact-max + 1}) {
+  .strategy-milestone-card__metric {
+    align-items: center;
+    text-align: center;
+  }
+
+  .strategy-milestone-card__supporting {
+    justify-items: center;
+  }
+
+  .strategy-milestone-card__progress {
+    padding-inline: var(--space-4);
+  }
+
+  .strategy-milestone-card__qualifier {
+    justify-content: center;
+  }
+
+  // The first block carries the progress bar: it stays left-aligned with the bar at full width.
+  .strategy-milestone-card__metric--today {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .strategy-milestone-card__metric--today .strategy-milestone-card__supporting {
+    justify-items: stretch;
+  }
+
+  .strategy-milestone-card__metric--today .strategy-milestone-card__progress {
+    padding-inline: 0;
+  }
 }
 
 @media (max-width: bp.$content-compact-max) {
   .strategy-milestone-card {
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4);
   }
 
   .strategy-milestone-card__metrics {
     grid-template-columns: 1fr;
     gap: 0;
-    padding-top: 0;
+    padding-top: var(--space-2);
   }
 
   .strategy-milestone-card__metric {
@@ -237,17 +241,11 @@ const emit = defineEmits(['calculation-info'])
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-1) var(--space-4);
     min-height: 0;
-    padding: var(--space-4) 0;
-    border-bottom: 1px solid var(--color-line);
-  }
-
-  .strategy-milestone-card__metric + .strategy-milestone-card__metric {
-    border-left: 0;
+    padding: var(--space-2) 0;
   }
 
   .strategy-milestone-card__metric:last-child {
     padding-bottom: 0;
-    border-bottom: 0;
   }
 
   .strategy-milestone-card__metric > strong {
@@ -257,7 +255,6 @@ const emit = defineEmits(['calculation-info'])
   .strategy-milestone-card__supporting {
     grid-column: 1 / -1;
     grid-row: 2;
-    margin-top: var(--space-1);
   }
 }
 </style>

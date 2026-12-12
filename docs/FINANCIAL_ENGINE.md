@@ -305,6 +305,19 @@ What If aplica reducción de gasto discrecional y ahorro mensual adicional a un 
 existente. Devuelve comparaciones de Cost of Life, savings capacity e inversión para horizontes
 soportados. Persiste inputs en `modelConfig/whatIf`; los resultados se recalculan.
 
+**Custom (selección de gastos).** Además de los presets 0/10/25/50 %, Custom permite marcar gastos
+discrecionales (`necessity: lifestyle`) del modelo vigente. `listDiscretionaryExpenses`
+(`functions/shared/plan/discretionary-expenses.js`) lee el `financialYear` con la misma iteración que
+`financialYearExpenseNecessityValue`: cada gasto es un ítem del modelo (total simple, subcategoría sin
+ítems o ítem detallado), sin solapes, con el ámbito de miembro activo y excluyendo Essential,
+Unclassified e importes cero. Su importe mensual es el anual del año dividido entre 12, de modo que la
+selección completa coincide con Discretionary spending. `modelConfig/whatIf` guarda los **ids**
+(`discretionaryExpenseIds`), nunca el importe: el ahorro se deriva de los importes vigentes, los gastos
+eliminados o reclasificados dejan de contar y la selección alimenta la entrada
+`extraMonthlySavings` del motor sin cambiar sus fórmulas. Con una selección guardada manda sobre
+cualquier porcentaje o importe directo anteriores (compatibilidad con documentos antiguos); elegir un
+preset la vacía. Es solo simulación: no escribe en Expenses, Tracker ni el modelo.
+
 Es una capacidad Free. No añadas una comprobación Pro a su cálculo o persistencia.
 
 ## Your Strategy

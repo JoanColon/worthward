@@ -3,10 +3,10 @@
     class="horizon-options"
     variant="compact"
     size="responsive"
-    :model-value="switchValue"
+    :model-value="modelValue"
     :options="switchOptions"
     :aria-label="t('whatIf.strategy.horizonSelector')"
-    @update:model-value="select"
+    @update:model-value="emit('update:modelValue', $event)"
   />
 </template>
 
@@ -20,25 +20,16 @@ const props = defineProps({
   options: { type: Array, default: () => [10, 20, 30] },
 })
 
-const emit = defineEmits(['update:modelValue', 'custom'])
+const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
-const customValue = '__custom__'
-const switchValue = computed(() =>
-  props.options.includes(props.modelValue) ? props.modelValue : customValue,
-)
-const switchOptions = computed(() => [
-  ...props.options.map((years) => ({
+// A scenario saved with another horizon stays valid: no segment is highlighted and its data is untouched.
+const switchOptions = computed(() =>
+  props.options.map((years) => ({
     value: years,
     label: t('whatIf.strategy.yearsValue', { years }),
     compactLabel: `${years}y`,
   })),
-  { value: customValue, label: t('whatIf.reduction.custom') },
-])
-
-function select(value) {
-  if (value === customValue) emit('custom')
-  else emit('update:modelValue', value)
-}
+)
 </script>
 
 <style scoped>

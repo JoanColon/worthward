@@ -120,8 +120,10 @@ describe('Google Sheets investment portfolio schema', () => {
         industry: 'Diversified Utilities',
         currency: 'EUR',
         shares: 1000,
+        avgCostLocal: null,
         priceLocal: 21.9,
         dayChangePercent: 0.74,
+        returnPercent: null,
         dividendYieldPercent: 2.51,
         marketValueBase: 21900,
         portfolioWeightPercent: 81.52,
@@ -129,6 +131,28 @@ describe('Google Sheets investment portfolio schema', () => {
         incomeWeightPercent: 82.89,
       },
     ])
+  })
+
+  it('reads the optional average cost and return columns by header', () => {
+    const [holding] = normalizeHoldings([
+      [
+        'Ticker',
+        'Country',
+        'Currency',
+        'Shares',
+        'Avg FIFO cost / share (local)',
+        'Price Local',
+        'Day Change %',
+        'Return %',
+        'Dividend Yield Local',
+        'Market Value Base',
+        'Portfolio %',
+        'Annual Dividend Base',
+        'Income %',
+      ],
+      ['IBE.MC', 'ES', 'EUR', '10', '18,5', '21,9', '0,74%', '18,38%', '2,5%', '219', '1%', '5', '1%'],
+    ])
+    expect(holding).toMatchObject({ avgCostLocal: 18.5, priceLocal: 21.9, returnPercent: 18.38 })
   })
 
   it('normalizes dividend rows whose headers start on row 3', () => {

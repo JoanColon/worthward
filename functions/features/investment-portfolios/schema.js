@@ -5,7 +5,7 @@ import { roundMoneyOrZero } from '../../shared/core/money.js'
 
 // Canonical contract for parsing and validating the linked Google Sheets portfolio.
 const PORTFOLIO_SCHEMA = {
-  version: 3,
+  version: 4,
   sheets: {
     portfolio: 'Portfolio',
     summary: 'Summary',
@@ -28,12 +28,19 @@ const PORTFOLIO_SCHEMA = {
     { name: 'industry', aliases: ['industry'], type: 'text', required: false },
     { name: 'currency', aliases: ['currency'], type: 'text' },
     { name: 'shares', aliases: ['shares'], type: 'number' },
+    {
+      name: 'avgCostLocal',
+      aliases: ['avg fifo cost share local'],
+      type: 'number',
+      required: false,
+    },
     { name: 'priceLocal', aliases: ['price local'], type: 'number' },
     {
       name: 'dayChangePercent',
       aliases: ['day change', 'day change percent'],
       type: 'number',
     },
+    { name: 'returnPercent', aliases: ['return'], type: 'number', required: false },
     {
       name: 'dividendYieldPercent',
       aliases: ['dividend yield local', 'dividend yield'],

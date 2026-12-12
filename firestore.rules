@@ -118,7 +118,7 @@ service cloud.firestore {
             configId == 'whatIf'
             && data.keys().hasOnly([
               'schemaVersion', 'discretionaryReductionPercent', 'extraMonthlySavings',
-              'updatedAt', 'updatedBy'
+              'discretionaryExpenseIds', 'updatedAt', 'updatedBy'
             ])
             && data.schemaVersion == 2
             && data.discretionaryReductionPercent is number
@@ -126,6 +126,10 @@ service cloud.firestore {
             && data.discretionaryReductionPercent <= 100
             && data.extraMonthlySavings is number
             && data.extraMonthlySavings >= 0
+            && (
+              !('discretionaryExpenseIds' in data)
+              || (data.discretionaryExpenseIds is list && data.discretionaryExpenseIds.size() <= 200)
+            )
           )
           || (
             configId == 'whatIfStrategies'

@@ -3,6 +3,7 @@ import {
   groupTrackingCards,
   scopeTrackingEntries,
   trackingCardSummaries,
+  trackerMonthOverview,
   trackingProgress,
   trackingSubcategoryLabel,
 } from '../../../src/domain/financial/expense-tracker-cards.js'
@@ -214,5 +215,42 @@ describe('groupTrackingCards', () => {
       'food_unclassified',
     ])
     expect(groups.map(({ simple }) => simple)).toEqual([false, false, true])
+  })
+})
+
+describe('trackerMonthOverview', () => {
+  const config = {
+    categories: { transportation: { enabled: true }, healthcare: { enabled: true } },
+  }
+  const base = { financialMonth: month, modelItems: items, config }
+  const entry = (itemId, amount) => ({ id: `e-${itemId}`, itemId, amount, ownership: solo })
+
+  it('is unconfigured without active tracking and never counts the full Cost of Life', () => {
+    const overview = trackerMonthOverview({ ...base, enabledSubcategories: [] })
+    expect(overview).toMatchObject({ state: 'unconfigured', planned: 0, recorded: 0 })
+  })
+
+  it('treats no records as empty, not as a confirmed zero', () => {
+    const overview = trackerMonthOverview({ ...base, enabledSubcategories: ['fuel_charging'] })
+    expect(overview).toMatchObject({ state: 'empty', planned: 250, count: 0 })
+  })
+
+  it('compares only active subcategories and flags overspending', () => {
+    const overview = trackerMonthOverview({
+      ...base,
+      enabledSubcategories: ['fuel_charging'],
+      entries: [entry('fuel', 300), entry('meds', 40)],
+    })
+    expect(overview).toMatchObject({ state: 'active', recorded: 300, planned: 250, count: 1 })
+    expect(overview.progress).toMatchObject({ over: true, fill: 100, percent: 120 })
+  })
+
+  it('handles a zero budget without a percentage', () => {
+    const overview = trackerMonthOverview({
+      ...base,
+      enabledSubcategories: ['medication'],
+      entries: [entry('meds', 10)],
+    })
+    expect(overview.progress).toMatchObject({ hasBudget: false, percent: null })
   })
 })

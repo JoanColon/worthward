@@ -109,6 +109,11 @@ propias. Las tarjetas incluyen las subcategorías activas y las que tienen regis
 historial se abre en `ExpenseTrackingRecordsDialog`, que muestra las entradas que recibe (otro punto
 de entrada podría filtrarlas por subcategoría o ítem) y se oculta mientras se edita o elimina un
 registro en lugar de apilar diálogos.
+Home resume el mes actual en `ExpenseTrackerSummaryCard` con `trackerMonthOverview`
+(`expense-tracker-cards.js`): solo subcategorías con tracking activo, vía `expenseTrackerSummary`; sin
+registros no se muestra un cero confirmado. `enabledTrackingSubcategoryIds` es la única definición de
+«activo y elegible» para Tracker y Home. «Record expense» navega a Tracker con `?record=<subcategoría>`,
+que abre el diálogo de registro existente; en demo no se ofrece.
 `ExpenseSummaryPanel` edita un borrador local (propiedad de `ExpenseTrackerPage`, solo con las
 decisiones distintas de las persistidas) y lo guarda con una única llamada a `setReconciliation`
 (varias decisiones y valores esperados, comparados dentro de la transacción de fuente y proyección).

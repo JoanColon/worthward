@@ -17,20 +17,14 @@
       unelevated
       color="primary"
       icon="add"
-      class="scenario-secondary-action scenario-add-action"
+      class="scenario-add-action"
       :aria-label="t('whatIf.strategy.newScenario')"
       :disable="scenarioCount >= 10"
       @click="emit('add')"
     >
       <q-tooltip>{{ t('whatIf.strategy.newScenario') }}</q-tooltip>
     </q-btn>
-    <q-btn
-      flat
-      round
-      icon="more_horiz"
-      class="scenario-secondary-action"
-      :aria-label="t('whatIf.strategy.scenarioActions')"
-    >
+    <q-btn flat round icon="more_horiz" :aria-label="t('whatIf.strategy.scenarioActions')">
       <q-menu auto-close>
         <q-list dense style="min-width: 11rem">
           <q-item clickable @click="emit('reset')">
@@ -79,24 +73,13 @@ const { t } = useI18n()
 
 @media (max-width: 760px) {
   .scenario-actions {
-    gap: 0.35rem;
+    width: 100%;
   }
 
   .scenario-select {
-    width: 8.75rem;
-  }
-
-  .scenario-secondary-action {
-    display: none;
-  }
-
-  .scenario-add-action {
-    display: inline-flex;
-    width: 2rem;
-    min-width: 2rem;
-    min-height: 2rem;
-    padding: 0;
-    border-radius: 50%;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
 }
 </style>

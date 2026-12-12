@@ -1,5 +1,9 @@
 import { moneyForOwnershipScope } from '../../../functions/shared/core/ownership.js'
-import { expenseTrackerSummary } from '../../../functions/shared/expenses/tracker-ux.js'
+import {
+  expenseTrackerSummary,
+  isExpenseTrackingEligible,
+} from '../../../functions/shared/expenses/tracker-ux.js'
+import { expenseReviewItems } from '../../../functions/shared/expenses/review.js'
 import { unclassifiedSubcategoryId } from '../../../functions/shared/expenses/categories.js'
 
 /**
@@ -108,4 +112,79 @@ export function groupTrackingCards(cards = []) {
         Number(b.subcategory.id === unclassifiedSubcategoryId(group.categoryId)),
     ),
   }))
+}
+
+/**
+ * Subcategories that accept records in a month: activated by the user, backed by an eligible model
+ * item and present in that month's FinancialYears snapshot. Single definition shared by the Tracker
+ * page and Home.
+ */
+export function enabledTrackingSubcategoryIds({
+  enabledSubcategories = [],
+  modelItems = [],
+  config,
+  financialMonth,
+}) {
+  const snapshotIds = new Set(expenseReviewItems(financialMonth).map(({ id }) => id))
+  const available = new Set(
+    modelItems
+      .filter((item) => isExpenseTrackingEligible(item, config) && snapshotIds.has(item.id))
+      .map(({ subcategoryId }) => subcategoryId),
+  )
+  return enabledSubcategories.filter((id) => available.has(id))
+}
+
+/**
+ * Compact Home view of the Tracker month: recorded versus planned for the subcategories with active
+ * tracking only. `state` separates "nothing configured" and "nothing recorded yet" from a real zero:
+ * without records the recorded amount is unknown to the user, not a confirmed zero.
+ */
+export function trackerMonthOverview({
+  enabledSubcategories,
+  financialMonth,
+  modelItems,
+  config,
+  entries = [],
+  memberId = 'all',
+}) {
+  const enabledIds = enabledTrackingSubcategoryIds({
+    enabledSubcategories,
+    modelItems,
+    config,
+    financialMonth,
+  })
+  if (!enabledIds.length) {
+    return {
+      state: 'unconfigured',
+      enabledIds,
+      recorded: 0,
+      planned: 0,
+      count: 0,
+      progress: trackingProgress(),
+    }
+  }
+  const enabled = new Set(enabledIds)
+  const snapshotItems = expenseReviewItems(financialMonth)
+  const subcategoryOf = (itemId) =>
+    (snapshotItems.find(({ id }) => id === itemId) || modelItems.find(({ id }) => id === itemId))
+      ?.subcategoryId
+  const scoped = scopeTrackingEntries(entries, memberId).filter(({ itemId }) =>
+    enabled.has(subcategoryOf(itemId)),
+  )
+  const summary = expenseTrackerSummary({
+    financialMonth,
+    modelItems,
+    config,
+    enabledSubcategories: enabledIds,
+    entries: scoped,
+    memberId,
+  })
+  return {
+    state: scoped.length ? 'active' : 'empty',
+    enabledIds,
+    recorded: summary.recorded,
+    planned: summary.estimated,
+    count: scoped.length,
+    progress: trackingProgress({ recorded: summary.recorded, planned: summary.estimated }),
+  }
 }

@@ -227,6 +227,14 @@
                   </q-td>
                 </template>
 
+                <template #body-cell-returnPercent="props">
+                  <q-td :props="props">
+                    <span class="daily-change" :class="`daily-change--${props.row.returnTone}`">
+                      {{ props.value || '—' }}
+                    </span>
+                  </q-td>
+                </template>
+
                 <template #body-cell-marketValueBase="props">
                   <q-td :props="props">
                     <span class="combined-value">
@@ -624,6 +632,13 @@ const tableColumns = computed(() => {
     tableColumn('country', t('assets.portfolio.columns.country'), 'center', '9%'),
     tableColumn('shares', t('assets.portfolio.columns.shares'), 'center', '10%', 'sharesValue'),
     tableColumn(
+      'avgCostLocal',
+      t('assets.portfolio.columns.avgCostLocal'),
+      'center',
+      '12%',
+      'avgCostLocalValue',
+    ),
+    tableColumn(
       'priceLocal',
       t('assets.portfolio.columns.priceLocal'),
       'center',
@@ -636,6 +651,13 @@ const tableColumns = computed(() => {
       'center',
       '12%',
       'dayChangeValue',
+    ),
+    tableColumn(
+      'returnPercent',
+      t('assets.portfolio.columns.returnPercent'),
+      'center',
+      '10%',
+      'returnValue',
     ),
     tableColumn(
       'dividendYield',

@@ -20,13 +20,17 @@
         <i :class="tone" :style="{ width: `${percent}%` }" />
       </span>
     </div>
-    <button type="button" class="allocation-values" :aria-label="`Edit ${title} allocation`">
+    <button
+      type="button"
+      class="allocation-values"
+      :aria-label="t('whatIf.strategy.editAllocationFor', { title })"
+    >
       <strong class="app-row-value">{{ percent }}%</strong>
       <small class="app-caption">{{ formatCurrency(amount) }} / month</small>
       <q-popup-edit
         :model-value="percent"
         buttons
-        :title="`Edit ${title} allocation`"
+        :title="t('whatIf.strategy.editAllocationFor', { title })"
         :label-set="t('common.save')"
         :label-cancel="t('common.cancel')"
         anchor="bottom right"
@@ -90,11 +94,13 @@ function save(value) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.7rem;
-  padding: 0.65rem 0.7rem;
-  border: 1px solid var(--color-line);
-  border-radius: 0.8rem;
-  background: white;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.allocation-card:last-child {
+  border-bottom: 0;
 }
 
 .allocation-card.has-actions {
@@ -133,7 +139,7 @@ function save(value) {
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: var(--allocation-soft);
   color: var(--allocation-color);
   font-size: 1.3rem;
@@ -197,7 +203,7 @@ function save(value) {
   margin-top: 0.35rem;
   overflow: hidden;
   border-radius: 999px;
-  background: #e9eef3;
+  background: var(--color-chart-track);
 }
 
 .allocation-track i {
@@ -216,8 +222,9 @@ function save(value) {
   grid-column: 1 / -1;
   min-width: 0;
   margin-top: var(--space-1);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-line);
+  padding-left: var(--space-4);
+  // Nested rows keep a quiet left rule instead of a card.
+  border-left: 1px solid var(--color-line);
 }
 
 @media (max-width: 520px) {

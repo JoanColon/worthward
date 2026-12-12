@@ -11,6 +11,7 @@ const defaults = {
     schemaVersion: 2,
     discretionaryReductionPercent: 0,
     extraMonthlySavings: 0,
+    discretionaryExpenseIds: [],
   },
   whatIfStrategies: {
     schemaVersion: 2,

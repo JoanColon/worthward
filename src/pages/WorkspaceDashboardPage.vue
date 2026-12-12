@@ -31,6 +31,17 @@
           :progress-route="{ name: 'progress', params: { workspaceId } }"
           :setup-route="{ name: 'setup', params: { workspaceId } }"
         />
+        <ExpenseTrackerSummaryCard
+          v-if="setupComplete"
+          class="tracker-summary-card"
+          :overview="trackerOverview"
+          :period="trackerPeriod"
+          :error="Boolean(trackingStore.error)"
+          :read-only="isDemoWorkspaceId(workspaceId)"
+          :record-options="trackerRecordOptions"
+          :tracker-route="trackerRoute"
+          @record="recordExpense"
+        />
       </section>
 
       <QuickLinksSection
@@ -49,15 +60,22 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import CostOfLifeCard from '@/components/dashboard/CostOfLifeCard.vue'
 import FinancialSetupCard from '@/components/dashboard/FinancialSetupCard.vue'
+import ExpenseTrackerSummaryCard from '@/components/dashboard/ExpenseTrackerSummaryCard.vue'
 import FinancialPositionCard from '@/components/dashboard/FinancialPositionCard.vue'
 import PlanSummaryCard from '@/components/dashboard/PlanSummaryCard.vue'
 import QuickLinksSection from '@/components/dashboard/QuickLinksSection.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import { assetCategories } from '@/config/asset-categories'
 import { expenseCategories } from '@/config/expense-categories'
+import { FINANCIAL_MODEL_MODULES } from '@/config/financial-model'
 import { incomeCategories } from '@/config/income-categories'
 import { getLiabilityCategory } from '@/config/liability-categories'
-import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import {
+  DEMO_REFERENCE_DATE,
+  financialMonthForWorkspace,
+  financialYearForWorkspace,
+  isDemoWorkspaceId,
+} from '@/domain/access/demo-workspace'
 import { liabilityCategories } from '@/config/liability-categories'
 import {
   extractPositionLiabilities,
@@ -71,6 +89,8 @@ import {
   withCurrentPosition,
 } from '@/domain/financial/history'
 import {
+  currentFinancialMonth,
+  currentFinancialYear,
   financialYearAvailableIncomeValue,
   financialYearExpenseNecessityValue,
   financialYearFlowValue,
@@ -88,6 +108,10 @@ import {
   buildStrategyStartingPosition,
 } from '../../functions/shared/plan/strategy-simulation.js'
 import {
+  listDiscretionaryExpenses,
+  resolveWhatIfSavingsInputs,
+} from '../../functions/shared/plan/discretionary-expenses.js'
+import {
   calculateSavingsCapacityScenario,
   defaultStrategyScenario,
   normalizeStrategyForOptions,
@@ -96,6 +120,8 @@ import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useExpensesStore } from '@/stores/expenses-store'
+import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
+import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useIncomeStore } from '@/stores/income-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
@@ -106,6 +132,11 @@ import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
+import {
+  trackerMonthOverview,
+  trackingSubcategoryLabel,
+} from '@/domain/financial/expense-tracker-cards'
+import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { financialModuleSetupStatus } from '@/domain/financial/model-categories'
 
 const { t, locale } = useI18n()
@@ -116,6 +147,8 @@ const expensesStore = useExpensesStore()
 const incomeStore = useIncomeStore()
 const liabilitiesStore = useLiabilitiesStore()
 const milestonesStore = useMilestonesStore()
+const trackingStore = useExpenseTrackingStore()
+const financialYearsStore = useFinancialYearsStore()
 const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
@@ -301,6 +334,10 @@ const planData = computed(() => {
 
   if (!hasSavedStrategy && !hasWhatIfInputs) return { state: 'empty' }
 
+  const { reductionPercent, extraMonthlySavings } = resolveWhatIfSavingsInputs(
+    whatIfStore.config,
+    listDiscretionaryExpenses(financialYear.value, selectedMemberId.value),
+  )
   const simulation = calculateSavingsCapacityScenario({
     availableIncome: dashboardData.value.income,
     costOfLife: dashboardData.value.annualCost,
@@ -309,11 +346,8 @@ const planData = computed(() => {
       'lifestyle',
       selectedMemberId.value,
     ),
-    reductionPercent:
-      whatIfStore.config.extraMonthlySavings > 0
-        ? 0
-        : whatIfStore.config.discretionaryReductionPercent,
-    extraMonthlySavings: whatIfStore.config.extraMonthlySavings,
+    reductionPercent,
+    extraMonthlySavings,
   })
 
   if (!hasSavedStrategy) {
@@ -397,6 +431,45 @@ const planData = computed(() => {
     ],
   }
 })
+
+const trackerPeriod = computed(() => `${currentYear.value}-${currentMonth.value}`)
+const trackerMonth = computed(() => financialYear.value?.months?.[currentMonth.value])
+const trackerExpenseItems = computed(() =>
+  Object.keys(expensesStore.config?.categories || {}).flatMap((categoryId) =>
+    expensesStore.itemsForCategory(categoryId),
+  ),
+)
+// The Tracker store is shared with the Tracker page: wait until it holds this workspace's month.
+const trackerReady = computed(
+  () => !trackingStore.loading && !setupLoading.value && Boolean(trackerMonth.value),
+)
+const trackerOverview = computed(() =>
+  trackerReady.value
+    ? trackerMonthOverview({
+        enabledSubcategories: trackingStore.enabledSubcategories,
+        financialMonth: trackerMonth.value,
+        modelItems: trackerExpenseItems.value,
+        config: expensesStore.config,
+        entries: trackingStore.month?.entries,
+        memberId: selectedMemberId.value,
+      })
+    : null,
+)
+const trackerRecordOptions = computed(() => {
+  if (!trackerOverview.value) return []
+  const enabled = new Set(trackerOverview.value.enabledIds)
+  return expenseTrackingCategories
+    .filter(({ id }) => enabled.has(id))
+    .map((subcategory) => ({
+      id: subcategory.id,
+      icon: subcategory.icon,
+      label: t(trackingSubcategoryLabel(subcategory, trackerExpenseItems.value).nameKey),
+    }))
+})
+const trackerRoute = computed(() => ({
+  name: 'expense-tracker',
+  params: { workspaceId: workspaceId.value },
+}))
 
 const setupItems = computed(() => [
   setupItem(
@@ -497,42 +570,56 @@ function displayNameForMember(memberId) {
   return memberId ? workspace.value?.members?.[memberId]?.displayName || '' : ''
 }
 
+// The Tracker owns the entry dialog: it opens it for this subcategory once its month has loaded.
+function recordExpense(subcategoryId) {
+  router.push({ ...trackerRoute.value, query: { record: subcategoryId } })
+}
+
 function openSection(section) {
   router.push({ name: section, params: { workspaceId: route.params.workspaceId } })
 }
 
+// Quick-link tree mirrors the app navigation: Financial model > module, then top-level destinations.
+// Tree groups are `{ label, icon }`; icons come from the same config that drives the sidebar.
+function moduleGroup(key) {
+  const module = FINANCIAL_MODEL_MODULES.find((item) => item.key === key)
+  return { label: t(module.labelKey), icon: module.icon }
+}
+
+function financialModelGroup() {
+  return { label: t('navigation.financialModel'), icon: 'account_balance' }
+}
+
 function generalQuickLinks() {
-  const assetsGroup = t('dashboard.quickLinks.groups.assets')
-  const liabilitiesGroup = t('dashboard.quickLinks.groups.liabilities')
-  const incomeGroup = t('dashboard.quickLinks.groups.income')
-  const expensesGroup = t('dashboard.quickLinks.groups.expenses')
-  const planGroup = t('dashboard.quickLinks.groups.plan')
-  const progressGroup = t('dashboard.quickLinks.groups.progress')
-  const settingsGroup = t('dashboard.quickLinks.groups.settings')
+  const progressGroup = { label: t('navigation.progress'), icon: 'bar_chart' }
+  const planGroup = { label: t('navigation.plan'), icon: 'route' }
+  const modelLink = (key) =>
+    quickLink(key, moduleGroup(key).icon, 'dashboard.quickLinks.destinations.' + key, [
+      financialModelGroup(),
+      moduleGroup(key),
+    ])
   return [
-    quickLink('assets', 'inventory_2', 'dashboard.quickLinks.destinations.assets', [assetsGroup]),
-    quickLink('liabilities', 'account_balance', 'dashboard.quickLinks.destinations.liabilities', [
-      liabilitiesGroup,
+    modelLink('assets'),
+    modelLink('liabilities'),
+    modelLink('income'),
+    modelLink('expenses'),
+    quickLink('expense-tracker', 'receipt_long', 'navigation.expenseTracker', []),
+    quickLink('progress', 'trending_up', 'dashboard.quickLinks.destinations.evolution', [
+      progressGroup,
     ]),
-    quickLink('income', 'payments', 'dashboard.quickLinks.destinations.income', [incomeGroup]),
-    quickLink('expenses', 'receipt_long', 'dashboard.quickLinks.destinations.expenses', [
-      expensesGroup,
-    ]),
-    quickLink('expense-tracker', 'add_card', 'dashboard.quickLinks.destinations.expenseTracker', [
-      expensesGroup,
+    quickLink('progress', 'history', 'dashboard.quickLinks.destinations.history', [progressGroup], {
+      id: 'route:progress-history',
+      query: { tab: 'history' },
+    }),
+    quickLink('achievements', 'emoji_events', 'dashboard.quickLinks.destinations.achievements', [
+      progressGroup,
     ]),
     quickLink('plan', 'track_changes', 'dashboard.quickLinks.destinations.plan', [planGroup]),
     quickLink('what-if', 'tune', 'dashboard.quickLinks.destinations.whatIf', [planGroup]),
     quickLink('what-if-strategy', 'route', 'dashboard.quickLinks.destinations.strategy', [
       planGroup,
     ]),
-    quickLink('progress', 'monitoring', 'dashboard.quickLinks.destinations.progress', [
-      progressGroup,
-    ]),
-    quickLink('achievements', 'emoji_events', 'dashboard.quickLinks.destinations.achievements', [
-      progressGroup,
-    ]),
-    quickLink('setup', 'settings', 'dashboard.quickLinks.destinations.setup', [settingsGroup]),
+    quickLink('setup', 'tune', 'navigation.setup', []),
   ]
 }
 
@@ -542,42 +629,43 @@ function categoryQuickLinks() {
       assetCategories,
       assetsStore.enabledCategories,
       'asset-category',
-      'dashboard.quickLinks.groups.assets',
+      'assets',
     ),
     ...enabledCategoryLinks(
       liabilityCategories,
       liabilitiesStore.enabledCategories,
       'liability-category',
-      'dashboard.quickLinks.groups.liabilities',
+      'liabilities',
     ),
     ...enabledCategoryLinks(
       incomeCategories,
       incomeStore.enabledCategories,
       'income-category',
-      'dashboard.quickLinks.groups.income',
+      'income',
     ),
     ...enabledCategoryLinks(
       expenseCategories,
       expensesStore.enabledCategories,
       'expense-category',
-      'dashboard.quickLinks.groups.expenses',
+      'expenses',
     ),
   ]
 }
 
-function enabledCategoryLinks(categories, enabledIds, routeName, groupKey) {
+function enabledCategoryLinks(categories, enabledIds, routeName, moduleKey) {
   const enabled = new Set(enabledIds)
   return categories
     .filter(({ id }) => enabled.has(id))
     .map((category) => {
       const nestedGroup = categoryNestedGroup(routeName, category.id)
+      const basePath = [financialModelGroup(), moduleGroup(moduleKey)]
       return {
         id: `${routeName}:${category.id}`,
         label: nestedGroup
-          ? t('dashboard.quickLinks.categoryOverview', { name: nestedGroup })
+          ? t('dashboard.quickLinks.categoryOverview', { name: nestedGroup.label })
           : t(category.nameKey),
         icon: category.icon,
-        path: nestedGroup ? [t(groupKey), nestedGroup] : [t(groupKey)],
+        path: nestedGroup ? [...basePath, nestedGroup] : basePath,
         to: {
           name: routeName,
           params: { workspaceId: workspaceId.value, category: category.id },
@@ -595,9 +683,10 @@ function investmentPortfolioQuickLinks() {
       treeLabel: t('dashboard.quickLinks.destinations.portfolio'),
       icon: 'show_chart',
       path: [
-        t('dashboard.quickLinks.groups.assets'),
-        t('dashboard.quickLinks.groups.investments'),
-        name,
+        financialModelGroup(),
+        moduleGroup('assets'),
+        categoryNestedGroup('asset-category', 'investment'),
+        { label: name, icon: 'account_balance_wallet' },
       ],
       to: {
         name: 'investment-portfolio',
@@ -620,9 +709,10 @@ function mortgageQuickLinks() {
       treeLabel: t('dashboard.quickLinks.destinations.mortgageDetails'),
       icon: 'house_siding',
       path: [
-        t('dashboard.quickLinks.groups.liabilities'),
-        t('dashboard.quickLinks.groups.mortgages'),
-        name,
+        financialModelGroup(),
+        moduleGroup('liabilities'),
+        categoryNestedGroup('liability-category', 'mortgage'),
+        { label: name, icon: 'house' },
       ],
       to: {
         name: 'mortgage-detail',
@@ -634,21 +724,25 @@ function mortgageQuickLinks() {
 
 function categoryNestedGroup(routeName, categoryId) {
   if (routeName === 'asset-category' && categoryId === 'investment') {
-    return t('dashboard.quickLinks.groups.investments')
+    return { label: t('dashboard.quickLinks.groups.investments'), icon: 'trending_up' }
   }
   if (routeName === 'liability-category' && categoryId === 'mortgage') {
-    return t('dashboard.quickLinks.groups.mortgages')
+    return { label: t('dashboard.quickLinks.groups.mortgages'), icon: 'house' }
   }
   return null
 }
 
-function quickLink(routeName, icon, labelKey, path) {
+function quickLink(routeName, icon, labelKey, path, { id, query } = {}) {
   return {
-    id: `route:${routeName}`,
+    id: id || `route:${routeName}`,
     label: t(labelKey),
     icon,
     path,
-    to: { name: routeName, params: { workspaceId: workspaceId.value } },
+    to: {
+      name: routeName,
+      params: { workspaceId: workspaceId.value },
+      ...(query ? { query } : {}),
+    },
   }
 }
 
@@ -694,8 +788,18 @@ async function loadDashboard(id, hasPro, forcePlanReload = false) {
   await Promise.allSettled([
     model.ensureLoaded(id),
     whatIfStore.load(id, forcePlanReload, { includeStrategy: hasPro }),
+    loadTracker(id),
   ])
   if (id === workspaceId.value) setupLoading.value = false
+}
+
+async function loadTracker(id) {
+  const year = financialYearForWorkspace(id, currentFinancialYear())
+  const month = financialMonthForWorkspace(id, currentFinancialMonth())
+  await Promise.all([
+    trackingStore.load(id, `${year}-${month}`, true),
+    financialYearsStore.load(id, year),
+  ])
 }
 
 function strategyCashOutcome(strategy, horizonYears) {

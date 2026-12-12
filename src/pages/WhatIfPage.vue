@@ -28,102 +28,64 @@
 
         <AppCard class="simulator-card">
           <div class="simulator-controls">
-            <div class="spending-summary">
-              <div class="spending-label">
-                <span class="desktop-label">{{ t('whatIf.discretionary.reduceTitle') }}</span>
-                <span class="mobile-label">{{ t('whatIf.discretionary.title') }}</span>
-                <q-btn
-                  flat
-                  round
-                  dense
-                  size="sm"
-                  icon="info_outline"
-                  :aria-label="t('whatIf.discretionary.infoAction')"
-                  @click="discretionaryInfoOpen = true"
-                />
+            <div class="simulator-spending">
+              <div class="spending-summary">
+                <div class="spending-label">
+                  <h2 class="app-card-title">{{ t('whatIf.discretionary.title') }}</h2>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="sm"
+                    icon="info_outline"
+                    :aria-label="t('whatIf.discretionary.infoAction')"
+                    @click="discretionaryInfoOpen = true"
+                  />
+                </div>
+                <strong class="app-kpi-value-secondary">
+                  {{ formatCurrency(simulation.monthlyDiscretionary)
+                  }}<small class="app-kpi-supporting">{{ t('whatIf.perMonth').trim() }}</small>
+                </strong>
+                <small class="app-card-subtitle">{{ t('whatIf.discretionary.description') }}</small>
               </div>
-              <strong
-                >{{ formatCurrency(simulation.monthlyDiscretionary)
-                }}{{ t('whatIf.perMonth') }}</strong
-              >
-              <small>{{ t('whatIf.discretionary.description') }}</small>
-            </div>
-            <div class="reduction-options" role="group" :aria-label="t('whatIf.reduction.title')">
-              <button
-                v-for="percentage in reductionOptions"
-                :key="percentage"
-                type="button"
-                :class="{
-                  selected:
-                    config.extraMonthlySavings === 0 &&
-                    config.discretionaryReductionPercent === percentage,
-                }"
-                :aria-pressed="
-                  config.extraMonthlySavings === 0 &&
-                  config.discretionaryReductionPercent === percentage
-                "
-                @click="saveReduction(percentage)"
-              >
-                {{ percentage }}%
-              </button>
-              <button
-                type="button"
-                :class="{ selected: customReductionSelected }"
-                :aria-pressed="customReductionSelected"
-              >
-                {{ customSelectionLabel }}
-                <q-popup-edit
-                  :model-value="customEditorValue"
-                  buttons
-                  :title="t('whatIf.reduction.customAmountTitle')"
-                  :label-set="t('common.save')"
-                  :label-cancel="t('common.cancel')"
-                  @save="saveCustomScenario"
+              <div class="reduction-control">
+                <span class="app-kpi-supporting">{{ t('whatIf.discretionary.reduceTitle') }}</span>
+                <div
+                  class="reduction-options"
+                  role="group"
+                  :aria-label="t('whatIf.reduction.title')"
                 >
-                  <template #default="scope">
-                    <q-btn-toggle
-                      v-model="scope.value.mode"
-                      no-caps
-                      spread
-                      unelevated
-                      toggle-color="primary"
-                      color="grey-2"
-                      text-color="grey-8"
-                      :options="customModeOptions"
-                      class="custom-mode-toggle"
-                    />
-                    <q-input
-                      v-model.number="scope.value.value"
-                      autofocus
-                      dense
-                      outlined
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      :max="scope.value.mode === 'percentage' ? 100 : 100000"
-                      :step="scope.value.mode === 'percentage' ? 1 : 10"
-                      :prefix="scope.value.mode === 'amount' ? currencySymbol : undefined"
-                      :suffix="
-                        scope.value.mode === 'percentage' ? '%' : t('whatIf.perMonth').trim()
-                      "
-                      @keyup.enter="scope.set"
-                    />
-                  </template>
-                </q-popup-edit>
-              </button>
+                  <button
+                    v-for="percentage in reductionOptions"
+                    :key="percentage"
+                    type="button"
+                    :class="{ selected: presetSelected(percentage) }"
+                    :aria-pressed="presetSelected(percentage)"
+                    @click="saveReduction(percentage)"
+                  >
+                    {{ percentage }}%
+                  </button>
+                  <button
+                    type="button"
+                    :class="{ selected: customReductionSelected }"
+                    :aria-pressed="customReductionSelected"
+                    aria-haspopup="dialog"
+                    @click="customDialogOpen = true"
+                  >
+                    {{ customSelectionLabel }}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div class="main-result app-result--positive">
-            <div>
-              <span>{{ t('whatIf.result.label') }}</span>
-              <strong
-                >+{{ formatCurrency(simulation.extraSavings)
-                }}<small>{{ t('whatIf.perMonth') }}</small></strong
-              >
-              <b>{{ t('whatIf.result.baseline') }}</b>
+            <div class="simulator-result">
+              <span class="app-kpi-supporting">{{ t('whatIf.result.label') }}</span>
+              <strong class="app-kpi-value app-tone-positive">
+                +{{ formatCurrency(simulation.extraSavings)
+                }}<small class="app-kpi-supporting">{{ t('whatIf.perMonth').trim() }}</small>
+              </strong>
+              <span class="app-caption">{{ t('whatIf.result.baseline') }}</span>
             </div>
-            <q-icon name="add_chart" />
           </div>
 
           <p v-if="unclassifiedMonthly > 0" class="notice">
@@ -154,124 +116,134 @@
           </p>
         </AppCard>
 
-        <AppCard v-if="showScenarios" class="comparison-card">
+        <section v-if="showScenarios" class="comparison-section">
           <div class="comparison-heading">
-            <div>
-              <h2>
-                {{ t('whatIf.compare.title', { amount: formatCurrency(simulation.extraSavings) }) }}
-              </h2>
-              <p>{{ t('whatIf.compare.description') }}</p>
-            </div>
+            <h2 class="app-section-title">
+              {{ t('whatIf.compare.title', { amount: formatCurrency(simulation.extraSavings) }) }}
+            </h2>
+            <p class="app-card-subtitle">{{ t('whatIf.compare.description') }}</p>
           </div>
 
           <div class="scenario-grid">
-            <AppCard tag="article" compact class="scenario-card investment-card">
+            <AppCard tag="article" class="scenario-card investment-card">
               <span class="scenario-heading">
                 <span class="scenario-icon invest"><q-icon name="trending_up" /></span>
                 <span class="scenario-copy">
-                  <strong>{{ t('whatIf.invest.cardTitle') }}</strong>
-                  <span>{{ t('whatIf.invest.incrementalDescription') }}</span>
+                  <strong class="app-card-title">{{ t('whatIf.invest.cardTitle') }}</strong>
+                  <span class="app-card-subtitle">{{
+                    t('whatIf.invest.incrementalDescription')
+                  }}</span>
                 </span>
               </span>
-              <span class="scenario-outcome investment-outcome">
-                <span class="impact-main investment-main">
-                  <span class="investment-value">
-                    <strong>+{{ formatCurrency(featuredInvestment.difference) }}</strong>
-                    <small>{{
-                      t('whatIf.invest.inYears', { years: featuredInvestment.years })
-                    }}</small>
-                  </span>
-                  <svg class="investment-chart" viewBox="0 0 240 72" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="investment-impact-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stop-color="var(--color-primary)" stop-opacity="0.2" />
-                        <stop offset="1" stop-color="var(--color-primary)" stop-opacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      class="chart-area"
-                      d="M3 65 C64 61 119 51 157 36 C191 23 217 11 237 5 L237 69 L3 69 Z"
-                    />
-                    <path class="chart-line" d="M3 65 C64 61 119 51 157 36 C191 23 217 11 237 5" />
-                    <circle cx="237" cy="5" r="4" />
-                  </svg>
+              <span class="scenario-outcome">
+                <span class="impact-main">
+                  <strong class="app-kpi-value-secondary"
+                    >+{{ formatCurrency(featuredInvestment.difference) }}</strong
+                  >
+                  <small class="app-kpi-supporting">{{
+                    t('whatIf.invest.inYears', { years: featuredInvestment.years })
+                  }}</small>
                 </span>
-                <span class="impact-footer">
+                <span class="impact-footer app-caption">
                   <span>{{ t('whatIf.invest.totalProjectedLabel') }}</span>
-                  <strong>{{ formatCurrency(featuredInvestment.projectedValue) }}</strong>
+                  <strong class="app-row-title">{{
+                    formatCurrency(featuredInvestment.projectedValue)
+                  }}</strong>
                 </span>
               </span>
             </AppCard>
 
-            <AppCard v-if="selectedDebt" tag="article" compact class="scenario-card debt-card">
+            <AppCard v-if="selectedDebt" tag="article" class="scenario-card debt-card">
               <span class="scenario-heading">
                 <span class="scenario-icon debt"><q-icon name="home" /></span>
                 <span class="scenario-copy">
                   <span class="debt-title">
-                    <strong>{{ t('whatIf.debt.title') }}</strong>
+                    <strong class="app-card-title">{{ t('whatIf.debt.title') }}</strong>
                     <q-btn
                       flat
                       round
                       dense
                       size="sm"
                       icon="info_outline"
+                      :aria-label="t('whatIf.debt.infoTitle')"
                       @click="debtInfoOpen = true"
                     />
                   </span>
-                  <span>{{ t('whatIf.debt.incrementalDescription') }}</span>
+                  <span class="app-card-subtitle">{{
+                    t('whatIf.debt.incrementalDescription')
+                  }}</span>
                 </span>
               </span>
-              <span v-if="debtPayoff" class="scenario-outcome debt-outcome modeled-debt-outcome">
-                <span class="impact-main debt-main">
-                  <strong>{{ earlierLabel(debtPayoff.accelerated.monthsEarlier) }}</strong>
-                  <small class="debt-saving">{{
-                    t('whatIf.debt.interestSaved', {
-                      amount: formatCurrency(debtPayoff.accelerated.interestSaved),
-                    })
-                  }}</small>
+              <span class="scenario-outcome debt-outcome">
+                <template v-if="debtPayoff">
+                  <span class="impact-main">
+                    <strong class="app-kpi-value-secondary">{{
+                      formatDuration(debtPayoff.accelerated.monthsEarlier)
+                    }}</strong>
+                    <small
+                      v-if="debtPayoff.accelerated.monthsEarlier > 0"
+                      class="app-kpi-supporting"
+                      >{{ t('whatIf.strategy.earlierThanPlanned') }}</small
+                    >
+                    <small class="app-kpi-supporting debt-saving">{{
+                      t('whatIf.debt.interestSaved', {
+                        amount: formatCurrency(debtPayoff.accelerated.interestSaved),
+                      })
+                    }}</small>
+                  </span>
+                  <span class="impact-footer app-caption">
+                    <q-icon name="calendar_month" />
+                    <span>{{ t('whatIf.debt.newPayoffLabel') }}</span>
+                    <strong class="app-row-title">{{
+                      formatMonthYear(debtPayoff.accelerated.payoffDate)
+                    }}</strong>
+                  </span>
+                </template>
+                <span v-else class="impact-main impact-main--full">
+                  <strong class="app-kpi-value-secondary">{{
+                    t('whatIf.debt.modelUnavailable')
+                  }}</strong>
+                  <small class="app-kpi-supporting">{{ t('whatIf.debt.fallbackInfo') }}</small>
                 </span>
-                <span class="impact-footer debt-footer">
-                  <q-icon name="calendar_month" />
-                  <span>{{ t('whatIf.debt.newPayoffLabel') }}</span>
-                  <strong>{{ formatMonthYear(debtPayoff.accelerated.payoffDate) }}</strong>
-                </span>
-              </span>
-              <span v-else class="scenario-outcome debt-outcome">
-                <strong>{{ t('whatIf.debt.modelUnavailable') }}</strong>
-                <small>{{ t('whatIf.debt.fallbackInfo') }}</small>
               </span>
             </AppCard>
 
-            <AppCard v-if="safetyImpact" tag="article" compact class="scenario-card cash-card">
+            <AppCard v-if="safetyImpact" tag="article" class="scenario-card cash-card">
               <span class="scenario-heading">
                 <span class="scenario-icon cash"><q-icon name="health_and_safety" /></span>
                 <span class="scenario-copy">
-                  <strong>{{ t('whatIf.cash.cardTitle') }}</strong>
-                  <span>{{ t('whatIf.cash.incrementalDescription') }}</span>
+                  <strong class="app-card-title">{{ t('whatIf.cash.cardTitle') }}</strong>
+                  <span class="app-card-subtitle">{{
+                    t('whatIf.cash.incrementalDescription')
+                  }}</span>
                 </span>
               </span>
               <span class="scenario-outcome cash-outcome">
-                <span class="impact-main safety-main">
-                  <strong v-if="safetyImpact.alreadyFunded">{{
+                <span class="impact-main">
+                  <strong v-if="safetyImpact.alreadyFunded" class="app-kpi-value-secondary">{{
                     t('whatIf.cash.alreadyFunded')
                   }}</strong>
-                  <strong v-else
+                  <strong v-else class="app-kpi-value-secondary"
                     >+{{ formatSafetyMonths(safetyImpact.additionalSafetyMonths) }}</strong
                   >
-                  <small>{{
+                  <small class="app-kpi-supporting">{{
                     safetyImpact.alreadyFunded
                       ? t('whatIf.cash.fundedContext')
                       : t('whatIf.cash.additionalSafety')
                   }}</small>
-                  <span class="safety-meter" aria-hidden="true">
-                    <i
-                      v-for="month in 12"
-                      :key="month"
-                      :class="{ active: month <= safetyMeterMonths }"
-                    />
+                  <span
+                    class="financial-progress safety-progress"
+                    role="progressbar"
+                    :aria-label="t('whatIf.cash.cardTitle')"
+                    aria-valuemin="0"
+                    aria-valuemax="12"
+                    :aria-valuenow="safetyMeterMonths"
+                    :style="{ '--financial-progress-value': (safetyMeterMonths / 12) * 100 }"
+                  >
+                    <i />
                   </span>
                 </span>
-                <span class="impact-footer safety-footer">
+                <span class="impact-footer app-caption">
                   <q-icon name="lightbulb_outline" />
                   <span>{{
                     safetyImpact.alreadyFunded
@@ -285,9 +257,17 @@
               </span>
             </AppCard>
           </div>
-        </AppCard>
+        </section>
       </template>
     </main>
+
+    <WhatIfDiscretionaryDialog
+      v-model="customDialogOpen"
+      :entries="discretionaryEntries"
+      :selected-ids="config.discretionaryExpenseIds"
+      :saving="whatIfStore.saving"
+      @apply="applyCustomSelection"
+    />
 
     <q-dialog v-model="discretionaryInfoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
       <q-card class="app-info-dialog responsive-info-card">
@@ -381,7 +361,13 @@ import { useWhatIfStore } from '@/stores/what-if-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
-import { currencySymbol, formatCurrency } from '@/utils/formatters'
+import { formatCurrency } from '@/utils/formatters'
+import WhatIfDiscretionaryDialog from '@/components/what-if/WhatIfDiscretionaryDialog.vue'
+import {
+  listDiscretionaryExpenses,
+  resolveDiscretionarySelection,
+  resolveWhatIfSavingsInputs,
+} from '../../functions/shared/plan/discretionary-expenses.js'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 
@@ -400,6 +386,7 @@ const unclassifiedInfoOpen = ref(false)
 const debtInfoOpen = ref(false)
 const pageError = ref(null)
 const reductionOptions = [0, 10, 25, 50]
+const customDialogOpen = ref(false)
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
@@ -438,14 +425,19 @@ const annualDiscretionary = computed(() =>
 const unclassifiedMonthly = computed(
   () => financialYearUnclassifiedExpenseValue(financialYear.value, selectedMemberId.value) / 12,
 )
+const discretionaryEntries = computed(() =>
+  listDiscretionaryExpenses(financialYear.value, selectedMemberId.value),
+)
+const savingsInputs = computed(() =>
+  resolveWhatIfSavingsInputs(config.value, discretionaryEntries.value),
+)
 const simulation = computed(() =>
   calculateSavingsCapacityScenario({
     availableIncome: annualAvailableIncome.value,
     costOfLife: annualCost.value,
     discretionary: annualDiscretionary.value,
-    reductionPercent:
-      config.value.extraMonthlySavings > 0 ? 0 : config.value.discretionaryReductionPercent,
-    extraMonthlySavings: config.value.extraMonthlySavings,
+    reductionPercent: savingsInputs.value.reductionPercent,
+    extraMonthlySavings: savingsInputs.value.extraMonthlySavings,
   }),
 )
 const startingPosition = computed(() =>
@@ -530,31 +522,33 @@ const breakEvenReachable = computed(
     simulation.value.breakEvenReductionPercent != null &&
     simulation.value.breakEvenReductionPercent <= 100,
 )
+const hasExpenseSelection = computed(() => config.value.discretionaryExpenseIds.length > 0)
 const customReductionSelected = computed(
   () =>
+    hasExpenseSelection.value ||
     config.value.extraMonthlySavings > 0 ||
     !reductionOptions.includes(config.value.discretionaryReductionPercent),
 )
-const customEditorValue = computed(() => ({
-  mode: config.value.extraMonthlySavings > 0 ? 'amount' : 'percentage',
-  value:
-    config.value.extraMonthlySavings > 0
-      ? config.value.extraMonthlySavings
-      : !reductionOptions.includes(config.value.discretionaryReductionPercent)
-        ? config.value.discretionaryReductionPercent
-        : null,
-}))
-const customModeOptions = computed(() => [
-  { label: t('whatIf.reduction.percentageMode'), value: 'percentage' },
-  { label: t('whatIf.reduction.amountMode'), value: 'amount' },
-])
+// Saved expenses are resolved against the current model; a legacy percentage or direct amount (set
+// before expense selection existed) keeps working until the user picks expenses or a preset.
 const customSelectionLabel = computed(() => {
+  if (hasExpenseSelection.value) {
+    return formatCurrency(
+      resolveDiscretionarySelection(
+        discretionaryEntries.value,
+        config.value.discretionaryExpenseIds,
+      ).monthly,
+    )
+  }
   if (config.value.extraMonthlySavings > 0) return formatCurrency(config.value.extraMonthlySavings)
   if (!reductionOptions.includes(config.value.discretionaryReductionPercent)) {
     return `${config.value.discretionaryReductionPercent}%`
   }
   return t('whatIf.reduction.custom')
 })
+function presetSelected(percentage) {
+  return !customReductionSelected.value && config.value.discretionaryReductionPercent === percentage
+}
 function liabilityCategoryName(categoryId) {
   return t(getLiabilityCategory(categoryId)?.nameKey || 'whatIf.debt.title')
 }
@@ -584,7 +578,20 @@ async function persist(changes) {
 }
 
 function saveReduction(percentage) {
-  persist({ discretionaryReductionPercent: percentage, extraMonthlySavings: 0 })
+  persist({
+    discretionaryReductionPercent: percentage,
+    extraMonthlySavings: 0,
+    discretionaryExpenseIds: [],
+  })
+}
+
+async function applyCustomSelection(ids) {
+  const saved = await persist({
+    discretionaryReductionPercent: 0,
+    extraMonthlySavings: 0,
+    discretionaryExpenseIds: ids,
+  })
+  if (saved) customDialogOpen.value = false
 }
 
 function localToday() {
@@ -595,14 +602,14 @@ function localToday() {
   ).padStart(2, '0')}`
 }
 
-function earlierLabel(months) {
+function formatDuration(months) {
   const total = Math.max(0, Number(months) || 0)
   if (!total) return t('whatIf.debt.noEarlier')
   const years = Math.floor(total / 12)
   const remainingMonths = total % 12
-  if (!years) return t('whatIf.debt.monthsEarlier', { months: remainingMonths })
-  if (!remainingMonths) return t('whatIf.debt.yearsEarlier', { years })
-  return t('whatIf.debt.durationEarlier', { years, months: remainingMonths })
+  if (!years) return t('liabilities.mortgage.durationMonths', { months: remainingMonths })
+  if (!remainingMonths) return t('liabilities.mortgage.durationYears', { years })
+  return t('liabilities.mortgage.duration', { years, months: remainingMonths })
 }
 
 function formatSafetyMonths(value) {
@@ -617,20 +624,11 @@ function formatMonthYear(value) {
     timeZone: 'UTC',
   }).format(new Date(`${value}T00:00:00Z`))
 }
-async function saveCustomScenario(value) {
-  const mode = value?.mode === 'percentage' ? 'percentage' : 'amount'
-  const maximum = mode === 'percentage' ? 100 : 100000
-  const normalized = Math.min(maximum, Math.max(0, Number(value?.value) || 0))
-  await persist(
-    mode === 'percentage'
-      ? { discretionaryReductionPercent: normalized, extraMonthlySavings: 0 }
-      : { discretionaryReductionPercent: 0, extraMonthlySavings: normalized },
-  )
-}
 </script>
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
+@use '@/css/foundation/breakpoints' as bp;
 
 .what-if-page {
   @include financial-page;
@@ -638,15 +636,6 @@ async function saveCustomScenario(value) {
 
 .what-if-shell {
   @include financial-shell;
-}
-
-.mobile-label {
-  display: none;
-}
-.comparison-heading p {
-  margin: 0.45rem 0 0;
-  color: var(--color-copy);
-  font-size: 1rem;
 }
 
 .state {
@@ -662,33 +651,40 @@ async function saveCustomScenario(value) {
   margin: 0;
 }
 
-.simulator-card {
-  margin-top: 0.75rem;
+.simulator-card,
+.comparison-section {
+  margin-top: var(--page-section-gap);
 }
 
-.comparison-card {
-  margin-top: 1.25rem;
-}
-
+// Controls and the savings KPI are two zones of one card; they stack on narrow screens.
 .simulator-controls {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 2rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--color-line);
+  gap: var(--space-6);
 }
 
-.spending-summary {
+.simulator-spending {
   display: grid;
+  gap: var(--space-4);
   min-width: 0;
+}
+
+.spending-summary,
+.reduction-control {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.reduction-control {
+  gap: var(--space-2);
 }
 
 .spending-label {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  color: var(--color-ink);
+  gap: var(--space-2);
 }
 
 .spending-label .q-btn,
@@ -696,107 +692,58 @@ async function saveCustomScenario(value) {
   color: var(--color-copy);
 }
 
-.spending-label .q-btn {
-  min-width: 1.75rem;
-  min-height: 1.75rem;
+.spending-summary strong small,
+.simulator-result strong small,
+.scenario-outcome .impact-main strong small {
+  margin-left: var(--space-2);
 }
 
-.spending-summary strong {
-  margin: 0.15rem 0;
-  color: var(--color-ink);
-  font-size: 1.65rem;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
-  white-space: nowrap;
-}
-
-.spending-summary small {
-  font-size: 0.88rem;
+.simulator-result {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  text-align: center;
 }
 
 .reduction-options {
   display: grid;
-  grid-template-columns: repeat(5, minmax(4.4rem, 1fr));
-  gap: 0.6rem;
-  flex: 0 1 31rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 .reduction-options button {
   min-height: 2.75rem;
-  padding: 0.5rem 0.8rem;
+  padding: var(--space-2) var(--space-1);
   border: 1px solid var(--color-line);
-  border-radius: 0.7rem;
-  background: white;
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
   color: var(--color-ink);
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: var(--font-size-row-title);
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
 .reduction-options button.selected {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: white;
-  box-shadow: 0 0.3rem 0.75rem rgb(31 111 235 / 20%);
+  color: var(--color-surface);
 }
 
 .reduction-options button:focus-visible {
   @include focus-ring;
 }
 
-.custom-mode-toggle {
-  min-width: 18rem;
-  margin-bottom: 0.75rem;
-}
-
-.main-result {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1rem;
-  padding: 1.25rem 1.35rem;
-  border-radius: var(--radius-md);
-  color: var(--color-success-dark);
-}
-
-.main-result.negative {
-  background: var(--color-red-soft);
-  color: var(--color-danger);
-}
-
-.main-result strong {
-  display: block;
-  margin: 0.1rem 0;
-  font-size: clamp(2rem, 6vw, 3.2rem);
-  line-height: 1;
-  letter-spacing: -0.045em;
-}
-
-.main-result strong small {
-  margin-left: 0.2rem;
-  font-size: 0.42em;
-  letter-spacing: -0.01em;
-}
-
-.main-result b {
-  display: block;
-  font-size: 0.9rem;
-}
-
-.main-result > .q-icon {
-  flex: 0 0 auto;
-  font-size: 2.7rem;
-}
-
 .notice,
 .break-even {
   display: flex;
   align-items: flex-start;
-  gap: 0.4rem;
-  margin: 0.8rem 0 0;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
   color: var(--color-copy);
-  font-size: 0.85rem;
+  font-size: var(--font-size-caption);
 }
 
 .notice .q-btn {
@@ -809,66 +756,54 @@ async function saveCustomScenario(value) {
 
 .break-even {
   color: var(--color-danger);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
-.comparison-card {
+.comparison-section {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .comparison-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0 0.05rem;
-}
-
-.comparison-heading h2,
-.comparison-heading p {
-  margin-top: 0;
-  margin-bottom: 0;
-}
-
-.comparison-heading h2 {
-  font-size: clamp(1.45rem, 3vw, 1.8rem);
-  line-height: 1.15;
-  letter-spacing: -0.025em;
+  display: grid;
+  gap: var(--space-1);
 }
 
 .scenario-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: var(--page-section-gap);
 }
 
+// Each card spans three shared rows (heading, result, footer) so the three
+// alternatives align without fixed heights.
 .scenario-card {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  width: 100%;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   min-width: 0;
-  min-height: 17rem;
   color: var(--color-ink);
-  font: inherit;
-  text-align: left;
+}
+
+.scenario-outcome {
+  display: contents;
 }
 
 .scenario-heading {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
+  align-items: start;
+  gap: var(--space-3);
 }
 
 .scenario-icon {
   display: grid;
   place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: 50%;
-  font-size: 1.05rem;
+  width: var(--icon-size-card);
+  height: var(--icon-size-card);
+  border-radius: var(--radius-button);
+  font-size: 1.25rem;
 }
 
 .scenario-icon.cash {
@@ -888,163 +823,60 @@ async function saveCustomScenario(value) {
 
 .scenario-copy {
   display: grid;
+  gap: var(--card-title-subtitle-gap);
   min-width: 0;
-}
-
-.scenario-copy strong {
-  line-height: 1.2;
-}
-
-.scenario-copy span,
-.scenario-outcome small {
-  color: var(--color-copy);
-  font-size: 0.72rem;
-  line-height: 1.3;
 }
 
 .debt-title {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--space-1);
 }
 
 .debt-title .q-btn {
-  min-width: 1.4rem;
-  min-height: 1.4rem;
   color: var(--color-copy);
-}
-
-.scenario-outcome {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 0.3rem;
-  min-height: 0;
-  padding-top: 0.75rem;
-}
-
-.cash-outcome > strong {
-  color: var(--color-success-dark);
-}
-
-.cash-outcome .q-linear-progress {
-  margin-bottom: 0.4rem;
-}
-
-.cash-outcome {
-  min-height: 0;
-}
-
-.investment-outcome {
-  min-height: 0;
-}
-
-.investment-value {
-  display: grid;
-  justify-items: start;
-}
-
-.investment-value strong,
-.debt-outcome strong {
-  color: var(--color-ink);
-  font-size: clamp(1.55rem, 3vw, 2rem);
-  line-height: 1.1;
-  letter-spacing: -0.035em;
-}
-
-.investment-chart {
-  width: 100%;
-  height: 3.8rem;
-  margin-top: 0.35rem;
-  overflow: visible;
-}
-
-.investment-chart .chart-area {
-  fill: url('#investment-impact-fill');
-  stroke: none;
-}
-
-.investment-chart .chart-line {
-  fill: none;
-  stroke: var(--color-primary);
-  stroke-linecap: round;
-  stroke-width: 2.5;
-}
-
-.investment-chart circle {
-  fill: var(--color-primary);
 }
 
 .impact-main {
   display: grid;
-  align-content: center;
-  min-height: 0;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block: var(--space-5);
 }
 
-.investment-main {
-  grid-template-rows: auto minmax(0, 1fr);
-  align-content: stretch;
-  padding-top: 0.35rem;
+.impact-main--full {
+  grid-row: span 2;
 }
 
-.debt-outcome {
-  gap: 0.3rem;
-  text-align: left;
-}
-
-.debt-outcome strong {
-  color: var(--color-warning-dark);
-  font-size: clamp(1.3rem, 2.5vw, 1.75rem);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-.debt-outcome strong span {
-  font-size: 1.75rem;
-  letter-spacing: -0.045em;
-}
-
-.debt-outcome small {
-  font-size: 0.86rem;
-}
-
-.modeled-debt-outcome strong {
-  color: var(--color-warning-dark);
-}
-
-.modeled-debt-outcome .debt-saving {
+.cash-outcome .impact-main > strong {
   color: var(--color-success-dark);
-  font-weight: 700;
 }
 
-.debt-main,
-.safety-main {
-  gap: 0.35rem;
+.debt-outcome .impact-main > strong {
+  color: var(--color-warning-dark);
 }
 
-.cash-outcome > strong {
-  font-size: clamp(1.55rem, 3vw, 2rem);
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+.debt-saving {
+  color: var(--color-success-dark);
+}
+
+.safety-progress {
+  --financial-progress-color: var(--color-chart-cash);
+
+  margin-top: var(--space-2);
 }
 
 .impact-footer {
   display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.25rem;
-  margin-top: 0.45rem;
-  padding-top: 0.65rem;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--color-line);
-  color: var(--color-copy);
-  font-size: 0.7rem;
 }
 
 .impact-footer strong {
   margin-left: auto;
-  color: var(--color-ink);
-  font-size: 0.72rem;
 }
 
 .impact-footer .q-icon {
@@ -1053,154 +885,19 @@ async function saveCustomScenario(value) {
   font-size: 1rem;
 }
 
-.safety-meter {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.25rem;
-  margin-top: 0.65rem;
-}
-
-.safety-meter i {
-  width: 0.42rem;
-  height: 1.45rem;
-  flex: 0 0 0.42rem;
-  border-radius: 0.25rem;
-  background: var(--color-line);
-}
-
-.safety-meter i.active {
-  background: color-mix(in srgb, var(--color-chart-cash) 62%, white);
-}
-
-.safety-footer {
-  align-items: flex-start;
-}
-
-.safety-footer .q-icon {
+.cash-outcome .impact-footer .q-icon {
   color: var(--color-success-dark);
 }
 
-@media (max-width: 760px) {
-  .what-if-shell {
-    max-width: 32rem;
-  }
-
-  .comparison-heading p {
-    font-size: 0.82rem;
-  }
-
-  .simulator-card,
-  .comparison-card {
-    margin-top: 0.9rem;
-  }
-
-  .simulator-controls {
-    display: grid;
-    gap: 0.8rem;
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .desktop-label {
-    display: none;
-  }
-
-  .mobile-label {
-    display: inline;
-  }
-
-  .spending-summary strong {
-    font-size: 1.45rem;
-  }
-
-  .spending-summary small {
-    max-width: 20rem;
-    font-size: 0.76rem;
-  }
-
-  .reduction-options {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.3rem;
-  }
-
-  .reduction-options button {
-    min-width: 0;
-    min-height: 2.15rem;
-    padding: 0.35rem 0.15rem;
-    border-radius: 0.55rem;
-    font-size: 0.72rem;
-  }
-
-  .main-result {
-    margin-top: 0.8rem;
-    padding: 0.85rem;
-    border-radius: 0.65rem;
-  }
-
-  .main-result strong {
-    font-size: 2.15rem;
-  }
-
-  .main-result > .q-icon {
-    font-size: 2.25rem;
-  }
-
-  .comparison-heading {
-    align-items: center;
-    padding: 0 0.25rem;
-  }
-
-  .comparison-heading h2 {
-    font-size: 1.25rem;
-  }
-
+@media (max-width: bp.$content-compact-max) {
+  .simulator-controls,
   .scenario-grid {
     grid-template-columns: 1fr;
-    gap: 0.7rem;
   }
 
-  .scenario-card {
-    min-height: 13rem;
-  }
-
-  .scenario-heading {
-    gap: 0.7rem;
-  }
-
-  .scenario-icon {
-    width: 2.6rem;
-    height: 2.6rem;
-  }
-
-  .scenario-outcome {
-    margin-left: 0;
-    padding-top: 0.75rem;
-  }
-
-  .investment-chart {
-    height: 3.35rem;
-  }
-
-  .investment-outcome {
+  .simulator-result {
+    justify-items: start;
     text-align: left;
-  }
-
-  .investment-value strong {
-    font-size: 1.55rem;
-  }
-
-  .debt-outcome {
-    gap: 0.35rem;
-    text-align: left;
-  }
-
-  .debt-outcome strong {
-    font-size: 1.35rem;
-  }
-
-  .debt-outcome strong span {
-    font-size: 1.05rem;
   }
 }
 </style>

@@ -159,6 +159,11 @@
   border-top: 1px solid var(--color-line);
 }
 
+// A detail slot with no rendered content (e.g. a chart hidden on mobile) leaves no divider.
+.financial-kpi-overview__detail:empty {
+  display: none;
+}
+
 @container financial-overview (min-width: 40rem) {
   // Compact wide card: the KPI takes 45%, the chart 55%.
   .financial-kpi-overview__layout {

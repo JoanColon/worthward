@@ -135,16 +135,16 @@ function buildTree(links) {
   const branches = new Map()
 
   links.forEach((link) => {
-    const path = Array.isArray(link.path) && link.path.length ? link.path : [link.group]
     let children = roots
     let pathId = ''
 
-    path.filter(Boolean).forEach((label) => {
+    ;(link.path || []).filter(Boolean).forEach((entry) => {
+      const { label, icon } = typeof entry === 'string' ? { label: entry } : entry
       pathId = `${pathId}/${label}`
       const id = `branch:${pathId}`
       let branch = branches.get(id)
       if (!branch) {
-        branch = { id, label, icon: link.sectionIcon, children: [] }
+        branch = { id, label, icon, children: [] }
         branches.set(id, branch)
         children.push(branch)
       }
@@ -322,6 +322,18 @@ async function save() {
 
 .quick-links-tree :deep(.q-icon) {
   color: var(--color-primary);
+}
+
+.quick-links-tree :deep(.q-tree__icon) {
+  width: 1.25rem;
+  margin-right: 0.5rem;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.quick-links-tree :deep(.q-tree__arrow) {
+  margin-right: 0.25rem;
+  font-size: 1rem;
 }
 
 .no-results {

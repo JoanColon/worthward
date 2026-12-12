@@ -1,0 +1,104 @@
+// Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
+// investment mix; persistence and normalisation stay with the scenario draft and the what-if store.
+
+function clampPercent(value) {
+  return Math.min(100, Math.max(0, Number(value) || 0))
+}
+
+/** Moves the monthly split so that `key` changes by `delta` points and the total stays at 100. */
+export function adjustAllocation(allocation, key, delta) {
+  const next = { ...allocation }
+  if (key === 'invest') {
+    if (delta > 0) {
+      let remaining = Math.min(delta, next.cash + next.debt)
+      const cashChange = Math.min(next.cash, remaining)
+      next.cash -= cashChange
+      remaining -= cashChange
+      next.debt -= Math.min(next.debt, remaining)
+      next.invest = 100 - next.cash - next.debt
+    } else {
+      const change = Math.min(-delta, next.invest)
+      next.invest -= change
+      next.cash += change
+    }
+  } else {
+    const change = delta > 0 ? Math.min(delta, next.invest) : -Math.min(-delta, next[key])
+    next[key] += change
+    next.invest -= change
+  }
+  return next
+}
+
+export function setAllocation(allocation, key, value) {
+  return adjustAllocation(allocation, key, clampPercent(value) - allocation[key])
+}
+
+function cloneMix(mix) {
+  return Object.fromEntries(Object.entries(mix).map(([id, value]) => [id, { ...value }]))
+}
+
+/** Returns the next investment mix, or null when the change is not possible. */
+export function adjustInvestmentMix(currentMix, id, delta) {
+  const mix = cloneMix(currentMix)
+  if (!mix[id]) return null
+  const otherIds = Object.keys(mix).filter((key) => key !== id)
+  if (!otherIds.length) return null
+
+  if (delta > 0) {
+    const donor = otherIds.sort((left, right) => mix[right].allocation - mix[left].allocation)[0]
+    const change = Math.min(delta, mix[donor].allocation)
+    mix[donor].allocation -= change
+    mix[id].allocation += change
+  } else {
+    const receiver =
+      id !== 'stockMarket' && mix.stockMarket
+        ? 'stockMarket'
+        : otherIds.sort((left, right) => mix[right].allocation - mix[left].allocation)[0]
+    const change = Math.min(-delta, mix[id].allocation)
+    mix[id].allocation -= change
+    mix[receiver].allocation += change
+  }
+  return mix
+}
+
+export function setInvestmentMixAllocation(currentMix, id, value) {
+  const current = currentMix[id]?.allocation
+  if (current == null) return null
+  return adjustInvestmentMix(currentMix, id, clampPercent(value) - current)
+}
+
+/** Adds an asset type funded with up to 10 points from the largest holding. */
+export function addInvestmentType(currentMix, type) {
+  const mix = cloneMix(currentMix)
+  const donor = Object.keys(mix).sort(
+    (left, right) => mix[right].allocation - mix[left].allocation,
+  )[0]
+  const allocationToAdd = Math.min(10, mix[donor]?.allocation || 0)
+  if (!type || !allocationToAdd) return null
+  mix[donor].allocation -= allocationToAdd
+  mix[type] = { allocation: allocationToAdd }
+  return mix
+}
+
+export function removeInvestmentType(currentMix, id) {
+  const mix = cloneMix(currentMix)
+  const recipient = Object.keys(mix)
+    .filter((key) => key !== id)
+    .sort((left, right) => mix[right].allocation - mix[left].allocation)[0]
+  if (!mix[id] || !recipient) return null
+  mix[recipient].allocation += mix[id].allocation || 0
+  delete mix[id]
+  return mix
+}
+
+export function clampInflation(value) {
+  return clampPercent(value)
+}
+
+export function clampInvestmentReturn(value) {
+  return clampPercent(value)
+}
+
+export function clampCashReturn(value) {
+  return Math.min(100, Math.max(-100, Number(value) || 0))
+}

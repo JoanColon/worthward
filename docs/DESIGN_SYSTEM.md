@@ -324,6 +324,13 @@ subcategoría abierta y el scroll. No existe vista de ítems separada ni botón 
 Objetivos táctiles: filas, menús, quick edit y acciones de lista tienen 44 px. El selector de
 periodo reproduce el de Home (40 px de alto total).
 
+### Home · Expense Tracker summary
+
+`ExpenseTrackerSummaryCard` (`AppCard compact`, ancho completo) es una única card responsive por container
+query: ≥ 44 rem una fila (título y mes, Tracked / Planned con divisor, `.financial-progress` con
+porcentaje, Record expense y View tracker); por debajo, composición vertical con KPIs en paralelo,
+barra, divisor horizontal y acciones a izquierda y derecha. En mobile se ordena tras Cost of Life.
+
 ### Expense Tracker · Record
 
 Título "Expense Tracker" sin breadcrumb; las pestañas Record/Summary comparten el selector de mes

@@ -23,6 +23,7 @@ export async function saveWhatIfSimulation(workspaceId, config) {
     schemaVersion: 2,
     discretionaryReductionPercent: normalized.discretionaryReductionPercent,
     extraMonthlySavings: normalized.extraMonthlySavings,
+    discretionaryExpenseIds: normalized.discretionaryExpenseIds,
     updatedAt: serverTimestamp(),
     updatedBy: authenticatedUserId(),
   })

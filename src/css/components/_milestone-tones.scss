@@ -1,0 +1,28 @@
+// Semantic accent of each milestone family, shared by the Projected outcomes list and the Milestone
+// card so that a selected outcome and its Milestone use exactly the same colours.
+// Usage: class="milestone-tone milestone-tone--{cash|freedom|net-worth|debt}".
+
+.milestone-tone {
+  --milestone-accent: var(--color-primary);
+  --milestone-accent-soft: var(--color-blue-soft);
+}
+
+.milestone-tone--cash {
+  --milestone-accent: var(--color-success-dark);
+  --milestone-accent-soft: var(--color-green-soft);
+}
+
+.milestone-tone--freedom {
+  --milestone-accent: var(--color-purple);
+  --milestone-accent-soft: var(--color-purple-soft);
+}
+
+.milestone-tone--net-worth {
+  --milestone-accent: var(--color-primary);
+  --milestone-accent-soft: var(--color-blue-soft);
+}
+
+.milestone-tone--debt {
+  --milestone-accent: var(--color-warning);
+  --milestone-accent-soft: var(--color-warning-soft);
+}

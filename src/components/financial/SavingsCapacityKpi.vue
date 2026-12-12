@@ -7,8 +7,8 @@
     :supporting-text="[primaryPeriod, description].filter(Boolean).join(' · ')"
     :metrics="metrics"
   >
-    <template v-if="$slots.actions" #actions>
-      <slot name="actions" />
+    <template v-if="$slots.period" #period>
+      <slot name="period" />
     </template>
 
     <SavingsCapacityBreakdown

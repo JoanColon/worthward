@@ -78,9 +78,26 @@ describe('What If persistence', () => {
         schemaVersion: 2,
         discretionaryReductionPercent: 25,
         extraMonthlySavings: 100,
+        discretionaryExpenseIds: [],
         updatedAt: 'server-timestamp',
         updatedBy: 'user-a',
       },
+    )
+  })
+
+  it('persists the selected discretionary expense ids, not an aggregated amount', async () => {
+    await saveWhatIfSimulation('workspace-a', {
+      discretionaryReductionPercent: 0,
+      extraMonthlySavings: 0,
+      discretionaryExpenseIds: ['expense-1', 'expense-2', 'expense-1'],
+    })
+
+    expect(mocks.setDoc).toHaveBeenCalledWith(
+      { workspaceId: 'workspace-a', configId: 'whatIf' },
+      expect.objectContaining({
+        extraMonthlySavings: 0,
+        discretionaryExpenseIds: ['expense-1', 'expense-2'],
+      }),
     )
   })
 

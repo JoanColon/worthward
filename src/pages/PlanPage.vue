@@ -54,85 +54,87 @@
             { label: t('plan.costOfLife'), value: `−${formatCurrency(displayedCostOfLife)}` },
           ]"
         >
-          <template #actions>
+          <template #period>
             <AppPeriodSwitch
               v-model="period"
               variant="light"
+              size="large"
               :aria-label="t('plan.periodSelector')"
               :options="periodOptions"
             />
           </template>
         </SavingsCapacityKpi>
 
-        <h2 class="section-label">{{ t('plan.actionsTitle') }}</h2>
-        <section class="plan-actions">
+        <section class="plan-actions" :aria-label="t('plan.actionsTitle')">
           <router-link :to="{ name: 'what-if', params: { workspaceId } }" class="plan-action">
-            <div class="action-heading">
-              <span class="action-icon"><q-icon name="tune" /></span>
-              <span
-                ><strong>{{ t('plan.whatIf.title') }}</strong
-                ><small>{{ t('plan.whatIf.tagline') }}</small></span
-              >
-            </div>
-            <div class="action-body">
-              <div class="action-copy">
-                <p class="action-spacer" aria-hidden="true">&nbsp;</p>
-                <div class="action-result">
-                  <span>{{ t('whatIf.result.label') }}</span>
-                  <strong
-                    >+{{ formatCurrency(displayedExtraSavings)
-                    }}<small>{{ displayedPeriod }}</small></strong
-                  >
-                  <small class="positive-result">{{ t('whatIf.result.baseline') }}</small>
-                </div>
-                <ul class="allocation-summary" :aria-label="t('plan.outcomes.label')">
-                  <li v-for="item in whatIfOutcomes" :key="item.id" :class="item.id">
-                    <span><i aria-hidden="true" />{{ item.label }}</span>
-                    <strong>{{ item.result }}</strong>
-                  </li>
-                </ul>
+            <header class="plan-action__header">
+              <span class="plan-action__icon" aria-hidden="true"><q-icon name="tune" /></span>
+              <div class="plan-action__copy">
+                <h2 class="app-section-title">{{ t('plan.whatIf.title') }}</h2>
+                <p class="app-card-subtitle">{{ t('plan.whatIf.tagline') }}</p>
               </div>
+            </header>
+            <div class="plan-action__result">
+              <span class="app-kpi-supporting">{{ t('whatIf.result.label') }}</span>
+              <strong class="app-kpi-value app-tone-positive">
+                +{{ formatCurrency(displayedExtraSavings) }}
+                <small class="app-kpi-supporting">{{ displayedPeriod }}</small>
+              </strong>
+              <span class="app-caption">{{ t('whatIf.result.baseline') }}</span>
             </div>
-            <span class="card-cta">
+            <ul class="plan-action__outcomes" :aria-label="t('plan.outcomes.label')">
+              <li v-for="item in whatIfOutcomes" :key="item.id" :class="item.id">
+                <span class="app-row-title"
+                  ><q-icon :name="item.icon" aria-hidden="true" />{{ item.label }}</span
+                >
+                <strong class="app-row-title">{{ item.result }}</strong>
+              </li>
+            </ul>
+            <span class="plan-action__cta">
               {{ t('plan.whatIf.action') }} <q-icon name="arrow_forward" />
             </span>
           </router-link>
 
           <router-link
             :to="{ name: 'what-if-strategy', params: { workspaceId } }"
-            class="plan-action strategy"
+            class="plan-action plan-action--strategy"
           >
-            <div class="action-heading">
-              <span class="action-icon"><q-icon name="route" /></span>
-              <span
-                ><strong>{{ t('plan.strategy.title') }}</strong
-                ><small>{{ t('plan.strategy.tagline') }}</small></span
-              >
-            </div>
-            <div class="action-body">
-              <div v-if="workspaceHasPro" class="action-copy">
-                <p class="action-spacer" aria-hidden="true">&nbsp;</p>
-                <div class="action-result strategy-result">
-                  <span>{{ activeScenario.name }}</span>
-                  <strong
-                    >{{ formatCurrency(displayedStrategyAmount)
-                    }}<small>{{ displayedPeriod }}</small></strong
+            <header class="plan-action__header">
+              <span class="plan-action__icon" aria-hidden="true"><q-icon name="route" /></span>
+              <div class="plan-action__copy">
+                <h2 class="app-section-title">{{ t('plan.strategy.title') }}</h2>
+                <p class="app-card-subtitle">{{ t('plan.strategy.tagline') }}</p>
+              </div>
+            </header>
+            <template v-if="workspaceHasPro">
+              <div class="plan-action__result">
+                <span class="app-kpi-supporting">{{ activeScenario.name }}</span>
+                <StrategyAllocationBar
+                  :allocation="allocation"
+                  :debt-available="debtAvailable"
+                  :labels="allocationLabels"
+                  :aria-label="t('whatIf.strategy.allocation')"
+                />
+              </div>
+              <ul class="plan-action__outcomes" :aria-label="t('plan.outcomes.label')">
+                <li v-for="item in strategyOutcomes" :key="item.id" :class="item.id">
+                  <span class="app-row-title"
+                    ><q-icon :name="item.icon" aria-hidden="true" />{{ item.label }}</span
                   >
-                </div>
-                <ul class="allocation-summary" :aria-label="t('plan.outcomes.label')">
-                  <li v-for="item in strategyOutcomes" :key="item.id" :class="item.id">
-                    <span><i aria-hidden="true" />{{ item.label }}</span>
-                    <strong>{{ item.result }}</strong>
-                  </li>
-                </ul>
-              </div>
-              <div v-else class="action-copy strategy-locked-copy">
-                <q-icon name="lock" size="1.5rem" />
-                <strong>{{ t('pro.gate.title') }}</strong>
-                <p>{{ t('pro.gate.description') }}</p>
+                  <strong class="app-row-title">{{ item.result }}</strong>
+                </li>
+              </ul>
+            </template>
+            <div v-else class="plan-action__locked">
+              <span class="plan-action__icon plan-action__icon--plain" aria-hidden="true"
+                ><q-icon name="lock"
+              /></span>
+              <div class="plan-action__copy">
+                <strong class="app-row-title">{{ t('pro.gate.title') }}</strong>
+                <p class="app-card-subtitle">{{ t('pro.gate.description') }}</p>
               </div>
             </div>
-            <span class="card-cta">
+            <span class="plan-action__cta">
               {{ t('plan.strategy.action') }} <q-icon name="arrow_forward" />
             </span>
           </router-link>
@@ -160,6 +162,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
+import StrategyAllocationBar from '@/components/what-if/StrategyAllocationBar.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { getLiabilityCategory } from '@/config/liability-categories'
 import {
@@ -183,6 +186,10 @@ import {
   buildStrategyStartingPosition,
 } from '../../functions/shared/plan/strategy-simulation.js'
 import {
+  listDiscretionaryExpenses,
+  resolveWhatIfSavingsInputs,
+} from '../../functions/shared/plan/discretionary-expenses.js'
+import {
   calculateInvestmentContributionScenario,
   calculateSafetyCoverageScenario,
   calculateSavingsCapacityScenario,
@@ -205,6 +212,9 @@ import {
   financialMonthForWorkspace,
   isDemoWorkspaceId,
 } from '@/domain/access/demo-workspace'
+
+// Same semantic icons as Your Strategy's allocation summary.
+const OUTCOME_ICONS = { cash: 'health_and_safety', invest: 'trending_up', debt: 'home' }
 
 const { t } = useI18n()
 const route = useRoute()
@@ -339,6 +349,13 @@ const allocation = computed(() =>
     debt: debtAvailable.value,
   }),
 )
+const whatIfSavingsInputs = computed(() => {
+  const { reductionPercent, extraMonthlySavings } = resolveWhatIfSavingsInputs(
+    whatIfStore.config,
+    listDiscretionaryExpenses(financialYear.value, selectedMemberId.value),
+  )
+  return { reductionPercent, extraMonthlySavings }
+})
 const simulation = computed(() =>
   calculateSavingsCapacityScenario({
     availableIncome: annualIncome.value,
@@ -348,19 +365,12 @@ const simulation = computed(() =>
       'lifestyle',
       selectedMemberId.value,
     ),
-    reductionPercent:
-      whatIfStore.config.extraMonthlySavings > 0
-        ? 0
-        : whatIfStore.config.discretionaryReductionPercent,
-    extraMonthlySavings: whatIfStore.config.extraMonthlySavings,
+    ...whatIfSavingsInputs.value,
   }),
 )
 const strategyMonthlyAmount = computed(() => Math.max(0, simulation.value.currentSavingsCapacity))
 const displayedExtraSavings = computed(() =>
   period.value === 'annual' ? simulation.value.extraSavings * 12 : simulation.value.extraSavings,
-)
-const displayedStrategyAmount = computed(() =>
-  period.value === 'annual' ? strategyMonthlyAmount.value * 12 : strategyMonthlyAmount.value,
 )
 const projection = computed(() =>
   workspaceHasPro.value
@@ -408,15 +418,22 @@ const strategyDebtPayoff = computed(() =>
     asOfDate: localToday(),
   }),
 )
+const allocationLabels = computed(() => ({
+  cash: t('whatIf.cash.title'),
+  invest: t('whatIf.strategy.investments'),
+  debt: t('whatIf.debt.title'),
+}))
 const whatIfOutcomes = computed(() => [
   {
     id: 'cash',
+    icon: OUTCOME_ICONS.cash,
     label: t('whatIf.cash.title'),
     result: safetyOutcome(safetyImpact.value),
   },
   {
     id: 'invest',
-    label: t('whatIf.invest.title'),
+    icon: OUTCOME_ICONS.invest,
+    label: t('whatIf.strategy.investments'),
     result: featuredInvestment.value
       ? t('plan.outcomes.inYears', {
           amount: `+${formatCurrency(featuredInvestment.value.difference)}`,
@@ -426,6 +443,7 @@ const whatIfOutcomes = computed(() => [
   },
   {
     id: 'debt',
+    icon: OUTCOME_ICONS.debt,
     label: t('whatIf.debt.title'),
     result: debtOutcome(
       whatIfDebtPayoff.value,
@@ -438,12 +456,14 @@ const whatIfOutcomes = computed(() => [
 const strategyOutcomes = computed(() => [
   {
     id: 'cash',
+    icon: OUTCOME_ICONS.cash,
     label: t('whatIf.cash.title'),
     result: strategyCashOutcome(),
   },
   {
     id: 'invest',
-    label: t('whatIf.invest.title'),
+    icon: OUTCOME_ICONS.invest,
+    label: t('whatIf.strategy.investments'),
     result: t('plan.outcomes.inYears', {
       amount: formatCurrency(projection.value?.strategy.investmentValue || 0),
       years: activeScenario.value.horizonYears,
@@ -451,6 +471,7 @@ const strategyOutcomes = computed(() => [
   },
   {
     id: 'debt',
+    icon: OUTCOME_ICONS.debt,
     label: t('whatIf.debt.title'),
     result:
       allocation.value.debt > 0
@@ -560,193 +581,135 @@ function liabilityCategoryName(categoryId) {
 .state {
   color: var(--color-copy);
 }
-.section-label {
-  margin: 1.25rem 0 0.4rem 0.25rem;
-  color: var(--color-copy);
-  font-size: 0.83rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
 .plan-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--page-section-gap);
+  margin-top: var(--page-section-gap);
 }
+// Both cards share four row tracks (header, result, outcomes, CTA) so their
+// sections align even when a tagline or an outcome wraps.
 .plan-action {
+  @include dashboard-card;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 1rem;
-  min-height: 17rem;
-  padding: 1.5rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  min-width: 0;
+  padding: var(--card-padding);
   color: var(--color-ink);
   text-decoration: none;
-  box-shadow: var(--shadow-card);
-  transition:
-    border-color 160ms ease,
-    transform 160ms ease;
+  transition: border-color 160ms ease;
 }
 .plan-action:hover {
   border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-line));
-  transform: translateY(-2px);
 }
-.action-heading {
+.plan-action:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.plan-action__header,
+.plan-action__locked {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-3);
+  min-width: 0;
 }
-.action-heading > span:last-child {
+.plan-action__copy {
   display: grid;
+  gap: var(--card-title-subtitle-gap);
+  min-width: 0;
 }
-.action-heading strong {
-  font-size: 1.6rem;
+.plan-action__copy p {
+  margin: 0;
 }
-.action-heading small {
-  color: var(--color-copy);
-}
-.action-icon {
+.plan-action__icon {
   display: grid;
   place-items: center;
-  flex: 0 0 auto;
-  border-radius: 50%;
+  flex: 0 0 calc(var(--icon-size-card) * 1.2);
+  width: calc(var(--icon-size-card) * 1.2);
+  height: calc(var(--icon-size-card) * 1.2);
+  border-radius: var(--radius-button);
   background: var(--color-blue-soft);
   color: var(--color-primary);
-}
-.action-icon {
-  width: 3.5rem;
-  height: 3.5rem;
   font-size: 1.5rem;
 }
-.strategy .action-icon {
+.plan-action--strategy .plan-action__icon:not(.plan-action__icon--plain) {
   background: var(--color-purple-soft);
   color: var(--color-purple);
 }
-.action-body {
-  display: block;
-  min-height: 0;
+.plan-action__result,
+.plan-action__outcomes,
+.plan-action__locked {
+  margin-top: var(--space-5);
 }
-.action-body p {
-  margin: 0;
-  color: var(--color-copy);
-  font-size: 0.95rem;
-  line-height: 1.45;
+.plan-action__locked {
+  grid-row: span 2;
+  align-items: flex-start;
 }
-.action-body .action-spacer {
-  position: absolute;
-  pointer-events: none;
-  user-select: none;
-  visibility: hidden;
+.plan-action__result {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
 }
-.action-copy {
-  position: relative;
+.plan-action__result strong {
   display: flex;
-  flex-direction: column;
-  height: 100%;
-  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  font-size: clamp(2.5rem, 2.2rem + 0.9vw, 2.875rem);
 }
-.action-result {
+.plan-action__outcomes {
   display: grid;
-  flex: 0 0 auto;
-  gap: 0.15rem;
-  margin-block: auto;
-  padding-left: 0.8rem;
-  border-left: 3px solid var(--color-primary);
-}
-.action-result > span {
-  color: var(--color-copy);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.action-result > strong {
-  color: var(--color-ink);
-  font-size: clamp(1.45rem, 3vw, 2rem);
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-}
-.action-result > strong small {
-  margin-left: 0.2rem;
-  color: var(--color-copy);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-.action-result > small {
-  color: var(--color-copy);
-  font-size: 0.72rem;
-}
-.action-result .positive-result {
-  color: var(--color-success-dark);
-}
-.allocation-summary {
-  display: grid;
-  flex: 0 0 auto;
-  gap: 0.42rem;
-  margin: 0.25rem 0 0;
-  padding: 0;
+  align-content: start;
+  gap: var(--space-1);
+  margin-inline: 0;
+  padding-inline: 0;
   list-style: none;
 }
-.allocation-summary li,
-.allocation-summary li > span {
+.plan-action__outcomes li {
   display: flex;
   align-items: center;
-}
-.allocation-summary li {
   justify-content: space-between;
-  gap: 1rem;
-  min-height: 2.35rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 0.6rem;
-  background: color-mix(in srgb, var(--color-green-soft) 72%, var(--color-surface));
-  color: var(--color-copy);
-  font-size: 0.82rem;
+  gap: var(--space-4);
+  padding-block: var(--space-2);
 }
-.allocation-summary li.invest {
-  background: color-mix(in srgb, var(--color-purple-soft) 68%, var(--color-surface));
-}
-.allocation-summary li.debt {
-  background: color-mix(in srgb, #fff0e8 78%, var(--color-surface));
-}
-.allocation-summary li > span {
-  min-width: 0;
-  gap: 0.42rem;
-}
-.allocation-summary i {
-  width: 0.48rem;
-  height: 0.48rem;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--color-chart-cash);
-}
-.allocation-summary .invest i {
-  background: var(--color-chart-investments);
-}
-.allocation-summary .debt i {
-  background: var(--color-chart-lifestyle);
-}
-.allocation-summary strong {
-  color: var(--color-ink);
-  font-size: 0.82rem;
-  line-height: 1.2;
-  text-align: right;
-}
-.strategy-result {
-  border-left-color: var(--color-purple);
-}
-.plan-action > .card-cta {
+.plan-action__outcomes li > span {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  align-self: end;
-  gap: 0.35rem;
-  min-height: 1.75rem;
-  padding: 0.2rem 0.1rem 0;
-  color: var(--color-primary);
-  font-size: 0.9rem;
-  font-weight: 650;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-copy);
+}
+.plan-action__outcomes .q-icon {
+  flex: 0 0 auto;
+  font-size: 1.25rem;
+}
+.plan-action__outcomes .cash .q-icon {
+  color: var(--color-chart-cash);
+}
+.plan-action__outcomes .invest .q-icon {
+  color: var(--color-chart-investments);
+}
+.plan-action__outcomes .debt .q-icon {
+  color: var(--color-chart-lifestyle);
+}
+.plan-action__outcomes strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.plan-action__cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-primary-dark);
+  font-size: var(--font-size-row-title);
+  font-weight: var(--font-weight-bold);
 }
 .info-dialog {
   position: relative;
@@ -775,99 +738,9 @@ function liabilityCategoryName(categoryId) {
   gap: 0.75rem;
 }
 
-@media (min-width: 1024px) {
-  .plan-page {
-    min-height: calc(100vh - 64px);
-    min-height: calc(100dvh - 64px);
-    padding: clamp(0.75rem, 1.8vh, 1.15rem) clamp(1rem, 2vw, 1.75rem);
-  }
-
-  .plan-shell {
-    display: grid;
-    grid-template-rows: auto auto auto auto;
-    align-content: start;
-  }
-
-  .section-label {
-    margin: clamp(0.5rem, 1.2vh, 0.75rem) 0 0.3rem 0.25rem;
-    font-size: 0.74rem;
-  }
-
-  .plan-actions {
-    height: clamp(18rem, 38vh, 21rem);
-    min-height: 0;
-    gap: clamp(0.65rem, 1.5vw, 0.9rem);
-  }
-
-  .plan-action {
-    gap: clamp(0.4rem, 1vh, 0.7rem);
-    height: 100%;
-    min-height: 0;
-    padding: clamp(0.85rem, 2vh, 1.15rem);
-  }
-
-  .action-heading {
-    gap: 0.75rem;
-  }
-
-  .action-heading strong {
-    font-size: clamp(1.2rem, 2.5vh, 1.45rem);
-  }
-
-  .action-icon {
-    width: 2.8rem;
-    height: 2.8rem;
-    font-size: 1.25rem;
-  }
-
-  .action-body {
-    min-height: 0;
-  }
-
-  .action-body p {
-    font-size: 0.85rem;
-  }
-
-  .action-copy {
-    gap: clamp(0.4rem, 0.8vh, 0.6rem);
-  }
-
-  .action-result > strong {
-    font-size: clamp(1.35rem, 3.2vh, 1.8rem);
-  }
-
-  .allocation-summary li {
-    min-height: 2.2rem;
-    padding: 0.45rem 0.65rem;
-  }
-
-  .plan-action > .card-cta {
-    min-height: 1.45rem;
-    padding: 0.1rem 0 0;
-    font-size: 0.82rem;
-  }
-}
-
 @media (max-width: 850px) {
   .plan-actions {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: bp.$xs-max) {
-  .section-label {
-    margin: var(--space-3) 0 var(--space-2) var(--space-1);
-    line-height: 1.2;
-  }
-
-  .allocation-summary li {
-    gap: 0.65rem;
-    min-height: 2.15rem;
-    padding: 0.42rem 0.55rem;
-  }
-  .allocation-summary li,
-  .allocation-summary strong {
-    font-size: 0.74rem;
   }
 }
 </style>

@@ -65,7 +65,7 @@ describe('investment portfolio synchronization', () => {
         data: expect.objectContaining({
           currentValue: 27693.16,
           'detail.portfolio': expect.objectContaining({
-            schemaVersion: 3,
+            schemaVersion: 4,
             spreadsheetId: 'sheet_123',
           }),
         }),
@@ -789,7 +789,7 @@ function canonicalPortfolio({
   sync = {},
 } = {}) {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     source: 'google_sheets',
     spreadsheetId: 'sheet_123',
     spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet_123/edit',
@@ -800,7 +800,7 @@ function canonicalPortfolio({
       annualDividendIncome: 100,
     },
     cache: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       holdings: normalizedHoldings(),
       dividends: normalizedDividends(),
       lastCheckedAt: 1_000,
@@ -821,8 +821,10 @@ function normalizedHoldings() {
       industry: 'Diversified Utilities',
       currency: 'EUR',
       shares: 1000,
+      avgCostLocal: null,
       priceLocal: 21.9,
       dayChangePercent: 0.74,
+      returnPercent: null,
       dividendYieldPercent: 2.51,
       marketValueBase: 21900,
       portfolioWeightPercent: 81.52,

@@ -11,6 +11,7 @@ import {
   normalizeAnnualReturnPercent,
 } from '../core/rates.js'
 import { calculateSavingsCapacity } from '../positions/metrics.js'
+import { normalizeDiscretionaryExpenseIds } from './discretionary-expenses.js'
 const investmentHorizons = Object.freeze([10, 20, 30])
 
 export const investmentTypeDefinitions = Object.freeze([
@@ -50,6 +51,7 @@ export const defaultStrategyScenario = Object.freeze({
 export const defaultWhatIfConfig = Object.freeze({
   discretionaryReductionPercent: 0,
   extraMonthlySavings: 0,
+  discretionaryExpenseIds: Object.freeze([]),
   activeScenarioId: defaultStrategyScenario.id,
   scenarios: Object.freeze([defaultStrategyScenario]),
 })
@@ -66,6 +68,7 @@ export function normalizeWhatIfConfig(config = {}) {
   return {
     discretionaryReductionPercent: reduction ?? 0,
     extraMonthlySavings: normalizeMoneyInput(config.extraMonthlySavings),
+    discretionaryExpenseIds: normalizeDiscretionaryExpenseIds(config.discretionaryExpenseIds),
     activeScenarioId,
     scenarios,
   }
