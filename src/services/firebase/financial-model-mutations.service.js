@@ -4,8 +4,10 @@ import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
 const mutateFinancialModel = httpsCallable(functions, 'mutateFinancialModel')
 
-export async function createFinancialModelItem(workspaceId, section, item) {
-  return call({ workspaceId, section, operation: 'create', item })
+export async function createFinancialModelItem(workspaceId, section, item, relations) {
+  const payload = { workspaceId, section, operation: 'create', item }
+  if (relations !== undefined) payload.relations = relations
+  return call(payload)
 }
 
 export async function updateFinancialModelItem(workspaceId, section, itemId, item, relations) {

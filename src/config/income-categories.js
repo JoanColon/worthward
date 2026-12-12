@@ -8,7 +8,8 @@ export const incomeCategories = [
     itemNamePluralKey: 'income.categories.employment.itemNamePlural',
     addLabelKey: 'income.categories.employment.addLabel',
     subcategories: ['salary', 'bonus', 'side_job', 'other_employment'],
-    calculationModes: ['annual_salary', 'monthly_schedule'],
+    // `recurring` persists an irregular salary (a yearly amount with an irregular monthly pattern).
+    calculationModes: ['annual_salary', 'monthly_schedule', 'recurring'],
   },
   {
     id: 'business',

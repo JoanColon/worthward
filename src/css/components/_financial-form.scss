@@ -1,0 +1,281 @@
+// Shared layout of the ALIE form dialogs (Assets, Liabilities, Income, Expenses).
+// Extracted from ExpenseForm, the reference implementation; forms only add feature-specific rules.
+@use '../foundation/breakpoints' as bp;
+@use '../mixins' as *;
+
+.financial-form-tabs {
+  margin-bottom: var(--space-4);
+}
+
+.financial-form-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.financial-form-copy {
+  margin: 0 0 var(--space-3);
+}
+
+.financial-form-grid,
+.financial-form-stack {
+  display: grid;
+  gap: var(--space-3);
+
+  > .dialog-field {
+    margin-bottom: 0;
+  }
+}
+
+.financial-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  > .full-row {
+    grid-column: 1 / -1;
+  }
+}
+
+// Neutral summary: a flow estimate never borrows the Income/Assets palette.
+.financial-form-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+
+  .app-caption {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .app-row-value {
+    white-space: nowrap;
+  }
+}
+
+// Compact economic summary: rows of caption and value, optionally closed by a distribution bar.
+.financial-form-breakdown {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+}
+
+.financial-form-breakdown__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+
+  .app-caption {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .app-row-value {
+    white-space: nowrap;
+  }
+}
+
+// Two-part bar on the shared distribution track; it stays visible when a part is 0 %.
+.financial-form-split {
+  display: flex;
+  height: var(--financial-distribution-bar-height);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-chart-track);
+
+  > i {
+    display: block;
+    height: 100%;
+  }
+}
+
+.financial-form-split__reinvested {
+  background: var(--color-chart-investments);
+}
+
+.financial-form-split__disposable {
+  background: var(--color-chart-cash);
+}
+
+.financial-form-split__label::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--split-color);
+}
+
+.financial-form-split__label--reinvested {
+  --split-color: var(--color-chart-investments);
+}
+
+.financial-form-split__label--disposable {
+  --split-color: var(--color-chart-cash);
+}
+
+// Mutually exclusive choices, one per row (the salary calculation method).
+.financial-form-options {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-button);
+}
+
+// Compact twelve-month multi-select.
+.financial-form-months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+
+  .q-chip {
+    justify-content: center;
+    margin: 0;
+  }
+}
+
+// An externally managed amount: who manages it, and its read-only value.
+.financial-form-linked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+
+  > .q-icon {
+    color: var(--color-copy);
+    font-size: 1.25rem;
+  }
+
+  > div {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .app-row-value {
+    white-space: nowrap;
+  }
+}
+
+// Linked items: one `.financial-form-linked` row per counterpart plus its actions.
+.financial-links {
+  display: grid;
+  gap: var(--space-3);
+
+  h3 {
+    margin: 0;
+  }
+}
+
+.financial-links__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.financial-links__row {
+  flex-wrap: wrap;
+}
+
+.financial-links__row > .financial-links__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+
+.financial-link-indicator {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-copy);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-ink);
+  }
+}
+
+.financial-links__row > .financial-links__sync {
+  flex: 1 1 100%;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.financial-links__entity {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+
+  &--assets {
+    color: var(--color-financial-assets);
+  }
+
+  &--liabilities {
+    color: var(--color-financial-liabilities);
+  }
+
+  &--income {
+    color: var(--color-financial-income);
+  }
+
+  &--expenses {
+    color: var(--color-financial-expenses);
+  }
+}
+
+.financial-links__add {
+  justify-self: start;
+}
+
+.financial-form-notice {
+  @include form-notice;
+  margin-bottom: var(--space-3);
+}
+
+.financial-form-ownership {
+  margin-top: var(--space-5);
+
+  h3 {
+    margin: 0 0 var(--space-3);
+  }
+}
+
+.financial-form-lifecycle {
+  margin: var(--space-5) 0 0;
+}
+
+@media (max-width: bp.$xs-max) {
+  .financial-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .financial-form-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .financial-form-summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}

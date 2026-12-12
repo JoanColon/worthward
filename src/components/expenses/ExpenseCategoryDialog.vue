@@ -5,7 +5,6 @@
       :category="category"
       :expense="editingItem"
       :members="members"
-      :mortgages="mortgages"
       :saving="saving"
       :read-only="readOnly"
       :fixed-subcategory="true"
@@ -342,7 +341,6 @@ const props = defineProps({
   workspaceId: { type: String, required: true },
   categoryId: { type: String, default: '' },
   members: { type: Array, required: true },
-  mortgages: { type: Array, default: () => [] },
   readOnly: Boolean,
   // Optional operation: 'add' creates subcategories on top of the plan; 'continue' allocates
   // them from the category residual. Both show only subcategories without active expenses.

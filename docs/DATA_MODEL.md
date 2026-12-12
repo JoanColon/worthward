@@ -76,7 +76,10 @@ What If y Strategy son documentos separados: guardar Strategy no elimina la conf
 
 - `modelAssets`
 - `modelLiabilities`
-- `modelIncome`
+- `modelIncome` (`calculation` recurrente: campos opcionales `distribution` = `spread` | `frequency` |
+  mes | `irregular`; un salario irregular se guarda como `recurring` anual con `irregular`, `startMonth` y `monthlyWeights`; ausentes = reparto uniforme anterior, sin
+  migración. `frequency` solo con mensual/trimestral; mes e `irregular` solo con anual;
+  `monthlyWeights` son doce importes no negativos que actúan como patrón relativo del anual)
 - `modelExpenses`
 
 Cada documento tiene categoría/subtipo, valores del dominio, ownership y, cuando corresponde,
@@ -90,6 +93,36 @@ entitlement del workspace. Un modelo controlador (inmueble v2, hipoteca v2 o por
 desconocido. Solo la creación aplica el default `model` (`canonicalModelValueSource`). Sin modelo el
 ítem es `manual`. Los fixtures de demo deben persistir `valueSource` explícito
 ([`operations/DEMO.md`](operations/DEMO.md)).
+
+### Vínculos financieros
+
+Cuatro relaciones, cada una con **una única referencia** en un solo documento (el otro extremo la
+resuelve leyendo ese campo; `functions/shared/financial-links/`):
+
+| Relación                    | Referencia                        | Cardinalidad |
+| --------------------------- | --------------------------------- | ------------ |
+| Portfolio · Dividends       | `modelIncome.portfolioAssetId`    | 1:1          |
+| Real estate · Rental        | `modelIncome.propertyAssetId`     | 1:N          |
+| Real estate · Mortgage      | `modelAssets.mortgageLiabilityId` | 1:1          |
+| Mortgage · Mortgage payment | `modelExpenses.liabilityId`       | 1:1          |
+
+La automatización del importe es una decisión aparte: `portfolioIncomeSync` (Income) y
+`mortgagePaymentSync` (Expense). Una relación nueva guarda el flag explícito (`false` por defecto);
+la **ausencia** solo identifica documentos anteriores al refactor y equivale a «sincroniza mientras la
+fuente pueda». Vincular, consultar y desvincular no cambian importes, distribución ni ownership.
+Eliminar un extremo limpia la referencia (y apaga el sync) sin borrar el otro ítem. Desconectar
+Google Sheets conserva la relación, el último importe, la distribución y la reinversión, y fija
+`portfolioIncomeSync: false`.
+
+En UI, las relaciones se editan en el borrador del formulario (Settings > Linked items) y se persisten
+con el ítem. El toggle «Sync dividend income» pertenece a Income: se ofrece solo con un portfolio con
+Sheet activo y Pro, pide confirmación porque reemplaza el importe anual, y desactivarlo conserva
+relación y último importe. Igual el de «Sync mortgage payment», que pertenece a Expense; la Liability
+solo muestra su estado. Con Pro caducado la configuración se conserva y la automatización se pausa:
+los importes dejan de bloquearse y no se sobrescriben.
+
+Desvincular apaga siempre la automatización (`false` explícito) y conserva importe y distribución;
+activar el sync de dividendos toma el importe anual del propio portfolio en el backend.
 
 Las mutaciones pasan por `mutateFinancialModel`; el cliente no escribe directamente estas
 colecciones. El servicio valida schema, membership, ownership, relaciones y capacidades Pro.
@@ -214,15 +247,18 @@ Tracker del mes se rechaza. Si el ítem se registró en cero con varios miembros
 inferirse y se rechaza.
 
 El mes abierto lleva `positionStatus: 'current'` y `positionAsOf` (fecha de la última aplicación del
-modelo). El rollover mensual (`rolloverFinancialMonth`, transacción única) solo marca como `closed`
+modelo a las posiciones; una actualización solo de Income o Expenses no la mueve). El rollover mensual (`rolloverFinancialMonth`, transacción única) solo marca como `closed`
 los meses existentes con `positionStatus: 'current'` anteriores al mes del calendario, añadiendo
 `positionClosure` (`scheduled` si se cierra el día 1 del mes siguiente, `recovery` si es tardío) y
 `positionClosedAt`; sus valores y las reconciliaciones del Tracker se conservan, con una única
 excepción: un cierre `scheduled` mueve a `positionAsOf` = último día del mes el valor de los ítems
 que un modelo activo controla (hipotecas y inmuebles versionados, `applyClosingValuations`), solo si el
 documento fuente no se escribió desde el fin de mes (`updatedAt` anterior a las 00:00 de Madrid del
-día siguiente) y el modelo vigente aún reproduce el valor registrado en su fecha; si no, se conserva
-el valor registrado. Ownership, estructura, flujos, valores manuales, congelados, de portfolio y
+día siguiente), la entitlement Pro no cambió desde entonces (`entitlement.updatedAt`) y el modelo
+vigente reproduce el valor registrado en algún día entre el inicio del mes y `positionAsOf` (activos y
+pasivos pueden haberse refrescado en días distintos); si no, se conserva el valor registrado. Las
+mutaciones usan una única fecha financiera por transacción (también en reintentos que cruzan la
+medianoche) para el mes destino y las posiciones. Ownership, estructura, flujos, valores manuales, congelados, de portfolio y
 modelos pausados no cambian, y un cierre `recovery` nunca recalcula. Un mes
 ausente no se fabrica; un mes sin `positionStatus` (proyección antigua nunca observada) no se
 convierte en histórico cerrado; un año anterior sin meses `current` pasa a `status: 'closed'`. El mes

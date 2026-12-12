@@ -3,6 +3,7 @@ import { auth, functions } from '@/firebase/firebase'
 import { GOOGLE_PLAY_SUBSCRIPTION } from '../../functions/shared/billing/entitlements.js'
 
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.worthward.app'
+export const PLAY_SUBSCRIPTIONS_URL = 'https://play.google.com/store/account/subscriptions'
 
 const verifySubscription = httpsCallable(functions, 'verifyGooglePlaySubscription')
 

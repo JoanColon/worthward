@@ -4,6 +4,7 @@ import { getIncomeCategory, getIncomeSubcategory } from '@/config/income-categor
 import {
   normalizeDisposableIncomePercent,
   normalizeIncomeCalculationModel,
+  summarizeIncomeAllocation,
 } from '../../../functions/shared/income/calculations.js'
 import {
   cloneOwnershipAllocation,
@@ -101,6 +102,16 @@ function normalizeIncomeItem(income) {
     throw new Error('A valid income calculation is required')
   }
   const isDividendIncome = category.id === 'investments' && subcategory.id === 'dividends'
+  // A manual irregular income must allocate its whole annual amount; a linked dividend keeps its
+  // monthly pattern across portfolio updates, so it is rescaled instead of validated here.
+  const allocation = summarizeIncomeAllocation(calculation)
+  if (
+    allocation &&
+    allocation.status !== 'complete' &&
+    !(normalizeOptionalId(income.portfolioAssetId) && income.portfolioIncomeSync !== false)
+  ) {
+    throw new Error('The monthly allocation must add up to the annual income')
+  }
   const disposablePercentage = isDividendIncome
     ? normalizeDisposableIncomePercent(income.disposablePercentage, 100)
     : 100
@@ -115,6 +126,11 @@ function normalizeIncomeItem(income) {
     calculation,
     disposablePercentage,
     portfolioAssetId: isDividendIncome ? normalizeOptionalId(income.portfolioAssetId) : null,
+    propertyAssetId: category.id === 'rental' ? normalizeOptionalId(income.propertyAssetId) : null,
+  }
+  // Absent keeps the persisted choice; the server stores `false` for every new link.
+  if (isDividendIncome && typeof income.portfolioIncomeSync === 'boolean') {
+    normalized.portfolioIncomeSync = income.portfolioIncomeSync
   }
   if (income.entryMode === 'simple' || income.entryMode === 'detailed') {
     normalized.entryMode = income.entryMode

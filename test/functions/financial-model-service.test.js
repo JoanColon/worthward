@@ -101,6 +101,40 @@ describe('atomic financial model mutations', () => {
     }
   })
 
+  it('uses one financial date for the target month and the frozen value when a transaction crosses midnight', async () => {
+    const flat = {
+      id: 'flat', categoryId: 'real_estate', subcategoryId: 'rental_property', itemName: 'Flat', notes: '',
+      currentValue: 100_000, valueSource: 'model', ownership,
+      detail: { realEstate: { schemaVersion: 2, purchasePrice: 100_000, purchaseDate: '2020-09-01', annualAppreciationRate: 10 } },
+    }
+    // 23:59:30 in Madrid on 31 August; the transaction body (a retry) runs after midnight.
+    vi.setSystemTime(new Date('2026-08-31T21:59:30Z'))
+    const { firestore, writes } = createFirestore({
+      section: 'assets',
+      collection: 'modelAssets',
+      category: 'real_estate',
+      items: [flat],
+      financialYear: buildFinancialYearFixture({}, { year: 2026, sections: ['assets', 'liabilities', 'income', 'expenses'] }),
+    })
+    const runTransaction = firestore.runTransaction.bind(firestore)
+    firestore.runTransaction = (callback) =>
+      runTransaction((transaction) => {
+        vi.setSystemTime(new Date('2026-08-31T22:00:30Z'))
+        return callback(transaction)
+      })
+
+    await mutateFinancialModel(firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'assets', operation: 'setValueSource',
+      itemId: 'flat', valueSource: 'manual',
+    })
+
+    const year = writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+    expect(year.months['08'].positionAsOf).toBe('2026-08-31')
+    const frozen = writes.find(({ path }) => path.endsWith('/modelAssets/flat')).data.currentValue
+    // Valued on 31 August, before the 1 September anniversary.
+    expect(frozen).toBe(calculateAnniversaryRealEstateValuation(flat.detail.realEstate, '2026-08-31'))
+  })
+
   it('leaves every other month of an existing year untouched, whether closed, past or persisted ahead', async () => {
     vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
     const original = buildFinancialYearFixture({}, {
@@ -967,7 +1001,7 @@ describe('atomic financial model mutations', () => {
     expect(writes).toEqual([])
   })
 
-  it('requires real estate mortgage links to be managed from the mortgage model', async () => {
+  it('keeps a mortgage linked to one property only', async () => {
     const existingProperty = {
       id: 'property-a',
       categoryId: 'real_estate',
@@ -1002,11 +1036,11 @@ describe('atomic financial model mutations', () => {
           ownership,
         },
       }),
-    ).rejects.toThrow('must be managed from the mortgage model')
+    ).rejects.toThrow('already linked to another property')
     expect(writes).toEqual([])
   })
 
-  it('syncs a linked mortgage expense when the mortgage payment changes', async () => {
+  it('relinks a mortgage expense without activating its sync', async () => {
     const mortgage = {
       id: 'mortgage-a',
       categoryId: 'mortgage',
@@ -1084,7 +1118,10 @@ describe('atomic financial model mutations', () => {
         ...mortgage,
         detail: { mortgage: { ...mortgage.detail.mortgage, monthlyPayment: 725 } },
       },
-      relations: { mortgageAssetId: 'property-b', mortgageExpenseId: 'expense-b' },
+      relations: {
+        mortgageAssetId: 'property-b',
+        mortgageExpenseId: 'expense-b',
+      },
     })
 
     expect(
@@ -1107,13 +1144,14 @@ describe('atomic financial model mutations', () => {
       estimate: { amount: 600, frequency: 'monthly' },
     })
     expect(expenseWrite.data.liabilityId).toBe('mortgage-a')
-    expect(expenseWrite.data.estimate).toEqual({ amount: 725, frequency: 'monthly' })
-    expect(expenseWrite.data.monthlyAmounts).toEqual(monthlyAmounts(725))
-    expect(expenseWrite.data).toMatchObject({ variability: 'fixed', recurrence: 'recurring' })
+    // Linking never activates the sync: the expense keeps its own amount.
+    expect(expenseWrite.data.mortgagePaymentSync).toBe(false)
+    expect(expenseWrite.data.estimate).toEqual({ amount: 100, frequency: 'monthly' })
+    expect(expenseWrite.data.monthlyAmounts).toEqual(monthlyAmounts(100))
     const financialYear = writes.find(({ path }) =>
       path.endsWith(`/financialYears/${currentYear()}`),
     ).data
-    expect(financialYearValue(financialYear, 'expenses')).toBe(1_325)
+    expect(financialYearValue(financialYear, 'expenses')).toBe(700)
 
     const previousWriteCount = writes.length
     await mutateFinancialModel(firestore, {
@@ -1256,6 +1294,623 @@ describe('atomic financial model mutations', () => {
         valueSource: 'model',
       }),
     ).rejects.toThrow('Worthward Pro is required')
+  })
+
+  describe('financial links', () => {
+    const free = { tier: 'free', expiresAt: null, lastProEndedAt: null }
+    const base = { workspaceId: 'workspace-a', userId: 'member-a' }
+    const property = (extra = {}) => ({
+      id: 'property-a', categoryId: 'real_estate', subcategoryId: 'rental_property', itemName: 'Flat',
+      notes: '', currentValue: 145_000, valueSource: 'manual', detail: {}, ownership, ...extra,
+    })
+    const portfolio = (extra = {}) => ({
+      id: 'portfolio-a', categoryId: 'investment', subcategoryId: 'brokerage', itemName: 'Broker',
+      notes: '', currentValue: 10_000, valueSource: 'manual', detail: {}, ownership, ...extra,
+    })
+    const dividends = (extra = {}) => ({
+      id: 'dividends-a', categoryId: 'investments', subcategoryId: 'dividends', itemName: 'Dividends',
+      notes: '', calculation: { mode: 'recurring', amount: 600, frequency: 'yearly' },
+      disposablePercentage: 100, ownership, ...extra,
+    })
+    const rental = (extra = {}) => ({
+      id: 'rental-a', categoryId: 'rental', subcategoryId: 'residential_rent', itemName: 'Rent',
+      notes: '', calculation: { mode: 'recurring', amount: 1200, frequency: 'monthly' },
+      ownership, ...extra,
+    })
+    const mortgage = (extra = {}) => ({
+      id: 'mortgage-a', categoryId: 'mortgage', subcategoryId: 'mortgage', itemName: 'Loan',
+      notes: '', balance: 104_000, valueSource: 'manual', ownership, ...extra,
+    })
+    const payment = (extra = {}) => ({
+      id: 'payment-a', categoryId: 'housing', subcategoryId: 'mortgage_rent', itemName: 'Payment',
+      notes: '', entryMode: 'detailed', estimate: { amount: 600, frequency: 'monthly' },
+      monthlyAmounts: monthlyAmounts(600), variability: 'fixed', recurrence: 'recurring',
+      necessity: 'essential', ownership, ...extra,
+    })
+    const write = (writes, path) => writes.find((entry) => entry.path.endsWith(path))?.data
+
+    it('links a property to a manual mortgage from the property for a Free workspace', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'real_estate', items: [property()],
+        linkedLiabilities: [mortgage()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'update', itemId: 'property-a',
+        item: { ...property(), mortgageLiabilityId: 'mortgage-a' },
+      })
+      expect(write(writes, '/modelAssets/property-a')).toMatchObject({
+        mortgageLiabilityId: 'mortgage-a', currentValue: 145_000,
+      })
+      // The mortgage document is never written: one canonical reference.
+      expect(writes.some(({ path }) => path.includes('/modelLiabilities/'))).toBe(false)
+    })
+
+    it('unlinks a property from its mortgage without touching either value', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'real_estate',
+        items: [property({ mortgageLiabilityId: 'mortgage-a' })], linkedLiabilities: [mortgage()],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'update', itemId: 'property-a',
+        item: { ...property(), mortgageLiabilityId: null },
+      })
+      expect(write(writes, '/modelAssets/property-a')).toMatchObject({
+        mortgageLiabilityId: null, currentValue: 145_000,
+      })
+    })
+
+    it('links a manual mortgage payment without a mortgage model and keeps its amount', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'liabilities', collection: 'modelLiabilities', category: 'mortgage',
+        items: [mortgage()], linkedExpenses: [payment()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'liabilities', operation: 'update', itemId: 'mortgage-a', item: mortgage(),
+        relations: { mortgageExpenseId: 'payment-a' },
+      })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        liabilityId: 'mortgage-a', mortgagePaymentSync: false,
+        estimate: { amount: 600, frequency: 'monthly' },
+      })
+      const year = write(writes, `/financialYears/${currentYear()}`)
+      expect(financialYearValue(year, 'expenses')).toBe(600)
+    })
+
+    it('links a payment from the expense side and defaults sync to false', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment()], linkedLiabilities: [mortgage()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment(), liabilityId: 'mortgage-a' },
+      })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        liabilityId: 'mortgage-a', mortgagePaymentSync: false,
+        estimate: { amount: 600, frequency: 'monthly' },
+      })
+    })
+
+    it('refuses mortgage payment sync without a model or without Pro', async () => {
+      const modeled = mortgage({
+        valueSource: 'model',
+        detail: { mortgage: { schemaVersion: 2, monthlyPayment: 725 } },
+      })
+      const attempt = (liabilities, entitlement) => {
+        const { firestore } = createFirestore({
+          section: 'expenses', collection: 'modelExpenses', category: 'housing',
+          items: [payment()], linkedLiabilities: liabilities, entitlement,
+        })
+        return mutateFinancialModel(firestore, {
+          ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+          item: { ...payment(), liabilityId: 'mortgage-a', mortgagePaymentSync: true },
+        })
+      }
+      await expect(attempt([mortgage()])).rejects.toThrow('requires an active mortgage model')
+      await expect(attempt([modeled], free)).rejects.toThrow('does not allow')
+    })
+
+    it('rewrites the payment only when sync is requested with an active model', async () => {
+      const modeled = mortgage({
+        valueSource: 'model',
+        detail: { mortgage: { schemaVersion: 2, monthlyPayment: 725 } },
+      })
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment()], linkedLiabilities: [modeled],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment(), liabilityId: 'mortgage-a', mortgagePaymentSync: true },
+      })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        mortgagePaymentSync: true, estimate: { amount: 725, frequency: 'monthly' },
+      })
+    })
+
+    it('does not change a linked expense when the link is not automated', async () => {
+      const modeled = mortgage({
+        valueSource: 'model',
+        detail: { mortgage: { schemaVersion: 2, monthlyPayment: 725 } },
+      })
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a', mortgagePaymentSync: false })],
+        linkedLiabilities: [modeled],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment({ notes: 'edited' }), liabilityId: 'mortgage-a', mortgagePaymentSync: false },
+      })
+      expect(write(writes, '/modelExpenses/payment-a').estimate).toEqual({ amount: 600, frequency: 'monthly' })
+    })
+
+    it('treats a legacy link without the sync flag as automated while the model controls it', async () => {
+      const modeled = mortgage({
+        valueSource: 'model',
+        detail: { mortgage: { schemaVersion: 2, monthlyPayment: 725 } },
+      })
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a' })], linkedLiabilities: [modeled],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment(), liabilityId: 'mortgage-a' },
+      })
+      const saved = write(writes, '/modelExpenses/payment-a')
+      expect(saved.estimate).toEqual({ amount: 725, frequency: 'monthly' })
+      expect(saved).not.toHaveProperty('mortgagePaymentSync', false)
+    })
+
+    const fullModel = (extra = {}) => ({
+      id: 'mortgage-a', categoryId: 'mortgage', subcategoryId: 'mortgage', itemName: 'Loan', notes: '',
+      balance: 100_000, valueSource: 'model', ownership,
+      detail: { mortgage: {
+        schemaVersion: 2, originalPrincipal: 150_000, annualInterestRate: 2, monthlyPayment: 725,
+        startDate: '2020-01-01', termMonths: 360, amortizationType: 'french', fixedRate: true,
+        balanceAnchor: { amount: 100_000, date: madridToday() },
+      } },
+      ...extra,
+    })
+    const lapsedPro = { tier: 'free', expiresAt: null, lastProEndedAt: new Date('2026-01-01T00:00:00Z') }
+
+    it('keeps a legacy automated payment untouched while Pro is lapsed', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a' })], linkedLiabilities: [fullModel()],
+        entitlement: lapsedPro,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment({ notes: 'edited' }), liabilityId: 'mortgage-a' },
+      })
+      const saved = write(writes, '/modelExpenses/payment-a')
+      expect(saved.estimate).toEqual({ amount: 600, frequency: 'monthly' })
+      expect(saved.liabilityId).toBe('mortgage-a')
+    })
+
+    it('keeps a manual edit of an explicitly synced payment while Pro is lapsed', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a', mortgagePaymentSync: true })],
+        linkedLiabilities: [fullModel()], entitlement: lapsedPro,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: {
+          ...payment({ estimate: { amount: 650, frequency: 'monthly' }, monthlyAmounts: monthlyAmounts(650) }),
+          liabilityId: 'mortgage-a', mortgagePaymentSync: true,
+        },
+      })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        liabilityId: 'mortgage-a', mortgagePaymentSync: true,
+        estimate: { amount: 650, frequency: 'monthly' },
+      })
+    })
+
+    it('switches the payment sync off keeping link, amount and distribution, also without Pro', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a', mortgagePaymentSync: true })],
+        linkedLiabilities: [fullModel()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment(), liabilityId: 'mortgage-a', mortgagePaymentSync: false },
+      })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        liabilityId: 'mortgage-a', mortgagePaymentSync: false,
+        estimate: { amount: 600, frequency: 'monthly' },
+        monthlyAmounts: monthlyAmounts(600),
+      })
+    })
+
+    it('links a property to a mortgage and a payment to the same mortgage as independent drafts', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'liabilities', collection: 'modelLiabilities', category: 'mortgage',
+        items: [mortgage()], linkedAssets: [property()], linkedExpenses: [payment()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'liabilities', operation: 'update', itemId: 'mortgage-a', item: mortgage(),
+        relations: { mortgageAssetId: 'property-a', mortgageExpenseId: 'payment-a' },
+      })
+      expect(write(writes, '/modelAssets/property-a')).toMatchObject({ mortgageLiabilityId: 'mortgage-a' })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        liabilityId: 'mortgage-a', mortgagePaymentSync: false, estimate: { amount: 600 },
+      })
+    })
+
+    it('does not rewrite a linked payment when the mortgage is saved while Pro is lapsed', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'liabilities', collection: 'modelLiabilities', category: 'mortgage',
+        items: [fullModel()], linkedExpenses: [payment({ liabilityId: 'mortgage-a' })],
+        entitlement: lapsedPro,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'liabilities', operation: 'update', itemId: 'mortgage-a', item: fullModel(),
+      })
+      expect(writes.some(({ path }) => path.includes('/modelExpenses/'))).toBe(false)
+    })
+
+    it('keeps a stored sync choice when the source later stops supplying values', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a', mortgagePaymentSync: true })],
+        linkedLiabilities: [mortgage()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+        item: { ...payment({ notes: 'edited' }), liabilityId: 'mortgage-a', mortgagePaymentSync: true },
+      })
+      expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+        mortgagePaymentSync: true, estimate: { amount: 600, frequency: 'monthly' },
+      })
+    })
+
+    it('keeps the stored sync of a manually linked payment when the mortgage model is saved', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'liabilities', collection: 'modelLiabilities', category: 'mortgage',
+        items: [fullModel()],
+        linkedExpenses: [payment({ liabilityId: 'mortgage-a', mortgagePaymentSync: false })],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'liabilities', operation: 'update', itemId: 'mortgage-a', item: fullModel(),
+      })
+      expect(writes.some(({ path }) => path.includes('/modelExpenses/'))).toBe(false)
+    })
+
+    it('deletes a linked expense without touching the mortgage', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing',
+        items: [payment({ liabilityId: 'mortgage-a' })], linkedLiabilities: [mortgage()],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'expenses', operation: 'delete', itemId: 'payment-a',
+      })
+      expect(writes.find(({ path }) => path.endsWith('/modelExpenses/payment-a')).deleted).toBe(true)
+      expect(writes.some(({ path }) => path.includes('/modelLiabilities/'))).toBe(false)
+    })
+
+    it('links dividends from the portfolio, once, without changing the income', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'investment',
+        items: [portfolio()], linkedIncome: [dividends(), dividends({ id: 'dividends-b', portfolioAssetId: 'other' })],
+        entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
+        relations: { dividendIncomeId: 'dividends-a' },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false,
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).not.toHaveProperty('calculation')
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
+          relations: { dividendIncomeId: 'dividends-b' },
+        }),
+      ).rejects.toThrow('already linked to another portfolio')
+    })
+
+    it('unlinks dividends from the portfolio and switches their sync off', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'investment', items: [portfolio()],
+        linkedIncome: [dividends({ portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true })],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
+        relations: { dividendIncomeId: null },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: null, portfolioIncomeSync: false,
+      })
+    })
+
+    it('links dividends from the income side and requires an existing portfolio', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends()], linkedAssets: [portfolio()], configCategory: { enabled: true },
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+        item: { ...dividends(), portfolioAssetId: 'portfolio-a' },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false,
+        calculation: { mode: 'recurring', amount: 600, frequency: 'yearly' },
+      })
+      const missing = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends()], configCategory: { enabled: true },
+      })
+      await expect(
+        mutateFinancialModel(missing.firestore, {
+          ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+          item: { ...dividends(), portfolioAssetId: 'portfolio-a' },
+        }),
+      ).rejects.toThrow('linked portfolio does not exist')
+    })
+
+    it('refuses dividend sync without an active Google Sheet', async () => {
+      const { firestore } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends()], linkedAssets: [portfolio()], configCategory: { enabled: true },
+      })
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+          item: { ...dividends(), portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true },
+        }),
+      ).rejects.toThrow('requires a portfolio with an active Google Sheet')
+    })
+
+    const connectedPortfolio = () =>
+      portfolio({
+        valueSource: 'model',
+        detail: { portfolio: { spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet/edit' } },
+      })
+
+    it('lets a Free workspace link a connected portfolio without activating the sync', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends()], linkedAssets: [connectedPortfolio()], configCategory: { enabled: true },
+        entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+        item: { ...dividends(), portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false,
+        calculation: { amount: 600 },
+      })
+      // The portfolio is never written and only the open month of financialYears is touched.
+      expect(writes.some(({ path }) => path.includes('/modelAssets/'))).toBe(false)
+      expect(writes.filter(({ path }) => path.includes('/financialYears/'))).toHaveLength(1)
+    })
+
+    it('stores an explicit sync activation with Pro and an active Sheet, independent of the link', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends({ portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false })],
+        linkedAssets: [connectedPortfolio()], configCategory: { enabled: true },
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+        item: { ...dividends(), portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true,
+      })
+    })
+
+    it('refuses to activate the dividend sync without Pro even with an active Sheet', async () => {
+      const { firestore } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends({ portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false })],
+        linkedAssets: [connectedPortfolio()], configCategory: { enabled: true }, entitlement: free,
+      })
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+          item: { ...dividends(), portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true },
+        }),
+      ).rejects.toThrow()
+    })
+
+    it('keeps relation and last amount when the sync is switched off, also without Pro', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends({ portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true })],
+        linkedAssets: [connectedPortfolio()], configCategory: { enabled: true }, entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+        item: { ...dividends(), portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false, calculation: { amount: 600 },
+      })
+    })
+
+    it('unlinks a synced dividend income keeping its amount and distribution, with or without the flag', async () => {
+      for (const flag of [{}, { portfolioIncomeSync: false }]) {
+        const stored = dividends({
+          portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true,
+          calculation: { mode: 'recurring', amount: 900, frequency: 'yearly', distribution: 'march' },
+        })
+        const { firestore, writes } = createFirestore({
+          section: 'income', collection: 'modelIncome', category: 'investments',
+          items: [stored], linkedAssets: [connectedPortfolio()], configCategory: { enabled: true },
+        })
+        await mutateFinancialModel(firestore, {
+          ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+          item: { ...stored, portfolioAssetId: null, ...flag },
+        })
+        expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+          portfolioAssetId: null, portfolioIncomeSync: false,
+          calculation: { amount: 900, distribution: 'march' },
+        })
+      }
+    })
+
+    it('unlinks a synced mortgage payment keeping its amount and schedule', async () => {
+      for (const flag of [{}, { mortgagePaymentSync: false }]) {
+        const stored = payment({ liabilityId: 'mortgage-a', mortgagePaymentSync: true })
+        const { firestore, writes } = createFirestore({
+          section: 'expenses', collection: 'modelExpenses', category: 'housing',
+          items: [stored], linkedLiabilities: [fullModel()],
+        })
+        await mutateFinancialModel(firestore, {
+          ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
+          item: { ...stored, liabilityId: null, ...flag },
+        })
+        expect(write(writes, '/modelExpenses/payment-a')).toMatchObject({
+          liabilityId: null, mortgagePaymentSync: false,
+          estimate: { amount: 600, frequency: 'monthly' }, monthlyAmounts: monthlyAmounts(600),
+        })
+      }
+    })
+
+    it('takes the amount from the portfolio when the dividend sync is activated, keeping the distribution', async () => {
+      const withSummary = () => {
+        const connected = connectedPortfolio()
+        connected.detail.portfolio.summary = { annualDividendIncome: 1_800 }
+        return connected
+      }
+      const stored = dividends({
+        portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false, disposablePercentage: 60,
+        calculation: { mode: 'recurring', amount: 600, frequency: 'yearly', distribution: 'june' },
+      })
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [stored], linkedAssets: [withSummary()], configCategory: { enabled: true },
+      })
+      // The form sends a stale amount: the backend decides it from the portfolio.
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+        item: { ...stored, portfolioIncomeSync: true },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioIncomeSync: true, disposablePercentage: 60,
+        calculation: { mode: 'recurring', amount: 1_800, frequency: 'yearly', distribution: 'june' },
+      })
+    })
+
+    it('keeps a legacy dividend link without the flag untouched on a plain edit', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [dividends({ portfolioAssetId: 'portfolio-a' })], linkedAssets: [portfolio()],
+        configCategory: { enabled: true },
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+        item: { ...dividends({ notes: 'edited' }), portfolioAssetId: 'portfolio-a' },
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).not.toHaveProperty('portfolioIncomeSync')
+    })
+
+    it('links several rental incomes to one property and at most one property to each', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'real_estate', items: [property()],
+        linkedIncome: [rental(), rental({ id: 'rental-b' }), rental({ id: 'rental-c', propertyAssetId: 'other' })],
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(),
+        relations: { rentalIncomeIds: ['rental-a', 'rental-b'] },
+      })
+      expect(write(writes, '/modelIncome/rental-a')).toMatchObject({ propertyAssetId: 'property-a' })
+      expect(write(writes, '/modelIncome/rental-b')).toMatchObject({ propertyAssetId: 'property-a' })
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(),
+          relations: { rentalIncomeIds: ['rental-c'] },
+        }),
+      ).rejects.toThrow('already linked to another property')
+    })
+
+    it('rejects an incompatible income as rental or dividends', async () => {
+      const { firestore } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'real_estate', items: [property()],
+        linkedIncome: [dividends()],
+      })
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(),
+          relations: { rentalIncomeIds: ['dividends-a'] },
+        }),
+      ).rejects.toThrow('Only rental income')
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(),
+          relations: { dividendIncomeId: 'dividends-a' },
+        }),
+      ).rejects.toThrow('Only an investment portfolio')
+    })
+
+    it('links a rental income from the income side and keeps its amount', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'rental', items: [rental()],
+        linkedAssets: [property()], configCategory: { enabled: true }, entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'rental-a',
+        item: { ...rental(), propertyAssetId: 'property-a' },
+      })
+      expect(write(writes, '/modelIncome/rental-a')).toMatchObject({
+        propertyAssetId: 'property-a', calculation: { mode: 'recurring', amount: 1200, frequency: 'monthly' },
+      })
+      const year = write(writes, `/financialYears/${currentYear()}`)
+      expect(financialYearValue(year, 'income')).toBe(1200)
+    })
+
+    it('rejects a property link on income that is not rental', async () => {
+      const { firestore } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments', items: [dividends()],
+        linkedAssets: [property()], configCategory: { enabled: true },
+      })
+      await expect(
+        mutateFinancialModel(firestore, {
+          ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
+          item: { ...dividends(), propertyAssetId: 'property-a' },
+        }),
+      ).rejects.toThrow('Only rental income')
+    })
+
+    it('clears links without deleting income when a portfolio or property is deleted', async () => {
+      const linked = [
+        dividends({ portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true }),
+        rental({ propertyAssetId: 'portfolio-a' }),
+      ]
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'investment',
+        items: [portfolio()], linkedIncome: linked,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'delete', itemId: 'portfolio-a',
+      })
+      expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
+        portfolioAssetId: null, portfolioIncomeSync: false,
+      })
+      expect(write(writes, '/modelIncome/rental-a')).toMatchObject({ propertyAssetId: null })
+      expect(writes.filter(({ deleted }) => deleted)).toHaveLength(1)
+    })
+
+    it('rejects relation payloads outside the edited item type', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'real_estate', items: [property()],
+      })
+      for (const relations of [{}, { unknown: 'x' }, { rentalIncomeIds: 'rental-a' }, { dividendIncomeId: 5 }]) {
+        await expect(
+          mutateFinancialModel(firestore, {
+            ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(), relations,
+          }),
+        ).rejects.toThrow('valid financial model relationship')
+      }
+      expect(writes).toEqual([])
+    })
   })
 })
 

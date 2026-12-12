@@ -92,19 +92,6 @@
         </q-item>
 
         <q-item
-          v-if="canCreateWorkspace"
-          v-ripple
-          clickable
-          :to="{ name: 'create-workspace' }"
-          exact
-          active-class="active-nav-item"
-          @click="closeMobileDrawer"
-        >
-          <q-item-section avatar><q-icon name="add_business" /></q-item-section>
-          <q-item-section>{{ t('navigation.createWorkspace') }}</q-item-section>
-        </q-item>
-
-        <q-item
           v-ripple
           clickable
           :to="{ name: 'account' }"
@@ -114,18 +101,6 @@
         >
           <q-item-section avatar><q-icon name="manage_accounts" /></q-item-section>
           <q-item-section>{{ t('navigation.account') }}</q-item-section>
-        </q-item>
-
-        <q-item
-          v-ripple
-          clickable
-          :to="{ name: 'pro' }"
-          exact
-          active-class="active-nav-item"
-          @click="closeMobileDrawer"
-        >
-          <q-item-section avatar><q-icon name="workspace_premium" /></q-item-section>
-          <q-item-section>{{ t('navigation.pro') }}</q-item-section>
           <q-item-section v-if="entitlementsStore.entitlements.isPro" side>
             <q-badge
               color="positive"
@@ -191,18 +166,6 @@
             selected-color="primary"
             class="workspace-navigation-tree"
           />
-          <template v-if="setupNavigationNodes.length">
-            <q-separator class="workspace-navigation-divider" />
-            <q-tree
-              :nodes="setupNavigationNodes"
-              :selected="activeNavigationNode"
-              node-key="key"
-              no-connectors
-              no-selection-unset
-              selected-color="primary"
-              class="workspace-navigation-tree"
-            />
-          </template>
         </nav>
       </template>
     </q-drawer>
@@ -468,13 +431,11 @@ const workspaceNavigationNodes = computed(() => {
     ),
     navigationLeaf('progress', 'navigation.progress', 'bar_chart', 'progress'),
     navigationLeaf('plan', 'navigation.plan', 'route', 'plan'),
+    ...(activeWorkspaceId.value && !activeWorkspaceIsDemo.value
+      ? [navigationLeaf('setup', 'navigation.setup', 'tune', 'setup')]
+      : []),
   ]
 })
-const setupNavigationNodes = computed(() =>
-  activeWorkspaceId.value && !activeWorkspaceIsDemo.value
-    ? [navigationLeaf('setup', 'navigation.setup', 'tune', 'setup')]
-    : [],
-)
 
 onMounted(async () => {
   periodTimer = setInterval(refreshFinancialPeriod, 60_000)
@@ -923,10 +884,6 @@ async function finishNativeStartup() {
 
 .workspace-navigation-tree {
   color: var(--color-ink);
-}
-
-.workspace-navigation-divider {
-  margin: var(--space-2) 0;
 }
 
 .workspace-navigation-tree :deep(.q-tree__node-header) {

@@ -201,69 +201,29 @@ describe('server financial year projection', () => {
 
 
   it('stops a linked mortgage expense after payoff without changing its model amount', () => {
-    const result = buildCompleteProjection({
-      year: 2026,
-      config: {
-        expenses: { categories: { housing: { enabled: true } } },
-        liabilities: { categories: { mortgage: { enabled: true } } },
-      },
-      liabilities: [
-        {
-          id: 'mortgage-a',
-          categoryId: 'mortgage',
-          subcategoryId: 'mortgage',
-          itemName: 'Home loan',
-          balance: 500,
-          ownership,
-          detail: {
-            mortgage: {
-              schemaVersion: 2,
-              originalPrincipal: 500,
-              annualInterestRate: 0,
-              monthlyPayment: 500,
-              startDate: '2026-01-01',
-              termMonths: 12,
-              amortizationType: 'french',
-              fixedRate: true,
-              balanceAnchor: { amount: 500, date: '2026-01-01' },
-            },
-          },
-        },
-      ],
-      expenses: [
-        {
-          id: 'mortgage-expense',
-          categoryId: 'housing',
-          subcategoryId: 'mortgage_rent',
-          itemName: 'Mortgage payment',
-          notes: '',
-          estimate: { amount: 500, frequency: 'monthly' },
-          monthlyAmounts: Object.fromEntries(
-            [
-              'january',
-              'february',
-              'march',
-              'april',
-              'may',
-              'june',
-              'july',
-              'august',
-              'september',
-              'october',
-              'november',
-              'december',
-            ].map((month) => [month, 500]),
-          ),
-          liabilityId: 'mortgage-a',
-          ownership,
-        },
-      ],
-    })
+    const result = linkedMortgageProjection()
 
     expect(financialYearMonthValue(result, '01', 'expenses')).toBe(0)
     expect(financialYearMonthValue(result, '02', 'expenses')).toBe(500)
     expect(financialYearMonthValue(result, '03', 'expenses')).toBe(0)
     expect(financialYearValue(result, 'expenses')).toBe(500)
+  })
+
+  it('applies the mortgage calendar when the link syncs explicitly', () => {
+    const result = linkedMortgageProjection({}, { mortgagePaymentSync: true })
+    expect(financialYearValue(result, 'expenses')).toBe(500)
+  })
+
+  it('leaves a manually linked payment untouched even when the mortgage has an active model', () => {
+    const result = linkedMortgageProjection({}, { mortgagePaymentSync: false })
+    expect(financialYearMonthValue(result, '01', 'expenses')).toBe(500)
+    expect(financialYearMonthValue(result, '03', 'expenses')).toBe(500)
+    expect(financialYearValue(result, 'expenses')).toBe(6000)
+  })
+
+  it('leaves a payment linked to a manual mortgage untouched', () => {
+    const result = linkedMortgageProjection({ valueSource: 'manual' })
+    expect(financialYearValue(result, 'expenses')).toBe(6000)
   })
 
   it('updates a historical tracked month without changing its stored estimates', () => {
@@ -460,4 +420,70 @@ function siblingProjection() {
     config: { expenses: { categories: { transportation: { enabled: true } } } },
     expenses: [carExpense('car-1', 120), carExpense('car-2', 80)],
   })
+}
+
+function linkedMortgageProjection(liabilityOverrides = {}, expenseOverrides = {}) {
+  const result = buildCompleteProjection({
+      year: 2026,
+      config: {
+        expenses: { categories: { housing: { enabled: true } } },
+        liabilities: { categories: { mortgage: { enabled: true } } },
+      },
+      liabilities: [
+        {
+          id: 'mortgage-a',
+          categoryId: 'mortgage',
+          subcategoryId: 'mortgage',
+          itemName: 'Home loan',
+          balance: 500,
+          valueSource: 'model',
+          ownership,
+          ...liabilityOverrides,
+          detail: {
+            mortgage: {
+              schemaVersion: 2,
+              originalPrincipal: 500,
+              annualInterestRate: 0,
+              monthlyPayment: 500,
+              startDate: '2026-01-01',
+              termMonths: 12,
+              amortizationType: 'french',
+              fixedRate: true,
+              balanceAnchor: { amount: 500, date: '2026-01-01' },
+            },
+          },
+        },
+      ],
+      expenses: [
+        {
+          id: 'mortgage-expense',
+          categoryId: 'housing',
+          subcategoryId: 'mortgage_rent',
+          itemName: 'Mortgage payment',
+          notes: '',
+          estimate: { amount: 500, frequency: 'monthly' },
+          monthlyAmounts: Object.fromEntries(
+            [
+              'january',
+              'february',
+              'march',
+              'april',
+              'may',
+              'june',
+              'july',
+              'august',
+              'september',
+              'october',
+              'november',
+              'december',
+            ].map((month) => [month, 500]),
+          ),
+          liabilityId: 'mortgage-a',
+          ownership,
+          ...expenseOverrides,
+        },
+      ],
+    })
+
+  return result
 }

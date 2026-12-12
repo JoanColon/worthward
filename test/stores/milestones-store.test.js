@@ -204,6 +204,23 @@ describe('milestones store', () => {
     expect(store.progressDocuments.at(-1).months['12']).toMatchObject({ marker: 'plan' })
   })
 
+  it('exposes the recorded history with the live current year and no model estimates', async () => {
+    const live = { year: 2026, months: { '01': { marker: 'live', positionStatus: 'closed' } } }
+    const older = { year: 2025, months: { 12: { marker: 'old', positionStatus: 'closed' } } }
+    getFinancialYear.mockResolvedValue(live)
+    getFinancialHistory.mockResolvedValue([
+      older,
+      { year: 2026, months: { '01': { marker: 'history' } } },
+    ])
+    const store = useMilestonesStore()
+
+    await store.load('workspace-a')
+    await vi.waitFor(() => expect(store.recordedHistory.at(-1).months['01'].marker).toBe('live'))
+
+    expect(store.recordedHistory).toEqual([older, live])
+    expect(store.recordedHistory.at(-1).months['12']).toBeUndefined()
+  })
+
   it('shows live model positions for the open month while keeping the record flows', async () => {
     const month = currentFinancialMonth()
     const livePositions = {

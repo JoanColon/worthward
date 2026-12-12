@@ -43,22 +43,34 @@ export async function updateSimpleLiabilityOwnership(
 
 export async function createLiability(workspaceId, liability, memberIds) {
   assertPositionOwnership(liability.ownership, memberIds)
-  return createFinancialModelItem(workspaceId, 'liabilities', canonicalLiability(liability))
+  return createFinancialModelItem(
+    workspaceId,
+    'liabilities',
+    canonicalLiability(liability),
+    liabilityRelations(liability.relations),
+  )
 }
 
 export async function updateLiability(workspaceId, liabilityId, changes, memberIds, options = {}) {
   assertPositionOwnership(changes.ownership, memberIds)
-  const relations = {}
-  if (Object.hasOwn(options, 'mortgageAssetId')) {
-    relations.mortgageAssetId = normalizeOptionalId(options.mortgageAssetId)
-  }
-  if (Object.hasOwn(options, 'mortgageExpenseId')) {
-    relations.mortgageExpenseId = normalizeOptionalId(options.mortgageExpenseId)
-  }
+  const relations = liabilityRelations({ ...changes.relations, ...options })
   const canonical = canonicalLiability(changes)
-  return Object.keys(relations).length
+  return relations
     ? updateFinancialModelItem(workspaceId, 'liabilities', liabilityId, canonical, relations)
     : updateFinancialModelItem(workspaceId, 'liabilities', liabilityId, canonical)
+}
+
+/** Changes to the links stored on other documents; absent when the draft did not change them. */
+function liabilityRelations(source) {
+  if (!source) return undefined
+  const relations = {}
+  if (Object.hasOwn(source, 'mortgageAssetId')) {
+    relations.mortgageAssetId = normalizeOptionalId(source.mortgageAssetId)
+  }
+  if (Object.hasOwn(source, 'mortgageExpenseId')) {
+    relations.mortgageExpenseId = normalizeOptionalId(source.mortgageExpenseId)
+  }
+  return Object.keys(relations).length ? relations : undefined
 }
 
 export async function deleteLiability(workspaceId, liabilityId) {

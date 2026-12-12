@@ -57,7 +57,11 @@ function applyModelToOpenMonth(
   const next = {
     ...positionMetadata(previous),
     positionStatus: 'current',
-    positionAsOf: today,
+    // The position date only moves when positions are rebuilt; a flow-only update must not claim
+    // that recorded balances were observed today.
+    ...(affected.has('assets') || affected.has('liabilities') ?
+      { positionAsOf: today } :
+      previous?.positionAsOf ? { positionAsOf: previous.positionAsOf } : {}),
     assets: affected.has('assets') ?
       buildPositionMonth(config.assets?.categories || {}, assets, 'currentValue') :
       canonicalSection(previous?.assets),

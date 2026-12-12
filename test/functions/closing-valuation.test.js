@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyClosingValuations, lastDayOfPeriod } from '../../functions/shared/positions/close-valuation.js'
 import { startOfFinancialDayMillis } from '../../functions/shared/core/dates.js'
+import { applyModelToOpenMonth } from '../../functions/features/financial-years/projection.js'
 import { buildPositionMonth } from '../../functions/shared/positions/month-builders.js'
 import { calculateManagedValuesAt, calculatePositionsAt } from '../../functions/shared/positions/position-calculations.js'
 
@@ -235,5 +236,73 @@ describe('period and day helpers', () => {
   it('finds the first instant of a day in Madrid in winter and summer time', () => {
     expect(new Date(startOfFinancialDayMillis('2026-12-01')).toISOString()).toBe('2026-11-30T23:00:00.000Z')
     expect(new Date(startOfFinancialDayMillis('2026-07-01')).toISOString()).toBe('2026-06-30T22:00:00.000Z')
+  })
+})
+
+describe('flow updates and the recorded position date', () => {
+  const update = (month, sections, today) => {
+    const positions = calculatePositionsAt({
+      assets: [property, savings], liabilities: [mortgage], asOfDate: today, workspaceEntitlement: pro,
+    })
+    return applyModelToOpenMonth(
+      { schemaVersion: 2, year: 2026, months: { 11: month } },
+      {
+        year: 2026, month: '11', today, sections, config,
+        assets: positions.assets, liabilities: positions.liabilities, workspaceEntitlement: pro,
+      },
+    ).financialYear.months['11']
+  }
+
+  it('keeps positionAsOf on an Income-only or Expenses-only update and still refreshes at the close', () => {
+    for (const sections of [['income'], ['expenses']]) {
+      const edited = update(recordedMonth(), sections, '2026-11-20')
+      expect(edited.positionAsOf).toBe('2026-11-03')
+      expect(loanOf(edited).items['home-loan'].total).toBe(loanOf(recordedMonth()).items['home-loan'].total)
+      const { month: closed, refreshed } = close(edited)
+      expect(refreshed).toContain('liabilities:home-loan')
+      expect(loanOf(closed).items['home-loan'].total).toBeLessThan(loanOf(edited).items['home-loan'].total)
+    }
+  })
+
+  it('refreshes when assets and liabilities were rebuilt on different days', () => {
+    const month = recordedMonth()
+    // Liabilities rebuilt on day 20 (after the day-15 payment), assets-only update on day 25.
+    const withLoan = update(month, ['liabilities'], '2026-11-20')
+    const edited = update(withLoan, ['assets'], '2026-11-25')
+    expect(edited.positionAsOf).toBe('2026-11-25')
+    const { month: closed, refreshed } = close(edited)
+    // Both already reflect everything that happens before the month end (anniversary and payment).
+    expect(refreshed).toEqual([])
+    expect(flatOf(closed).items.flat.total).toBe(flatOf(edited).items.flat.total)
+    // Liability already reflects the payment: nothing left to refresh, and no invented history.
+    expect(loanOf(closed).items['home-loan'].total).toBe(loanOf(withLoan).items['home-loan'].total)
+    // Reverse: liabilities-only update after an earlier assets refresh.
+    const e2 = update(update(month, ['assets'], '2026-11-10'), ['liabilities'], '2026-11-12')
+    expect(close(e2).refreshed).toContain('assets:flat')
+    expect(close(e2).refreshed).toContain('liabilities:home-loan')
+  })
+
+  it('never writes an undefined positionAsOf when the month has none', () => {
+    const { positionAsOf, ...withoutDate } = recordedMonth()
+    expect(positionAsOf).toBeDefined()
+    expect('positionAsOf' in update(withoutDate, ['income'], '2026-11-20')).toBe(false)
+  })
+
+  it('refreshes a month whose last flow mutation happened on the last day', () => {
+    const edited = update(recordedMonth(), ['income'], '2026-11-30')
+    expect(edited.positionAsOf).toBe('2026-11-03')
+    expect(close(edited).refreshed).toContain('liabilities:home-loan')
+  })
+})
+
+describe('entitlement changes around the close', () => {
+  it('does not refresh when the entitlement changed after the month ended', () => {
+    const entitlement = { ...pro, updatedAt: new Date('2026-12-01T00:30:00Z') }
+    const { refreshed } = close(recordedMonth(), { workspaceEntitlement: entitlement })
+    expect(refreshed).toEqual([])
+  })
+  it('refreshes when the entitlement was last written during the month', () => {
+    const entitlement = { ...pro, updatedAt: new Date('2026-11-03T09:00:00Z') }
+    expect(close(recordedMonth(), { workspaceEntitlement: entitlement }).refreshed.length).toBe(2)
   })
 })

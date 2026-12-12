@@ -262,6 +262,16 @@ no sustituyen este registro.
 - **Consecuencia:** `DEMO_ACCESS_ENABLED` (en `src/domain/access/demo-workspace.js`) es el único
   interruptor de la oferta del demo; véase [`operations/DEMO.md`](operations/DEMO.md).
 
+### Vínculos financieros ALIE — Relationship ≠ Automation
+
+- **Estado:** D1–D6 aprobadas (2026-12-12); Fases 1, 2 y 2.1 implementadas, el resto en
+  [`plans/active/alie-financial-links.md`](plans/active/alie-financial-links.md).
+- **Decisión:** una única referencia canónica por relación (Property–Rental 1:N con la referencia en
+  Income); `portfolioIncomeSync` y `mortgagePaymentSync` separan la automatización; vincular es Free
+  y automatizar conserva Pro; desconectar Sheets conserva la relación.
+- **Contrato:** [`DATA_MODEL.md`](DATA_MODEL.md#vínculos-financieros),
+  [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#hipoteca).
+
 ## Decisiones pendientes
 
 ### P-001 — Solo lectura de workspaces adicionales o compartidos

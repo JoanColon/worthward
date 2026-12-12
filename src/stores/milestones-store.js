@@ -56,6 +56,19 @@ export const useMilestonesStore = defineStore('milestones', () => {
   const recordedCurrentYear = computed(() =>
     workspaceId.value ? financialYearsStore.get(workspaceId.value, currentYear.value) : null,
   )
+  // Recorded history as stored: the read history with the live record of the current year.
+  // Nothing is estimated or completed from the model.
+  const recordedHistory = computed(() => {
+    const live = recordedCurrentYear.value
+    if (!live) return historyDocuments.value
+    const year = Number(live.year || live.id)
+    return [
+      ...historyDocuments.value.filter(
+        (document) => Number(document?.year || document?.id) !== year,
+      ),
+      live,
+    ]
+  })
   // Progress composition (D-9): recorded months through the open month plus model estimates.
   const progressDocuments = computed(() => {
     if (!financialYear.value) return historyDocuments.value
@@ -288,6 +301,7 @@ export const useMilestonesStore = defineStore('milestones', () => {
     financialYear,
     progressDocuments,
     historyDocuments,
+    recordedHistory,
     historyError,
     historyLoading,
     refreshHistory,

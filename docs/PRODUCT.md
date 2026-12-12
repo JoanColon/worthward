@@ -112,9 +112,20 @@ dinero disponible.
 El coste anual del modelo vigente puede diferir intencionadamente de los gastos efectivos del
 ejercicio: Planning describe el plan actual, mientras Tracker y las vistas históricas usan snapshots,
 registros y reconciliación. Progress presenta únicamente el histórico registrado, el mes abierto y las estimaciones del modelo para
-los meses restantes, e identifica los ejercicios incompletos. Además, en «Historical records»,
-permite corregir el valor económico de ítems existentes de meses cerrados (assets, liabilities,
-income y gastos no reconciliados). Las correcciones nunca modifican el Financial Model; los gastos
+los meses restantes, e identifica los ejercicios incompletos. La pestaña **History** de Progress
+(entre Evolution y Achievements) explora exclusivamente los registros de `financialYears`: año
+natural, selector Assets/Liabilities/Income/Expenses, gráfico de doce barras mensuales (también
+selector de mes) con KPI, y breakdown de la misma magnitud y periodo; la lista de
+categorías es fija y se alinea en altura con el gráfico (con scroll); al elegir una categoría el
+gráfico y el KPI la siguen y sus subcategorías aparecen en una card debajo; al elegir una
+subcategoría se abre un diálogo con sus ítems. Año, mes y modo se conservan. Income y Expenses admiten
+Monthly o Full year (suma de los meses **cerrados**, con su cobertura); Assets y Liabilities solo
+muestran posiciones mensuales y nunca las suman. Solo son consultables los meses cerrados y el mes
+abierto con registro; los meses sin registro o futuros no son seleccionables ni se muestran como
+cero. Nunca se completa nada desde el Financial Model. History es de lectura en el demo. Además,
+en el diálogo de ítems permite corregir el valor económico de ítems existentes de meses cerrados
+(assets, liabilities, income y gastos no reconciliados), solo en un mes concreto y nunca sobre un
+acumulado anual. Las correcciones nunca modifican el Financial Model; los gastos
 reconciliados se corrigen en el Tracker del mes. No hay creación o borrado de ítems históricos,
 cambios de categoría u ownership, edición masiva ni reapertura de meses.
 

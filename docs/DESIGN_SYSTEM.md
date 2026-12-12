@@ -176,6 +176,10 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
   (Effective expenses como KPI; Total planned y Difference como `metrics`; barras por categoría con
   `initialLimit` 3) calculado desde la previsualización local, de modo que las selecciones sin
   guardar actualizan KPIs y gráfico al instante. Ejemplo en `/design-system`.
+- `FinancialLinkedItems` y `FinancialLinkIndicator`: sección «Linked items» de Settings (vincular,
+  desvincular, abrir y, donde el formulario es dueño de la automatización, el toggle «Sync …» con
+  confirmación) e indicador discreto en Overview. Los cuatro formularios financieros y
+  `MortgageDetailPage` la usan; no se crean selectores de vínculo propios.
 - `DashboardCard`: composición de compatibilidad construida sobre `AppCard`.
 
 Componentes de ownership, posiciones, milestones y editores permanecen en sus dominios. Crea una
@@ -193,6 +197,15 @@ el body asume el scroll y la altura sigue el viewport visual para que el teclado
 campos enfocados ni las acciones. Los diálogos específicos que no usen ese componente deben conservar
 la misma estructura y respetar `--app-visual-viewport-height`.
 
+Los formularios ALIE (AssetForm, LiabilityForm, IncomeForm, ExpenseForm) comparten patrón, con
+ExpenseForm como referencia: tabs Overview · Settings (Assets, Liabilities) u Overview · Monthly ·
+Settings (Income, Expenses); header con título y subtítulo categoría · subcategoría (el selector solo
+aparece cuando hay elección real); footer `FinancialFormFooter` (menú `more_vert` con acciones
+secundarias, Cancel y Add/Save changes); `DiscardChangesDialog` mediante `useDiscardGuard`, que
+serializa todos los campos aunque estén en tabs ocultas. Las clases `.financial-form-*`
+(`css/components/_financial-form.scss`) y `MonthlyAmountsTable` son la única fuente de layout; una
+tab con asignación incompleta muestra el indicador `alert`.
+
 `AppFormDialog` no se maximiza en mobile: se abre como card adaptada al viewport (`100vw - 1rem`), igual
 que IncomeForm. Quasar limita los diálogos no maximizados a `max-width: 560px`, de modo que la prop
 `width` solo reduce por debajo de ese límite; los formularios deben caber en él. El footer agrupa a la
@@ -206,6 +219,19 @@ vinculado, calendario pendiente) usan el mixin `form-notice`.
 `src/config/chart-theme.js` contiene roles y paletas que ECharts no puede leer desde Sass. Una serie
 puede tener color local si codifica una categoría propia. Ejes, tooltips y valores deben usar las
 utilidades de formato y soportar valores largos/negativos.
+
+### Progress · Evolution
+
+Selector de perspectivas compacto (2×2 en mobile, 4 columnas desde 761 px, 44 px de alto mínimo) y
+una única card por perspectiva sin cards anidadas: cabecera con título directo, botón de información
+(`q-menu`) y selector temporal; KPI neutro (verde/rojo solo en variaciones); gráfico integrado sin
+contenedor; divisor y desglose con filas compactas (`financial-list__icon` redondo cuando hay icono,
+indicador de leyenda de 10 px cuando identifica una serie). La metodología vive en el menú de
+información; los avisos que cambian la lectura de los datos (cobertura, años incompletos o
+estimados) permanecen visibles. `EvolutionChart` usa `containLabel`, tooltips confinados, sin
+marcadores permanentes ni leyenda propia, y declara bajo el gráfico cuando el eje Y no empieza en
+cero (waterfall y Years funded). Cost of Life & savings usa barras agrupadas por año; los años
+proyectados o estimados usan relleno atenuado con borde discontinuo.
 
 ### Overview de nivel 1 y 2 (UI Refinement, level 1 V3 + level 2)
 

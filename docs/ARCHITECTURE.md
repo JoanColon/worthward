@@ -95,6 +95,13 @@ El schedule mensual cierra posiciones observadas. Los clientes solo leen `financ
 Monthly Summary usa `functions/shared/expenses/review.js` para seleccionar ítems relevantes y adaptar
 snapshots al reconciliador canónico, sin otra fórmula financiera; `src/domain/financial/expense-summary.js`
 solo traduce Planned/Tracked a la decisión persistida y agrega totales de presentación.
+La pestaña History de `ProgressPage` (`components/progress/HistoryExplorer.vue`, con
+`HistoryChartCard`, `HistoryMonthChart`, `HistoryBreakdownCard` y `HistoryItemsDialog` (corrección en línea)) lee
+`milestonesStore.recordedHistory` (historial leído más el registro vivo del año actual, sin
+estimaciones del modelo). `src/domain/financial/history-explorer.js` construye el modelo de lectura
+(estados de mes, KPI, filas, registro del ítem) con los lectores canónicos de `annual-projection.js` y
+agrupa por IDs históricos estables; la presentación solo resuelve etiquetas e iconos. Las
+correcciones usan `correctFinancialHistoryValue` y `refreshHistory()`.
 La pestaña Record de `ExpenseTrackerPage` presenta, por subcategoría, lo registrado frente a lo planificado
 con `src/domain/financial/expense-tracker-cards.js`, que agrupa `expenseTrackerSummary` (planned del
 snapshot mensual de `financialYears`, recorded de los registros, ámbito de miembro) sin fórmulas
@@ -175,20 +182,21 @@ Functions usan `europe-west1` y las opciones globales limitan instancias salvo o
 
 ## Navegación y localización de cambios
 
-| Cambio                     | Punto de entrada                                                                                         |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Vista o ruta               | `src/pages/`, `src/router/routes.js`                                                                     |
-| Composición compartida     | `src/components/ui/`, `src/components/layout/`                                                           |
-| Estado remoto              | `src/stores/`, `src/services/firebase/`                                                                  |
-| Cálculo financiero         | `functions/shared/`, adaptador en `src/domain/financial/` si hace falta                                  |
-| Mutación fuente/proyección | `functions/features/financial-model/`                                                                    |
-| Año e historia             | `functions/features/financial-years/`, `financial-years-store.js`                                        |
-| Workspace y membership     | `functions/features/workspaces/`                                                                         |
-| Billing o trial            | `functions/features/billing/`, `trials/`, `functions/shared/billing/`                                    |
-| Portfolio                  | `functions/features/investment-portfolios/`                                                              |
-| Autorización cliente       | `firestore.rules` y `test/security/`                                                                     |
-| Categorías e IDs           | `src/config/` y definiciones compartidas relacionadas                                                    |
-| Contrato de Expenses       | `functions/shared/expenses/contract.js`; validación autoritativa en Functions, el cliente solo normaliza |
+| Cambio                     | Punto de entrada                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Vista o ruta               | `src/pages/`, `src/router/routes.js`                                                                                                    |
+| Composición compartida     | `src/components/ui/`, `src/components/layout/`                                                                                          |
+| Estado remoto              | `src/stores/`, `src/services/firebase/`                                                                                                 |
+| Cálculo financiero         | `functions/shared/`, adaptador en `src/domain/financial/` si hace falta                                                                 |
+| Mutación fuente/proyección | `functions/features/financial-model/`                                                                                                   |
+| Año e historia             | `functions/features/financial-years/`, `financial-years-store.js`                                                                       |
+| Workspace y membership     | `functions/features/workspaces/`                                                                                                        |
+| Billing o trial            | `functions/features/billing/`, `trials/`, `functions/shared/billing/`                                                                   |
+| Portfolio                  | `functions/features/investment-portfolios/`                                                                                             |
+| Autorización cliente       | `firestore.rules` y `test/security/`                                                                                                    |
+| Categorías e IDs           | `src/config/` y definiciones compartidas relacionadas                                                                                   |
+| Contrato de Expenses       | `functions/shared/expenses/contract.js`; validación autoritativa en Functions, el cliente solo normaliza                                |
+| Vínculos financieros       | `functions/shared/financial-links/` (reglas), `useFinancialLinkDraft` y `FinancialLinkedItems` (UI), `mutateFinancialModel` (escritura) |
 
 ## Invariantes arquitectónicos
 

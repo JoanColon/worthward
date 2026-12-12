@@ -129,7 +129,9 @@ describe('expense calculations', () => {
       ['october', 100],
       ['december', 100],
     ])
+    // The start month anchors the recurring cycle; it does not drop the payments before it.
     expect(Object.entries(quarterly).filter(([, value]) => value > 0)).toEqual([
+      ['january', 300],
       ['april', 300],
       ['july', 300],
       ['october', 300],
@@ -220,5 +222,19 @@ describe('expense calculations', () => {
         necessity: 'essential',
       }),
     ).toBeNull()
+  })
+
+  it('keeps the existing calendar when an amount becomes irregular and regenerates it on leaving', () => {
+    const monthly = { amount: 100, frequency: 'monthly' }
+    const irregular = { amount: 1200, frequency: 'irregular' }
+    const calendar = buildMonthlyExpenseSchedule(monthly)
+    expect(updateMonthlyExpenseSchedule(calendar, monthly, irregular)).toEqual(calendar)
+    const edited = { ...calendar, march: 400 }
+    // Changing the annual target never touches manual amounts.
+    expect(updateMonthlyExpenseSchedule(edited, irregular, { ...irregular, amount: 2000 })).toEqual(
+      edited,
+    )
+    // Returning to an automatic frequency drops the overrides.
+    expect(updateMonthlyExpenseSchedule(edited, irregular, monthly)).toEqual(calendar)
   })
 })

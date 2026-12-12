@@ -21,6 +21,10 @@ export function lastDayOfPeriod(period) {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
 }
 
+function nextDate(date) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+}
+
 /** Returns `{ month, refreshed }`: the closed-month snapshot and the refreshed `section:id` pairs. */
 export function applyClosingValuations(
   month,
@@ -30,13 +34,21 @@ export function applyClosingValuations(
   const recordedAt = month?.positionAsOf
   if (!isCanonicalDate(recordedAt) || recordedAt >= monthEnd) return { month, refreshed: [] }
 
-  const nextDay = new Date(Date.parse(`${monthEnd}T00:00:00Z`) + 86_400_000)
-    .toISOString()
-    .slice(0, 10)
+  const nextDay = nextDate(monthEnd)
   const monthEndedAt = startOfFinancialDayMillis(nextDay)
+  // A Pro change after the month ended cannot be attributed to the month: keep what was recorded.
+  const entitlementWrittenAt = timestampMillis(workspaceEntitlement?.updatedAt)
+  if (entitlementWrittenAt >= monthEndedAt) return { month, refreshed: [] }
   const sources = { assets, liabilities }
   const common = { assets, liabilities, workspaceEntitlement }
-  const atRecorded = calculateManagedValuesAt({ ...common, asOfDate: recordedAt })
+  // Assets and liabilities may have been refreshed on different days of the month, so the recorded
+  // value may match the model at any date from the first day up to `positionAsOf`.
+  const monthStart = `${period}-01`
+  const recordedDates = []
+  for (let day = monthStart; day <= recordedAt; day = nextDate(day)) recordedDates.push(day)
+  const atRecorded = recordedDates.map((asOfDate) =>
+    calculateManagedValuesAt({ ...common, asOfDate }),
+  )
   const atMonthEnd = calculateManagedValuesAt({ ...common, asOfDate: monthEnd })
 
   let next = month
@@ -50,7 +62,10 @@ export function applyClosingValuations(
       const recorded = historicalItemOf(next[section], source.id)
       if (!recorded) continue
       // The model must still reproduce what was recorded: same parameters and same Pro entitlement.
-      if (Math.abs(atRecorded[section][source.id] - Number(recorded.total)) > CENT) continue
+      const reproduced = atRecorded.some(
+        (values) => Math.abs(values[section][source.id] - Number(recorded.total)) <= CENT,
+      )
+      if (!reproduced) continue
       const value = atMonthEnd[section][source.id]
       if (Math.abs(value - Number(recorded.total)) < CENT) continue
       try {

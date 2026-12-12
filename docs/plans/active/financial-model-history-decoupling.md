@@ -787,8 +787,8 @@ section, handlers)` abre **dos** `onSnapshot` por sección —el documento `mode
   subcategoría recalculados con `addMaps`. Gastos: solo `source: 'model'` y `actual == null`, y sin
   entradas ni decisión `tracked`/`combined` en el Tracker; se cambian `estimated`, `effective` y los
   mapas de miembros. No se usa `positionClosure` (conserva su significado); la traza es `updatedAt`.
-- Frontend: no existía «View details» por ítem en Progress; se añade `HistoricalRecordsCard.vue` bajo la
-  vista Evolution (mes cerrado → sección → ítems, diálogo con `AppFormDialog`, aviso «no afecta al
+- Frontend: no existía «View details» por ítem en Progress; se añadió `HistoricalRecordsCard.vue` bajo la
+  vista Evolution (sustituido después por la pestaña History de Progress, `HistoryExplorer.vue`) (mes cerrado → sección → ítems, diálogo con `AppFormDialog`, aviso «no afecta al
   Financial Model»). Gastos reconciliados muestran «Reconciled in Tracker» y enlazan al Tracker del mes
   (`?period=`). Oculto en el demo. Tras guardar, `milestonesStore.refreshHistory()` relee el historial
   compartido (Progress, Dashboard histórico y Milestones); el plan y los KPIs actuales no se recargan.

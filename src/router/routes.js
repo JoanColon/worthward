@@ -22,7 +22,7 @@ const routes = [
       {
         path: 'pro',
         name: 'pro',
-        component: () => import('@/pages/ProPage.vue'),
+        redirect: { name: 'account', hash: '#pro' },
       },
       {
         path: 'account',

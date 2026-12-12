@@ -38,12 +38,36 @@ export async function updateSimpleCategoryOwnership(workspaceId, categoryId, own
 
 export async function createAsset(workspaceId, asset, memberIds) {
   assertPositionOwnership(asset.ownership, memberIds)
-  return createFinancialModelItem(workspaceId, 'assets', canonicalAsset(asset, true))
+  return createFinancialModelItem(
+    workspaceId,
+    'assets',
+    canonicalAsset(asset, true),
+    assetRelations(asset.relations),
+  )
 }
 
 export async function updateAsset(workspaceId, assetId, changes, memberIds) {
   assertPositionOwnership(changes.ownership, memberIds)
-  return updateFinancialModelItem(workspaceId, 'assets', assetId, canonicalAsset(changes))
+  const canonical = canonicalAsset(changes)
+  const relations = assetRelations(changes.relations)
+  return relations
+    ? updateFinancialModelItem(workspaceId, 'assets', assetId, canonical, relations)
+    : updateFinancialModelItem(workspaceId, 'assets', assetId, canonical)
+}
+
+/** Changes to the links stored on other documents; absent when the draft did not change them. */
+function assetRelations(relations) {
+  if (!relations) return undefined
+  const canonical = {}
+  if (Object.hasOwn(relations, 'dividendIncomeId')) {
+    canonical.dividendIncomeId = normalizeOptionalId(relations.dividendIncomeId)
+  }
+  if (Object.hasOwn(relations, 'rentalIncomeIds')) {
+    canonical.rentalIncomeIds = [
+      ...new Set(relations.rentalIncomeIds.map(normalizeOptionalId)),
+    ].filter(Boolean)
+  }
+  return Object.keys(canonical).length ? canonical : undefined
 }
 
 export async function deleteAsset(workspaceId, assetId) {

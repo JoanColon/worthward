@@ -397,7 +397,6 @@
       :workspace-id="workspaceId"
       :category-id="categoryId"
       :members="members"
-      :mortgages="availableMortgages"
       :read-only="readOnly"
       :initial-view="configurationView"
       :operation="configurationOperation"
@@ -412,8 +411,8 @@
         :defaults="expenseDefaults"
         :members="members"
         :saving="formSaving"
-        :mortgages="availableMortgages"
         :read-only="readOnly"
+        :workspace-entitlement="workspace?.entitlement"
         :warning="itemWarning"
         :fixed-subcategory="Boolean(addingSubcategoryId)"
         :sibling-expenses="
@@ -468,6 +467,7 @@
 </template>
 
 <script setup>
+import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
 import { computed, ref, watch } from 'vue'
@@ -594,17 +594,6 @@ const lifecycleMessage = computed(() => {
         ' ' +
         t('expenses.planning.currentFutureImpact', { amount: formatCurrency(amount) })
     : t('expenses.planning.restoreCopy')
-})
-const availableMortgages = computed(() => {
-  const unavailableIds = new Set(
-    allExpenses.value
-      .filter((expense) => expense.id !== editingExpense.value?.id)
-      .map((expense) => expense.liabilityId)
-      .filter(Boolean),
-  )
-  return liabilitiesStore
-    .itemsForCategory('mortgage')
-    .filter((mortgage) => !unavailableIds.has(mortgage.id))
 })
 const pageLoading = computed(
   () => preparing.value || expensesStore.loading || liabilitiesStore.loading,
@@ -901,6 +890,9 @@ async function persist(operation) {
     return false
   }
 }
+
+// A link from another item's Settings opens this item's form.
+useEditFromQuery({ items: allExpenses, open: edit })
 </script>
 
 <style scoped lang="scss">

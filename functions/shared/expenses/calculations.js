@@ -3,6 +3,14 @@
  */
 import { CALENDAR_MONTH_IDS } from '../core/calendar-months.js'
 import { normalizeNonNegativeMoneyOrNull, roundMoneyOrZero } from '../core/money.js'
+import {
+  PAYMENT_CYCLE_INTERVALS,
+  buildAnnualDistributionSchedule,
+  buildCycleSchedule,
+  normalizeMonthlyAmounts,
+  spreadAnnualAmount,
+  sumMonthlyAmounts,
+} from '../core/payment-schedule.js'
 
 export const EXPENSE_FREQUENCIES = Object.freeze([
   'monthly',
@@ -51,42 +59,21 @@ export function buildMonthlyExpenseSchedule(estimate) {
   if (normalized.frequency === 'irregular') {
     return Object.fromEntries(CALENDAR_MONTH_IDS.map((month) => [month, 0]))
   }
-  const interval = { monthly: 1, every_two_months: 2, quarterly: 3, yearly: 12 }[normalized.frequency]
-  const startIndex = CALENDAR_MONTH_IDS.indexOf(normalized.startMonth || 'january')
-  return Object.fromEntries(
-    CALENDAR_MONTH_IDS.map((month, index) => [
-      month,
-      index >= startIndex && (index - startIndex) % interval === 0 ?
-        normalized.amount :
-        0,
-    ]),
+  return buildCycleSchedule(
+    normalized.amount,
+    PAYMENT_CYCLE_INTERVALS[normalized.frequency],
+    normalized.startMonth,
   )
 }
 
 /** Splits an annual expense into twelve months while preserving the exact annual cents total. */
 export function distributeAnnualExpenseSchedule(value) {
-  const amount = normalizeNonNegativeMoneyOrNull(value)
-  if (amount === null) return null
-  const annualCents = Math.round(amount * 100)
-  const monthlyCents = Math.floor(annualCents / CALENDAR_MONTH_IDS.length)
-  const remainder = annualCents % CALENDAR_MONTH_IDS.length
-  return Object.fromEntries(
-    CALENDAR_MONTH_IDS.map((month, index) => [
-      month,
-      roundMoneyOrZero((monthlyCents + (index < remainder ? 1 : 0)) / 100),
-    ]),
-  )
+  return spreadAnnualAmount(value)
 }
 
 /** Builds a quick annual schedule, either spread exactly or paid in one selected month. */
 export function buildAnnualExpenseSchedule(value, distribution = 'spread') {
-  const amount = normalizeNonNegativeMoneyOrNull(value)
-  if (amount === null) return null
-  if (distribution === 'spread') return distributeAnnualExpenseSchedule(amount)
-  if (!CALENDAR_MONTH_IDS.includes(distribution)) return null
-  return Object.fromEntries(
-    CALENDAR_MONTH_IDS.map((month) => [month, month === distribution ? amount : 0]),
-  )
+  return buildAnnualDistributionSchedule(value, distribution)
 }
 
 /** Describes an existing schedule for quick entry without rewriting its temporal distribution. */
@@ -130,6 +117,10 @@ export function updateMonthlyExpenseSchedule(
   const nextBaseline = buildBaseline(nextEstimate)
   if (!nextBaseline) return null
   if (!current || !previousBaseline) return nextBaseline
+  // An irregular schedule is entered by hand: entering it keeps the calendar already in place,
+  // and leaving it regenerates the automatic one without carrying incompatible overrides.
+  if (nextEstimate?.frequency === 'irregular') return current
+  if (previousEstimate?.frequency === 'irregular') return nextBaseline
   return Object.fromEntries(
     CALENDAR_MONTH_IDS.map((month) => [
       month,
@@ -140,23 +131,13 @@ export function updateMonthlyExpenseSchedule(
 
 /** Validates and rounds all twelve values in an explicit monthly expense schedule. */
 export function normalizeMonthlyExpenseSchedule(amounts) {
-  if (!amounts || typeof amounts !== 'object' || Array.isArray(amounts)) return null
-  const normalized = {}
-  for (const month of CALENDAR_MONTH_IDS) {
-    const value = normalizeNonNegativeMoneyOrNull(amounts[month])
-    if (value === null) return null
-    normalized[month] = value
-  }
-  return normalized
+  return normalizeMonthlyAmounts(amounts)
 }
 
 /** Sums an explicit monthly schedule, falling back to an amount-frequency estimate. */
 export function calculateAnnualExpenseScheduleAmount(amounts, fallbackEstimate = null) {
-  const normalized = normalizeMonthlyExpenseSchedule(amounts)
-  if (!normalized) return calculateAnnualExpenseAmount(fallbackEstimate)
-  return normalizeNonNegativeMoneyOrNull(
-    CALENDAR_MONTH_IDS.reduce((total, month) => total + normalized[month], 0),
-  )
+  const total = sumMonthlyAmounts(amounts)
+  return total === null ? calculateAnnualExpenseAmount(fallbackEstimate) : total
 }
 
 /** Validates the behavioral attributes attached to an expense. */

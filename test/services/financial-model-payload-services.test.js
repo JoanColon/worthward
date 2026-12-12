@@ -345,7 +345,55 @@ describe('financial model service payloads', () => {
       entryMode: 'simple',
       ownership,
       portfolioAssetId: null,
+      propertyAssetId: null,
     })
+  })
+
+  it('sends link changes of other documents as relations and own references with the item', async () => {
+    await updateAsset(
+      'workspace-a',
+      'property-a',
+      {
+        categoryId: 'real_estate',
+        subcategoryId: 'rental_property',
+        itemName: 'Flat',
+        notes: '',
+        currentValue: 145000,
+        ownership,
+        valueSource: 'manual',
+        mortgageLiabilityId: 'mortgage-a',
+        relations: { rentalIncomeIds: ['rent-a', 'rent-a', ' '], ignored: 'x' },
+      },
+      ['member-a'],
+    )
+    expect(updateFinancialModelItem).toHaveBeenLastCalledWith(
+      'workspace-a',
+      'assets',
+      'property-a',
+      expect.objectContaining({ mortgageLiabilityId: 'mortgage-a' }),
+      { rentalIncomeIds: ['rent-a'] },
+    )
+    await updateIncome(
+      'workspace-a',
+      'rent-a',
+      {
+        categoryId: 'rental',
+        subcategoryId: 'residential_rent',
+        itemName: 'Rent',
+        notes: '',
+        calculation: { mode: 'recurring', amount: 1200, frequency: 'monthly' },
+        propertyAssetId: 'property-a',
+        portfolioAssetId: 'ignored',
+        ownership,
+      },
+      ['member-a'],
+    )
+    expect(updateFinancialModelItem).toHaveBeenLastCalledWith(
+      'workspace-a',
+      'income',
+      'rent-a',
+      expect.objectContaining({ propertyAssetId: 'property-a', portfolioAssetId: null }),
+    )
   })
 
   it('preserves a portfolio link for dividend income', async () => {
@@ -497,6 +545,36 @@ describe('financial model service payloads', () => {
       'expenses',
       'expense-a',
       expect.objectContaining({ liabilityId: 'mortgage-a' }),
+    )
+  })
+
+  it('sends an explicit false sync when a payment is unlinked', async () => {
+    await updateExpense(
+      'workspace-a',
+      'expense-a',
+      {
+        categoryId: 'housing',
+        subcategoryId: 'mortgage_rent',
+        itemName: 'Mortgage payment',
+        entryMode: 'detailed',
+        notes: '',
+        estimate: { amount: 800, frequency: 'monthly' },
+        monthlyAmounts: null,
+        variability: 'fixed',
+        recurrence: 'recurring',
+        necessity: 'essential',
+        liabilityId: null,
+        mortgagePaymentSync: false,
+        ownership,
+      },
+      ['member-a'],
+    )
+
+    expect(updateFinancialModelItem).toHaveBeenCalledWith(
+      'workspace-a',
+      'expenses',
+      'expense-a',
+      expect.objectContaining({ liabilityId: null, mortgagePaymentSync: false }),
     )
   })
 })

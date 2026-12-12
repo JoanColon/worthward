@@ -135,6 +135,7 @@
         :management-state="editingManagementState"
         :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
         :can-delete="canDeleteItem(editingLiability)"
+        :workspace-entitlement="workspace?.entitlement"
         @save="saveLiability"
         @cancel="closeLiabilityDialog"
         @delete="requestDelete(editingLiability)"
@@ -218,6 +219,7 @@
 </template>
 
 <script setup>
+import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -524,6 +526,9 @@ async function persist(action) {
     return false
   }
 }
+
+// A link from another item's Settings opens this item's form.
+useEditFromQuery({ items: allCategoryLiabilities, open: edit })
 </script>
 
 <style scoped lang="scss">

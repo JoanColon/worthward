@@ -1,185 +1,181 @@
 <template>
-  <q-page class="pro-page">
-    <main class="pro-shell">
-      <AppPageHeader :title="t('pro.title')" :subtitle="t('pro.subtitle')" size="hero" />
-
-      <section v-if="entitlementsStore.entitlements.isPro" class="status-card status-card--active">
-        <span class="status-icon"><q-icon name="verified" /></span>
-        <div>
-          <small>{{
+  <section id="pro" class="pro-shell">
+    <section v-if="entitlementsStore.entitlements.isPro" class="status-card status-card--active">
+      <span class="status-icon"><q-icon name="verified" /></span>
+      <div>
+        <small>{{
+          entitlementsStore.entitlements.trial.active
+            ? t('pro.trial.activeEyebrow')
+            : t('pro.currentPlan')
+        }}</small>
+        <h2>
+          {{
             entitlementsStore.entitlements.trial.active
-              ? t('pro.trial.activeEyebrow')
-              : t('pro.currentPlan')
-          }}</small>
-          <h2>
-            {{
-              entitlementsStore.entitlements.trial.active
-                ? t('pro.trial.activeTitle', {
-                    count: entitlementsStore.entitlements.trial.daysRemaining,
-                  })
-                : t('pro.activeTitle')
-            }}
-          </h2>
-          <p v-if="entitlementsStore.entitlements.trial.active">
-            {{
-              t('pro.trial.activeDescription', {
-                date: formatDate(entitlementsStore.entitlements.trial.expiresAt),
-              })
-            }}
-          </p>
-          <p v-else>{{ t('pro.activeDescription') }}</p>
-        </div>
-        <q-btn
-          v-if="isNativeAndroid && !entitlementsStore.entitlements.trial.active"
-          outline
-          no-caps
-          color="primary"
-          :label="t('pro.manage')"
-          @click="manageSubscription"
-        />
-      </section>
-
-      <section
-        v-if="
-          entitlementsStore.entitlements.trial.eligible && !workspaceStore.activeWorkspaceIsDemo
-        "
-        class="trial-card"
-      >
-        <div class="trial-card__copy">
-          <small>{{ t('pro.trial.eyebrow') }}</small>
-          <h2 class="app-card-title">{{ t('pro.trial.title') }}</h2>
-          <p class="app-card-subtitle">{{ t('pro.trial.description') }}</p>
-          <ul>
-            <li><q-icon name="check_circle" />{{ t('pro.trial.fullAccess') }}</li>
-            <li><q-icon name="check_circle" />{{ t('pro.trial.noPayment') }}</li>
-            <li><q-icon name="check_circle" />{{ t('pro.trial.noRenewal') }}</li>
-            <li><q-icon name="check_circle" />{{ t('pro.trial.dataPreserved') }}</li>
-          </ul>
-        </div>
-        <div class="trial-card__actions">
-          <q-btn
-            unelevated
-            no-caps
-            color="primary"
-            icon="workspace_premium"
-            :label="t('pro.trial.startAction')"
-            :loading="checkingVerification"
-            @click="prepareTrial"
-          />
-          <q-btn
-            v-if="!emailVerified"
-            flat
-            no-caps
-            color="primary"
-            :label="t('pro.trial.resendVerification')"
-            :loading="sendingVerification"
-            @click="resendVerification"
-          />
-          <span class="app-caption">{{ t('pro.trial.noCommitment') }}</span>
-        </div>
-      </section>
-
-      <q-banner
-        v-else-if="
-          entitlementsStore.entitlements.trial.eligible && workspaceStore.activeWorkspaceIsDemo
-        "
-        rounded
-        class="trial-demo-banner"
-      >
-        <template #avatar><q-icon name="visibility" /></template>
-        {{ t('pro.trial.demoUnavailable') }}
-        <template #action>
-          <q-btn
-            flat
-            no-caps
-            color="primary"
-            :label="t('pro.trial.leaveDemo')"
-            :to="{ name: 'home', query: { manage: '1' } }"
-          />
+              ? t('pro.trial.activeTitle', {
+                  count: entitlementsStore.entitlements.trial.daysRemaining,
+                })
+              : t('pro.activeTitle')
+          }}
+        </h2>
+        <p v-if="entitlementsStore.entitlements.trial.active">
+          {{
+            t('pro.trial.activeDescription', {
+              date: formatDate(entitlementsStore.entitlements.trial.expiresAt),
+            })
+          }}
+        </p>
+        <template v-else>
+          <p>{{ t('pro.activeDescription') }}</p>
+          <p v-if="managedByGooglePlay">{{ t('pro.cancelHint') }}</p>
         </template>
-      </q-banner>
+      </div>
+      <q-btn
+        v-if="managedByGooglePlay"
+        outline
+        no-caps
+        color="primary"
+        :label="t('pro.manage')"
+        v-bind="
+          isNativeAndroid
+            ? {}
+            : { href: PLAY_SUBSCRIPTIONS_URL, target: '_blank', rel: 'noopener noreferrer' }
+        "
+        @click="isNativeAndroid && manageSubscription()"
+      />
+    </section>
 
-      <template v-if="!entitlementsStore.entitlements.isPro">
-        <section class="benefits-card">
-          <div class="plan-heading">
-            <span><q-icon name="workspace_premium" /></span>
-            <div>
-              <small>{{ t('pro.planEyebrow') }}</small>
-              <h2>{{ t('pro.planName') }}</h2>
-            </div>
-          </div>
-          <ul>
-            <li v-for="benefit in benefits" :key="benefit">
-              <q-icon name="check_circle" />{{ benefit }}
-            </li>
-          </ul>
-        </section>
-      </template>
-
-      <section
-        v-if="isNativeAndroid && entitlementsStore.entitlements.source !== 'google_play'"
-        class="purchase-card"
-      >
-        <div>
-          <small>{{ t('pro.annual') }}</small>
-          <strong v-if="annualProduct">{{ annualProduct.priceString }}</strong>
-          <q-skeleton v-else-if="loadingCatalog" type="text" width="7rem" height="2.8rem" />
-          <strong v-else>{{ t('pro.unavailable') }}</strong>
-          <p>{{ t('pro.renewsAnnually') }}</p>
-        </div>
+    <section
+      v-if="entitlementsStore.entitlements.trial.eligible && !workspaceStore.activeWorkspaceIsDemo"
+      class="trial-card"
+    >
+      <div class="trial-card__copy">
+        <small>{{ t('pro.trial.eyebrow') }}</small>
+        <h2 class="app-card-title">{{ t('pro.trial.title') }}</h2>
+        <p class="app-card-subtitle">{{ t('pro.trial.description') }}</p>
+        <ul>
+          <li><q-icon name="check_circle" />{{ t('pro.trial.fullAccess') }}</li>
+          <li><q-icon name="check_circle" />{{ t('pro.trial.noPayment') }}</li>
+          <li><q-icon name="check_circle" />{{ t('pro.trial.noRenewal') }}</li>
+          <li><q-icon name="check_circle" />{{ t('pro.trial.dataPreserved') }}</li>
+        </ul>
+      </div>
+      <div class="trial-card__actions">
         <q-btn
           unelevated
           no-caps
           color="primary"
           icon="workspace_premium"
-          :label="t('pro.subscribe')"
-          :disable="!annualProduct"
-          :loading="purchasing"
-          @click="subscribe"
+          :label="t('pro.trial.startAction')"
+          :loading="checkingVerification"
+          @click="prepareTrial"
         />
+        <q-btn
+          v-if="!emailVerified"
+          flat
+          no-caps
+          color="primary"
+          :label="t('pro.trial.resendVerification')"
+          :loading="sendingVerification"
+          @click="resendVerification"
+        />
+        <span class="app-caption">{{ t('pro.trial.noCommitment') }}</span>
+      </div>
+    </section>
+
+    <q-banner
+      v-else-if="
+        entitlementsStore.entitlements.trial.eligible && workspaceStore.activeWorkspaceIsDemo
+      "
+      rounded
+      class="trial-demo-banner"
+    >
+      <template #avatar><q-icon name="visibility" /></template>
+      {{ t('pro.trial.demoUnavailable') }}
+      <template #action>
         <q-btn
           flat
           no-caps
           color="primary"
-          :label="t('pro.restore')"
-          :loading="restoring"
-          @click="restore"
+          :label="t('pro.trial.leaveDemo')"
+          :to="{ name: 'home', query: { manage: '1' } }"
         />
-        <p class="purchase-note">{{ t('pro.playNotice') }}</p>
-      </section>
+      </template>
+    </q-banner>
 
-      <section
-        v-else-if="!isNativeAndroid && entitlementsStore.entitlements.source !== 'google_play'"
-        class="desktop-card"
-      >
-        <span><q-icon name="smartphone" /></span>
-        <div>
-          <h2>{{ t('pro.androidTitle') }}</h2>
-          <p>{{ t('pro.androidDescription') }}</p>
+    <template v-if="!entitlementsStore.entitlements.isPro">
+      <section class="benefits-card">
+        <div class="plan-heading">
+          <span><q-icon name="workspace_premium" /></span>
+          <div>
+            <small>{{ t('pro.planEyebrow') }}</small>
+            <h2>{{ t('pro.planName') }}</h2>
+          </div>
         </div>
-        <q-btn
-          unelevated
-          no-caps
-          color="primary"
-          icon="shop"
-          :label="t('pro.openPlayStore')"
-          :href="PLAY_STORE_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-        />
+        <ul>
+          <li v-for="benefit in benefits" :key="benefit">
+            <q-icon name="check_circle" />{{ benefit }}
+          </li>
+        </ul>
       </section>
+    </template>
 
-      <q-banner
-        v-if="message"
-        rounded
-        :class="messageTone === 'error' ? 'error-banner' : 'success-banner'"
-      >
-        <template #avatar>
-          <q-icon :name="messageTone === 'error' ? 'error_outline' : 'check_circle'" />
-        </template>
-        {{ message }}
-      </q-banner>
-    </main>
+    <section v-if="canSubscribe && isNativeAndroid" class="purchase-card">
+      <div>
+        <small>{{ t('pro.annual') }}</small>
+        <strong v-if="annualProduct">{{ annualProduct.priceString }}</strong>
+        <q-skeleton v-else-if="loadingCatalog" type="text" width="7rem" height="2.8rem" />
+        <strong v-else>{{ t('pro.unavailable') }}</strong>
+        <p>{{ t('pro.renewsAnnually') }}</p>
+      </div>
+      <q-btn
+        unelevated
+        no-caps
+        color="primary"
+        icon="workspace_premium"
+        :label="t('pro.subscribe')"
+        :disable="!annualProduct"
+        :loading="purchasing"
+        @click="subscribe"
+      />
+      <q-btn
+        flat
+        no-caps
+        color="primary"
+        :label="t('pro.restore')"
+        :loading="restoring"
+        @click="restore"
+      />
+      <p class="purchase-note">{{ t('pro.playNotice') }}</p>
+    </section>
+
+    <section v-else-if="canSubscribe && !isNativeAndroid" class="desktop-card">
+      <span><q-icon name="smartphone" /></span>
+      <div>
+        <h2>{{ t('pro.androidTitle') }}</h2>
+        <p>{{ t('pro.androidDescription') }}</p>
+      </div>
+      <q-btn
+        unelevated
+        no-caps
+        color="primary"
+        icon="shop"
+        :label="t('pro.openPlayStore')"
+        :href="PLAY_STORE_URL"
+        target="_blank"
+        rel="noopener noreferrer"
+      />
+    </section>
+
+    <q-banner
+      v-if="message"
+      rounded
+      :class="messageTone === 'error' ? 'error-banner' : 'success-banner'"
+    >
+      <template #avatar>
+        <q-icon :name="messageTone === 'error' ? 'error_outline' : 'check_circle'" />
+      </template>
+      {{ message }}
+    </q-banner>
 
     <AppConfirmDialog
       v-model="confirmingTrial"
@@ -192,17 +188,17 @@
       :loading="startingTrial"
       @confirm="activateTrial"
     />
-  </q-page>
+  </section>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import {
   PLAY_STORE_URL,
+  PLAY_SUBSCRIPTIONS_URL,
   loadAnnualSubscription,
   manageGooglePlaySubscriptions,
   purchaseAnnualSubscription,
@@ -228,6 +224,14 @@ const checkingVerification = ref(false)
 const sendingVerification = ref(false)
 const startingTrial = ref(false)
 const isNativeAndroid = computed(() => $q.platform.is.capacitor && $q.platform.is.android)
+const managedByGooglePlay = computed(() => {
+  const { isPro, trial, source } = entitlementsStore.entitlements
+  return isPro && !trial.active && source === 'google_play'
+})
+const canSubscribe = computed(() => {
+  const { isPro, trial, source } = entitlementsStore.entitlements
+  return source !== 'google_play' && (!isPro || trial.active)
+})
 const emailVerified = computed(() => authUser.value?.emailVerified === true)
 const benefits = computed(() => [
   t('pro.benefits.strategy'),
@@ -370,15 +374,9 @@ function formatDate(value) {
 <style scoped lang="scss">
 @use '@/css/foundation/breakpoints' as bp;
 
-.pro-page {
-  padding: clamp(1.25rem, 3vw, 3rem);
-}
-
 .pro-shell {
   display: grid;
   gap: 1.25rem;
-  width: min(64rem, 100%);
-  margin: 0 auto;
 }
 
 .status-card,

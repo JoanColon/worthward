@@ -4,6 +4,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { randomUUID } from 'node:crypto'
 import { roundMoneyOrNull } from '../../shared/core/money.js'
+import { linkedDividendCalculation } from '../../shared/income/calculations.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import { resolveModelValueSource } from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
@@ -285,11 +286,7 @@ async function synchronizeInvestmentPortfolio(
       const financialYearReference = context.workspaceReference
         .collection('financialYears')
         .doc(String(year))
-      const dividendCalculation = {
-        mode: 'recurring',
-        amount: normalized.summary.annualDividendIncome,
-        frequency: 'yearly',
-      }
+      const annualDividendIncome = normalized.summary.annualDividendIncome
       let openMonth = null
       if (sections.length) {
         const financialYearSnapshot = await transaction.get(financialYearReference)
@@ -314,7 +311,7 @@ async function synchronizeInvestmentPortfolio(
             income: Object.fromEntries(
               incomeDocumentsToUpdate.map((document) => [
                 document.id,
-                { calculation: dividendCalculation },
+                { calculation: linkedDividendCalculation(document.data(), annualDividendIncome) },
               ]),
             ),
           },
@@ -339,7 +336,7 @@ async function synchronizeInvestmentPortfolio(
       })
       for (const document of incomeDocumentsToUpdate) {
         transaction.update(document.ref, {
-          calculation: dividendCalculation,
+          calculation: linkedDividendCalculation(document.data(), annualDividendIncome),
           updatedAt: FieldValue.serverTimestamp(),
           updatedBy: userId,
         })
@@ -393,24 +390,39 @@ async function synchronizeInvestmentPortfolio(
  */
 async function disconnectInvestmentPortfolio(firestore, { workspaceId, userId, assetId }) {
   const context = await portfolioContext(firestore, { workspaceId, userId, assetId })
-  const linkedIncomeSnapshot = await context.workspaceReference
+  const linkedIncomeQuery = context.workspaceReference
     .collection('modelIncome')
     .where('portfolioAssetId', '==', assetId)
-    .get()
-  const batch = firestore.batch()
-  batch.update(context.assetReference, {
-    'detail.portfolio': FieldValue.delete(),
-    updatedAt: FieldValue.serverTimestamp(),
-    updatedBy: userId,
-  })
-  for (const document of linkedIncomeSnapshot.docs || []) {
-    batch.update(document.ref, {
-      portfolioAssetId: null,
+  // The links are read inside the transaction, so an income linked concurrently is switched off
+  // too and can never resume syncing implicitly when a Sheet is connected again.
+  await firestore.runTransaction(async (transaction) => {
+    const [workspaceSnapshot, assetSnapshot, linkedIncomeSnapshot] = await Promise.all([
+      transaction.get(context.workspaceReference),
+      transaction.get(context.assetReference),
+      transaction.get(linkedIncomeQuery),
+    ])
+    if (!workspaceSnapshot.exists || !assetSnapshot.exists) throw new Error('Investment not found')
+    if (
+      workspaceSnapshot.data()?.deletionPendingAt ||
+      !workspaceSnapshot.data()?.memberIds?.includes(userId)
+    ) {
+      throw new Error('Workspace membership is required')
+    }
+    transaction.update(context.assetReference, {
+      'detail.portfolio': FieldValue.delete(),
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: userId,
     })
-  }
-  await batch.commit()
+    for (const document of linkedIncomeSnapshot.docs || []) {
+      // The relationship, last amount, distribution and reinvestment setup survive; only the
+      // automation ends with its source.
+      transaction.update(document.ref, {
+        portfolioIncomeSync: false,
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: userId,
+      })
+    }
+  })
   return { portfolio: null }
 }
 
@@ -499,7 +511,12 @@ async function updatePortfolioSyncIfAuthorized(
 function eligibleLinkedIncomeDocuments(snapshot) {
   return (snapshot?.docs || []).filter((document) => {
     const income = document.data()
-    return income?.categoryId === 'investments' && income?.subcategoryId === 'dividends'
+    // A link that asked not to sync (`portfolioIncomeSync: false`) keeps its manual amount.
+    return (
+      income?.categoryId === 'investments' &&
+      income?.subcategoryId === 'dividends' &&
+      income?.portfolioIncomeSync !== false
+    )
   })
 }
 

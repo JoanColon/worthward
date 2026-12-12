@@ -309,6 +309,49 @@ describe('investment portfolio synchronization', () => {
     expect(writes.find((write) => write.path.endsWith('dividends-a')).data.calculation.amount).toBe(0)
   })
 
+  it('keeps the monthly distribution of a linked dividend across amount changes, even through zero', async () => {
+    const weights = Object.fromEntries(
+      [
+        'january', 'february', 'march', 'april', 'may', 'june',
+        'july', 'august', 'september', 'october', 'november', 'december',
+      ].map((month) => [month, month === 'march' ? 100 : month === 'june' ? 300 : 0]),
+    )
+    const { firestore, writes } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+      linkedIncome: [
+        {
+          id: 'dividends-a',
+          categoryId: 'investments',
+          subcategoryId: 'dividends',
+          portfolioAssetId: 'investment-a',
+          calculation: {
+            mode: 'recurring',
+            amount: 400,
+            frequency: 'yearly',
+            distribution: 'irregular',
+            monthlyWeights: weights,
+          },
+        },
+      ],
+    })
+
+    await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      sheetFetch({ netDividends: '0' }),
+      () => 10_000,
+    )
+
+    expect(writes.find((write) => write.path.endsWith('dividends-a')).data.calculation).toEqual({
+      mode: 'recurring',
+      amount: 0,
+      frequency: 'yearly',
+      distribution: 'irregular',
+      monthlyWeights: weights,
+    })
+  })
+
   it('preserves the last valid holding field when one formula fails', async () => {
     const { firestore } = createFirestore({
       portfolio: canonicalPortfolio({ refreshAfter: 0 }),
@@ -455,6 +498,114 @@ describe('investment portfolio synchronization', () => {
   })
 
 
+  it('never syncs a dividend income whose link asked for a manual amount', async () => {
+    const { firestore, writes, records } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+      linkedIncome: [
+        {
+          id: 'dividends-a',
+          categoryId: 'investments',
+          subcategoryId: 'dividends',
+          portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: false,
+          calculation: { mode: 'recurring', amount: 90, frequency: 'yearly' },
+        },
+      ],
+    })
+
+    await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      sheetFetch({ netDividends: '120' }),
+      () => 10_000,
+    )
+
+    expect(writes.some(({ path }) => path.includes('/modelIncome/'))).toBe(false)
+    expect(records['workspaces/workspace-a/modelIncome/dividends-a'].calculation.amount).toBe(90)
+  })
+
+  it('keeps relationship, amount, distribution and reinvestment when the Sheet is disconnected and reconnected', async () => {
+    const calculation = {
+      mode: 'recurring',
+      amount: 240,
+      frequency: 'yearly',
+      distribution: 'irregular',
+      monthlyWeights: { march: 100, september: 140 },
+    }
+    const { firestore, records } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      linkedIncome: [
+        {
+          id: 'dividends-a',
+          categoryId: 'investments',
+          subcategoryId: 'dividends',
+          portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
+          disposablePercentage: 60,
+          calculation,
+        },
+      ],
+    })
+    const incomePath = 'workspaces/workspace-a/modelIncome/dividends-a'
+
+    await updateInvestmentPortfolio(firestore, {
+      workspaceId: 'workspace-a',
+      userId: 'member-a',
+      assetId: 'investment-a',
+      spreadsheetUrl: null,
+    })
+    expect(records[incomePath]).toMatchObject({
+      portfolioAssetId: 'investment-a',
+      portfolioIncomeSync: false,
+      disposablePercentage: 60,
+      calculation,
+    })
+
+    // Connecting a Sheet again never switches the sync back on by itself.
+    await updateInvestmentPortfolio(
+      firestore,
+      {
+        workspaceId: 'workspace-a',
+        userId: 'member-a',
+        assetId: 'investment-a',
+        spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet_123/edit',
+      },
+      sheetFetch({ netDividends: '500' }),
+      () => 10_000,
+    )
+    expect(records[incomePath]).toMatchObject({ portfolioIncomeSync: false, calculation })
+  })
+
+  it('refuses to disconnect a Sheet when the workspace starts deleting during the transaction', async () => {
+    const { firestore, records, writes } = createFirestore({
+      portfolio: canonicalPortfolio(),
+      linkedIncome: [
+        {
+          id: 'dividends-a',
+          categoryId: 'investments',
+          subcategoryId: 'dividends',
+          portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
+          calculation: { mode: 'recurring', amount: 100, frequency: 'yearly' },
+        },
+      ],
+    })
+    firestore.beforeNextTransaction(() => {
+      records['workspaces/workspace-a'].deletionPendingAt = '2026-12-12T00:00:00.000Z'
+    })
+
+    await expect(
+      updateInvestmentPortfolio(firestore, {
+        workspaceId: 'workspace-a',
+        userId: 'member-a',
+        assetId: 'investment-a',
+        spreadsheetUrl: null,
+      }),
+    ).rejects.toThrow('Workspace membership is required')
+    expect(writes).toEqual([])
+  })
+
   it('disconnects the Sheet and preserves linked Income as a manual value', async () => {
     const { firestore, writes } = createFirestore({
       portfolio: canonicalPortfolio(),
@@ -481,12 +632,12 @@ describe('investment portfolio synchronization', () => {
     expect(writes).toContainEqual(
       expect.objectContaining({
         path: 'workspaces/workspace-a/modelIncome/dividends-a',
-        data: expect.objectContaining({ portfolioAssetId: null }),
+        data: expect.objectContaining({ portfolioIncomeSync: false }),
       }),
     )
-    expect(writes.find((write) => write.path.endsWith('dividends-a')).data).not.toHaveProperty(
-      'calculation',
-    )
+    const incomeWrite = writes.find((write) => write.path.endsWith('dividends-a')).data
+    expect(incomeWrite).not.toHaveProperty('portfolioAssetId')
+    expect(incomeWrite).not.toHaveProperty('calculation')
   })
 
   it('rejects non-members and non-investment assets', async () => {

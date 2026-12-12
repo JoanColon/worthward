@@ -36,6 +36,19 @@
 
       <AchievementsPanel v-if="activeTab === 'achievements'" class="achievements-view" />
 
+      <HistoryExplorer
+        v-else-if="activeTab === 'history'"
+        :workspace-id="workspaceId"
+        :documents="recordedHistory"
+        :current-period="`${currentYear}-${currentMonth}`"
+        :member-id="selectedMemberId"
+        :loading="historyLoading"
+        :error="Boolean(historyError)"
+        :can-correct="!isDemoWorkspaceId(workspaceId)"
+        :save-correction="saveHistoricalCorrection"
+        @retry="load(true)"
+      />
+
       <template v-else>
         <div v-if="loading && !financialYear" class="state">
           <q-spinner color="primary" size="2rem" />
@@ -68,26 +81,37 @@
               v-for="perspective in perspectives"
               :key="perspective.id"
               type="button"
-              :class="[
-                `perspective-card--${perspective.tone}`,
-                { active: activePerspective === perspective.id },
-              ]"
+              :class="{ active: activePerspective === perspective.id }"
               :aria-current="activePerspective === perspective.id ? 'page' : undefined"
               @click="selectPerspective(perspective.id)"
             >
-              <span class="perspective-icon" :class="`perspective-icon--${perspective.tone}`">
-                <q-icon :name="perspective.icon" />
-              </span>
-              <span>
-                <strong class="app-row-title">{{ perspective.label }}</strong>
-                <small class="app-caption">{{ perspective.question }}</small>
-              </span>
-              <q-icon name="chevron_right" class="perspective-chevron" />
+              <q-icon :name="perspective.icon" />
+              <span class="app-row-title">{{ perspective.label }}</span>
             </button>
           </nav>
 
           <AppCard :padded="false" class="perspective-panel">
-            <div class="evolution-toolbar">
+            <header class="perspective-header">
+              <div class="perspective-heading">
+                <h2 class="app-card-title">{{ activePerspectiveConfig.title }}</h2>
+                <q-btn
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="info_outline"
+                  class="perspective-info"
+                  :aria-label="t('progress.evolution.infoLabel')"
+                >
+                  <q-menu anchor="bottom left" self="top left">
+                    <div class="perspective-info-body">
+                      <p v-for="paragraph in infoParagraphs" :key="paragraph" class="app-body">
+                        {{ paragraph }}
+                      </p>
+                    </div>
+                  </q-menu>
+                </q-btn>
+              </div>
               <AppPeriodSwitch
                 v-model="selectedPeriod"
                 class="period-switch"
@@ -96,182 +120,115 @@
                 variant="light"
                 size="responsive"
               />
-            </div>
-
-            <header class="perspective-header">
-              <div class="perspective-heading">
-                <span class="perspective-eyebrow app-section-label">
-                  {{ activePerspectiveConfig.label }}
-                </span>
-                <h2 class="app-section-title">{{ activePerspectiveConfig.title }}</h2>
-                <p class="perspective-description app-body">
-                  {{ activePerspectiveConfig.description }}
-                </p>
-              </div>
-              <div
-                class="metric-highlight metric-highlight--mobile"
-                :class="[
-                  `metric-highlight--${activePerspectiveConfig.tone}`,
-                  { 'app-result--negative': metric.valueNegative },
-                ]"
-              >
-                <span class="app-caption">{{ metric.label }}</span>
-                <strong
-                  class="app-kpi-value-secondary"
-                  :class="metric.valueNegative ? 'app-tone-negative' : 'app-tone-positive'"
-                  >{{ metric.value }}</strong
-                >
-                <small
-                  v-if="metric.change"
-                  class="app-caption"
-                  :class="metric.negative ? 'app-tone-negative' : 'app-tone-positive'"
-                >
-                  {{ metric.change }}
-                </small>
-              </div>
             </header>
 
-            <div class="analysis-grid">
-              <AppCard :padded="false" compact class="chart-card">
-                <EvolutionChart
-                  v-if="activePerspective === 'wealth-creation'"
-                  mode="bridge"
-                  :bridge="bridgeItems"
-                  :start-value="startPoint.netWorth"
-                  :end-value="endPoint.netWorth"
-                  :start-label="formatShortPeriod(startPoint.period)"
-                  :end-label="formatShortPeriod(endPoint.period)"
-                  :aria-label="t('progress.evolution.wealthCreation.chartAria')"
-                  :empty-label="t('progress.historyEmpty')"
-                />
-                <EvolutionChart
-                  v-else-if="activePerspective === 'cost-of-life'"
-                  mode="trend"
-                  period-type="year"
-                  :points="filteredAnnualFlowPoints"
-                  :series="flowSeries"
-                  :projected-label="t('progress.evolution.projected')"
-                  :aria-label="t('progress.evolution.costOfLife.chartAria')"
-                  :empty-label="t('progress.historyEmpty')"
-                />
-                <EvolutionChart
-                  v-else-if="activePerspective === 'freedom'"
-                  mode="trend"
-                  value-type="years"
-                  :points="freedomPoints"
-                  :series="freedomSeries"
-                  :aria-label="t('progress.evolution.freedom.chartAria')"
-                  :empty-label="t('progress.historyEmpty')"
-                />
-                <EvolutionChart
-                  v-else
-                  mode="composition"
-                  :points="compositionPoints"
-                  :series="compositionSeries"
-                  :aria-label="t('progress.evolution.composition.chartAria')"
-                  :empty-label="t('progress.historyEmpty')"
-                />
-                <p class="chart-note app-caption">{{ activePerspectiveConfig.note }}</p>
-                <p
-                  v-if="activePerspective === 'cost-of-life' || activePerspective === 'freedom'"
-                  class="chart-note app-caption"
-                >
-                  {{ t('progress.evolution.currentYearBasis') }}
-                </p>
-              </AppCard>
-
-              <aside class="analysis-aside">
-                <div
-                  class="metric-highlight metric-highlight--desktop"
-                  :class="[
-                    `metric-highlight--${activePerspectiveConfig.tone}`,
-                    { 'app-result--negative': metric.valueNegative },
-                  ]"
-                >
-                  <span class="app-caption">{{ metric.label }}</span>
-                  <strong
-                    class="app-kpi-value-secondary"
-                    :class="metric.valueNegative ? 'app-tone-negative' : 'app-tone-positive'"
-                    >{{ metric.value }}</strong
-                  >
-                  <small
-                    v-if="metric.change"
-                    class="app-caption"
-                    :class="metric.negative ? 'app-tone-negative' : 'app-tone-positive'"
-                  >
-                    {{ metric.change }}
-                  </small>
-                </div>
-
-                <AppCard :padded="false" compact class="breakdown-card">
-                  <h3 class="app-card-title">{{ breakdownTitle }}</h3>
-                  <div class="breakdown-list">
-                    <div v-for="item in breakdownItems" :key="item.key" class="breakdown-row">
-                      <span class="breakdown-marker" :style="{ background: item.color }">
-                        <q-icon v-if="item.icon" :name="item.icon" />
-                      </span>
-                      <span class="breakdown-copy">
-                        <strong class="app-row-title">{{ item.label }}</strong>
-                        <small v-if="item.meta" class="app-caption">{{ item.meta }}</small>
-                      </span>
-                      <b
-                        class="app-row-value"
-                        :class="{
-                          'app-tone-positive': item.positive,
-                          'app-tone-negative': item.negative,
-                        }"
-                      >
-                        {{ item.value }}
-                      </b>
-                    </div>
-                  </div>
-
-                  <div v-if="activePerspective === 'freedom'" class="formula-card">
-                    <span class="app-row-title">{{ t('progress.freedom.infoFormula') }}</span>
-                    <small class="app-caption">{{ t('progress.freedom.calculationNote') }}</small>
-                  </div>
-                  <div v-if="activePerspective === 'cost-of-life'" class="coverage-note">
-                    <q-icon name="info_outline" />
-                    <span class="app-caption">{{ coverageDescription }}</span>
-                  </div>
-                  <div
-                    v-if="activePerspective === 'cost-of-life' && hiddenIncompleteYears.length"
-                    class="coverage-note"
-                  >
-                    <q-icon name="event_busy" />
-                    <span class="app-caption">
-                      {{
-                        t('progress.evolution.incompleteYears', {
-                          years: hiddenIncompleteYears.join(', '),
-                        })
-                      }}
-                    </span>
-                  </div>
-                  <div
-                    v-if="activePerspective === 'cost-of-life' && modelEstimatedYears.length"
-                    class="coverage-note"
-                  >
-                    <q-icon name="event_busy" />
-                    <span class="app-caption">
-                      {{
-                        t('progress.evolution.estimatedYears', {
-                          years: modelEstimatedYears.join(', '),
-                        })
-                      }}
-                    </span>
-                  </div>
-                </AppCard>
-              </aside>
+            <div class="perspective-kpi">
+              <span class="app-kpi-label">{{ metric.label }}</span>
+              <strong
+                class="app-kpi-value-secondary"
+                :class="
+                  metric.variation
+                    ? metric.valueNegative
+                      ? 'app-tone-negative'
+                      : 'app-tone-positive'
+                    : undefined
+                "
+                >{{ metric.value }}</strong
+              >
+              <small
+                v-if="metric.change"
+                class="app-caption perspective-kpi__change"
+                :class="metric.negative ? 'app-tone-negative' : 'app-tone-positive'"
+              >
+                {{ metric.change }}
+              </small>
             </div>
-          </AppCard>
 
-          <HistoricalRecordsCard
-            v-if="!isDemoWorkspaceId(String(route.params.workspaceId))"
-            :workspace-id="String(route.params.workspaceId)"
-            :documents="historyDocuments"
-            :current-period="`${currentYear}-${currentMonth}`"
-            :save-correction="saveHistoricalCorrection"
-          />
+            <EvolutionChart
+              v-if="activePerspective === 'wealth-creation'"
+              mode="bridge"
+              :bridge="bridgeItems"
+              :start-value="startPoint.netWorth"
+              :end-value="endPoint.netWorth"
+              :start-label="formatShortPeriod(startPoint.period)"
+              :end-label="formatShortPeriod(endPoint.period)"
+              :aria-label="t('progress.evolution.wealthCreation.chartAria')"
+              :empty-label="t('progress.historyEmpty')"
+            />
+            <EvolutionChart
+              v-else-if="activePerspective === 'cost-of-life'"
+              mode="trend"
+              period-type="year"
+              :points="filteredAnnualFlowPoints"
+              :series="flowSeries"
+              :projected-label="t('progress.evolution.projected')"
+              :estimated-label="t('progress.evolution.estimated')"
+              :aria-label="t('progress.evolution.costOfLife.chartAria')"
+              :empty-label="t('progress.historyEmpty')"
+            />
+            <EvolutionChart
+              v-else-if="activePerspective === 'freedom'"
+              mode="trend"
+              value-type="years"
+              adaptive-axis
+              :points="freedomPoints"
+              :series="freedomSeries"
+              :aria-label="t('progress.evolution.freedom.chartAria')"
+              :empty-label="t('progress.historyEmpty')"
+            />
+            <EvolutionChart
+              v-else
+              mode="composition"
+              :points="compositionPoints"
+              :series="compositionSeries"
+              :aria-label="t('progress.evolution.composition.chartAria')"
+              :empty-label="t('progress.historyEmpty')"
+            />
+
+            <p
+              v-for="notice in notices"
+              :key="notice.icon + notice.text"
+              class="perspective-notice app-caption"
+            >
+              <q-icon :name="notice.icon" />
+              <span>{{ notice.text }}</span>
+            </p>
+
+            <section class="perspective-breakdown" :aria-label="breakdownTitle">
+              <h3 class="app-card-title">{{ breakdownTitle }}</h3>
+              <ul class="breakdown-list">
+                <li v-for="item in breakdownItems" :key="item.key" class="breakdown-row">
+                  <span
+                    v-if="item.icon"
+                    class="financial-list__icon financial-list__icon--round"
+                    :style="{ '--financial-list-item-accent': item.color }"
+                  >
+                    <q-icon :name="item.icon" />
+                  </span>
+                  <i
+                    v-else
+                    class="breakdown-marker"
+                    :class="{ 'breakdown-marker--line': item.line }"
+                    :style="{ background: item.color }"
+                    aria-hidden="true"
+                  />
+                  <span class="breakdown-copy">
+                    <strong class="app-row-title">{{ item.label }}</strong>
+                    <small v-if="item.meta" class="app-caption">{{ item.meta }}</small>
+                  </span>
+                  <b
+                    class="app-row-value"
+                    :class="{
+                      'app-tone-positive': item.positive,
+                      'app-tone-negative': item.negative,
+                    }"
+                  >
+                    {{ item.value }}
+                  </b>
+                </li>
+              </ul>
+            </section>
+          </AppCard>
         </section>
       </template>
     </main>
@@ -288,7 +245,7 @@ import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import EvolutionChart from '@/components/progress/EvolutionChart.vue'
-import HistoricalRecordsCard from '@/components/progress/HistoricalRecordsCard.vue'
+import HistoryExplorer from '@/components/progress/HistoryExplorer.vue'
 import { correctFinancialHistoryValue } from '@/services/firebase/history.service'
 import { assetCategories } from '@/config/asset-categories'
 import { CHART_COLORS, CHART_SERIES_COLORS } from '@/config/chart-theme'
@@ -324,8 +281,10 @@ const {
   error,
   excludedLiabilityIds,
   financialYear,
-  historyDocuments,
+  historyError,
+  historyLoading,
   progressDocuments,
+  recordedHistory,
   loading,
 } = storeToRefs(milestonesStore)
 
@@ -336,6 +295,7 @@ async function saveHistoricalCorrection(correction) {
 
 const tabs = computed(() => [
   { id: 'evolution', icon: 'trending_up', label: t('progress.tabs.evolution') },
+  { id: 'history', icon: 'history', label: t('progress.tabs.history') },
   { id: 'achievements', icon: 'emoji_events', label: t('progress.tabs.achievements') },
 ])
 const periodOptions = computed(() => [
@@ -360,41 +320,29 @@ const perspectives = computed(() => [
   {
     id: 'wealth-creation',
     icon: 'account_balance_wallet',
-    tone: 'green',
     label: t('progress.evolution.wealthCreation.label'),
-    question: t('progress.evolution.wealthCreation.question'),
     title: t('progress.evolution.wealthCreation.title'),
-    description: t('progress.evolution.wealthCreation.description'),
     note: t('progress.evolution.wealthCreation.note'),
   },
   {
     id: 'composition',
     icon: 'donut_large',
-    tone: 'warning',
     label: t('progress.evolution.composition.label'),
-    question: t('progress.evolution.composition.question'),
     title: t('progress.evolution.composition.title'),
-    description: t('progress.evolution.composition.description'),
     note: t('progress.evolution.composition.note'),
   },
   {
     id: 'freedom',
     icon: 'shield',
-    tone: 'purple',
     label: t('progress.evolution.freedom.label'),
-    question: t('progress.evolution.freedom.question'),
     title: t('progress.evolution.freedom.title'),
-    description: t('progress.evolution.freedom.description'),
     note: t('progress.evolution.freedom.note'),
   },
   {
     id: 'cost-of-life',
     icon: 'savings',
-    tone: 'blue',
     label: t('progress.evolution.costOfLife.label'),
-    question: t('progress.evolution.costOfLife.question'),
     title: t('progress.evolution.costOfLife.title'),
-    description: t('progress.evolution.costOfLife.description'),
     note: t('progress.evolution.costOfLife.note'),
   },
 ])
@@ -413,7 +361,7 @@ const homeRoute = computed(() => ({
   params: { workspaceId: workspaceId.value },
 }))
 const activeTab = computed(() =>
-  route.query.tab === 'achievements' ? 'achievements' : 'evolution',
+  ['history', 'achievements'].includes(route.query.tab) ? route.query.tab : 'evolution',
 )
 const activePerspective = computed(() => {
   const requested = String(route.query.view || '')
@@ -506,12 +454,12 @@ const bridgeItems = computed(() => {
 })
 
 const flowSeries = computed(() => [
-  { key: 'income', name: t('progress.detail.income'), color: CHART_COLORS.success, type: 'line' },
+  { key: 'income', name: t('progress.detail.income'), color: CHART_COLORS.success, type: 'bar' },
   {
     key: 'costOfLife',
     name: t('progress.detail.expenses'),
     color: CHART_COLORS.danger,
-    type: 'line',
+    type: 'bar',
   },
   {
     key: 'savingsCapacity',
@@ -552,11 +500,22 @@ const compositionSeries = computed(() => {
         color: debtColors[index % debtColors.length],
         section: 'liabilities',
       })),
+    // Canonical net worth line over the stacked categories; it belongs to no stack.
+    {
+      key: 'netWorth',
+      name: t('progress.evolution.netWorthSeries'),
+      color: CHART_COLORS.ink,
+      type: 'line',
+    },
   ]
 })
+const netWorthByPeriod = computed(
+  () => new Map(progressPoints.value.map(({ period, netWorth }) => [period, netWorth])),
+)
 const compositionPoints = computed(() =>
   filteredBreakdownPoints.value.map((point) => ({
     period: point.period,
+    netWorth: netWorthByPeriod.value.get(point.period) ?? 0,
     ...Object.fromEntries(
       Object.entries(point.assets || {}).map(([key, value]) => [`assets:${key}`, value]),
     ),
@@ -667,13 +626,6 @@ const breakdownItems = computed(() => {
         CHART_COLORS.danger,
         'credit_card',
       ),
-      {
-        key: 'years',
-        label: t('progress.freedom.yearsFunded'),
-        value: formatYears(endPoint.value.yearsFunded),
-        color: CHART_COLORS.purple,
-        icon: 'shield',
-      },
     ]
   }
   return compositionSeries.value.map((series) => ({
@@ -681,7 +633,39 @@ const breakdownItems = computed(() => {
     label: series.name,
     value: formatCurrency(Number(compositionPoints.value.at(-1)?.[series.key] || 0)),
     color: series.color,
+    line: series.type === 'line',
   }))
+})
+
+// Methodology sits behind the info button; warnings that change how data reads stay visible.
+const infoParagraphs = computed(() => {
+  const paragraphs = [activePerspectiveConfig.value.note]
+  if (activePerspective.value === 'freedom') {
+    paragraphs.push(t('progress.freedom.infoFormula'), t('progress.freedom.calculationNote'))
+  }
+  if (activePerspective.value === 'cost-of-life' || activePerspective.value === 'freedom') {
+    paragraphs.push(t('progress.evolution.currentYearBasis'))
+  }
+  return paragraphs
+})
+const notices = computed(() => {
+  if (activePerspective.value !== 'cost-of-life') return []
+  const list = [{ icon: 'info_outline', text: coverageDescription.value }]
+  if (hiddenIncompleteYears.value.length) {
+    list.push({
+      icon: 'event_busy',
+      text: t('progress.evolution.incompleteYears', {
+        years: hiddenIncompleteYears.value.join(', '),
+      }),
+    })
+  }
+  if (modelEstimatedYears.value.length) {
+    list.push({
+      icon: 'event_busy',
+      text: t('progress.evolution.estimatedYears', { years: modelEstimatedYears.value.join(', ') }),
+    })
+  }
+  return list
 })
 
 const coverageDescription = computed(() => {
@@ -703,7 +687,7 @@ function load(force = false) {
 }
 
 function selectTab(tab) {
-  router.replace({ query: { ...route.query, tab: tab === 'achievements' ? tab : undefined } })
+  router.replace({ query: { ...route.query, tab: tab === 'evolution' ? undefined : tab } })
 }
 
 function selectPerspective(view) {
@@ -727,6 +711,7 @@ function metricValue(label, value, change, valueIsDelta = false) {
       value: valueIsDelta ? signedCurrency(value) : formatCurrency(value),
       change: '',
       valueNegative: value < 0,
+      variation: valueIsDelta,
     }
   }
   const changeIsPercent = typeof change === 'string'
@@ -736,6 +721,7 @@ function metricValue(label, value, change, valueIsDelta = false) {
     change: changeIsPercent ? change : signedCurrency(change),
     negative: changeIsPercent ? String(change).startsWith('−') : change < 0,
     valueNegative: value < 0,
+    variation: valueIsDelta,
   }
 }
 
@@ -799,7 +785,7 @@ function signedCurrency(value) {
 
 .progress-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 1rem;
   border-bottom: 1px solid var(--color-line-strong);
 }
@@ -842,216 +828,152 @@ function signedCurrency(value) {
   outline-offset: -3px;
 }
 
-.evolution-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+.evolution-workspace {
+  margin-top: var(--page-section-gap, 1rem);
 }
 
-.evolution-workspace {
-  margin-top: 1.25rem;
-}
+// Perspective selector: a compact grid with one neutral treatment for every perspective.
 .perspective-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 .perspective-nav button {
   @include button-reset;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: var(--space-2);
   width: 100%;
-  min-height: 5.25rem;
-  padding: 0.8rem 0.85rem;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 8px 24px rgb(34 55 78 / 5%);
+  color: var(--color-copy);
   transition:
     160ms border-color ease,
-    160ms box-shadow ease,
-    160ms transform ease;
+    160ms background-color ease;
+}
+.perspective-nav button .q-icon {
+  flex: 0 0 auto;
+  font-size: 1.25rem;
 }
 .perspective-nav button:hover {
   border-color: var(--color-line-strong);
-  box-shadow: 0 12px 28px rgb(34 55 78 / 9%);
-  transform: translateY(-1px);
 }
 .perspective-nav button.active {
   border-color: var(--color-primary);
   background: var(--color-blue-soft);
-  box-shadow: 0 10px 28px var(--color-primary-glow);
-}
-.perspective-nav button.perspective-card--green.active {
-  border-color: var(--color-success);
-  background: var(--color-green-soft);
-}
-.perspective-nav button.perspective-card--purple.active {
-  border-color: var(--color-purple);
-  background: var(--color-purple-soft);
-}
-.perspective-nav button.perspective-card--warning.active {
-  border-color: var(--color-warning);
-  background: var(--color-warning-soft);
+  color: var(--color-primary-dark);
 }
 .perspective-nav button:focus-visible {
   outline: 3px solid var(--color-primary-focus);
   outline-offset: 2px;
 }
-.perspective-nav strong,
-.perspective-nav small {
-  display: block;
-}
-.perspective-nav small {
-  margin-top: 0.18rem;
-}
-.perspective-icon,
-.breakdown-marker {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 2.3rem;
-  height: 2.3rem;
-  border-radius: 50%;
-  font-size: 1.05rem;
-}
-.perspective-icon--green {
-  background: var(--color-green-soft);
-  color: var(--color-success);
-}
-.perspective-icon--blue {
-  background: var(--color-blue-soft);
-  color: var(--color-primary);
-}
-.perspective-icon--purple {
-  background: var(--color-purple-soft);
-  color: var(--color-purple);
-}
-.perspective-icon--warning {
-  background: var(--color-warning-soft);
-  color: var(--color-warning-dark);
-}
-.perspective-chevron {
-  color: var(--color-muted);
-}
 
 .perspective-panel {
-  position: relative;
   min-width: 0;
-  margin-top: 1rem;
+  margin-top: var(--space-3);
   padding: var(--card-padding);
 }
 .perspective-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2rem;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
 }
-.perspective-eyebrow {
-  color: var(--color-success);
+.perspective-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
 }
 .perspective-heading h2 {
-  margin: 0.45rem 0 0;
+  margin: 0;
 }
-.perspective-description {
-  max-width: 54rem;
-  margin: 0.65rem 0 0;
+.perspective-info {
+  color: var(--color-muted);
 }
-.metric-highlight {
-  padding: 1.2rem 1.35rem;
-  border-radius: var(--radius-md);
-  background: var(--color-green-soft);
-}
-.metric-highlight--blue {
-  background: var(--color-blue-soft);
-}
-.metric-highlight--purple {
-  background: var(--color-purple-soft);
-}
-.metric-highlight--warning {
-  background: var(--color-warning-soft);
-}
-.metric-highlight span,
-.metric-highlight strong,
-.metric-highlight small {
-  display: block;
-}
-.metric-highlight strong {
-  margin-top: 0.25rem;
-}
-.metric-highlight small {
-  margin-top: 0.45rem;
-}
-.analysis-grid {
+.perspective-info-body {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(15rem, 0.85fr);
-  gap: 1rem;
-  margin-top: 1.65rem;
+  gap: var(--space-2);
+  max-width: min(22rem, 85vw);
+  padding: var(--space-3) var(--space-4);
 }
-.analysis-aside {
-  display: grid;
-  align-content: start;
-  gap: 1rem;
-  min-width: 0;
+.perspective-info-body p {
+  margin: 0;
 }
-.chart-card,
-.breakdown-card {
-  min-width: 0;
-  padding: var(--card-padding);
+.perspective-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin: var(--space-4) 0;
 }
-.chart-note {
-  margin: 0.4rem 0 0;
-  padding: 0 0.5rem;
+.perspective-kpi .app-kpi-label {
+  flex: 0 0 100%;
 }
-.breakdown-card h3 {
-  margin: 0 0 0.7rem;
+.perspective-kpi__change {
+  font-weight: var(--font-weight-semibold);
+}
+.perspective-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+.perspective-notice .q-icon {
+  flex: 0 0 auto;
+  margin-top: 0.1rem;
+  font-size: 1rem;
+}
+
+.perspective-breakdown {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.perspective-breakdown h3 {
+  margin: 0 0 var(--space-1);
+}
+.breakdown-list {
+  --financial-list-icon-size: 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .breakdown-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--financial-list-icon-size) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.7rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--color-line);
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding: var(--space-2) 0;
 }
-.breakdown-row:last-child {
-  border-bottom: 0;
+.breakdown-row + .breakdown-row {
+  border-top: 1px solid var(--color-line);
 }
+// Compact legend key: identifies a chart series without competing with row icons.
 .breakdown-marker {
-  width: 2rem;
-  height: 2rem;
-  color: var(--color-inverse);
-  font-size: 0.95rem;
+  justify-self: center;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+}
+.breakdown-marker--line {
+  width: 1rem;
+  height: 3px;
+  border-radius: 2px;
 }
 .breakdown-copy strong,
 .breakdown-copy small {
   display: block;
+  overflow-wrap: anywhere;
 }
 .breakdown-row b {
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.formula-card,
-.coverage-note {
-  margin-top: 1rem;
-  padding: 0.85rem;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-soft);
-}
-.formula-card span,
-.formula-card small {
-  display: block;
-}
-.formula-card small {
-  margin-top: 0.35rem;
-}
-.coverage-note {
-  display: flex;
-  gap: 0.55rem;
 }
 
 .state {
@@ -1072,42 +994,17 @@ function signedCurrency(value) {
 
 @media (min-width: 761px) {
   .progress-tabs {
-    grid-template-columns: repeat(2, 14.5rem);
+    grid-template-columns: repeat(3, 14.5rem);
     justify-content: start;
   }
   .progress-tabs button {
     min-height: 3.7rem;
   }
-  .perspective-chevron {
-    display: none;
+  .perspective-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .evolution-toolbar {
-    position: absolute;
-    top: 1.8rem;
-    right: 2.2rem;
-    z-index: 1;
-    margin: 0;
-  }
-  .perspective-header {
-    padding-right: 22rem;
-  }
-  .metric-highlight--mobile {
-    display: none;
-  }
-  .metric-highlight--desktop {
-    position: relative;
-    min-height: 7rem;
-    padding: 1.15rem 7.5rem 1.15rem 1.45rem;
-  }
-  .metric-highlight--desktop small {
-    position: absolute;
-    top: 50%;
-    right: 1.25rem;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 45%);
-    transform: translateY(-50%);
+  .perspective-nav button {
+    min-height: 3rem;
   }
 }
 
@@ -1120,27 +1017,13 @@ function signedCurrency(value) {
   }
 
   .progress-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
     margin-top: 0;
   }
 
   .progress-tabs button {
     min-height: 3.25rem;
-  }
-}
-
-@media (max-width: 1050px) {
-  .perspective-nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .analysis-grid {
-    grid-template-columns: 1fr;
-  }
-  .breakdown-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 1rem;
   }
 }
 
@@ -1165,73 +1048,10 @@ function signedCurrency(value) {
     font-size: 1.25rem;
   }
   .evolution-workspace {
-    margin-top: 0.85rem;
+    margin-top: var(--space-3);
   }
-  .perspective-nav {
-    gap: 0.65rem;
-  }
-  .perspective-nav button {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.45rem;
-    min-height: 3.9rem;
-    padding: 0.55rem;
-    border-radius: var(--radius-md);
-  }
-  .perspective-nav small {
-    display: none;
-  }
-  .perspective-icon {
-    width: 2rem;
-    height: 2rem;
-    font-size: 0.95rem;
-  }
-  .perspective-chevron {
-    font-size: 1.1rem;
-  }
-  .perspective-panel {
-    margin-top: 0.85rem;
-  }
-  .evolution-toolbar {
-    display: flex;
-    margin-bottom: 0.85rem;
-  }
-  .period-switch {
-    grid-row: 1;
-    width: auto;
-  }
-  .perspective-header {
-    grid-template-columns: 1fr;
-    gap: 1rem;
-  }
-  .perspective-description {
-    display: none;
-  }
-  .metric-highlight {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 0.9rem 1rem;
-  }
-  .metric-highlight--desktop {
-    display: none;
-  }
-  .metric-highlight span,
-  .metric-highlight strong {
-    grid-column: 1;
-  }
-  .metric-highlight small {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: center;
-    margin: 0;
-    padding: 0.45rem 0.65rem;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 48%);
-  }
-  .analysis-grid {
-    margin-top: 1rem;
-  }
-  .breakdown-list {
-    grid-template-columns: 1fr;
+  .perspective-kpi {
+    margin: var(--space-3) 0;
   }
 }
 </style>

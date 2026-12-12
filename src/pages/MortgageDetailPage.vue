@@ -139,50 +139,13 @@
                   />
                 </div>
               </div>
-              <div class="form-field linked-property-field">
-                <label>{{ t('liabilities.mortgage.linkedProperty') }}</label>
-                <q-select
-                  v-model="form.mortgageAssetId"
-                  outlined
-                  clearable
-                  emit-value
-                  map-options
-                  :options="propertyOptions"
-                  :placeholder="t('liabilities.mortgage.noLinkedProperty')"
-                >
-                  <template #prepend><q-icon name="home" /></template>
-                  <template #no-option>
-                    <q-item>
-                      <q-item-section class="text-grey-7">
-                        {{ t('liabilities.mortgage.noPropertiesAvailable') }}
-                      </q-item-section>
-                    </q-item>
-                  </template>
-                </q-select>
-                <small>{{ t('liabilities.mortgage.linkedPropertyHint') }}</small>
-              </div>
-              <div class="form-field linked-expense-field">
-                <label>{{ t('liabilities.mortgage.linkedExpense') }}</label>
-                <q-select
-                  v-model="form.mortgageExpenseId"
-                  outlined
-                  clearable
-                  emit-value
-                  map-options
-                  :options="expenseOptions"
-                  :placeholder="t('liabilities.mortgage.noLinkedExpense')"
-                >
-                  <template #prepend><q-icon name="receipt_long" /></template>
-                  <template #no-option>
-                    <q-item>
-                      <q-item-section class="text-grey-7">
-                        {{ t('liabilities.mortgage.noExpensesAvailable') }}
-                      </q-item-section>
-                    </q-item>
-                  </template>
-                </q-select>
-                <small>{{ t('liabilities.mortgage.linkedExpenseHint') }}</small>
-              </div>
+              <FinancialLinkedItems
+                class="form-field--wide"
+                :draft="links"
+                :disabled="saving"
+                :read-only="readOnly"
+                @open="openLinked"
+              />
             </div>
 
             <div class="form-actions">
@@ -396,50 +359,13 @@
                       />
                     </div>
                   </div>
-                  <div class="form-field linked-property-field">
-                    <label>{{ t('liabilities.mortgage.linkedProperty') }}</label>
-                    <q-select
-                      v-model="form.mortgageAssetId"
-                      outlined
-                      clearable
-                      emit-value
-                      map-options
-                      :options="propertyOptions"
-                      :placeholder="t('liabilities.mortgage.noLinkedProperty')"
-                    >
-                      <template #prepend><q-icon name="home" /></template>
-                      <template #no-option>
-                        <q-item>
-                          <q-item-section class="text-grey-7">
-                            {{ t('liabilities.mortgage.noPropertiesAvailable') }}
-                          </q-item-section>
-                        </q-item>
-                      </template>
-                    </q-select>
-                    <small>{{ t('liabilities.mortgage.linkedPropertyHint') }}</small>
-                  </div>
-                  <div class="form-field linked-expense-field">
-                    <label>{{ t('liabilities.mortgage.linkedExpense') }}</label>
-                    <q-select
-                      v-model="form.mortgageExpenseId"
-                      outlined
-                      clearable
-                      emit-value
-                      map-options
-                      :options="expenseOptions"
-                      :placeholder="t('liabilities.mortgage.noLinkedExpense')"
-                    >
-                      <template #prepend><q-icon name="receipt_long" /></template>
-                      <template #no-option>
-                        <q-item>
-                          <q-item-section class="text-grey-7">
-                            {{ t('liabilities.mortgage.noExpensesAvailable') }}
-                          </q-item-section>
-                        </q-item>
-                      </template>
-                    </q-select>
-                    <small>{{ t('liabilities.mortgage.linkedExpenseHint') }}</small>
-                  </div>
+                  <FinancialLinkedItems
+                    class="form-field--wide"
+                    :draft="links"
+                    :disabled="saving"
+                    :read-only="readOnly"
+                    @open="openLinked"
+                  />
                 </div>
 
                 <div class="form-actions">
@@ -523,6 +449,9 @@ import {
   roundMoneyOrZero,
 } from '../../functions/shared/core/money.js'
 import { isCanonicalDate } from '../../functions/shared/core/dates.js'
+import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
+import { useFinancialLinkDraft } from '@/composables/useFinancialLinkDraft'
+import { linkedItemLocation } from '@/utils/financial-link-routes'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useExpensesStore } from '@/stores/expenses-store'
@@ -561,43 +490,14 @@ const mortgagesRoute = computed(() => ({
 const mortgage = computed(() =>
   liabilitiesStore.itemsForCategory('mortgage').find(({ id }) => id === liabilityId.value),
 )
+// Property and payment links are edited as a draft and saved with the model, as in Settings.
+const links = useFinancialLinkDraft({
+  section: 'liabilities',
+  getItem: () => mortgage.value,
+  getEntitlement: () => workspace.value?.entitlement,
+})
 const mortgageModel = computed(() => mortgageDetailFromLiability(mortgage.value))
 const configured = computed(() => Boolean(mortgageModel.value))
-const linkedProperty = computed(() =>
-  assetsStore
-    .itemsForCategory('real_estate')
-    .find(({ mortgageLiabilityId }) => mortgageLiabilityId === liabilityId.value),
-)
-const eligibleProperties = computed(() =>
-  assetsStore
-    .itemsForCategory('real_estate')
-    .filter(
-      (asset) =>
-        ['primary_home', 'rental_property'].includes(asset.subcategoryId) &&
-        (!asset.mortgageLiabilityId || asset.mortgageLiabilityId === liabilityId.value),
-    ),
-)
-const propertyOptions = computed(() =>
-  eligibleProperties.value.map((asset) => ({ value: asset.id, label: asset.itemName })),
-)
-const linkedExpense = computed(() =>
-  expensesStore
-    .itemsForCategory('housing')
-    .find(({ liabilityId: linkedLiabilityId }) => linkedLiabilityId === liabilityId.value),
-)
-const eligibleExpenses = computed(() =>
-  expensesStore
-    .itemsForCategory('housing')
-    .filter(
-      (expense) =>
-        expense.entryMode !== 'simple' &&
-        expense.subcategoryId === 'mortgage_rent' &&
-        (!expense.liabilityId || expense.liabilityId === liabilityId.value),
-    ),
-)
-const expenseOptions = computed(() =>
-  eligibleExpenses.value.map((expense) => ({ value: expense.id, label: expense.itemName })),
-)
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
 )
@@ -709,6 +609,10 @@ async function prepare(force = false) {
   }
 }
 
+function openLinked(row) {
+  router.push(linkedItemLocation(workspaceId.value, row.section, row.item))
+}
+
 function cancelEditing() {
   resetForm()
   editing.value = false
@@ -725,9 +629,8 @@ function resetForm() {
     startDate: detail?.startDate ?? '',
     termYears: Math.floor(termMonths / 12) || '',
     termExtraMonths: termMonths % 12,
-    mortgageAssetId: linkedProperty.value?.id || null,
-    mortgageExpenseId: linkedExpense.value?.id || null,
   })
+  links.reset()
 }
 
 async function saveModel() {
@@ -792,10 +695,7 @@ async function saveModel() {
         },
       },
       memberIds.value,
-      {
-        mortgageAssetId: form.mortgageAssetId,
-        mortgageExpenseId: form.mortgageExpenseId,
-      },
+      links.changes().relations,
     )
     // The listeners deliver the related asset and expense; the form already holds the saved values.
     editing.value = false
@@ -816,8 +716,6 @@ function emptyForm() {
     startDate: '',
     termYears: '',
     termExtraMonths: 0,
-    mortgageAssetId: null,
-    mortgageExpenseId: null,
   }
 }
 
@@ -1018,14 +916,8 @@ function moneyColumn(name, labelKey) {
   gap: 0.75rem;
 }
 
-.linked-property-field,
-.linked-expense-field {
+.form-field--wide {
   grid-column: 1 / -1;
-}
-
-.linked-property-field small,
-.linked-expense-field small {
-  color: var(--color-copy);
 }
 
 .form-actions {

@@ -6,6 +6,7 @@ import { roundMoneyOrZero as moneyOrZero } from '../core/money.js'
 import { calculateExpenseAmountForMonth } from '../expenses/calculations.js'
 import { reconcileExpenseItems } from '../expenses/reconciliation.js'
 import { calculateIncomeAmountForMonth } from '../income/calculations.js'
+import { mortgageControlsExpense } from '../financial-links/index.js'
 import { isLiabilityPaymentDueInMonth } from './position-calculations.js'
 
 /**
@@ -173,10 +174,9 @@ function effectiveExpenseMonth(
   if (!expense.liabilityId || !year) return estimated
 
   const liability = liabilities.find(({ id }) => id === expense.liabilityId)
-  if (
-    liability?.categoryId !== 'mortgage' ||
-    liability?.detail?.mortgage?.schemaVersion !== 2
-  ) {
+  // A link alone changes nothing: only an expense whose sync is configured and whose mortgage
+  // model is active follows the mortgage calendar. Entitlement is checked by the due-date rule.
+  if (liability?.categoryId !== 'mortgage' || !mortgageControlsExpense(expense, liability)) {
     return estimated
   }
 

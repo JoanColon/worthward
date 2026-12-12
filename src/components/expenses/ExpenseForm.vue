@@ -8,13 +8,17 @@
     @submit="submit"
     @cancel="requestCancel"
   >
-    <q-tabs v-model="tab" dense align="left" no-caps class="form-tabs">
-      <q-tab name="overview" :label="t('expenses.planning.overviewTab')" />
-      <q-tab name="monthly" :label="t('expenses.planning.monthlyTab')" />
-      <q-tab name="settings" :label="t('expenses.planning.settingsTab')" />
+    <q-tabs v-model="tab" dense align="left" no-caps class="financial-form-tabs">
+      <q-tab name="overview" :label="t('financialForm.overviewTab')" />
+      <q-tab
+        name="monthly"
+        :label="t('financialForm.monthlyTab')"
+        :alert="allocationIncomplete ? 'warning' : false"
+      />
+      <q-tab name="settings" :label="t('financialForm.settingsTab')" />
     </q-tabs>
-    <p v-if="warning" class="app-body form-copy" role="note">{{ warning }}</p>
-    <fieldset :disabled="formLocked" :inert="formLocked || undefined" class="financial-fields">
+    <p v-if="warning" class="app-body financial-form-copy" role="note">{{ warning }}</p>
+    <fieldset :disabled="formLocked" :inert="formLocked || undefined" class="financial-form-fields">
       <div v-show="tab === 'overview'">
         <div v-if="showsSubcategorySelect" class="dialog-field">
           <label>{{ t('expenses.form.subcategory') }}</label>
@@ -50,7 +54,7 @@
           />
         </div>
 
-        <div class="form-grid">
+        <div class="financial-form-grid">
           <div class="dialog-field">
             <label>{{
               isIrregular ? t('expenses.form.totalAnnualAmount') : t('expenses.form.amount')
@@ -96,7 +100,7 @@
           </div>
         </div>
 
-        <div class="annual-summary" aria-live="polite">
+        <div class="financial-form-summary" aria-live="polite">
           <span class="app-caption"
             ><q-icon name="calendar_month" /> {{ t('expenses.form.annualExpectedCost') }}</span
           >
@@ -104,28 +108,32 @@
             >{{ formatCurrency(annualExpectedCost) }} / {{ t('dashboard.year') }}</strong
           >
         </div>
-        <p v-if="siblingExpenses.length && !expense" class="app-body form-copy" aria-live="polite">
+        <p
+          v-if="siblingExpenses.length && !expense"
+          class="app-body financial-form-copy"
+          aria-live="polite"
+        >
           {{
             t('expenses.planning.newGroupTotal', { amount: formatCurrency(projectedGroupTotal) })
           }}
         </p>
 
-        <div v-if="isIrregular" class="form-notice" aria-live="polite">
-          <q-icon :name="irregularScheduleValid ? 'check_circle' : 'info'" />
+        <div v-if="isIrregular" class="financial-form-notice" aria-live="polite">
+          <q-icon :name="allocationIncomplete ? 'info' : 'check_circle'" />
           <div>
             <strong>{{ t('expenses.form.fillMonthlySchedule') }}</strong>
             <span>
               {{
-                t('expenses.form.irregularAllocation', {
-                  allocated: formatCurrency(scheduleTotal),
-                  total: formatCurrency(normalizedEstimate?.amount || 0),
+                t('financialForm.allocation.summary', {
+                  allocated: formatCurrency(allocation.allocated),
+                  total: formatCurrency(allocation.annual),
                 })
               }}
             </span>
           </div>
         </div>
 
-        <div v-if="managedByMortgage" class="form-notice">
+        <div v-if="managedByMortgage" class="financial-form-notice">
           <q-icon name="account_balance" />
           <div>
             <strong>{{ t('expenses.form.managedByMortgage') }}</strong>
@@ -134,65 +142,26 @@
             }}</span>
           </div>
         </div>
+        <FinancialLinkIndicator v-else :draft="links" @manage="tab = 'settings'" />
       </div>
 
       <section v-if="monthlyAmounts" v-show="tab === 'monthly'" class="form-section">
         <p class="app-row-title form-section__title">{{ monthlyScheduleSummary }}</p>
-        <p class="app-caption form-copy">{{ t('expenses.planning.currentPlanCopy') }}</p>
-        <q-markup-table flat bordered dense class="monthly-schedule">
-          <thead>
-            <tr>
-              <th class="text-left app-table-header">{{ t('income.form.month') }}</th>
-              <th class="text-right app-table-header">{{ t('expenses.form.modelAmount') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="month in CALENDAR_MONTH_IDS" :key="month">
-              <td>{{ t(`income.months.${month}`) }}</td>
-              <td class="model-amount-cell">
-                <q-btn
-                  flat
-                  dense
-                  no-caps
-                  class="model-amount-value"
-                  :label="formatCurrency(monthAmount(month))"
-                  :disable="managedByMortgage || readOnly || Boolean(expense?.archived)"
-                  :aria-label="t('expenses.form.editMonth', { month: t(`income.months.${month}`) })"
-                >
-                  <q-popup-edit
-                    :model-value="monthlyAmounts[month]"
-                    buttons
-                    :label-set="t('common.save')"
-                    :label-cancel="t('common.cancel')"
-                    @save="setMonthAmount(month, $event)"
-                  >
-                    <template #default="scope">
-                      <q-input
-                        v-model="scope.value"
-                        autofocus
-                        dense
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        :prefix="currencySymbol"
-                        :label="
-                          t('expenses.form.amountForMonth', {
-                            month: t(`income.months.${month}`),
-                          })
-                        "
-                        @keyup.enter="scope.set"
-                      />
-                    </template>
-                  </q-popup-edit>
-                </q-btn>
-              </td>
-            </tr>
-          </tbody>
-        </q-markup-table>
+        <p class="app-caption financial-form-copy">{{ t('expenses.planning.currentPlanCopy') }}</p>
+        <MonthlyAmountsTable
+          :amounts="monthlyAmounts"
+          :amount-label="t('expenses.form.modelAmount')"
+          :editable="monthlyEditable"
+          :allocation="isIrregular ? allocation : null"
+          :can-adopt-allocated="!managedByMortgage"
+          @update:month="setMonthAmount"
+          @adopt-allocated="amount = $event"
+        />
       </section>
 
       <section v-show="tab === 'settings'" class="form-section">
-        <div class="form-stack">
+        <div class="financial-form-stack">
+          <FinancialLinkedItems :draft="links" :read-only="formLocked" @open="openLinked" />
           <div class="dialog-field">
             <label>{{ t('expenses.form.variability') }}</label>
             <q-select
@@ -247,7 +216,7 @@
           </div>
         </div>
 
-        <div v-if="members.length > 1" class="ownership-section">
+        <div v-if="members.length > 1" class="financial-form-ownership">
           <h3 class="app-row-title">{{ t('expenses.ownership.label') }}</h3>
           <OwnershipEditor
             v-model="ownership"
@@ -257,7 +226,7 @@
           />
         </div>
 
-        <p v-if="showsLifecycleActions" class="app-caption lifecycle-note">
+        <p v-if="showsLifecycleActions" class="app-caption financial-form-lifecycle">
           {{
             t(expense.archived ? 'expenses.planning.restoreCopy' : 'expenses.planning.archiveCopy')
           }}
@@ -266,78 +235,36 @@
       </section>
     </fieldset>
     <template #actions>
-      <q-btn
-        v-if="showsLifecycleActions"
-        flat
-        round
-        icon="more_vert"
-        :aria-label="t('common.moreActions', { name: formTitle })"
-        :disable="saving"
+      <FinancialFormFooter
+        :menu-name="formTitle"
+        :submit-label="submitLabel"
+        :saving="saving"
+        :submit-disabled="!formValid"
+        :show-submit="!readOnly && !expense?.archived"
+        @cancel="requestCancel"
       >
-        <q-menu>
-          <q-list dense>
-            <q-item
-              clickable
-              v-close-popup
-              :disable="Boolean(expense.liabilityId)"
-              @click="$emit(expense.archived ? 'restore' : 'archive')"
-            >
-              <q-item-section avatar
-                ><q-icon :name="expense.archived ? 'unarchive' : 'archive'"
-              /></q-item-section>
-              <q-item-section>{{
-                t(expense.archived ? 'expenses.planning.restore' : 'expenses.planning.archive')
-              }}</q-item-section>
-            </q-item>
-            <q-item
-              clickable
-              v-close-popup
-              class="text-negative"
-              :disable="Boolean(expense.liabilityId)"
-              @click="$emit('delete')"
-            >
-              <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-              <q-item-section>{{ t('common.delete') }}</q-item-section>
-            </q-item>
-          </q-list>
-        </q-menu>
-      </q-btn>
-      <div class="primary-actions">
-        <q-btn
-          outline
-          no-caps
-          :label="t('common.cancel')"
-          :disable="saving"
-          @click="requestCancel"
-        />
-        <q-btn
-          v-if="!readOnly && !expense?.archived"
-          type="submit"
-          unelevated
-          no-caps
-          color="primary"
-          :label="
-            draftMode
-              ? t('common.done')
-              : expense
-                ? t('expenses.form.saveChanges')
-                : t('expenses.form.addExpenseAction')
-          "
-          :loading="saving"
-          :disable="!formValid"
-        />
-      </div>
+        <template v-if="showsLifecycleActions" #menu>
+          <q-item
+            clickable
+            v-close-popup
+            :disable="Boolean(expense.liabilityId)"
+            @click="$emit(expense.archived ? 'restore' : 'archive')"
+          >
+            <q-item-section avatar
+              ><q-icon :name="expense.archived ? 'unarchive' : 'archive'"
+            /></q-item-section>
+            <q-item-section>{{
+              t(expense.archived ? 'expenses.planning.restore' : 'expenses.planning.archive')
+            }}</q-item-section>
+          </q-item>
+          <q-item clickable v-close-popup class="text-negative" @click="$emit('delete')">
+            <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
+            <q-item-section>{{ t('common.delete') }}</q-item-section>
+          </q-item>
+        </template>
+      </FinancialFormFooter>
     </template>
-    <AppConfirmDialog
-      v-model="discardDialog"
-      persistent
-      :title="t('expenses.planning.discardTitle')"
-      :message="t('expenses.planning.discardCopy')"
-      :cancel-label="t('common.cancel')"
-      :confirm-label="t('expenses.planning.discardAction')"
-      confirm-color="negative"
-      @confirm="confirmDiscard"
-    />
+    <DiscardChangesDialog v-model="discardDialog" @confirm="confirmDiscard" />
   </AppFormDialog>
 </template>
 
@@ -345,7 +272,19 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
-import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
+import DiscardChangesDialog from '@/components/financial/DiscardChangesDialog.vue'
+import FinancialFormFooter from '@/components/financial/FinancialFormFooter.vue'
+import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
+import FinancialLinkIndicator from '@/components/financial/FinancialLinkIndicator.vue'
+import { useFinancialLinkDraft } from '@/composables/useFinancialLinkDraft'
+import { linkedItemLocation } from '@/utils/financial-link-routes'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  FINANCIAL_LINK_TYPES,
+  mortgageAutomationEffective,
+} from '../../../functions/shared/financial-links/index.js'
+import MonthlyAmountsTable from '@/components/financial/MonthlyAmountsTable.vue'
+import { useDiscardGuard } from '@/composables/useDiscardGuard'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { defaultExpenseNecessity } from '@/config/expense-categories'
@@ -363,15 +302,18 @@ import {
   EXPENSE_START_MONTH_FREQUENCIES,
   updateMonthlyExpenseSchedule,
 } from '../../../functions/shared/expenses/calculations.js'
+import { summarizeAllocation } from '../../../functions/shared/core/payment-schedule.js'
 import { CALENDAR_MONTH_IDS } from '../../../functions/shared/core/calendar-months.js'
-import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
+import {
+  normalizeNonNegativeMoneyOrNull,
+  roundMoneyOrZero,
+} from '../../../functions/shared/core/money.js'
 import {
   cloneOwnershipAllocation,
   createEqualMemberOwnership,
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
-import { resolveModelValueSource } from '../../../functions/shared/billing/model-management.js'
 import { expensePlanningAnnualAmount } from '../../../functions/shared/expenses/planning.js'
 
 const props = defineProps({
@@ -380,7 +322,6 @@ const props = defineProps({
   defaults: { type: Object, default: null },
   members: { type: Array, required: true },
   saving: Boolean,
-  mortgages: { type: Array, default: () => [] },
   readOnly: Boolean,
   warning: { type: String, default: '' },
   siblingExpenses: { type: Array, default: () => [] },
@@ -389,6 +330,7 @@ const props = defineProps({
   fixedItemName: Boolean,
   hideIdentity: Boolean,
   draftMode: Boolean,
+  workspaceEntitlement: { type: Object, default: null },
   // Draft item not yet accepted into the configurator: titled as a new expense.
   creating: Boolean,
 })
@@ -442,22 +384,53 @@ const ownershipValid = ref(true)
 const monthlyAmounts = ref(null)
 let seeding = false
 let necessityChosen = false
-// Snapshot of the seeded fields: Cancel/X only ask for confirmation when it differs.
-const initialState = ref('')
-const discardDialog = ref(false)
-// UI-only payment month for an annual amount spread evenly; monthlyAmounts stays authoritative.
+// UI-only payment distribution of a yearly amount; monthlyAmounts stays authoritative. A yearly
+// amount paid irregularly persists as the existing `irregular` frequency, so stored data is unchanged.
 const SPREAD = 'spread'
+const IRREGULAR = 'irregular'
+const route = useRoute()
+const router = useRouter()
+// The mortgage link of this payment, edited as a draft and saved with the expense.
+const links = useFinancialLinkDraft({
+  section: 'expenses',
+  getItem: () => props.expense,
+  getDraftItem: () => ({
+    id: props.expense?.id,
+    categoryId: props.category.id,
+    subcategoryId: subcategoryId.value,
+  }),
+  getEntitlement: () => props.workspaceEntitlement,
+  // The sync of the mortgage payment is edited here only; the mortgage shows its state.
+  sync: {
+    types: [FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT],
+    preview: (type, row) => ({
+      from: annualExpectedCost.value,
+      to: roundMoneyOrZero(mortgageMonthlyPayment(row.item) * 12),
+    }),
+    onChange: (type, row, enabled) => {
+      if (enabled) applyMortgagePayment(row.item)
+    },
+  },
+})
+const { discardDialog, snapshot, requestCancel, requestLeave, confirmDiscard } = useDiscardGuard({
+  getState: formState,
+  isLocked: () => props.saving || props.readOnly,
+  onCancel: () => emit('cancel'),
+})
 
 const option = (namespace) => (value) => ({ value, label: t(`expenses.${namespace}.${value}`) })
 const frequencyOptions = computed(() =>
-  EXPENSE_FREQUENCIES.map((value) => ({
+  EXPENSE_FREQUENCIES.filter((value) => value !== 'irregular').map((value) => ({
     value,
     label: t(`expenses.form.frequencyOptions.${value}`),
   })),
 )
 const monthOptions = computed(() => [
   ...(frequency.value === 'yearly'
-    ? [{ value: SPREAD, label: t('expenses.quickEstimate.spread') }]
+    ? [
+        { value: SPREAD, label: t('financialForm.spread') },
+        { value: IRREGULAR, label: t('financialForm.irregular') },
+      ]
     : []),
   ...CALENDAR_MONTH_IDS.map((value) => ({ value, label: t(`income.months.${value}`) })),
 ])
@@ -468,16 +441,18 @@ const subcategoryOptions = computed(() =>
   props.category.suggestions.map((item) => ({ value: item.id, label: t(item.nameKey) })),
 )
 const linkedMortgage = computed(
-  () => props.mortgages.find((mortgage) => mortgage.id === props.expense?.liabilityId) || null,
+  () => links.rows(FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT)[0]?.item || null,
 )
+// The mortgage model controls the amount only while the draft keeps the sync on and it can act
+// (model active, Pro in force). A paused automation leaves every field editable.
 const managedByMortgage = computed(
   () =>
-    Boolean(props.expense?.liabilityId) &&
-    (!linkedMortgage.value ||
-      resolveModelValueSource({
-        hasModel: Boolean(linkedMortgage.value?.detail?.mortgage?.schemaVersion === 2),
-        valueSource: linkedMortgage.value?.valueSource,
-      }) === 'model'),
+    links.syncEnabled(FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT) &&
+    mortgageAutomationEffective(
+      { liabilityId: linkedMortgage.value?.id, mortgagePaymentSync: true },
+      linkedMortgage.value,
+      props.workspaceEntitlement,
+    ),
 )
 const suggestionIcon = computed(
   () =>
@@ -485,18 +460,29 @@ const suggestionIcon = computed(
     props.category.icon ||
     'category',
 )
-const isIrregular = computed(() => frequency.value === 'irregular')
+const isIrregular = computed(() => frequency.value === 'yearly' && startMonth.value === IRREGULAR)
 const showsMonthSelector = computed(() => EXPENSE_START_MONTH_FREQUENCIES.includes(frequency.value))
 const monthSelectorLabel = computed(() =>
-  frequency.value === 'yearly' ? t('expenses.form.paymentMonth') : t('expenses.form.startingMonth'),
+  frequency.value === 'yearly'
+    ? t('financialForm.paymentDistribution')
+    : t('expenses.form.startingMonth'),
 )
 const normalizedEstimate = computed(() =>
-  normalizeExpenseEstimateModel({
-    amount: amount.value,
-    frequency: frequency.value,
-    startMonth:
-      showsMonthSelector.value && startMonth.value !== SPREAD ? startMonth.value : undefined,
-  }),
+  normalizeExpenseEstimateModel(persistedEstimate(amount.value, frequency.value, startMonth.value)),
+)
+const submitLabel = computed(() => {
+  if (props.draftMode) return t('common.done')
+  return props.expense ? t('expenses.form.saveChanges') : t('expenses.form.addExpenseAction')
+})
+const monthlyEditable = computed(
+  () =>
+    isIrregular.value && !props.readOnly && !props.expense?.archived && !managedByMortgage.value,
+)
+const allocation = computed(() =>
+  summarizeAllocation(monthlyAmounts.value, normalizedEstimate.value?.amount ?? 0),
+)
+const allocationIncomplete = computed(
+  () => isIrregular.value && allocation.value?.status !== 'complete',
 )
 const normalizedAttributes = computed(() =>
   normalizeExpenseClassification({
@@ -517,16 +503,10 @@ const projectedGroupTotal = computed(() =>
     { monthlyAmounts: monthlyAmounts.value, ownership: ownership.value },
   ]),
 )
-const irregularScheduleValid = computed(
-  () =>
-    !isIrregular.value ||
-    Math.round(scheduleTotal.value * 100) ===
-      Math.round((normalizedEstimate.value?.amount || 0) * 100),
-)
 const baselineSchedule = computed(
   () =>
     normalizedEstimate.value &&
-    baselineFor({ ...normalizedEstimate.value, startMonth: startMonth.value }),
+    baselineFor(persistedEstimate(amount.value, frequency.value, startMonth.value)),
 )
 const hasCustomMonthlySchedule = computed(() => {
   const schedule = normalizeMonthlyExpenseSchedule(monthlyAmounts.value)
@@ -535,9 +515,9 @@ const hasCustomMonthlySchedule = computed(() => {
 })
 const monthlyScheduleSummary = computed(() => {
   if (isIrregular.value) {
-    return irregularScheduleValid.value
-      ? t('expenses.form.scheduleSummaries.irregularComplete')
-      : t('expenses.form.scheduleSummaries.irregular')
+    return allocationIncomplete.value
+      ? t('expenses.form.scheduleSummaries.irregular')
+      : t('expenses.form.scheduleSummaries.irregularComplete')
   }
   if (hasCustomMonthlySchedule.value) return t('expenses.form.scheduleSummaries.custom')
   if (frequency.value === 'yearly' && startMonth.value === SPREAD) {
@@ -552,7 +532,7 @@ const formValid = computed(
     Boolean(itemName.value.trim()) &&
     Boolean(normalizedEstimate.value) &&
     Boolean(normalizedAttributes.value) &&
-    irregularScheduleValid.value &&
+    !allocationIncomplete.value &&
     ownershipValid.value,
 )
 
@@ -565,11 +545,11 @@ watch(
     if (seeding) return
     monthlyAmounts.value = updateMonthlyExpenseSchedule(
       monthlyAmounts.value,
-      { amount: previousAmount, frequency: previousFrequency, startMonth: previousStartMonth },
-      { amount: nextAmount, frequency: nextFrequency, startMonth: nextStartMonth },
+      persistedEstimate(previousAmount, previousFrequency, previousStartMonth),
+      persistedEstimate(nextAmount, nextFrequency, nextStartMonth),
       baselineFor,
     )
-    if (nextFrequency !== 'yearly' && nextStartMonth === SPREAD) {
+    if (nextFrequency !== 'yearly' && [SPREAD, IRREGULAR].includes(nextStartMonth)) {
       seeding = true
       startMonth.value = 'january'
       seeding = false
@@ -588,13 +568,17 @@ function seed() {
   itemName.value = initial.itemName || ''
   notes.value = initial.notes || ''
   amount.value = initial.estimate?.amount ?? 0
-  frequency.value = initial.estimate?.frequency || suggestion?.defaults.frequency || 'monthly'
-  startMonth.value = initial.estimate?.startMonth || 'january'
+  const storedFrequency = initial.estimate?.frequency || suggestion?.defaults.frequency || 'monthly'
+  // `irregular` is persisted as a frequency but presented as an irregular yearly distribution.
+  frequency.value = storedFrequency === 'irregular' ? 'yearly' : storedFrequency
+  startMonth.value =
+    storedFrequency === 'irregular' ? IRREGULAR : initial.estimate?.startMonth || 'january'
   monthlyAmounts.value =
     normalizeMonthlyExpenseSchedule(initial.monthlyAmounts) ||
     buildMonthlyExpenseSchedule(initial.estimate || { amount: 0, frequency: frequency.value })
   if (
     frequency.value === 'yearly' &&
+    storedFrequency !== 'irregular' &&
     !initial.estimate?.startMonth &&
     sameSchedule(monthlyAmounts.value, buildAnnualExpenseSchedule(amount.value, SPREAD))
   ) {
@@ -614,8 +598,9 @@ function seed() {
     ownership.value,
     props.members.map((member) => member.id),
   )
+  links.reset()
   seeding = false
-  initialState.value = formState()
+  snapshot()
 }
 
 function formState() {
@@ -631,25 +616,25 @@ function formState() {
     recurrence.value,
     necessity.value,
     ownership.value,
+    links.state(),
   ])
 }
 
-function requestCancel() {
-  if (props.saving) return
-  if (!props.readOnly && formState() !== initialState.value) discardDialog.value = true
-  else emit('cancel')
+function openLinked(row) {
+  requestLeave(() =>
+    router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item)),
+  )
 }
 
-function confirmDiscard() {
-  discardDialog.value = false
-  emit('cancel')
+// Maps the form's yearly distribution to the persisted estimate.
+function persistedEstimate(value, unit, month) {
+  if (unit === 'yearly' && month === IRREGULAR) return { amount: value, frequency: 'irregular' }
+  return { amount: value, frequency: unit, startMonth: month }
 }
 
 function baselineFor({ amount: value, frequency: unit, startMonth: month }) {
-  if (month === SPREAD) {
-    if (unit === 'yearly') return buildAnnualExpenseSchedule(value, SPREAD)
-    month = 'january'
-  }
+  if (month === SPREAD && unit === 'yearly') return buildAnnualExpenseSchedule(value, SPREAD)
+  if ([SPREAD, IRREGULAR].includes(month)) month = 'january'
   return buildMonthlyExpenseSchedule({ amount: value, frequency: unit, startMonth: month })
 }
 
@@ -657,11 +642,7 @@ function sameSchedule(left, right) {
   return Boolean(left && right) && CALENDAR_MONTH_IDS.every((month) => left[month] === right[month])
 }
 
-function monthAmount(month) {
-  return normalizeNonNegativeMoneyOrNull(monthlyAmounts.value?.[month]) || 0
-}
-
-function setMonthAmount(month, value) {
+function setMonthAmount({ month, value }) {
   const normalized = normalizeNonNegativeMoneyOrNull(value)
   if (normalized === null) return
   monthlyAmounts.value = { ...monthlyAmounts.value, [month]: normalized }
@@ -678,11 +659,30 @@ function applySuggestion(value) {
   }
 }
 
+function mortgageMonthlyPayment(mortgage) {
+  return normalizeNonNegativeMoneyOrNull(mortgage?.detail?.mortgage?.monthlyPayment) ?? 0
+}
+
+// Turning the sync on shows what the mortgage model imposes: a fixed, recurring monthly payment.
+function applyMortgagePayment(mortgage) {
+  const payment = mortgageMonthlyPayment(mortgage)
+  seeding = true
+  amount.value = payment
+  frequency.value = 'monthly'
+  startMonth.value = 'january'
+  variability.value = 'fixed'
+  recurrence.value = 'recurring'
+  monthlyAmounts.value = Object.fromEntries(CALENDAR_MONTH_IDS.map((month) => [month, payment]))
+  seeding = false
+}
+
 function submit() {
   if (props.readOnly || props.expense?.archived) return
-  // Reveal the tab that holds the first invalid section.
-  if (!irregularScheduleValid.value) tab.value = 'monthly'
-  else if (!normalizedAttributes.value) tab.value = 'settings'
+  // Reveal the tab that holds the first invalid section, wherever the invalid field is.
+  if (!subcategoryId.value || !itemName.value.trim() || !normalizedEstimate.value) {
+    tab.value = 'overview'
+  } else if (allocationIncomplete.value) tab.value = 'monthly'
+  else if (!normalizedAttributes.value || !ownershipValid.value) tab.value = 'settings'
   if (!formValid.value) return
   emit('save', {
     categoryId: props.category.id,
@@ -693,138 +693,20 @@ function submit() {
     monthlyAmounts: normalizeMonthlyExpenseSchedule(monthlyAmounts.value),
     ...normalizedAttributes.value,
     ownership: cloneOwnershipAllocation(ownership.value),
-    liabilityId: props.expense?.liabilityId || null,
+    liabilityId: null,
+    ...links.changes().fields,
   })
 }
 </script>
 
 <style scoped lang="scss">
 @use '@/css/mixins' as *;
-@use '@/css/foundation/breakpoints' as bp;
-
-.form-tabs {
-  margin-bottom: var(--space-4);
-}
-
-.financial-fields {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 
 .dialog-field {
   @include financial-dialog-field;
 }
 
-.form-copy {
-  margin: 0 0 var(--space-3);
-}
-
-.form-grid,
-.form-stack {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.form-grid .dialog-field,
-.form-stack .dialog-field {
-  margin-bottom: 0;
-}
-
-.form-grid .full-row {
-  grid-column: 1 / -1;
-}
-
-// Neutral summary: an expense estimate never borrows the Income/Assets palette.
-.annual-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: var(--space-3) 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-soft);
-}
-
-.annual-summary .app-caption {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.annual-summary .app-row-value {
-  white-space: nowrap;
-}
-
-.form-notice {
-  @include form-notice;
-  margin-bottom: var(--space-3);
-}
-
 .form-section__title {
   margin: 0 0 var(--space-1);
-}
-
-.monthly-schedule {
-  overflow: visible;
-}
-
-.monthly-schedule td {
-  color: var(--color-ink);
-  font-size: var(--font-size-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.model-amount-cell {
-  width: 8rem;
-  text-align: right;
-}
-
-.model-amount-value {
-  min-width: 6.5rem;
-  color: var(--color-ink);
-  font-weight: var(--font-weight-semibold);
-}
-
-.model-amount-value :deep(.q-btn__content) {
-  justify-content: flex-end;
-}
-
-.ownership-section {
-  margin-top: var(--space-5);
-}
-
-.ownership-section h3 {
-  margin: 0 0 var(--space-3);
-}
-
-.lifecycle-note {
-  margin: var(--space-5) 0 0;
-}
-
-@media (max-width: bp.$xs-max) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .annual-summary {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .model-amount-cell {
-    width: auto;
-  }
-
-  .model-amount-value {
-    min-width: 4.75rem;
-  }
 }
 </style>

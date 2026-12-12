@@ -46,8 +46,47 @@ Modelos soportados:
 - ingreso recurrente mensual, trimestral o anual;
 - ingreso único en un mes.
 
-El reparto de un importe anual se hace en céntimos y asigna el resto a los primeros meses para que
-los doce meses sumen exactamente el anual. `disposableIncomePercent` indica la parte disponible para
+### Distribución temporal (Income y Expenses)
+
+Implementación canónica: `functions/shared/core/payment-schedule.js`. Income y Expenses no tienen
+motores propios: eligen el origen del importe anual y delegan el reparto en estas funciones, que
+trabajan en céntimos exactos.
+
+- Spread evenly: el resto de céntimos va a los primeros meses; los doce meses suman exactamente el
+  anual.
+- Mes concreto: todo el importe anual en ese mes.
+- Ciclo periódico (mensual, bimestral, trimestral, anual): el mes de inicio es la **referencia del
+  ciclo**, no una fecha de alta. Un trimestral con referencia diciembre paga marzo, junio,
+  septiembre y diciembre.
+- Irregular: doce importes manuales. Se distinguen importe anual esperado, asignado y
+  pendiente/exceso (`summarizeAllocation`); un ingreso o gasto manual no se guarda mientras la suma
+  no coincida con el anual. Cambiar el anual nunca reescribe los meses manuales.
+- Patrón relativo (`scaleMonthlyPattern`): reescala un patrón mensual a un nuevo anual con reparto
+  determinista por mayor resto (empate: mes más temprano). Un patrón sin peso devuelve `null`; un
+  anual 0 produce meses a 0 pero el patrón persistido sigue intacto.
+
+Income recurrente añade campos opcionales a `calculation` (ver `DATA_MODEL.md`). Sin `distribution`
+se conserva el comportamiento anterior (anual repartido en doce meses); `frequency` paga en el ciclo
+real (trimestral de 1.200 € = cuatro cobros de 1.200 €).
+
+Salarios (empleo y pensiones/prestaciones) se eligen entre tres métodos que fijan a la vez el
+reparto: **Annual net salary** (`annual_salary`, anual repartido en doce meses), **Monthly salary +
+extra payments** (`monthly_schedule`: anual = 12 × base + suma de pagas extra, cada paga con su
+importe) e **Irregular** (se persiste como `recurring` anual con `distribution: 'irregular'`; mismo
+motor y validación que Expenses). `describeAnnualIncomeDistribution` expresa cualquier ingreso
+guardado como importe anual + distribución que reproduce exactamente sus doce importes (reparto
+uniforme, mes concreto o irregular); los formularios lo usan para abrir modelos históricos sin
+alterar ningún importe mensual y sin escribir al abrir. `paymentsPerYear` se conserva pero ya no se
+pide (no afecta al calendario). Rental Income se elige entre **Monthly rent** (importe mensual en los meses seleccionados, por
+defecto los doce; doce meses = `recurring` mensual, una selección parcial se persiste como
+irregular completo con el importe en esos meses y cero en el resto), **Annual rental income**
+(`recurring` anual repartido) e **Irregular**. `describeRentalIncome` abre un alquiler existente con
+el método que reproduce exactamente sus importes (mensual, anual uniforme o irregular) sin escribir
+nada; un irregular guardado con un único importe repetido se reabre como Monthly rent (mismos
+importes). Los dividendos parten siempre de un anual (Manual o Linked
+portfolio) con su Payment distribution; reinvertido + disponible = anual.
+
+`disposableIncomePercent` indica la parte disponible para
 el hogar; la diferencia es ingreso reinvertido. Available income, no income bruto, alimenta savings
 capacity.
 
@@ -55,8 +94,10 @@ capacity.
 
 Implementación: `functions/shared/expenses/calculations.js`.
 
-Frecuencias: mensual, bimestral, trimestral, anual e irregular. Los modelos recurrentes se expanden
-a doce meses; los overrides explícitos se conservan al cambiar una estimación cuando ya no coinciden
+Frecuencias persistidas: mensual, bimestral, trimestral, anual e irregular. En la interfaz `irregular`
+ya no es una frecuencia: es la opción Irregular del Payment distribution de Yearly (se persiste igual
+como `estimate.frequency = 'irregular'`; el contrato no cambia). Los modelos recurrentes se expanden
+a doce meses con `payment-schedule.js`; los overrides explícitos se conservan al cambiar una estimación cuando ya no coinciden
 con el baseline anterior.
 
 Clasificaciones actuales:
@@ -209,6 +250,16 @@ un gasto, pero balance de deuda, pago y Cost of Life representan conceptos disti
 Los tests canónicos viven en `mortgage-amortization.test.js`, `shared-mortgage-semantics.test.js`,
 `mortgage-domain.test.js` y tests de servicios financieros.
 
+Vínculo y automatización son capas distintas (`functions/shared/financial-links/`): relación
+(`liabilityId`), sync configurado (`mortgagePaymentSync`; ausente = legado) y automatización efectiva
+(modelo v2 con `valueSource: 'model'` **y** entitlement activo, `mortgageAutomationEffective`). Solo
+la automatización efectiva reescribe el importe de la cuota o aplica el calendario de pagos
+(`effectiveExpenseMonth`); un gasto vinculado de forma manual conserva sus importes y su distribución
+aunque la hipoteca tenga modelo, y una automatización pausada por pérdida de Pro no sobrescribe nada.
+La exclusión de la hipoteca de la vivienda habitual del patrimonio invertible depende únicamente de
+`mortgageLiabilityId` en un `primary_home` (no de modelo, sync ni entitlement); la hipoteca de un
+inmueble de inversión sí resta.
+
 Con fuente pausada, el saldo se calcula como máximo a la fecha de corte y el gasto vinculado conserva
 su último importe recurrente persistido. Con fuente manual, el saldo y gasto son editables sin
 eliminar sus relaciones. Reanudar desde el último saldo crea un `balanceAnchor` tras validar las
@@ -218,6 +269,13 @@ invariantes; reanudar el modelo original conserva el anclaje anterior.
 
 Implementación: `functions/features/investment-portfolios/`,
 `functions/shared/assets/securities.js` y `src/domain/financial/investment-portfolio.js`.
+
+Un dividendo vinculado recibe de la hoja únicamente el importe anual. Su distribución temporal
+(spread, mes concreto o patrón irregular `monthlyWeights`) pertenece al ingreso: cada sincronización
+reescribe `amount` con `linkedDividendCalculation` y conserva el resto, de modo que el patrón
+sobrevive a cambios de importe, incluido un cero temporal. Sin distribución explícita se reparte
+uniformemente (nunca en enero). Una distribución mensual importada en el futuro sustituiría solo el
+origen de la distribución, no el del importe anual.
 
 La Function descarga y normaliza Portfolio, Summary y Dividends. El cache v3 contiene holdings,
 dividendos, summary, warnings y tiempos numéricos de refresco. `valuationObservedAt` solo avanza

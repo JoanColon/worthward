@@ -122,7 +122,7 @@
         :income="editingIncome"
         :defaults="incomeDefaults"
         :members="members"
-        :portfolios="linkedPortfolios"
+        :workspace-entitlement="workspace?.entitlement"
         :saving="formSaving"
         @save="saveIncome"
         @cancel="closeIncomeDialog"
@@ -145,6 +145,7 @@
 </template>
 
 <script setup>
+import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -212,25 +213,6 @@ const selectedMemberId = computed({
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
 const allCategoryIncome = computed(() => incomeStore.itemsForCategory(categoryId.value))
-const linkedPortfolios = computed(() => {
-  const unavailablePortfolioIds = new Set(
-    allCategoryIncome.value
-      .filter((income) => income.id !== editingIncome.value?.id)
-      .map((income) => income.portfolioAssetId)
-      .filter(Boolean),
-  )
-  return assetsStore
-    .itemsForCategory('investment')
-    .filter(
-      (asset) => asset.detail?.portfolio?.spreadsheetUrl && !unavailablePortfolioIds.has(asset.id),
-    )
-    .map((asset) => ({
-      id: asset.id,
-      itemName: asset.itemName,
-      annualDividendIncome: asset.detail?.portfolio?.summary?.annualDividendIncome,
-      valueSource: asset.valueSource,
-    }))
-})
 const financialYear = computed(() => model.plan.value)
 const incomeDefaults = computed(() => {
   if (!categoryConfig.value || !category.value) return null
@@ -390,6 +372,9 @@ async function persist(action) {
     return false
   }
 }
+
+// A link from another item's Settings opens this item's form.
+useEditFromQuery({ items: allCategoryIncome, open: edit })
 </script>
 
 <style scoped lang="scss">

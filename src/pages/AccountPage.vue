@@ -3,6 +3,8 @@
     <main class="account-content">
       <AppPageHeader :title="t('account.title')" :subtitle="t('account.subtitle')" size="hero" />
 
+      <ProSection class="account-pro" />
+
       <q-card flat bordered class="account-card">
         <q-card-section>
           <h2>{{ t('account.privacyTitle') }}</h2>
@@ -55,6 +57,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import ProSection from '@/components/account/ProSection.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { BRAND } from '@/config/brand'
 import { deleteAccount } from '@/services/firebase/account.service'
@@ -93,6 +96,9 @@ async function removeAccount() {
 .account-content {
   width: min(52rem, 100%);
   margin: 0 auto;
+}
+.account-pro {
+  margin-top: 1.25rem;
 }
 .account-card {
   margin-top: 1.25rem;

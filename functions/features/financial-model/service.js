@@ -20,6 +20,7 @@ import {
   EXPENSE_VARIABILITIES,
   buildMonthlyExpenseSchedule,
 } from '../../shared/expenses/calculations.js'
+import { linkedDividendCalculation, normalizeIncomeCalculationModel } from '../../shared/income/calculations.js'
 import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
 import {
   calculateExpenseBreakdown,
@@ -35,6 +36,17 @@ import { roundMoneyOrZero } from '../../shared/core/money.js'
 import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mortgage.js'
 import { dateInFinancialTimeZone, isCanonicalDate } from '../../shared/core/dates.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
+import {
+  isDividendIncome,
+  isMortgageControllableExpense,
+  isMortgageEligibleProperty,
+  isPortfolioAsset,
+  isPropertyAsset,
+  isRentalIncome,
+  mortgageAutomationEffective,
+  mortgageSuppliesPayment,
+  portfolioSuppliesDividends,
+} from '../../shared/financial-links/index.js'
 import {
   financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
@@ -141,26 +153,13 @@ async function mutateFinancialModel(
       section === 'expenses' ?
         requestedItem?.liabilityId || item?.liabilityId :
         null
-  const mortgageRelationRequest =
-    section === 'liabilities' &&
-    operation === 'update' &&
-    isPlainObject(relations)
-  const managementOperation = operation === 'setValueSource'
-  const mortgageAssetRelationProvided =
-    mortgageRelationRequest && Object.hasOwn(relations, 'mortgageAssetId')
+  const relationsRequested = relations != null
+  if (relationsRequested) assertRelationsRequest(section, operation, relations)
+  const relationProvided = (key) => relationsRequested && Object.hasOwn(relations, key)
+  const mortgageAssetRelationProvided = section === 'liabilities' && relationProvided('mortgageAssetId')
   const mortgageExpenseRelationProvided =
-    mortgageRelationRequest && Object.hasOwn(relations, 'mortgageExpenseId')
-  if (relations != null) {
-    const relationKeys = Object.keys(relations)
-    if (
-      !mortgageRelationRequest ||
-      !relationKeys.length ||
-      relationKeys.some((key) => !['mortgageAssetId', 'mortgageExpenseId'].includes(key)) ||
-      relationKeys.some((key) => !isOptionalCanonicalId(relations[key]))
-    ) {
-      throw new Error('A valid financial model relationship is required')
-    }
-  }
+    section === 'liabilities' && relationProvided('mortgageExpenseId')
+  const managementOperation = operation === 'setValueSource'
   const itemReference = resolveItemReference(itemsReference, operation, itemId)
 
   return firestore.runTransaction(async (transaction) => {
@@ -175,6 +174,14 @@ async function mutateFinancialModel(
       ...(configSnapshot.data() || {}),
       categories: { ...(configSnapshot.data()?.categories || {}) },
     }
+    const liabilityLinkOperation =
+      section === 'liabilities' &&
+      (['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ||
+        (operation === 'create' && relationsRequested))
+    const incomeAssetLinkRequested =
+      section === 'income' &&
+      ['create', 'update'].includes(operation) &&
+      Boolean(item?.portfolioAssetId || item?.propertyAssetId)
     const linkedIncomeReference = workspaceReference.collection('modelIncome')
     const linkedAssetsReference = workspaceReference.collection('modelAssets')
     const linkedLiabilitiesReference = workspaceReference.collection('modelLiabilities')
@@ -191,8 +198,7 @@ async function mutateFinancialModel(
     ] = await Promise.all([
       transaction.get(itemsReference),
       section === 'expenses' ||
-      (section === 'liabilities' &&
-        ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation)) ?
+      liabilityLinkOperation ?
         transaction.get(
             section === 'expenses' && ['delete', 'deleteCategory'].includes(operation) ?
               workspaceReference.collection('expenseTracking') :
@@ -202,32 +208,29 @@ async function mutateFinancialModel(
                 .where(FieldPath.documentId(), '<=', `${year}-12`),
           ) :
         null,
-      section === 'assets' && operation === 'delete' ?
-        transaction.get(linkedIncomeReference.where('portfolioAssetId', '==', itemId)) :
-        section === 'assets' && operation === 'deleteCategory' ?
-          transaction.get(linkedIncomeReference) :
-          null,
+      section === 'assets' &&
+      (['delete', 'deleteCategory'].includes(operation) ||
+        (relationsRequested && ['create', 'update'].includes(operation))) ?
+        transaction.get(linkedIncomeReference) :
+        null,
       section === 'expenses' || requestedMortgageId ?
         transaction.get(linkedLiabilitiesReference) :
         null,
-      section === 'liabilities' &&
-      ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ?
+      liabilityLinkOperation || incomeAssetLinkRequested ?
         transaction.get(
             operation === 'delete' ?
               linkedAssetsReference.where('mortgageLiabilityId', '==', itemId) :
               linkedAssetsReference,
           ) :
         null,
-      section === 'liabilities' &&
-      ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ?
+      liabilityLinkOperation ?
         transaction.get(
             operation === 'delete' ?
               linkedExpensesReference.where('liabilityId', '==', itemId) :
               linkedExpensesReference,
           ) :
         null,
-      section === 'liabilities' &&
-      ['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ?
+      liabilityLinkOperation ?
         transaction.get(expensesConfigReference) :
         null,
     ])
@@ -254,13 +257,15 @@ async function mutateFinancialModel(
       if (section === 'expenses' && requestedItem.entryMode === 'simple' && existingItems.some((candidate) => candidate.categoryId === requestedItem.categoryId)) {
         throw new Error('A detailed category cannot become a simple estimate')
       }
-      assertAdvancedModelAccess(workspace, { item: requestedItem, relations })
+      assertAdvancedModelAccess(workspace, { item: requestedItem })
       assertCategoryEnabled(config, requestedItem.categoryId, section)
       assertOwnershipMembers(requestedItem.ownership, workspace.memberIds)
       assertUniquePortfolioIncomeLink(existingItems, requestedItem)
-      assertMortgageManagedRelationship(section, null, requestedItem)
       assertLinkedMortgage(section, existingItems, requestedItem, null, relatedLiabilities)
-      synchronizeExpenseCandidate(section, requestedItem, relatedLiabilities)
+      applyDefaultSyncOnLink(section, requestedItem, null)
+      assertIncomeLinkTargets(section, requestedItem, null, documents(linkedAssetsSnapshot), workspace)
+      synchronizeDividendCandidate(section, requestedItem, null, documents(linkedAssetsSnapshot))
+      synchronizeExpenseCandidate(section, requestedItem, relatedLiabilities, null, workspace)
       const itemData = withAuditFields(requestedItem, userId, true)
       nextItems = [...existingItems, { id: itemReference.id, ...itemData }]
       pendingItemData = itemData
@@ -282,17 +287,21 @@ async function mutateFinancialModel(
       if (!config.categories?.[previousCategoryId]) {
         throw new Error(`${capitalize(definition.result)} category not found`)
       }
-      const validated = validatedCanonicalItem(section, {
+      // The sync decision follows the link before the item is validated: an unlinked item cannot
+      // keep a previous `true`, whatever subset of fields the client sent.
+      const merged = {
         ...previous,
         ...item,
         categoryId: previousCategoryId,
         subcategoryId: previous.subcategoryId,
-      })
+      }
+      applyDefaultSyncOnLink(section, merged, previous, item)
+      const validated = validatedCanonicalItem(section, merged)
       const updated = section === 'expenses' ? plannedExpense(validated, previous) : validated
       if (section === 'expenses' && (updated.entryMode !== previous.entryMode || Boolean(updated.isUnclassified) !== Boolean(previous.isUnclassified))) {
         throw new Error('Use the explicit breakdown operation to change an expense structure')
       }
-      assertAdvancedModelAccess(workspace, { previous, item: updated, relations })
+      assertAdvancedModelAccess(workspace, { previous, item: updated })
       if (
         section === 'liabilities' &&
         previous.categoryId === 'mortgage' &&
@@ -302,31 +311,37 @@ async function mutateFinancialModel(
         }) === 'manual' &&
         Number(updated.balance) !== Number(previous.balance)
       ) {
-        updated.valueAsOfDate = dateInFinancialTimeZone()
+        updated.valueAsOfDate = today
         updated.valueAsOfKind = 'observed'
-      }
-      if (
-        (mortgageAssetRelationProvided || mortgageExpenseRelationProvided) &&
-        updated.categoryId !== 'mortgage'
-      ) {
-        throw new Error('Only a mortgage can manage mortgage relationships')
       }
       assertOwnershipMembers(updated.ownership, workspace.memberIds)
       assertUniquePortfolioIncomeLink(existingItems, updated, itemReference.id)
-      assertMortgageManagedRelationship(section, previous, updated)
       assertLinkedMortgage(section, existingItems, updated, itemReference.id, relatedLiabilities)
-      synchronizeExpenseCandidate(section, updated, relatedLiabilities)
+      assertIncomeLinkTargets(section, updated, previous, documents(linkedAssetsSnapshot), workspace)
+      synchronizeDividendCandidate(section, updated, previous, documents(linkedAssetsSnapshot))
+      synchronizeExpenseCandidate(section, updated, relatedLiabilities, previous, workspace)
       const itemData = withAuditFields({ ...previous, ...updated }, userId, false)
       delete itemData.id
       nextItems = existingItems.map((candidate) =>
         candidate.id === itemReference.id ? { id: itemReference.id, ...itemData } : candidate,
       )
       pendingItemData = itemData
-      if (section === 'liabilities' && updated.categoryId === 'mortgage') {
+      response = { [definition.result]: clientItem(itemReference.id, itemData) }
+    }
+
+    // Counterpart references (bidirectional UI) change in the same transaction as the item and the
+    // open month: the reference itself stays in one document, never duplicated.
+    if (['create', 'update'].includes(operation) && pendingItemData) {
+      const savedId = itemReference.id
+      if (
+        section === 'liabilities' &&
+        pendingItemData.categoryId === 'mortgage' &&
+        (operation === 'update' || relationsRequested)
+      ) {
         syncMortgageAssetRelation(
           transaction,
           linkedAssetsSnapshot,
-          itemReference.id,
+          savedId,
           userId,
           mortgageAssetRelationProvided,
           relations?.mortgageAssetId ?? null,
@@ -334,18 +349,21 @@ async function mutateFinancialModel(
         syncedExpenses = syncMortgageExpenseRelation(
           transaction,
           linkedExpensesSnapshot,
-          updated,
-          itemReference.id,
+          pendingItemData,
+          savedId,
           userId,
-          mortgageExpenseRelationProvided,
-          relations?.mortgageExpenseId ?? null,
-          resolveModelValueSource({
-            hasModel: Boolean(updated.detail?.mortgage?.schemaVersion === 2),
-            valueSource: updated.valueSource,
-          }) === 'model',
+          {
+            relationProvided: mortgageExpenseRelationProvided,
+            selectedExpenseId: relationProvided('mortgageExpenseId') ?
+              relations.mortgageExpenseId :
+              undefined,
+            workspace,
+          },
         )
       }
-      response = { [definition.result]: clientItem(itemReference.id, itemData) }
+      if (section === 'assets' && relationsRequested) {
+        applyAssetIncomeRelations(transaction, linkedIncomeSnapshot, pendingItemData, savedId, userId, relations)
+      }
     }
 
     if (managementOperation) {
@@ -396,12 +414,12 @@ async function mutateFinancialModel(
       if (valueSource === 'manual') {
         const positions = calculatePositionsAt({
           [section]: [existingItem],
-          asOfDate: dateInFinancialTimeZone(),
+          asOfDate: today,
           workspaceEntitlement: workspace.entitlement,
         })
         updated = { ...positions[section][0], valueSource: 'manual' }
         if (section === 'liabilities' && existingItem.detail?.mortgage?.schemaVersion === 2) {
-          updated.valueAsOfDate = dateInFinancialTimeZone()
+          updated.valueAsOfDate = today
           updated.valueAsOfKind = 'model_snapshot'
         }
       }
@@ -420,13 +438,12 @@ async function mutateFinancialModel(
       if (!existingItem) throw new Error(`${capitalize(definition.result)} not found`)
       if (section === 'expenses') {
         assertExpenseItemsUnreferenced([existingItem], trackingSnapshot)
-        if (existingItem.liabilityId) throw new Error('A linked expense cannot be deleted')
       }
       assertAdvancedModelDeletionAccess(workspace, [existingItem])
       const deletedItem = existingItem
       nextItems = existingItems.filter((candidate) => candidate.id !== itemReference.id)
       transaction.delete(itemReference)
-      unlinkPortfolioIncome(transaction, linkedIncomeSnapshot, new Set([itemReference.id]), userId)
+      unlinkAssetIncome(transaction, linkedIncomeSnapshot, new Set([itemReference.id]), userId)
       const unlinkedExpenses = unlinkMortgageRelations(
         transaction,
         linkedAssetsSnapshot,
@@ -446,9 +463,6 @@ async function mutateFinancialModel(
       const categoryItemIds = new Set(categoryItems.map(({ id }) => id))
       if (section === 'expenses') {
         assertExpenseItemsUnreferenced(categoryItems, trackingSnapshot)
-        if (categoryItems.some(({ liabilityId }) => liabilityId)) {
-          throw new Error('A category with linked expenses cannot be deleted')
-        }
       }
       assertAdvancedModelDeletionAccess(workspace, categoryItems)
       assertDeleteCategoryWriteLimit(
@@ -463,7 +477,7 @@ async function mutateFinancialModel(
         (candidate) => candidate.categoryId !== categoryId,
       )
       categoryItems.forEach((candidate) => transaction.delete(itemsReference.doc(candidate.id)))
-      unlinkPortfolioIncome(
+      unlinkAssetIncome(
         transaction,
         linkedIncomeSnapshot,
         categoryItemIds,
@@ -503,7 +517,7 @@ async function mutateFinancialModel(
     if (section === 'assets' || section === 'liabilities') {
       const positions = calculatePositionsAt({
         [section]: nextItems,
-        asOfDate: dateInFinancialTimeZone(),
+        asOfDate: today,
         workspaceEntitlement: workspace.entitlement,
       })
       nextItems = positions[section]
@@ -565,10 +579,7 @@ function validatedCanonicalItem(section, item = {}) {
     if (!isPlainObject(item.detail)) throw new Error('A canonical asset is required')
     if (item.mortgageLiabilityId != null) {
       assertCanonicalText(item.mortgageLiabilityId, 'A valid linked mortgage is required')
-      if (
-        item.categoryId !== 'real_estate' ||
-        !['primary_home', 'rental_property'].includes(item.subcategoryId)
-      ) {
+      if (!isMortgageEligibleProperty(item)) {
         throw new Error('Only a home or rental property can link a mortgage')
       }
     }
@@ -639,6 +650,15 @@ function validatedCanonicalItem(section, item = {}) {
         throw new Error('Only dividend income can link to an investment portfolio')
       }
       assertCanonicalText(item.portfolioAssetId, 'A valid linked portfolio is required')
+    }
+    if (item.propertyAssetId != null) {
+      if (category !== 'rental') throw new Error('Only rental income can link to a property')
+      assertCanonicalText(item.propertyAssetId, 'A valid linked property is required')
+    }
+    if (item.portfolioIncomeSync != null) {
+      if (typeof item.portfolioIncomeSync !== 'boolean' || (item.portfolioIncomeSync && !item.portfolioAssetId)) {
+        throw new Error('A valid dividend sync setting is required')
+      }
     }
     const isDividendIncome = category === 'investments' && item.subcategoryId === 'dividends'
     const disposablePercentage = isDividendIncome ? item.disposablePercentage ?? 100 : 100
@@ -803,6 +823,11 @@ function canonicalExpense(item, category) {
       throw new Error('Only a mortgage expense can link a mortgage')
     }
   }
+  if (item.mortgagePaymentSync != null) {
+    if (typeof item.mortgagePaymentSync !== 'boolean' || (item.mortgagePaymentSync && !item.liabilityId)) {
+      throw new Error('A valid mortgage payment sync setting is required')
+    }
+  }
   assertCanonicalMonthlyAmounts(item.monthlyAmounts)
   const normalized = { ...item, categoryId: category }
   return cleanItem(normalized)
@@ -841,6 +866,11 @@ function assertCanonicalIncomeCalculation(calculation) {
   ) {
     throw new Error('A valid income calculation is required')
   }
+  if (calculation.distribution != null) {
+    if (!normalizeIncomeCalculationModel(calculation)) {
+      throw new Error('A valid income distribution is required')
+    }
+  }
 }
 
 /**
@@ -878,21 +908,6 @@ function assertLinkedMortgage(section, items, candidate, candidateId, liabilitie
 }
 
 /**
- * Validates mortgage managed relationship and throws a descriptive error when its contract is not satisfied.
- */
-function assertMortgageManagedRelationship(section, previous, candidate) {
-  const linkField = section === 'assets' ? 'mortgageLiabilityId' : 'liabilityId'
-  if (!['assets', 'expenses'].includes(section)) return
-  if (!previous && candidate?.[linkField] != null) {
-    throw new Error('Mortgage relationships must be managed from the mortgage model')
-  }
-  // Missing and explicit null both represent an unlinked optional relationship.
-  if (previous && (previous[linkField] ?? null) !== (candidate?.[linkField] ?? null)) {
-    throw new Error('Mortgage relationships must be managed from the mortgage model')
-  }
-}
-
-/**
  * Synchronizes mortgage asset relation with related persisted data.
  */
 function syncMortgageAssetRelation(
@@ -915,10 +930,7 @@ function syncMortgageAssetRelation(
   if (selectedAssetId && !selected) throw new Error('The linked property does not exist')
   if (selected) {
     const asset = selected.data()
-    if (
-      asset.categoryId !== 'real_estate' ||
-      !['primary_home', 'rental_property'].includes(asset.subcategoryId)
-    ) {
+    if (!isMortgageEligibleProperty(asset)) {
       throw new Error('Only a home or rental property can be linked to a mortgage')
     }
     if (asset.mortgageLiabilityId && asset.mortgageLiabilityId !== mortgageId) {
@@ -944,23 +956,34 @@ function syncMortgageAssetRelation(
 }
 
 /**
- * Synchronizes expense candidate with its current source of truth.
+ * Applies the mortgage model to an expense only while the expense asks for it and the model can
+ * provide a payment. A link alone never rewrites amounts, schedule or classification.
  */
-function synchronizeExpenseCandidate(section, candidate, liabilities) {
+function synchronizeExpenseCandidate(section, candidate, liabilities, previous, workspace) {
   if (section !== 'expenses' || !candidate?.liabilityId) return
   assertMortgageExpenseEligibility(candidate)
   const mortgage = liabilities.find(({ id }) => id === candidate.liabilityId)
-  if (
-    resolveModelValueSource({
-      hasModel: Boolean(mortgage?.detail?.mortgage?.schemaVersion === 2),
-      valueSource: mortgage?.valueSource,
-    }) !== 'model'
-  ) {
-    return
+  // A paused model (lost Pro) keeps the link and its sync choice but never rewrites the amount.
+  const automated = mortgageAutomationEffective(candidate, mortgage, workspace?.entitlement)
+  if (candidate.mortgagePaymentSync === true) {
+    // Saving a sync that was already on needs nothing; turning it on needs a source and Pro.
+    const keptOn =
+      previous?.liabilityId === candidate.liabilityId && previous?.mortgagePaymentSync !== false
+    if (!keptOn) {
+      if (!mortgageSuppliesPayment(mortgage)) {
+        throw new Error('Mortgage payment sync requires an active mortgage model')
+      }
+      if (!workspaceEntitlementIsPro(workspace?.entitlement)) {
+        throw new Error('Your plan does not allow this workspace operation')
+      }
+    }
   }
-  const payment = mortgage?.detail?.mortgage?.monthlyPayment
-  if (!Number.isFinite(payment)) return
-  const amount = payment
+  if (automated) applyMortgagePayment(candidate, mortgage)
+}
+
+/** The mortgage model's payment as the expense: fixed, recurring and equal every month. */
+function applyMortgagePayment(candidate, mortgage) {
+  const amount = mortgage.detail.mortgage.monthlyPayment
   candidate.estimate = { amount, frequency: 'monthly' }
   candidate.monthlyAmounts = Object.fromEntries(MONTHS.map((month) => [month, amount]))
   candidate.variability = 'fixed'
@@ -968,7 +991,157 @@ function synchronizeExpenseCandidate(section, candidate, liabilities) {
 }
 
 /**
- * Synchronizes mortgage expense relation with related persisted data.
+ * A new or changed link persists its sync decision explicitly, `false` unless the caller chose.
+ * A link kept as it was keeps whatever it stored (an absent flag still reads as a legacy link).
+ */
+function applyDefaultSyncOnLink(section, candidate, previous, rawItem = candidate) {
+  const links = {
+    income: [
+      ['portfolioAssetId', 'portfolioIncomeSync'],
+      ['propertyAssetId', null],
+    ],
+    expenses: [['liabilityId', 'mortgagePaymentSync']],
+  }[section]
+  for (const [field, syncField] of links || []) {
+    if (!syncField) continue
+    if (!candidate[field]) {
+      // Unlinking switches automation off; an item that was never linked gains no field.
+      if (previous?.[field] || candidate[syncField] !== undefined) candidate[syncField] = false
+      continue
+    }
+    const changed = (previous?.[field] ?? null) !== candidate[field]
+    if (changed && !Object.hasOwn(rawItem || {}, syncField)) candidate[syncField] = false
+  }
+}
+
+/** A sync that was already on (or legacy, without the flag) needs no new activation checks. */
+function dividendSyncKeptOn(candidate, previous) {
+  return (
+    previous?.portfolioAssetId === candidate.portfolioAssetId &&
+    previous?.portfolioIncomeSync !== false
+  )
+}
+
+/**
+ * Activating the dividend sync takes the annual amount from the portfolio's own summary, never from
+ * the form; the distribution and reinvestment of the income are kept. Later changes of the Sheet
+ * are applied by the portfolio synchronization.
+ */
+function synchronizeDividendCandidate(section, candidate, previous, assets) {
+  if (section !== 'income' || candidate.portfolioIncomeSync !== true || !candidate.portfolioAssetId) {
+    return
+  }
+  if (dividendSyncKeptOn(candidate, previous)) return
+  const portfolio = assets.find(({ id }) => id === candidate.portfolioAssetId)
+  const annual = portfolio?.detail?.portfolio?.summary?.annualDividendIncome
+  if (!Number.isFinite(annual) || annual < 0) return
+  candidate.calculation = linkedDividendCalculation(candidate, annual)
+}
+
+/**
+ * Validates the targets of an income link: they exist in this workspace and fit the income type.
+ * Linking never changes the amount, schedule or ownership of either item.
+ */
+function assertIncomeLinkTargets(section, candidate, previous, assets, workspace) {
+  if (section !== 'income') return
+  if (candidate.portfolioAssetId) {
+    const portfolio = assets.find(({ id }) => id === candidate.portfolioAssetId)
+    if (!isPortfolioAsset(portfolio)) throw new Error('The linked portfolio does not exist')
+    if (candidate.portfolioIncomeSync === true) {
+      if (!dividendSyncKeptOn(candidate, previous)) {
+        if (!portfolioSuppliesDividends(portfolio)) {
+          throw new Error('Dividend sync requires a portfolio with an active Google Sheet')
+        }
+        if (!workspaceEntitlementIsPro(workspace?.entitlement)) {
+          throw new Error('Your plan does not allow this workspace operation')
+        }
+      }
+    }
+  }
+  if (candidate.propertyAssetId) {
+    const property = assets.find(({ id }) => id === candidate.propertyAssetId)
+    if (!isPropertyAsset(property)) throw new Error('The linked property does not exist')
+  }
+}
+
+/** Validates the shape of the counterpart relations a save may carry. */
+function assertRelationsRequest(section, operation, relations) {
+  const allowed = {
+    liabilities: ['mortgageAssetId', 'mortgageExpenseId'],
+    assets: ['dividendIncomeId', 'rentalIncomeIds'],
+  }[section]
+  const keys = isPlainObject(relations) ? Object.keys(relations) : []
+  if (
+    !allowed ||
+    !['create', 'update'].includes(operation) ||
+    !keys.length ||
+    keys.some((key) => !allowed.includes(key)) ||
+    ['mortgageAssetId', 'mortgageExpenseId', 'dividendIncomeId'].some(
+      (key) => Object.hasOwn(relations, key) && !isOptionalCanonicalId(relations[key]),
+    ) ||
+    (Object.hasOwn(relations, 'rentalIncomeIds') &&
+      (!Array.isArray(relations.rentalIncomeIds) ||
+        relations.rentalIncomeIds.length > 50 ||
+        new Set(relations.rentalIncomeIds).size !== relations.rentalIncomeIds.length ||
+        relations.rentalIncomeIds.some((id) => !isOptionalCanonicalId(id) || id == null)))
+  ) {
+    throw new Error('A valid financial model relationship is required')
+  }
+}
+
+/**
+ * Sets the dividend income and rental incomes linked to an asset. The reference stays on each
+ * income; a replaced or removed income keeps its amount and distribution but loses its link and
+ * its automation.
+ */
+function applyAssetIncomeRelations(transaction, incomeSnapshot, asset, assetId, userId, relations) {
+  const incomes = incomeSnapshot?.docs || []
+  const audit = { updatedAt: FieldValue.serverTimestamp(), updatedBy: userId }
+  if (Object.hasOwn(relations, 'dividendIncomeId')) {
+    if (!isPortfolioAsset(asset)) throw new Error('Only an investment portfolio can link dividend income')
+    const selected = relations.dividendIncomeId ?
+      incomes.find((document) => document.id === relations.dividendIncomeId) :
+      null
+    if (relations.dividendIncomeId && !selected) throw new Error('The linked dividend income does not exist')
+    if (selected && !isDividendIncome(selected.data())) {
+      throw new Error('Only dividend income can link to an investment portfolio')
+    }
+    if (selected && selected.data().portfolioAssetId && selected.data().portfolioAssetId !== assetId) {
+      throw new Error('This dividend income is already linked to another portfolio')
+    }
+    for (const document of incomes) {
+      if (document.data()?.portfolioAssetId !== assetId || document.id === selected?.id) continue
+      transaction.update(document.ref, { portfolioAssetId: null, portfolioIncomeSync: false, ...audit })
+    }
+    if (selected && selected.data().portfolioAssetId !== assetId) {
+      transaction.update(selected.ref, { portfolioAssetId: assetId, portfolioIncomeSync: false, ...audit })
+    }
+  }
+  if (Object.hasOwn(relations, 'rentalIncomeIds')) {
+    if (!isPropertyAsset(asset)) throw new Error('Only a property can link rental income')
+    const selectedIds = new Set(relations.rentalIncomeIds)
+    for (const id of selectedIds) {
+      const document = incomes.find((candidate) => candidate.id === id)
+      if (!document) throw new Error('The linked rental income does not exist')
+      if (!isRentalIncome(document.data())) throw new Error('Only rental income can link to a property')
+      const owner = document.data().propertyAssetId
+      if (owner && owner !== assetId) throw new Error('This rental income is already linked to another property')
+    }
+    for (const document of incomes) {
+      const linkedHere = document.data()?.propertyAssetId === assetId
+      if (linkedHere && !selectedIds.has(document.id)) {
+        transaction.update(document.ref, { propertyAssetId: null, ...audit })
+      } else if (!linkedHere && selectedIds.has(document.id)) {
+        transaction.update(document.ref, { propertyAssetId: assetId, ...audit })
+      }
+    }
+  }
+}
+
+/**
+ * Synchronizes the payment expense of a mortgage. The reference stays on the expense. A new link
+ * keeps the expense amount (sync `false`): activating the automation is the expense's own decision.
+ * A link that already exists keeps its sync choice and is rewritten only while it is effective.
  */
 function syncMortgageExpenseRelation(
   transaction,
@@ -976,17 +1149,17 @@ function syncMortgageExpenseRelation(
   mortgage,
   mortgageId,
   userId,
-  relationProvided,
-  selectedExpenseId,
-  modelControlsExpense = true,
+  { relationProvided, selectedExpenseId, workspace },
 ) {
   const linked = (snapshot?.docs || []).filter(
     (document) => document.data()?.liabilityId === mortgageId,
   )
   if (linked.length > 1) throw new Error('This mortgage is linked to multiple expenses')
 
-  const selected = relationProvided ?
-    (snapshot?.docs || []).find((document) => document.id === selectedExpenseId) || null :
+  const selected = selectedExpenseId !== undefined && relationProvided ?
+    (selectedExpenseId ?
+      (snapshot?.docs || []).find((document) => document.id === selectedExpenseId) || null :
+      null) :
     linked[0] || null
   if (selectedExpenseId && !selected) throw new Error('The linked mortgage expense does not exist')
   if (selected) {
@@ -998,43 +1171,31 @@ function syncMortgageExpenseRelation(
     if (expense.liabilityId && expense.liabilityId !== mortgageId) {
       throw new Error('This expense is already linked to another mortgage')
     }
-    if (!mortgage.detail?.mortgage) {
-      throw new Error('Set up the mortgage model before linking an expense')
-    }
   }
   if (!selected && !linked.length) return null
 
   const nextExpenses = documents(snapshot)
+  const audit = { updatedAt: FieldValue.serverTimestamp(), updatedBy: userId }
+  let changed = false
   for (const previous of linked) {
     if (previous.id === selected?.id) continue
-    const updated = {
-      ...previous.data(),
-      liabilityId: null,
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedBy: userId,
-    }
+    const updated = { ...previous.data(), liabilityId: null, mortgagePaymentSync: false, ...audit }
     transaction.set(previous.ref, updated)
     replaceDocument(nextExpenses, previous.id, updated)
+    changed = true
   }
+  if (!selected) return changed ? nextExpenses : null
 
-  if (!selected) return nextExpenses
-
-  if (!modelControlsExpense) return nextExpenses
-  const amount = mortgage.detail.mortgage.monthlyPayment
-  const monthlyAmounts = Object.fromEntries(MONTHS.map((month) => [month, amount]))
-  const updated = {
-    ...selected.data(),
-    liabilityId: mortgageId,
-    estimate: { amount, frequency: 'monthly' },
-    monthlyAmounts,
-    variability: 'fixed',
-    recurrence: 'recurring',
-    updatedAt: FieldValue.serverTimestamp(),
-    updatedBy: userId,
-  }
+  const current = selected.data()
+  const newlyLinked = current.liabilityId !== mortgageId
+  const candidate = { ...current, liabilityId: mortgageId }
+  if (newlyLinked) candidate.mortgagePaymentSync = false
+  const automated = mortgageAutomationEffective(candidate, mortgage, workspace?.entitlement)
+  if (!newlyLinked && !automated && !changed) return null
+  if (automated) applyMortgagePayment(candidate, mortgage)
+  const updated = { ...candidate, ...audit }
   transaction.set(selected.ref, updated)
   replaceDocument(nextExpenses, selected.id, updated)
-
   return nextExpenses
 }
 
@@ -1087,13 +1248,21 @@ function removeTrackingPreferences(transaction, reference, subcategoryIds, userI
 }
 
 /**
- * Removes links for portfolio income while preserving related documents.
+ * Removes the links that point at deleted assets (portfolio and property) from income, keeping the
+ * income, its amount and its distribution.
  */
-function unlinkPortfolioIncome(transaction, snapshot, assetIds, userId) {
+function unlinkAssetIncome(transaction, snapshot, assetIds, userId) {
   for (const document of snapshot?.docs || []) {
-    if (!assetIds.has(document.data()?.portfolioAssetId)) continue
+    const income = document.data() || {}
+    const changes = {}
+    if (assetIds.has(income.portfolioAssetId)) {
+      changes.portfolioAssetId = null
+      changes.portfolioIncomeSync = false
+    }
+    if (assetIds.has(income.propertyAssetId)) changes.propertyAssetId = null
+    if (!Object.keys(changes).length) continue
     transaction.update(document.ref, {
-      portfolioAssetId: null,
+      ...changes,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: userId,
     })
@@ -1119,6 +1288,7 @@ function unlinkMortgageRelations(transaction, assetsSnapshot, expensesSnapshot, 
     const updated = {
       ...document.data(),
       liabilityId: null,
+      mortgagePaymentSync: false,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: userId,
     }
@@ -1141,7 +1311,8 @@ function assertDeleteCategoryWriteLimit(
   linkedExpensesSnapshot,
 ) {
   const linkedIncomeWrites = (linkedIncomeSnapshot?.docs || []).filter((document) =>
-    itemIds.has(document.data()?.portfolioAssetId),
+    itemIds.has(document.data()?.portfolioAssetId) ||
+      itemIds.has(document.data()?.propertyAssetId),
   ).length
   const trackingConfigWrites = section === 'expenses' && categoryItems.length ? 1 : 0
   const linkedMortgageWrites =
@@ -1259,16 +1430,16 @@ function assertWorkspaceAccess(snapshot, userId) {
 }
 
 /** Keeps premium model authorization inside the transaction that applies the mutation. */
-function assertAdvancedModelAccess(workspace, { previous = null, item, relations }) {
+function assertAdvancedModelAccess(workspace, { previous = null, item }) {
   if (workspaceEntitlementIsPro(workspace.entitlement)) return
   const hasAdvancedDetail = financialItemHasAdvancedDetail(item)
   if (!previous) {
-    if (!hasAdvancedDetail && relations == null) return
+    if (!hasAdvancedDetail) return
     throw new Error('Your plan does not allow this workspace operation')
   }
   const previousHasAdvancedDetail = financialItemHasAdvancedDetail(previous)
   if (!previousHasAdvancedDetail) {
-    if (!hasAdvancedDetail && relations == null) return
+    if (!hasAdvancedDetail) return
     throw new Error('Your plan does not allow this workspace operation')
   }
   const previousSection = previous?.categoryId === 'mortgage' ? 'liabilities' : 'assets'
@@ -1289,7 +1460,7 @@ function assertAdvancedModelAccess(workspace, { previous = null, item, relations
     !previousHasModel ||
     (previousSource === 'manual' && item?.valueSource === 'manual') ||
     (sourceUnchanged && controlledValueUnchanged)
-  if (relations == null && preservesAdvancedDetail && permittedBasicEdit) return
+  if (preservesAdvancedDetail && permittedBasicEdit) return
   throw new Error('Your plan does not allow this workspace operation')
 }
 
@@ -1339,7 +1510,7 @@ function assertExpenseItemsUnreferenced(items, trackingSnapshot) {
 }
 
 function assertMortgageExpenseEligibility(expense) {
-  if (expense.entryMode !== 'detailed' || expense.archived === true || expense.isUnclassified === true) {
+  if (!isMortgageControllableExpense(expense)) {
     throw new Error('A mortgage-controlled expense must be an active detailed item')
   }
 }
@@ -1562,11 +1733,13 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
               !['id', 'clientId', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'].includes(key),
           ),
         )
-        let expense = validatedCanonicalItem('expenses', {
+        const merged = {
           ...(existing ? cleanItem(existing) : {}),
           ...supplied,
           categoryId: category.id,
-        })
+        }
+        applyDefaultSyncOnLink('expenses', merged, existing, supplied)
+        let expense = validatedCanonicalItem('expenses', merged)
         // New and edited expenses are classified; breakdown sources keep the original
         // classification and untouched history is not backfilled.
         if (!existing) expense = plannedExpense(expense)
@@ -1581,9 +1754,8 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           expense = plannedExpense(expense, existing)
         }
         assertOwnershipMembers(expense.ownership, workspace.memberIds)
-        assertMortgageManagedRelationship('expenses', existing, expense)
         assertLinkedMortgage('expenses', items, expense, entry.id, liabilities)
-        synchronizeExpenseCandidate('expenses', expense, liabilities)
+        synchronizeExpenseCandidate('expenses', expense, liabilities, existing, workspace)
         return { id: entry.id || null, clientId: entry.clientId || null, existing, expense }
       })
       const unclassifiedId = unclassifiedSubcategoryId(category.id)

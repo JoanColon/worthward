@@ -66,6 +66,14 @@ function normalizeExpenseItem(expense) {
       subcategoryId === 'mortgage_rent' ? normalizeOptionalId(expense.liabilityId) : null,
   }
 
+  // The flag travels with a link, or as an explicit `false` that switches a former link off.
+  if (
+    typeof expense.mortgagePaymentSync === 'boolean' &&
+    (normalized.liabilityId || expense.mortgagePaymentSync === false)
+  ) {
+    normalized.mortgagePaymentSync = expense.mortgagePaymentSync
+  }
+
   if (!EXPENSE_ENTRY_MODES.includes(expense.entryMode)) {
     throw new Error('A valid expense entry mode is required')
   }

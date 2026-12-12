@@ -140,10 +140,10 @@
         :defaults="assetDefaults"
         :members="members"
         :saving="formSaving"
-        :mortgages="availableMortgages"
         :management-state="editingManagementState"
         :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
         :can-delete="canDeleteItem(editingAsset)"
+        :workspace-entitlement="workspace?.entitlement"
         @save="saveAsset"
         @cancel="closeAssetDialog"
         @delete="requestDelete(editingAsset)"
@@ -189,6 +189,7 @@
 </template>
 
 <script setup>
+import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -305,17 +306,6 @@ const selectedMemberId = computed({
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),
 })
 const allCategoryAssets = computed(() => assetsStore.itemsForCategory(categoryId.value))
-const availableMortgages = computed(() => {
-  const unavailableIds = new Set(
-    allCategoryAssets.value
-      .filter((asset) => asset.id !== editingAsset.value?.id)
-      .map((asset) => asset.mortgageLiabilityId)
-      .filter(Boolean),
-  )
-  return liabilitiesStore
-    .itemsForCategory('mortgage')
-    .filter((mortgage) => !unavailableIds.has(mortgage.id))
-})
 const financialYear = computed(() => model.plan.value)
 const assetDefaults = computed(() => {
   const config = categoryConfig.value
@@ -546,6 +536,9 @@ async function persist(action) {
     return false
   }
 }
+
+// A link from another item's Settings opens this item's form.
+useEditFromQuery({ items: allCategoryAssets, open: edit })
 </script>
 
 <style scoped lang="scss">

@@ -43,7 +43,7 @@ fuente normativa.
 - Distingue posiciones observadas, flujos estimados, gasto registrado, reconciliación y proyección.
 - Evita doble contabilización entre consumo, transferencia, inversión, deuda y pagos relacionados.
 - Preserva ownership, porcentajes y selección de scope por miembro.
-- No recalcules ni sobrescribas periodos financieros cerrados.
+- No recalcules ni sobrescribas periodos financieros cerrados. Única excepción: una corrección histórica explícita y autorizada por el usuario (`correctFinancialHistoryValue`) sobre un ítem concreto, y el cierre ordinario del mes que está terminando.
 - Revisa el impacto sobre documentos fuente, `financialYears`, Dashboard, Progress, Plan y
   Milestones cuando cambie una regla común.
 - No alteres fórmulas o criterios financieros aprobados sin autorización explícita.
@@ -54,7 +54,7 @@ fuente normativa.
   perfil, pero no sustituye esa comprobación.
 - No confíes únicamente en gates del cliente. Revisa Rules, callables y Admin SDK según la frontera
   afectada.
-- Las mutaciones del modelo se escriben junto con el mes abierto de `financialYears` en una misma transacción; ningún otro mes se reescribe y el futuro nunca se persiste.
+- Las mutaciones del modelo se escriben junto con el mes abierto de `financialYears` en una misma transacción; ningún otro mes se reescribe y el futuro nunca se persiste (salvo una corrección histórica explícita y autorizada, que solo toca el mes y el ítem indicados).
 - El workspace `worthward_demo` es legible por usuarios autenticados y no admite persistencia.
 - Separa visibilidad de UI, capacidad comercial y autorización efectiva.
 - Ningún dato escribible por el cliente puede conceder Pro.

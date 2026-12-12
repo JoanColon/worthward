@@ -11,7 +11,7 @@ demo y su infraestructura se conservan:
 
 - **Se conserva:** ID reservado y helpers (`functions/shared/workspaces/demo.js`), guards de solo
   lectura en cliente, Rules y Functions, fecha de referencia, integración en onboarding
-  (`WelcomeEntry`), `AppLayout`, `ProPage`, traducciones `welcome.demo.*` y `workspace.demo.*`, el
+  (`WelcomeEntry`), `AppLayout`, `ProSection`, traducciones `welcome.demo.*` y `workspace.demo.*`, el
   seeder y los validadores de fixtures.
 - **Acceso desactivado:** `DEMO_ACCESS_ENABLED` en `src/domain/access/demo-workspace.js` (único
   interruptor). En `false`, el onboarding no ofrece la tarjeta de demo (la de crear workspace ocupa

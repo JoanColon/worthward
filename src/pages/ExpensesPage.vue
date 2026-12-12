@@ -189,8 +189,8 @@
         :expense="editingExpense"
         :members="members"
         :saving="saving"
-        :mortgages="availableMortgages"
         :read-only="readOnly"
+        :workspace-entitlement="workspace?.entitlement"
         @archive="saveSimpleLifecycle('archiveExpense')"
         @restore="saveSimpleLifecycle('restoreExpense')"
         @save="saveExpense"
@@ -281,7 +281,6 @@ import { CHART_COLORS, financialCategoryColor } from '@/config/chart-theme'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
-import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
@@ -294,7 +293,6 @@ const expensesStore = useExpensesStore()
 const model = useFinancialModel()
 const scopeStore = useFinancialScopeStore()
 const workspaceStore = useWorkspaceStore()
-const liabilitiesStore = useLiabilitiesStore()
 const saving = ref(false)
 const loadingItems = ref(false)
 const savingCategoryIds = ref(new Set())
@@ -329,7 +327,6 @@ const editingCategory = computed(
   () =>
     expenseCategories.find((category) => category.id === editingExpense.value?.categoryId) || null,
 )
-const availableMortgages = computed(() => liabilitiesStore.itemsForCategory('mortgage'))
 const selectedMemberId = computed({
   get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
   set: (memberId) => scopeStore.select(workspaceId.value, memberId),

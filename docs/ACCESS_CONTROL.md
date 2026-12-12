@@ -96,6 +96,12 @@ Comportamiento implementado:
 - recuperar Pro reactiva los modelos que siguen siendo fuente; los elegidos como manuales requieren
   una reanudación explícita.
 
+Los vínculos financieros (vincular, consultar y desvincular Portfolio–Dividends, Real
+estate–Rental/Mortgage y Mortgage–Mortgage payment) forman parte del Financial Model básico y no
+requieren Pro. Activar o mantener su automatización (`portfolioIncomeSync`, `mortgagePaymentSync`)
+conserva las restricciones Pro: activarla exige Pro y una fuente compatible; perder Pro conserva la
+relación y el flag configurado, y suspende la automatización efectiva.
+
 `lastProEndedAt` conserva la fecha de corte tras materializar Free. Un vencimiento natural usa el
 `expiresAt` terminado; una revocación inmediata usa el instante autoritativo del backend. El cliente
 observa el entitlement de cada workspace y actualiza el gate al vencer, pero Functions vuelve a
