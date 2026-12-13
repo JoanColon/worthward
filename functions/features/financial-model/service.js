@@ -6,11 +6,9 @@ import {
   breakdownBlockReason,
   categoryPreviewState,
   categoryStructureViolations,
-  itemEntryMode,
   itemStructureViolation,
   samePreviewState,
 } from '../../shared/core/breakdown.js'
-import { LEGACY_CATEGORY_KEYS } from './position-compat.js'
 import { expenseStructureViolation } from '../../shared/expenses/contract.js'
 import { isExpenseTrackingEligible } from '../../shared/expenses/tracker-ux.js'
 import {
@@ -30,6 +28,8 @@ import {
 } from '../../shared/expenses/calculations.js'
 import { calculateIncomeBreakdown } from '../../shared/income/breakdown.js'
 import { calculatePositionBreakdown } from '../../shared/positions/breakdown.js'
+import { buildSimplePositionItem } from '../../shared/positions/simple-estimate.js'
+import { buildSimpleIncomeItem } from '../../shared/income/simple-estimate.js'
 import { linkedDividendCalculation, normalizeIncomeCalculationModel } from '../../shared/income/calculations.js'
 import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
 import {
@@ -333,7 +333,7 @@ async function mutateFinancialModel(
       const validated = validatedCanonicalItem(section, merged)
       const updated = section === 'expenses' ? plannedExpense(validated, previous) : validated
       if (
-        itemEntryMode(updated) !== itemEntryMode(previous) ||
+        updated.entryMode !== previous.entryMode ||
         Boolean(updated.isUnclassified) !== Boolean(previous.isUnclassified) ||
         (updated.unclassifiedLevel || null) !== (previous.unclassifiedLevel || null)
       ) {
@@ -584,6 +584,20 @@ async function mutateFinancialModel(
 
     if (CATEGORY_OPERATIONS.includes(operation)) {
       const nextCategories = categoryConfigurationFor(section, config.categories, categories)
+      // A category enabled for the first time starts as a Simple total of zero, like Expenses.
+      for (const id of Object.keys(categories)) {
+        if (!nextCategories[id].enabled || config.categories[id]?.enabled) continue
+        if (existingItems.some(({ categoryId }) => categoryId === id)) continue
+        const ownership = createEqualMemberOwnership(workspace.memberIds)
+        const simple =
+          section === 'income' ?
+            buildSimpleIncomeItem(id, { annualValue: 0, ownership }) :
+            buildSimplePositionItem(section, id, { value: 0, ownership })
+        const data = withAuditFields(validatedCanonicalItem(section, simple), userId, true)
+        const reference = itemsReference.doc()
+        transaction.set(reference, data)
+        nextItems = [...nextItems, { id: reference.id, ...data }]
+      }
       config.categories = nextCategories
       writeCategoryConfiguration(transaction, configReference, configSnapshot, nextCategories, userId)
       response = { categories: nextCategories }
@@ -746,7 +760,7 @@ function validatedCanonicalItem(section, item = {}) {
   return canonicalExpense(item, category)
 }
 
-/** Entry mode and residual structure shared by every section; an absent mode means `detailed`. */
+/** Entry mode and residual structure shared by every section. */
 function assertCanonicalStructure(item, label) {
   const violation = itemStructureViolation(item)
   if (violation) throw new Error(`Invalid ${label} structure: ${violation}`)
@@ -1292,6 +1306,10 @@ function breakdownKnownItems(section, source, breakdown, { config, existingItems
   }
   if (!source) throw new Error('Item not found')
   assertCategoryEnabled(config, source.categoryId, section)
+  // Only a Simple total or a residual is an aggregate estimate; any other item is a concrete one.
+  if (source.entryMode !== 'simple' && !source.isUnclassified) {
+    throw new Error('Breakdown requires a Simple total or an Unclassified estimate')
+  }
   const blocked = breakdownBlockReason(source, { section, model: linkModel })
   if (blocked === 'linked') throw new Error('Unlink this item before breaking it down into multiple items.')
   if (blocked) throw new Error('This item is defined by its own model and cannot be broken down')
@@ -1743,19 +1761,17 @@ function categoryConfigurationFor(section, current = {}, requested) {
   const next = { ...current }
   for (const [id, category] of Object.entries(requested)) {
     if (!validIds.includes(id)) throw new Error('A valid category is required')
-    next[id] = canonicalCategoryConfiguration(section, category)
+    next[id] = canonicalCategoryConfiguration(category)
   }
   return next
 }
 
 /** Validates one category configuration; unknown keys are rejected instead of persisted. */
-function canonicalCategoryConfiguration(section, category) {
-  // LEGACY: old clients of Assets and Liabilities still send the retired keys; they are ignored.
-  const tolerated = section === 'income' ? [] : LEGACY_CATEGORY_KEYS
+function canonicalCategoryConfiguration(category) {
   if (
     !isPlainObject(category) ||
     typeof category.enabled !== 'boolean' ||
-    Object.keys(category).some((key) => key !== 'enabled' && !tolerated.includes(key))
+    Object.keys(category).some((key) => key !== 'enabled')
   ) {
     throw new Error('A valid category configuration is required')
   }
@@ -1983,7 +1999,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
             (entry) =>
               entry !== source &&
               !entry.expense.archived &&
-              !entry.expense.isUnclassified &&
+              entry.expense.unclassifiedLevel !== 'category' &&
               entry.expense.entryMode === 'detailed',
           )
           .map(({ expense }) => expense)
@@ -2002,19 +2018,13 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
 
       for (const breakdown of planning.subcategoryBreakdowns || []) {
         const source = byId.get(breakdown?.sourceId)
-        // A General that is already the subcategory residual can keep being broken down;
-        // a category Unclassified cannot, because it must stay in its own subcategory.
-        const categoryResidual =
-          source?.existing?.isUnclassified &&
-          source.existing.unclassifiedLevel !== 'subcategory'
+        // Only the Unclassified of a subcategory is consumed here; the one of the category
+        // must stay in its own subcategory.
         if (
-          !source ||
-          source.existing?.entryMode !== 'detailed' ||
-          categoryResidual ||
-          breakdownBlockReason(source.existing) ||
-          source.existing?.itemName?.toLowerCase() !== 'general'
+          source?.existing?.unclassifiedLevel !== 'subcategory' ||
+          breakdownBlockReason(source.existing)
         ) {
-          throw new Error('Subcategory breakdown requires an editable General expense')
+          throw new Error('Subcategory breakdown requires an editable Unclassified expense')
         }
         const allocatedEntries = (breakdown.clientIds || []).map((clientId) => byClientId.get(clientId))
         if (!allocatedEntries.length || allocatedEntries.some((entry) => !entry)) {

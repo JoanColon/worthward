@@ -7,13 +7,15 @@ import { breakdownBlockReason } from '../../functions/shared/core/breakdown.js'
 /**
  * Explicit breakdown of one item, shared by Income, Assets and Liabilities pages: which items can
  * be broken down now (and why not), the dialog state, and the outcome of the save. The section
- * supplies `save(sourceId, items)`; the dialog keeps its draft locally until it is saved.
+ * supplies `baseline(sourceId)`, the category state shown when the dialog opens, and
+ * `save(sourceId, items, baseline)`; the dialog keeps its draft locally until it is saved.
  */
 export function useItemBreakdown({
   section,
   readOnly,
   selectedMemberId,
   memberIds,
+  baseline,
   save,
   savedMessage,
   errorMessage,
@@ -23,6 +25,7 @@ export function useItemBreakdown({
   const { model, ready } = useFinancialLinkModel()
   const open = ref(false)
   const source = ref(null)
+  let reviewed = null
   const saving = ref(false)
 
   /**
@@ -30,7 +33,9 @@ export function useItemBreakdown({
    * references it), 'specialized', 'scope' or 'pending' while the other sections are loading.
    */
   function status(item) {
-    if (readOnly.value || !item) return null
+    // Only a Simple total or a residual is an aggregate estimate; any other item is a concrete one.
+    if (readOnly.value || !item || (item.entryMode !== 'simple' && !item.isUnclassified))
+      return null
     if (!ready.value) return 'pending'
     const reason = breakdownBlockReason(item, { section, model: model.value })
     if (reason) return reason
@@ -46,19 +51,25 @@ export function useItemBreakdown({
     return t('breakdown.specialized')
   }
 
-  /** Item name, with the kind of residual when the item is one. */
+  /** Title of an item; the Unclassified of a category never takes the label of its taxonomy id. */
+  function label(item, subtypeLabel) {
+    return item.isUnclassified && item.unclassifiedLevel === 'category'
+      ? t('breakdown.unclassified')
+      : subtypeLabel
+  }
+
+  /** Item name, with the residual marker when the item is the Unclassified of an item. */
   function caption(item) {
     if (!item.isUnclassified) return item.itemName
-    const label =
-      item.unclassifiedLevel === 'category'
-        ? t('breakdown.unclassified')
-        : t('breakdown.remainingEstimate')
-    return `${item.itemName} · ${label}`
+    return item.unclassifiedLevel === 'category'
+      ? ''
+      : `${item.itemName} · ${t('breakdown.unclassified')}`
   }
 
   function begin(item) {
     if (status(item) !== 'ready') return
     source.value = item
+    reviewed = baseline(item.id)
     open.value = true
   }
 
@@ -66,7 +77,7 @@ export function useItemBreakdown({
     if (!source.value || saving.value) return
     saving.value = true
     try {
-      await save(source.value.id, items)
+      await save(source.value.id, items, reviewed)
       open.value = false
       $q.notify({ type: 'positive', message: savedMessage(), position: 'top' })
     } catch (error) {
@@ -86,5 +97,5 @@ export function useItemBreakdown({
     }
   }
 
-  return { open, source, saving, status, blockedText, caption, begin, submit }
+  return { open, source, saving, status, blockedText, label, caption, begin, submit }
 }

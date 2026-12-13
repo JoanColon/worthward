@@ -106,7 +106,7 @@
                     </q-item-section>
                   </q-item>
                   <q-item
-                    v-if="categoryId === 'mortgage'"
+                    v-if="categoryId === 'mortgage' && liability.entryMode !== 'simple'"
                     clickable
                     v-close-popup
                     @click="openModel(liability)"
@@ -258,6 +258,7 @@
 </template>
 
 <script setup>
+import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { computed, ref, watch } from 'vue'
@@ -392,16 +393,15 @@ const visibleLiabilities = computed(() =>
     (liability) => !isEmptyResidual(liability, Number(liability.balance)),
   ),
 )
-const simpleLiability = computed(() =>
-  visibleLiabilities.value.find((liability) => liability.entryMode === 'simple'),
-)
+const simpleLiability = computed(() => simpleCategoryItem(visibleLiabilities.value))
 const breakdown = useItemBreakdown({
   section: 'liabilities',
   readOnly,
   selectedMemberId,
   memberIds,
-  save: (sourceId, items) =>
-    liabilitiesStore.breakdownLiability(workspaceId.value, sourceId, items),
+  baseline: (sourceId) => liabilitiesStore.breakdownBaseline(sourceId),
+  save: (sourceId, items, expected) =>
+    liabilitiesStore.breakdownLiability(workspaceId.value, sourceId, items, expected),
   savedMessage: () => t('liabilities.saved'),
   errorMessage: () => t('liabilities.errors.save'),
 })
@@ -429,7 +429,7 @@ const categoryTotal = computed(() =>
 const breakdownEntries = computed(() =>
   scopedLiabilities.value.map((liability) => ({
     id: liability.id,
-    name: liability.itemName || liabilitySubcategoryLabel(liability),
+    name: breakdown.label(liability, liability.itemName) || liabilitySubcategoryLabel(liability),
     value: Number(liability.scopedValue || 0),
   })),
 )
@@ -537,7 +537,10 @@ async function resumeMortgage(resumeMode) {
 }
 
 function liabilitySubcategoryLabel(liability) {
-  return liability?.subcategoryId ? t(`liabilities.categories.${liability.subcategoryId}.name`) : ''
+  return breakdown.label(
+    liability,
+    liability?.subcategoryId ? t(`liabilities.categories.${liability.subcategoryId}.name`) : '',
+  )
 }
 
 async function saveLiability(payload) {

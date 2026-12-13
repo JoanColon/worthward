@@ -130,7 +130,7 @@ let temporaryId = 0
 const isContinuation = computed(() => props.source?.isUnclassified === true)
 const sourceName = computed(() => {
   if (!props.source) return ''
-  return props.source.unclassifiedLevel === 'category'
+  return props.source.isUnclassified && props.source.unclassifiedLevel === 'category'
     ? t('breakdown.unclassified')
     : props.source.itemName
 })
@@ -142,6 +142,11 @@ const delta = computed(() => preview.value?.delta || 0)
 const canSave = computed(
   () => drafts.value.length > 0 && (delta.value <= 0 || confirmedIncrease.value),
 )
+
+// A confirmation covers the increase it was given for, not whatever the draft becomes later.
+watch(delta, () => {
+  confirmedIncrease.value = false
+})
 
 watch(
   () => props.modelValue,

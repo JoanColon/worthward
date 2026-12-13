@@ -52,7 +52,11 @@ export const useIncomeStore = defineStore('income', () => {
     if (!isCurrentWorkspace(workspaceId)) return result.income
     incomeByCategory.value = {
       ...incomeByCategory.value,
-      [income.categoryId]: [...itemsForCategory(income.categoryId), result.income],
+      // The realtime subscription may have delivered the document before the callable returns.
+      [income.categoryId]: [
+        ...itemsForCategory(income.categoryId).filter(({ id }) => id !== result.income.id),
+        result.income,
+      ],
     }
     return result.income
   }
@@ -70,11 +74,16 @@ export const useIncomeStore = defineStore('income', () => {
     }
   }
 
-  /** Explicit breakdown of one source; the category state reviewed by the user guards concurrency. */
-  async function breakdownIncome(workspaceId, sourceId, items) {
+  /** The category state a user reviews when opening a breakdown; the server compares it on save. */
+  function breakdownBaseline(sourceId) {
+    const source = findLoadedIncome(sourceId)
+    return source ? categoryPreviewState(itemsForCategory(source.categoryId), config.value) : null
+  }
+
+  /** Explicit breakdown of one source against the state reviewed when the dialog was opened. */
+  async function breakdownIncome(workspaceId, sourceId, items, expected) {
     const source = findLoadedIncome(sourceId)
     if (!source) throw new Error('Income source not found')
-    const expected = categoryPreviewState(itemsForCategory(source.categoryId), config.value)
     const result = await breakdownIncomeDocuments(workspaceId, sourceId, items, expected)
     if (!isCurrentWorkspace(workspaceId)) return result
     const changed = new Map(result.items.map((income) => [income.id, income]))
@@ -191,6 +200,7 @@ export const useIncomeStore = defineStore('income', () => {
     saveCategorySelection,
     addIncome,
     editIncome,
+    breakdownBaseline,
     breakdownIncome,
     deleteIncome,
     deleteCategory,

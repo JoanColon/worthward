@@ -69,12 +69,12 @@
           ]"
         />
       </div>
-      <FinancialLinkIndicator v-if="!draft" :draft="links" @manage="tab = 'settings'" />
+      <FinancialLinkIndicator v-if="linkable" :draft="links" @manage="tab = 'settings'" />
     </div>
 
     <div v-show="tab === 'settings'" class="financial-form-stack">
       <FinancialLinkedItems
-        v-if="!draft"
+        v-if="linkable"
         :draft="links"
         :disabled="saving || submitting"
         @open="openLinked"
@@ -158,6 +158,8 @@ const props = defineProps({
 
 const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])
 const { t } = useI18n()
+// A Simple total stands for the whole category: it cannot be linked or defined by a model.
+const linkable = computed(() => !props.draft && props.liability?.entryMode !== 'simple')
 const form = ref(null)
 const tab = ref('overview')
 const subcategoryId = ref('')

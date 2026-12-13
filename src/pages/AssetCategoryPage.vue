@@ -229,6 +229,7 @@
 </template>
 
 <script setup>
+import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { computed, ref, watch } from 'vue'
@@ -370,15 +371,15 @@ const assetDefaults = computed(() => {
 const visibleAssets = computed(() =>
   allCategoryAssets.value.filter((asset) => !isEmptyResidual(asset, Number(asset.currentValue))),
 )
-const simpleAsset = computed(() =>
-  visibleAssets.value.find((asset) => asset.entryMode === 'simple'),
-)
+const simpleAsset = computed(() => simpleCategoryItem(visibleAssets.value))
 const breakdown = useItemBreakdown({
   section: 'assets',
   readOnly,
   selectedMemberId,
   memberIds,
-  save: (sourceId, items) => assetsStore.breakdownAsset(workspaceId.value, sourceId, items),
+  baseline: (sourceId) => assetsStore.breakdownBaseline(sourceId),
+  save: (sourceId, items, expected) =>
+    assetsStore.breakdownAsset(workspaceId.value, sourceId, items, expected),
   savedMessage: () => t('assets.saved'),
   errorMessage: () => t('assets.errors.save'),
 })
@@ -444,11 +445,14 @@ async function preparePage(force = false) {
 }
 
 function assetDisplayName(asset) {
-  return asset?.itemName || assetSubcategoryLabel(asset)
+  return breakdown.label(asset, asset?.itemName) || assetSubcategoryLabel(asset)
 }
 
 function assetSubcategoryLabel(asset) {
-  return asset?.subcategoryId ? t(`assets.subtypes.${asset.subcategoryId}`) : ''
+  return breakdown.label(
+    asset,
+    asset?.subcategoryId ? t(`assets.subtypes.${asset.subcategoryId}`) : '',
+  )
 }
 
 function add() {
@@ -506,7 +510,9 @@ function openModel(asset) {
 }
 
 function hasModel(asset) {
-  return ['investment', 'real_estate', 'cash'].includes(asset.categoryId)
+  return (
+    asset.entryMode !== 'simple' && ['investment', 'real_estate', 'cash'].includes(asset.categoryId)
+  )
 }
 
 function closeAssetDialog() {

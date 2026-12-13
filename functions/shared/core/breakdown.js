@@ -44,25 +44,14 @@ const RESIDUAL_LEVELS = ['category', 'subcategory']
 const ENTRY_MODES = ['simple', 'detailed']
 
 /**
- * Entry mode of an item. An absent mode means `detailed`: documents written before the structure
- * was explicit. This is the only place that tolerance lives; it disappears once the position model
- * migration has normalized every document.
- */
-export const itemEntryMode = (item) => item?.entryMode ?? 'detailed'
-
-/**
  * The common structural contract of one item, for every section: a valid entry mode and a canonical
- * residual. `requireEntryMode` rejects an absent mode (Expenses always stored it). Returns a
- * violation message, or null when the item is canonical.
+ * residual. Returns a violation message, or null when the item is canonical.
  */
-export function itemStructureViolation(
-  item,
-  { requireEntryMode = false, categoryResidualSubcategoryId = null } = {},
-) {
-  if (requireEntryMode && item.entryMode == null) return 'missing entryMode'
-  const entryMode = itemEntryMode(item)
-  if (!ENTRY_MODES.includes(entryMode)) return `unsupported entryMode ${JSON.stringify(item.entryMode)}`
-  return residualStructureViolation({ ...item, entryMode }, { categoryResidualSubcategoryId })
+export function itemStructureViolation(item, { categoryResidualSubcategoryId = null } = {}) {
+  if (!ENTRY_MODES.includes(item.entryMode)) {
+    return item.entryMode == null ? 'missing entryMode' : `unsupported entryMode ${JSON.stringify(item.entryMode)}`
+  }
+  return residualStructureViolation(item, { categoryResidualSubcategoryId })
 }
 
 /** The simple estimate that stands for a whole category, or null when it has none. */
@@ -104,7 +93,7 @@ export function residualStructureViolation(data, { categoryResidualSubcategoryId
  */
 export function categoryStructureViolations(activeItems) {
   const violations = []
-  const simple = activeItems.filter((item) => itemEntryMode(item) === 'simple')
+  const simple = activeItems.filter((item) => item.entryMode === 'simple')
   if (simple.length > 1 || (simple.length && activeItems.length > 1)) {
     violations.push('a simple total must be the only active item')
   }

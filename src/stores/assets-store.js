@@ -68,7 +68,11 @@ export const useAssetsStore = defineStore('assets', () => {
     const categoryAssets = rawItems(asset.categoryId)
     assetsByCategory.value = {
       ...assetsByCategory.value,
-      [asset.categoryId]: [...categoryAssets, result.asset],
+      // The realtime subscription may have delivered the document before the callable returns.
+      [asset.categoryId]: [
+        ...categoryAssets.filter(({ id }) => id !== result.asset.id),
+        result.asset,
+      ],
     }
     return result.asset
   }
@@ -87,12 +91,17 @@ export const useAssetsStore = defineStore('assets', () => {
     }
   }
 
-  /** Explicit breakdown of one asset; the category state reviewed by the user guards concurrency. */
-  async function breakdownAsset(workspaceId, sourceId, items) {
+  /** The category state a user reviews when opening a breakdown; the server compares it on save. */
+  function breakdownBaseline(sourceId) {
+    const source = findLoadedAsset(sourceId)
+    return source ? categoryPreviewState(rawItems(source.categoryId), config.value) : null
+  }
+
+  /** Explicit breakdown of one asset against the state reviewed when the dialog was opened. */
+  async function breakdownAsset(workspaceId, sourceId, items, expected) {
     const source = findLoadedAsset(sourceId)
     if (!source) throw new Error('Asset not found')
     const current = rawItems(source.categoryId)
-    const expected = categoryPreviewState(current, config.value)
     const result = await breakdownAssetDocuments(workspaceId, sourceId, items, expected)
     if (!isCurrentWorkspace(workspaceId)) return result
     const changed = new Map(result.items.map((asset) => [asset.id, asset]))
@@ -288,6 +297,7 @@ export const useAssetsStore = defineStore('assets', () => {
     saveCategorySelection,
     addAsset,
     editAsset,
+    breakdownBaseline,
     breakdownAsset,
     deleteAsset,
     saveInvestmentPortfolio,

@@ -50,7 +50,11 @@ export const useExpensesStore = defineStore('expenses', () => {
     if (!isCurrentWorkspace(workspaceId)) return result.expense
     expensesByCategory.value = {
       ...expensesByCategory.value,
-      [expense.categoryId]: [...itemsForCategory(expense.categoryId), result.expense],
+      // The realtime subscription may have delivered the document before the callable returns.
+      [expense.categoryId]: [
+        ...itemsForCategory(expense.categoryId).filter(({ id }) => id !== result.expense.id),
+        result.expense,
+      ],
     }
     return result.expense
   }

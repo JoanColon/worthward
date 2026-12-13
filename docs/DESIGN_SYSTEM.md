@@ -237,10 +237,13 @@ Liabilities: cada sección aporta su formulario (slot, con la prop `draft` que o
 ownership heredados del origen), el importe de un ítem y su cálculo canónico; el texto sale de
 `<sección>.breakdown.*`. `BreakdownSummary` presenta original, asignado, restante y total
 (`periodic` distingue flujos anuales de posiciones). `useItemBreakdown` decide qué ítems son
-desglosables (listo, vinculado, especializado o scope parcial), y el menú de fila muestra Break down o
-Continue breakdown, con el motivo cuando está bloqueado. `usePositionEstimate` y
-`SimpleOwnershipDialog` implementan la edición rápida y el ownership de la estimación simple de
-Assets y Liabilities. Un residual vacío no se lista.
+desglosables: solo un Simple total o un residual (listo, vinculado, especializado o scope parcial), y
+el menú de fila muestra Break down o Continue breakdown, con el motivo cuando está bloqueado. Captura
+al abrir el diálogo el estado de la categoría que el usuario revisa y el servidor lo compara al
+guardar; una confirmación de incremento se anula si el borrador cambia. `usePositionEstimate` implementa la edición rápida de la
+estimación simple de Assets y Liabilities. En L1 de A/L/I y Expenses, una categoría simple abre su
+formulario sobre L1 y una detallada abre L2; el ownership de un simple se edita en ese formulario.
+Un residual vacío no se lista.
 
 ## Gráficos
 
@@ -338,7 +341,7 @@ residuales, archivados y menús) sobre las clases de `.financial-list`: cabecera
 categoría, `financial-list__copy`/`__amount` y "Add subcategory" o "Break down expenses" como
 `financial-list__add`. Todas las filas comparten una rejilla (copy, importe, menú, chevron) para
 alinear importes; los ítems de una subcategoría se sangran hasta la columna de texto. El subtítulo de
-una fila de un solo ítem se omite si repite el nombre de la subcategoría o es "General". La
+una fila de un solo ítem se omite si repite el nombre de la subcategoría o es su Unclassified. La
 configuración se abre en un único `QDialog` con navegación interna, borrador común y footer estable;
 no se encadenan diálogos. Dentro del configurador las subcategorías son filas con divisores (sin
 cajas), los campos de estimación usan la geometría de `financial-dialog-field` y los totales muestran

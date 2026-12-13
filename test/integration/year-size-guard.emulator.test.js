@@ -44,7 +44,11 @@ describe.skipIf(!hasEmulator)('financial year size budget against the Firestore 
       operation: 'setPositionCategories',
       categories: { cash: { enabled: true } },
     })
-    estimateId = (await mutate({ operation: 'create', item: cashEstimate(10) })).asset.id
+    // Enabling the category created its Simple total; give it a value.
+    const [created] = (await firestore.collection(`workspaces/${workspaceId}/modelAssets`).get())
+      .docs
+    estimateId = created.id
+    await mutate({ operation: 'update', itemId: estimateId, item: cashEstimate(10) })
     // The 11 earlier months arrive afterwards, so the year is over budget from now on.
     const filler = Object.fromEntries(
       Array.from({ length: 11 }, (_, index) => [

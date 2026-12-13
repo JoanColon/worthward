@@ -67,9 +67,9 @@
               :style="{ '--financial-list-item-accent': categoryColor(category.id) }"
               role="link"
               tabindex="0"
-              @click="openCategory(category.id)"
-              @keydown.enter.self="openCategory(category.id)"
-              @keydown.space.self.prevent="openCategory(category.id)"
+              @click="openCategoryOrItem(category.id)"
+              @keydown.enter.self="openCategoryOrItem(category.id)"
+              @keydown.space.self.prevent="openCategoryOrItem(category.id)"
             >
               <div class="financial-list__main">
                 <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
@@ -100,6 +100,15 @@
                 <q-menu anchor="bottom right" self="top right">
                   <q-list dense class="category-menu">
                     <q-item
+                      v-if="estimate.simpleItem(category.id) && !readOnly"
+                      clickable
+                      v-close-popup
+                      @click="openCategoryOrItem(category.id)"
+                    >
+                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
+                      <q-item-section>{{ t('assets.form.editTitle') }}</q-item-section>
+                    </q-item>
+                    <q-item
                       v-if="estimate.simpleItem(category.id)"
                       clickable
                       v-close-popup
@@ -112,15 +121,6 @@
                     <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
                       <q-item-section avatar><q-icon name="visibility" /></q-item-section>
                       <q-item-section>{{ t('assets.overview.viewDetails') }}</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="estimate.canEdit(category.id)"
-                      clickable
-                      v-close-popup
-                      @click="estimate.openOwnership(category.id)"
-                    >
-                      <q-item-section avatar><q-icon name="group" /></q-item-section>
-                      <q-item-section>{{ t('assets.ownership.label') }}</q-item-section>
                     </q-item>
                     <q-item
                       v-if="!readOnly"
@@ -198,19 +198,19 @@
       @confirm="deleteCategory"
     />
 
-    <SimpleOwnershipDialog
-      :model-value="Boolean(estimate.ownershipCategoryId.value)"
-      :title="t('assets.ownership.label')"
-      :members="members"
-      :ownership="
-        estimate.ownershipCategoryId.value
-          ? estimate.ownershipOf(estimate.ownershipCategoryId.value)
-          : null
-      "
-      :saving="estimate.isSaving(estimate.ownershipCategoryId.value)"
-      @update:model-value="!$event && (estimate.ownershipCategoryId.value = null)"
-      @save="estimate.saveOwnership"
-    />
+    <q-dialog v-model="itemDialog" persistent :maximized="$q.screen.lt.sm">
+      <AssetForm
+        v-if="editingCategory && editingItem"
+        :category="editingCategory"
+        :asset="editingItem"
+        :members="members"
+        :saving="saving"
+        :workspace-entitlement="workspace?.entitlement"
+        @save="saveItem"
+        @cancel="closeItemDialog"
+        @delete="deleteFromItemDialog"
+      />
+    </q-dialog>
     <PositionBreakdownDialog
       v-if="breakdownCategory"
       section="assets"
@@ -226,12 +226,12 @@
 </template>
 
 <script setup>
+import AssetForm from '@/components/assets/AssetForm.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDialog.vue'
-import SimpleOwnershipDialog from '@/components/financial/SimpleOwnershipDialog.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import PositionCategorySetup from '@/components/financial/PositionCategorySetup.vue'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
@@ -274,6 +274,8 @@ const confirmCategoryDelete = ref(false)
 const deletingCategory = ref(null)
 const pendingSelection = ref(null)
 const breakdownCategory = ref(null)
+const itemDialog = ref(false)
+const editingItem = ref(null)
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
@@ -425,7 +427,6 @@ function categoryItemCount(categoryId) {
 const estimate = usePositionEstimate({
   section: 'assets',
   itemsForCategory: (categoryId) => assetsStore.itemsForCategory(categoryId),
-  addItem: (asset) => assetsStore.addAsset(workspaceId.value, asset, memberIds.value),
   editItem: (assetId, asset) =>
     assetsStore.editAsset(workspaceId.value, assetId, asset, memberIds.value),
   memberIds,
@@ -438,7 +439,9 @@ const breakdown = useItemBreakdown({
   readOnly,
   selectedMemberId,
   memberIds,
-  save: (sourceId, items) => assetsStore.breakdownAsset(workspaceId.value, sourceId, items),
+  baseline: (sourceId) => assetsStore.breakdownBaseline(sourceId),
+  save: (sourceId, items, expected) =>
+    assetsStore.breakdownAsset(workspaceId.value, sourceId, items, expected),
   savedMessage: () => t('assets.breakdown.saved'),
   errorMessage: () => t('assets.errors.save'),
 })
@@ -459,6 +462,45 @@ function openCategory(categoryId) {
     name: 'asset-category',
     params: { workspaceId: workspaceId.value, category: categoryId },
   })
+}
+
+const editingCategory = computed(() =>
+  editingItem.value ? assetCategories.find(({ id }) => id === editingItem.value.categoryId) : null,
+)
+
+// Like Expenses: a Simple total opens its form here; a Detailed category opens L2.
+function openCategoryOrItem(categoryId) {
+  const item = estimate.simpleItem(categoryId)
+  if (item && !readOnly.value) {
+    editingItem.value = item
+    itemDialog.value = true
+  } else openCategory(categoryId)
+}
+
+function closeItemDialog() {
+  if (saving.value) return
+  itemDialog.value = false
+  editingItem.value = null
+}
+
+async function saveItem(payload) {
+  if (!editingItem.value) return
+  const saved = await persist(() =>
+    assetsStore.editAsset(
+      workspaceId.value,
+      editingItem.value.id,
+      { ...payload, entryMode: 'simple' },
+      memberIds.value,
+    ),
+  )
+  if (saved) closeItemDialog()
+}
+
+function deleteFromItemDialog() {
+  const category = editingCategory.value
+  itemDialog.value = false
+  editingItem.value = null
+  requestCategoryDelete(category)
 }
 
 async function persist(action) {

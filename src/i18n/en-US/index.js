@@ -834,7 +834,6 @@ export default {
     original: 'Original estimate',
     remaining: 'Remaining',
     unclassified: 'Unclassified',
-    remainingEstimate: 'Remaining estimate',
     historyKept:
       'Previous months stay unchanged. These schedules apply to the current and future months.',
     confirmIncrease: 'I understand this increases my estimate.',
@@ -1801,7 +1800,7 @@ export default {
       title: 'Break down assets',
       continueTitle: 'Continue breakdown',
       intro:
-        "You don't need to know every detail. Add the assets you know and the rest of the estimate stays as Unclassified or Remaining estimate.",
+        "You don't need to know every detail. Add the assets you know and the rest of the estimate stays as Unclassified.",
       itemsLabel: 'Known assets',
       addToBreakdown: 'Add asset',
       allocated: 'Known assets',
@@ -2127,7 +2126,7 @@ export default {
       title: 'Break down liabilities',
       continueTitle: 'Continue breakdown',
       intro:
-        "You don't need to know every detail. Add the liabilities you know and the rest of the estimate stays as Unclassified or Remaining estimate.",
+        "You don't need to know every detail. Add the liabilities you know and the rest of the estimate stays as Unclassified.",
       itemsLabel: 'Known liabilities',
       addToBreakdown: 'Add liability',
       allocated: 'Known liabilities',
@@ -2327,7 +2326,7 @@ export default {
       title: 'Break down income',
       continueTitle: 'Continue breakdown',
       intro:
-        "You don't need to know every detail. Add the sources you know and the rest of the estimate stays as Unclassified or Remaining estimate.",
+        "You don't need to know every detail. Add the sources you know and the rest of the estimate stays as Unclassified.",
       itemsLabel: 'Known sources',
       addToBreakdown: 'Add source',
       allocated: 'Known income',
@@ -2602,8 +2601,8 @@ export default {
       stalePreview:
         'Your expense plan changed while you were reviewing this breakdown. Review the updated amounts before confirming.',
       reviewChanges: 'Review changes',
-      generalWarning:
-        'You already have a general estimate of {amount} per year. If your new item is included in this estimate, adjust the existing amount to avoid counting it twice.',
+      estimateWarning:
+        'You already have an estimate of {amount} per year. If your new item is included in this estimate, adjust the existing amount to avoid counting it twice.',
       archiveCopy: 'Stop future expenses and keep your history.',
       archive: 'Archive item',
       archiveConfirmation:

@@ -106,7 +106,7 @@ describe('expense planning transaction', () => {
     const db = fixture([item()])
     await db.mutate('configureExpenseTracking', { subcategoryId: 'food_unclassified', enabled: true })
     const result = await db.configure(
-      [item(), { ...known(120, { itemName: 'General' }), clientId: 'restaurants' }],
+      [item(), { ...known(120, { itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory' }), clientId: 'restaurants' }],
       { categoryBreakdownSourceId: 'original' },
     )
     expect(result.expenses.find(({ id }) => id === 'original')).toMatchObject({ isUnclassified: true, subcategoryId: 'food_unclassified' })
@@ -155,7 +155,7 @@ describe('expense planning transaction', () => {
   it('saves category and subcategory breakdowns with unambiguous residual levels', async () => {
     const db = fixture([item()])
     const categoryResult = await db.configure(
-      [item(), { ...known(120, { itemName: 'General' }), clientId: 'restaurants' }],
+      [item(), { ...known(120, { itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory' }), clientId: 'restaurants' }],
       { categoryBreakdownSourceId: 'original' },
     )
     expect(categoryResult.expenses.find(({ id }) => id === 'original')).toMatchObject({
@@ -166,8 +166,7 @@ describe('expense planning transaction', () => {
     })
 
     const general = categoryResult.expenses.find(
-      ({ subcategoryId, isUnclassified }) =>
-        subcategoryId === 'restaurants_takeaway' && !isUnclassified,
+      ({ subcategoryId }) => subcategoryId === 'restaurants_takeaway',
     )
     const subcategoryResult = await db.configure(
       [
@@ -185,7 +184,7 @@ describe('expense planning transaction', () => {
     expect(financialYearMonthValue(db.year(), '07', 'expenses')).toBe(450)
   })
 
-  it('creates an item directly from a zero category without persisting an intermediate General', async () => {
+  it('creates an item directly from a zero category without persisting an intermediate estimate', async () => {
     const db = fixture([item('original', 0)])
     const result = await db.configure(
       [
@@ -195,7 +194,7 @@ describe('expense planning transaction', () => {
       { categoryBreakdownSourceId: 'original' },
     )
 
-    expect(result.expenses.some(({ itemName }) => itemName === 'General')).toBe(false)
+    expect(result.expenses.some(({ unclassifiedLevel }) => unclassifiedLevel === 'subcategory')).toBe(false)
     expect(result.expenses.find(({ id }) => id === 'original')).toMatchObject({
       isUnclassified: true,
       unclassifiedLevel: 'category',
@@ -207,14 +206,14 @@ describe('expense planning transaction', () => {
   // 7,200/year with a 2,016/year category residual, spread evenly (600 and 168 per month).
   const withResidual = () => fixture([
     item('original', 168, { entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category' }),
-    item('groceries', 432, { entryMode: 'detailed', subcategoryId: 'groceries', itemName: 'General' }),
+    item('groceries', 432, { entryMode: 'detailed', subcategoryId: 'groceries', itemName: 'Lunch' }),
   ])
   const annual = (db) => expensePlanningAnnualAmount(db.expenses())
   const residual = (db) => expensePlanningAnnualAmount(db.expenses().filter(({ id }) => id === 'original'))
 
   it('adds a subcategory on top of the plan without consuming the residual', async () => {
     const db = withResidual()
-    await db.configure([...db.expenses(), { ...known(25, { itemName: 'General' }), clientId: 'new' }])
+    await db.configure([...db.expenses(), { ...known(25, { itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory' }), clientId: 'new' }])
     expect(annual(db)).toBe(7500)
     expect(residual(db)).toBe(2016)
     expect(db.commits).toHaveLength(1)
@@ -236,7 +235,7 @@ describe('expense planning transaction', () => {
   it('breaks a generic subcategory estimate into items, keeping its ID as the residual', async () => {
     const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
     const db = fixture([
-      item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General', ...yearly(1000) }),
+      item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(1000) }),
     ])
     const result = await db.configure(
       [...db.expenses(), { ...known(0, { itemName: 'Delivery', ...yearly(400) }), clientId: 'delivery' }],
@@ -252,7 +251,7 @@ describe('expense planning transaction', () => {
   it('continues a subcategory residual breakdown without moving it to Other', async () => {
     const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
     const db = fixture([
-      item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) }),
+      item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) }),
       item('delivery', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Delivery', ...yearly(400) }),
     ])
     const result = await db.configure(
@@ -267,12 +266,12 @@ describe('expense planning transaction', () => {
 
   it('rejects a category residual as a subcategory breakdown source', async () => {
     const db = fixture([
-      item('original', 168, { entryMode: 'detailed', itemName: 'General', isUnclassified: true, unclassifiedLevel: 'category' }),
+      item('original', 168, { entryMode: 'detailed', itemName: 'food', isUnclassified: true, unclassifiedLevel: 'category' }),
     ])
     await expect(db.configure(
       [...db.expenses(), { ...known(10, { subcategoryId: 'coffee_snacks', itemName: 'Snacks' }), clientId: 'snacks' }],
       { subcategoryBreakdowns: [{ sourceId: 'original', clientIds: ['snacks'] }] },
-    )).rejects.toThrow('Subcategory breakdown requires an editable General expense')
+    )).rejects.toThrow('Subcategory breakdown requires an editable Unclassified expense')
   })
 
   it('onboards the Other category with the same Unclassified identifier as every category', async () => {
@@ -311,14 +310,14 @@ describe('expense planning transaction', () => {
   it('keeps the original classification on category and subcategory residuals', async () => {
     const db = fixture([item('original', 450, { necessity: 'lifestyle' })])
     await db.configure(
-      [db.expenses()[0], { ...known(120, { itemName: 'General', necessity: undefined }), clientId: 'restaurants' }],
+      [db.expenses()[0], { ...known(120, { itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', necessity: undefined }), clientId: 'restaurants' }],
       { categoryBreakdownSourceId: 'original' },
     )
     expect(db.expenses().find(({ id }) => id === 'original')).toMatchObject({ isUnclassified: true, necessity: 'lifestyle' })
 
     const legacy = fixture([item('original', 450, { necessity: null })])
     await legacy.configure(
-      [legacy.expenses()[0], { ...known(120, { itemName: 'General' }), clientId: 'restaurants' }],
+      [legacy.expenses()[0], { ...known(120, { itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory' }), clientId: 'restaurants' }],
       { categoryBreakdownSourceId: 'original' },
     )
     expect(legacy.expenses().find(({ id }) => id === 'original')).toMatchObject({ isUnclassified: true, necessity: null })
@@ -509,7 +508,7 @@ describe('expense planning transaction', () => {
       }
       expect(violations(category)).toEqual([])
 
-      const sub = fixture([item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General', ...yearly(1000) })])
+      const sub = fixture([item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(1000) })])
       await sub.configure(
         [...sub.expenses(), { ...known(0, { itemName: 'Delivery', ...yearly(400) }), clientId: 'delivery' }],
         { subcategoryBreakdowns: [{ sourceId: 'general', clientIds: ['delivery'] }] },
@@ -520,7 +519,7 @@ describe('expense planning transaction', () => {
 
     it('keeps the level when a subcategory Unclassified is archived and restored', async () => {
       const db = fixture([
-        item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) }),
+        item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) }),
       ])
       await db.mutate('archiveExpense', null, 'general')
       await db.mutate('restoreExpense', null, 'general')
@@ -532,7 +531,7 @@ describe('expense planning transaction', () => {
       const levelless = fixture([item('original', 100, { entryMode: 'detailed', isUnclassified: true })])
       await expect(levelless.configure(levelless.expenses())).rejects.toThrow('Unclassified without level')
 
-      const base = fixture([item('original', 100, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'General' })])
+      const base = fixture([item('original', 100, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Lunch' })])
       const edit = (changes) => base.configure(base.expenses().map((expense) => ({ ...expense, ...changes })))
       await expect(edit({ unclassifiedLevel: 'category' })).rejects.toThrow('unclassifiedLevel without isUnclassified')
       await expect(edit({ isUnclassified: true, unclassifiedLevel: 'category' })).rejects.toThrow('category Unclassified outside')
@@ -548,8 +547,8 @@ describe('expense planning transaction', () => {
     expect(db.commits).toHaveLength(0)
   })
 
-  it('does not redistribute General when adding an ordinary item and blocks implicit conversion', async () => {
-    const db = fixture([item('general', 100, { entryMode: 'detailed', itemName: 'General' })])
+  it('does not redistribute an estimate when adding an ordinary item and blocks implicit conversion', async () => {
+    const db = fixture([item('general', 100, { entryMode: 'detailed', itemName: 'Lunch' })])
     await mutateFinancialModel(db.firestore, { workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses', operation: 'create', item: known(20) })
     expect(db.expenses().find((expense) => expense.id === 'general').estimate.amount).toBe(100)
     expect(financialYearMonthValue(db.year(), '07', 'expenses')).toBe(120)

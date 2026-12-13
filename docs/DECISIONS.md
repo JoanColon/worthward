@@ -129,8 +129,8 @@ no sustituyen este registro.
   `saveExpenseCategoryConfiguration` y no consume el residual; Continue envía solo las altas a
   `breakdownExpense`, que consume el residual de categoría mes a mes. Break down into items y
   Continue breakdown de una subcategoría abren la vista de ítems y usan `subcategoryBreakdowns`:
-  el General (genérico o ya residual de subcategoría) conserva su ID como residual; un residual de
-  categoría no puede ser origen de un desglose de subcategoría.
+  el Unclassified de la subcategoría (la estimación de la subcategoría, que se crea ya como tal)
+  conserva su ID; un residual de categoría no puede ser origen de un desglose de subcategoría.
 - **Concurrencia:** se compara el estado esperado de configuración e ítems dentro de la transacción;
   un preview obsoleto exige revisión. La taxonomía y el cálculo son compartidos con la SPA.
 - **Presentación:** Planning muestra exclusivamente el modelo financiero vigente, incluido su
@@ -203,23 +203,33 @@ no sustituyen este registro.
 - **Contrato estructural:** un simple representa toda la categoría y es su único ítem activo
   (`simpleCategoryViolation`, compartido por Functions y validadores). Un residual es un ítem
   `detailed` con `isUnclassified`; `unclassifiedLevel` distingue el residual de categoría
-  (**Unclassified**) del de un ítem o subcategoría (**Remaining estimate**, que conserva ID y
-  `subcategoryId` del origen). No se añade ningún campo nuevo: en A/L/I el nivel no se deduce de la
+  y el de un ítem o subcategoría; ambos se llaman **Unclassified** en la interfaz y los gráficos, y el
+  de subcategoría conserva ID y `subcategoryId` del origen. No existe un ítem "General": la estimación
+  de una subcategoría se crea directamente como Unclassified de nivel `subcategory`, y ninguna lógica
+  se decide por el nombre del ítem. Los IDs de taxonomía `*_other` se conservan, pero su etiqueta no
+  presenta simples ni residuales. Una estimación agregada no se vincula a una hipoteca: se vinculan
+  los ítems concretos tras el breakdown. No se añade ningún campo nuevo: en A/L/I el nivel no se deduce de la
   ubicación (no hay subcategoría sintética), por lo que el campo existente es el único discriminador.
   En Expenses el nivel ya es derivable de `subcategoryId`; la unificación final del contrato decide si
   se conserva el campo o se deriva.
-- **Bloqueos:** un ítem con relaciones desvinculables (portfolio↔dividendos, inmueble↔alquiler,
+- **Qué se desglosa:** en A/L/I solo un Simple total o un residual (`isUnclassified`) admite
+  breakdown, como en Expenses; cualquier otro ítem es concreto y se edita, y Add item es aditivo. Lo
+  hace cumplir el servidor (`breakdownKnownItems`) y el cliente (`useItemBreakdown.status`).
+- **Alta de categoría:** habilitar una categoría de A/L/I crea su Simple total a cero en la misma
+  transacción (`setPositionCategories`), como `addExpenseCategory`; no existe estado «habilitada sin
+  ítem» ni creación diferida. Un simple no admite vínculos ni modelo propio: sus formularios ocultan
+  los vínculos y conservan el ownership.
+- **Bloqueos:** un simple al que otra sección referencia (portfolio↔dividendos, inmueble↔alquiler,
   hipoteca↔gasto) no admite breakdown hasta desvincularlo explícitamente; un ítem con modelo
   especializado (`detail`) no es desglosable. Sin conversión de modelos.
 - **Ownership y scope:** el breakdown hereda el ownership del origen y solo se ofrece con scope all;
   Add item mantiene el comportamiento actual.
-- **`manualValue`:** retirado del modelo (Fase 3b/3c) con una capa temporal de compatibilidad. La configuración de categorías de A/L/I solo
-  guarda `enabled`; la estimación simple de una categoría es un documento `simple` y su edición rápida
-  y su ownership son una creación o actualización de ese documento (no existen
-  `setSimplePositionValue/Ownership`). La migración se ejecutó en producción (tres workspaces
-  limpios) y su script se retiró. Solo queda `position-compat.js` para builds Android instalados: el
-  callable traduce las operaciones antiguas (log `legacy-position-operation`) y descarta las claves
-  `manualValue`/`ownership`; se retira cuando esos builds dejen de estar activos. Los consumidores de claves de subcategoría del histórico solo leen los meses ya escritos
+- **`manualValue`:** retirado del modelo, sin compatibilidad con contratos anteriores. La configuración
+  de categorías de A/L/I solo guarda `enabled`; la estimación simple de una categoría es un documento
+  `simple` y su edición es una actualización de ese documento (no existen
+  `setSimplePositionValue/Ownership`). Todo ítem guarda su `entryMode`. La migración se ejecutó en
+  producción (tres workspaces limpios) y se retiraron su script, la capa de compatibilidad y la
+  tolerancia a documentos anteriores. Los consumidores de claves de subcategoría del histórico solo leen los meses ya escritos
   con `buildPositionMonth`; el mes abierto adopta la nueva clave (`*_other`) en la siguiente mutación.
 - **Strategy (corrección aprobada; ver nota de contabilidad):** `buildStrategyStartingPosition` mapea el saldo
   inicial por subcategoría. Una estimación simple de investment, real_estate o business se guardaba

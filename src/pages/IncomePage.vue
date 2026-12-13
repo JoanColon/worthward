@@ -69,9 +69,9 @@
               :style="{ '--financial-list-item-accent': categoryColor(category.id) }"
               role="link"
               tabindex="0"
-              @click="openCategory(category.id)"
-              @keydown.enter.self="openCategory(category.id)"
-              @keydown.space.self.prevent="openCategory(category.id)"
+              @click="openCategoryOrItem(category.id)"
+              @keydown.enter.self="openCategoryOrItem(category.id)"
+              @keydown.space.self.prevent="openCategoryOrItem(category.id)"
             >
               <div class="financial-list__main">
                 <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
@@ -109,6 +109,15 @@
               >
                 <q-menu>
                   <q-list dense>
+                    <q-item
+                      v-if="simpleIncome(category.id) && !readOnly"
+                      clickable
+                      v-close-popup
+                      @click="openCategoryOrItem(category.id)"
+                    >
+                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
+                      <q-item-section>{{ t('income.form.editTitle') }}</q-item-section>
+                    </q-item>
                     <q-item
                       v-if="simpleIncome(category.id)"
                       clickable
@@ -167,6 +176,19 @@
           @save="requestCategorySave"
           @cancel="editingCategories = false" /></q-card
     ></q-dialog>
+    <q-dialog v-model="itemDialog" persistent :maximized="$q.screen.lt.sm">
+      <IncomeForm
+        v-if="editingCategory && editingItem"
+        :category="editingCategory"
+        :income="editingItem"
+        :members="members"
+        :saving="saving"
+        :workspace-entitlement="workspace?.entitlement"
+        @save="saveItem"
+        @cancel="closeItemDialog"
+        @delete="deleteFromItemDialog"
+      />
+    </q-dialog>
     <IncomeBreakdownDialog
       v-if="breakdownCategory"
       v-model="breakdown.open.value"
@@ -203,6 +225,7 @@
 </template>
 
 <script setup>
+import IncomeForm from '@/components/income/IncomeForm.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
@@ -226,10 +249,7 @@ import {
 } from '../../functions/shared/positions/annual-projection.js'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { calculateIncomeOverviewMetrics } from '../../functions/shared/positions/overview-metrics.js'
-import {
-  createEqualMemberOwnership,
-  createSingleMemberOwnership,
-} from '../../functions/shared/core/ownership.js'
+import { simpleIncomeCalculation } from '../../functions/shared/income/simple-estimate.js'
 import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useIncomeStore } from '@/stores/income-store'
@@ -255,6 +275,8 @@ const confirmCategoryDelete = ref(false)
 const deletingCategory = ref(null)
 const pendingSelection = ref(null)
 const breakdownCategory = ref(null)
+const itemDialog = ref(false)
+const editingItem = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const amountHeading = computed(() =>
   isMonthly.value ? t('income.overview.monthlyAverage') : t('income.overview.annualAmount'),
@@ -381,9 +403,8 @@ function simpleIncome(id) {
   return simpleCategoryItem(categoryItems(id))
 }
 function canQuickEdit(id) {
-  const items = categoryItems(id)
   const editableScope = selectedMemberId.value === 'all' || memberIds.value.length === 1
-  return editableScope && (items.length === 0 || Boolean(simpleIncome(id)))
+  return editableScope && Boolean(simpleIncome(id))
 }
 function isCategorySaving(id) {
   return savingCategoryIds.value.has(id)
@@ -395,27 +416,13 @@ async function saveSimpleIncome(category, annualValue) {
 
   const existing = simpleIncome(category.id)
   const payload = {
-    ...(existing || {}),
-    categoryId: category.id,
-    subcategoryId: existing?.subcategoryId || category.subcategories[0],
-    itemName: existing?.itemName || t(category.nameKey),
-    notes: existing?.notes || '',
-    calculation: simpleCalculation(category.calculationModes[0], annualValue),
-    ownership:
-      existing?.ownership ||
-      (memberIds.value.length === 1
-        ? createSingleMemberOwnership(memberIds.value[0])
-        : createEqualMemberOwnership(memberIds.value)),
-    entryMode: 'simple',
+    ...existing,
+    calculation: simpleIncomeCalculation(category.calculationModes[0], annualValue),
   }
 
   savingCategoryIds.value = new Set(savingCategoryIds.value).add(category.id)
   try {
-    if (existing) {
-      await incomeStore.editIncome(workspaceId.value, existing.id, payload, memberIds.value)
-    } else {
-      await incomeStore.addIncome(workspaceId.value, payload, memberIds.value)
-    }
+    await incomeStore.editIncome(workspaceId.value, existing.id, payload, memberIds.value)
   } catch {
     $q.notify({ type: 'negative', message: t('income.errors.save'), position: 'top' })
   } finally {
@@ -430,7 +437,9 @@ const breakdown = useItemBreakdown({
   readOnly,
   selectedMemberId,
   memberIds,
-  save: (sourceId, items) => incomeStore.breakdownIncome(workspaceId.value, sourceId, items),
+  baseline: (sourceId) => incomeStore.breakdownBaseline(sourceId),
+  save: (sourceId, items, expected) =>
+    incomeStore.breakdownIncome(workspaceId.value, sourceId, items, expected),
   savedMessage: () => t('income.breakdown.saved'),
   errorMessage: () => t('income.errors.save'),
 })
@@ -443,20 +452,51 @@ function beginBreakdown(id) {
 function handleValueClick(event, categoryId) {
   if (canQuickEdit(categoryId)) event.stopPropagation()
 }
-function simpleCalculation(mode, annualValue) {
-  if (mode === 'annual_salary') return { mode, annualAmount: annualValue, paymentsPerYear: 12 }
-  if (mode === 'monthly_schedule') {
-    return { mode, monthlyAmount: annualValue / 12, extrasByMonth: {} }
-  }
-  if (mode === 'one_time') return { mode, amount: annualValue, month: 'january' }
-  return { mode: 'recurring', amount: annualValue, frequency: 'yearly' }
-}
 function categoryAnnualValue(id) {
   return financialYearFlowCategoryValue(financialYear.value, 'income', id, selectedMemberId.value)
 }
 function openCategory(id) {
   router.push({ name: 'income-category', params: { workspaceId: workspaceId.value, category: id } })
 }
+const editingCategory = computed(() =>
+  editingItem.value ? incomeCategories.find(({ id }) => id === editingItem.value.categoryId) : null,
+)
+
+// Like Expenses: a Simple total opens its form here; a Detailed category opens L2.
+function openCategoryOrItem(id) {
+  const item = simpleIncome(id)
+  if (item && !readOnly.value) {
+    editingItem.value = item
+    itemDialog.value = true
+  } else openCategory(id)
+}
+
+function closeItemDialog() {
+  if (saving.value) return
+  itemDialog.value = false
+  editingItem.value = null
+}
+
+async function saveItem(payload) {
+  if (!editingItem.value) return
+  const saved = await persist(() =>
+    incomeStore.editIncome(
+      workspaceId.value,
+      editingItem.value.id,
+      { ...payload, entryMode: 'simple' },
+      memberIds.value,
+    ),
+  )
+  if (saved) closeItemDialog()
+}
+
+function deleteFromItemDialog() {
+  const category = editingCategory.value
+  itemDialog.value = false
+  editingItem.value = null
+  requestCategoryDelete(category)
+}
+
 async function persist(action) {
   saving.value = true
   try {

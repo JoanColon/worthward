@@ -8,7 +8,6 @@ const LEGACY_FIELDS = ['isRemainingEstimate', 'remainingEstimateLevel']
  */
 export const expenseStructureViolation = (data) =>
   itemStructureViolation(data, {
-    requireEntryMode: true,
     categoryResidualSubcategoryId: unclassifiedSubcategoryId(data.categoryId),
   })
 

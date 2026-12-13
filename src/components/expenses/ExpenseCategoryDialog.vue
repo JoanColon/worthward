@@ -86,7 +86,7 @@
                 :disabled="saving || readOnly"
                 :compact="!subcategoryItemOperation"
                 @update:model-value="replaceItem(quickItem(subcategory.id), $event)"
-                @edit="openForm(quickItem(subcategory.id), 'general')"
+                @edit="openForm(quickItem(subcategory.id), 'estimate')"
               />
               <div v-else class="config-value">
                 <span class="app-caption">{{ itemSummary(rowItems(subcategory.id).length) }}</span>
@@ -203,7 +203,7 @@
               :disabled="saving || readOnly"
               compact
               @update:model-value="replaceItem(reusedUnclassified, $event)"
-              @edit="openForm(reusedUnclassified, 'general')"
+              @edit="openForm(reusedUnclassified, 'estimate')"
             />
           </div>
         </article>
@@ -253,6 +253,7 @@
 </template>
 
 <script setup>
+import { simpleCategoryItem } from '../../../functions/shared/core/breakdown.js'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
@@ -321,7 +322,7 @@ const category = computed(() => getExpenseCategory(props.categoryId))
 const activeItems = computed(() =>
   draftItems.value.filter((item) => !item.archived && !isEmptyUnclassified(item)),
 )
-const simpleItem = computed(() => activeItems.value.find((item) => item.entryMode === 'simple'))
+const simpleItem = computed(() => simpleCategoryItem(activeItems.value))
 const editingItem = computed(() =>
   pendingItem.value && itemKey(pendingItem.value) === editingKey.value
     ? pendingItem.value
@@ -451,8 +452,8 @@ function seed() {
     rootView.value = 'breakdown'
     view.value = 'breakdown'
   }
-  // The subcategory opens expanded in the breakdown; its General keeps its ID and becomes (or
-  // stays) the subcategory residual through subcategoryBreakdowns once items consume it.
+  // The subcategory opens expanded in the breakdown; its Unclassified is consumed through
+  // subcategoryBreakdowns by the items added to it.
   if (
     props.operation === 'breakdownSubcategory' &&
     subcategoryBreakdownSource(props.subcategoryId)
@@ -497,8 +498,9 @@ function rowItems(subcategoryId) {
   )
 }
 
-function isEmptyImplicitGeneral(item) {
-  return Boolean(item._new && item._implicitGeneral && itemAnnual(item) === 0)
+/** A subcategory estimate selected only to reach the items view, still untouched. */
+function isEmptyEstimate(item) {
+  return Boolean(item._new && item.isUnclassified && itemAnnual(item) === 0)
 }
 
 function subcategorySelected(subcategoryId) {
@@ -509,9 +511,10 @@ function persistedSubcategory(subcategoryId) {
   return rowItems(subcategoryId).some((item) => !item._new)
 }
 
+/** The estimate of a subcategory that holds nothing else: edited inline, not as an item list. */
 function quickItem(subcategoryId) {
-  const items = rowItems(subcategoryId).filter((item) => !item.isUnclassified)
-  return items.length === 1 && items[0].itemName.toLowerCase() === 'general' ? items[0] : null
+  const items = rowItems(subcategoryId)
+  return items.length === 1 && items[0].isUnclassified ? items[0] : null
 }
 
 /** Persisted source already consumed by draft items of the subcategory, if any. */
@@ -533,8 +536,7 @@ function listedItems(subcategoryId) {
   const source = consumableSource(subcategoryId)
   const quick = quickItem(subcategoryId)
   return rowItems(subcategoryId).filter(
-    (item) =>
-      item !== source && item !== quick && !item.isUnclassified && !isEmptyImplicitGeneral(item),
+    (item) => item !== source && item !== quick && !item.isUnclassified,
   )
 }
 
@@ -575,7 +577,7 @@ function toggleExpanded(subcategoryId) {
 
 function toggleSubcategory(subcategory, selected) {
   if (selected) {
-    draftItems.value.push(createDraftItem(subcategory.id, 'General', true))
+    draftItems.value.push(createDraftItem(subcategory.id, true))
   } else {
     const removed = new Set(
       draftItems.value
@@ -593,16 +595,17 @@ function toggleSubcategory(subcategory, selected) {
   dirty.value = true
 }
 
-function createDraftItem(subcategoryId, itemName = '', implicitGeneral = false) {
+function createDraftItem(subcategoryId, estimateOnly = false) {
   const suggestion = category.value.suggestions.find((item) => item.id === subcategoryId)
   const estimate = { amount: 0, frequency: suggestion?.defaults.frequency || 'monthly' }
   return {
     _clientId: `draft-${++temporaryId}`,
     _new: true,
-    _implicitGeneral: implicitGeneral,
     categoryId: category.value.id,
     subcategoryId,
-    itemName,
+    // An estimate is the Unclassified of its subcategory; it carries the subcategory key as name.
+    itemName: estimateOnly ? suggestion?.nameKey || '' : '',
+    ...(estimateOnly ? { isUnclassified: true, unclassifiedLevel: 'subcategory' } : {}),
     notes: '',
     estimate,
     monthlyAmounts: buildMonthlyExpenseSchedule(estimate),
@@ -633,10 +636,8 @@ function beginCategoryBreakdown() {
   dirty.value = true
 }
 
-/** Persisted General that new items consume: the generic estimate or its subcategory residual. */
+/** Persisted Unclassified of the subcategory that new items consume. */
 function subcategoryBreakdownSource(subcategoryId) {
-  const general = quickItem(subcategoryId)
-  if (general) return general._new ? null : general
   return (
     itemsForSubcategory(subcategoryId).find(
       (item) =>
@@ -658,10 +659,9 @@ function addItem(subcategoryId, consume) {
 function commitPendingItem(payload) {
   const item = { ...pendingItem.value, ...payload }
   pendingItem.value = null
-  // An untouched General selected only to reach the items view is not persisted.
+  // An untouched estimate selected only to reach the items view is not persisted.
   draftItems.value = draftItems.value.filter(
-    (candidate) =>
-      !(candidate.subcategoryId === item.subcategoryId && isEmptyImplicitGeneral(candidate)),
+    (candidate) => !(candidate.subcategoryId === item.subcategoryId && isEmptyEstimate(candidate)),
   )
   draftItems.value.push(item)
   if (pendingSourceId.value) {

@@ -191,22 +191,17 @@
                         >
                           <q-item-section avatar><q-icon name="call_split" /></q-item-section>
                           <q-item-section>{{
-                            t('expenses.planning.continueBreakdown')
+                            subcategory.items.length === 1
+                              ? t('expenses.planning.breakdownIntoItems')
+                              : t('expenses.planning.continueBreakdown')
                           }}</q-item-section>
                         </q-item>
                         <q-item
-                          v-if="canBreakDownGeneric(subcategory)"
-                          clickable
-                          v-close-popup
-                          @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
-                        >
-                          <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                          <q-item-section>{{
-                            t('expenses.planning.breakdownIntoItems')
-                          }}</q-item-section>
-                        </q-item>
-                        <q-item
-                          v-else-if="!readOnly && !categoryResidual(subcategory)"
+                          v-if="
+                            !readOnly &&
+                            !categoryResidual(subcategory) &&
+                            !(canContinueSubcategory(subcategory) && subcategory.items.length === 1)
+                          "
                           clickable
                           v-close-popup
                           @click="addExpense(subcategory.id)"
@@ -302,10 +297,11 @@
                   @keydown.space.self.prevent="edit(item)"
                 >
                   <span class="financial-list__copy">
-                    <strong>{{ visibleItemName(item, subcategory.name) }}</strong>
-                    <small v-if="item.isUnclassified">{{
-                      t('expenses.planning.unclassified')
-                    }}</small>
+                    <strong>{{
+                      item.isUnclassified
+                        ? t('expenses.planning.unclassified')
+                        : visibleItemName(item, subcategory.name)
+                    }}</strong>
                   </span>
                   <span aria-hidden="true" />
                   <span class="financial-list__amount">
@@ -467,6 +463,7 @@
 </template>
 
 <script setup>
+import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { calculateFinancialSharePercent } from '../../functions/shared/positions/overview-metrics.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useFinancialModel } from '@/composables/useFinancialModel'
@@ -528,7 +525,6 @@ const deletingExpense = ref(null)
 const deleteDialog = ref(false)
 const formSaving = ref(false)
 const addingSubcategoryId = ref(null)
-const addingGeneral = ref(false)
 const lifecycleDialog = ref(false)
 const lifecycleItem = ref(null)
 const lifecycleOperation = ref('archiveExpense')
@@ -557,9 +553,7 @@ const allExpenses = computed(() => expensesStore.itemsForCategory(categoryId.val
 const activeExpenses = computed(() =>
   allExpenses.value.filter((item) => !item.archived && !isEmptyUnclassified(item)),
 )
-const categorySimple = computed(() =>
-  activeExpenses.value.find((item) => item.entryMode === 'simple'),
-)
+const categorySimple = computed(() => simpleCategoryItem(activeExpenses.value))
 const archivedExpenses = computed(() => allExpenses.value.filter((item) => item.archived))
 const availableSubcategories = computed(() =>
   category.value.suggestions.filter(
@@ -568,13 +562,12 @@ const availableSubcategories = computed(() =>
 )
 const itemWarning = computed(() => {
   if (editingExpense.value || !addingSubcategoryId.value) return ''
-  const general = activeExpenses.value.find(
-    (item) =>
-      item.subcategoryId === addingSubcategoryId.value && item.itemName.toLowerCase() === 'general',
+  const estimate = activeExpenses.value.find(
+    (item) => item.subcategoryId === addingSubcategoryId.value && isSubcategoryResidual(item),
   )
-  return general
-    ? t('expenses.planning.generalWarning', {
-        amount: formatCurrency(calculateAnnualExpenseScheduleAmount(general.monthlyAmounts)),
+  return estimate
+    ? t('expenses.planning.estimateWarning', {
+        amount: formatCurrency(calculateAnnualExpenseScheduleAmount(estimate.monthlyAmounts)),
       })
     : ''
 })
@@ -653,7 +646,7 @@ const breakdownEntries = computed(() =>
 )
 const expenseDefaults = computed(() => {
   return {
-    itemName: addingGeneral.value ? 'General' : '',
+    itemName: '',
     subcategoryId: addingSubcategoryId.value || undefined,
     notes: '',
     monthlyAmounts: null,
@@ -676,7 +669,7 @@ const overviewSupportingText = computed(() =>
 /**
  * Opens the category dialog, optionally in the 'simple' or 'breakdown' view, or for an explicit
  * 'add' (new subcategories on top of the plan), 'continue' (allocate the residual) or
- * 'breakdownSubcategory' (split the subcategory's General estimate into items) operation.
+ * 'breakdownSubcategory' (split the subcategory's Unclassified estimate into items) operation.
  */
 function openConfiguration(initialView = '', operation = '', subcategoryId = '') {
   configurationView.value = initialView
@@ -708,30 +701,15 @@ function canContinueBreakdown(row) {
   return Boolean(!readOnly.value && residual && !residual.liabilityId)
 }
 
-// A single active General item is a generic estimate, whatever its amount; a named item is not.
-function genericEstimate(row) {
-  const [only] = row.items
-  return row.items.length === 1 &&
-    !only.isUnclassified &&
-    only.itemName?.toLowerCase() === 'general'
-    ? only
-    : null
+function isSubcategoryResidual(item) {
+  return item.isUnclassified && item.unclassifiedLevel === 'subcategory'
 }
 
-// Mortgage-managed estimates cannot be broken down; they keep the additive Add item.
-function canBreakDownGeneric(row) {
-  const generic = genericEstimate(row)
-  return Boolean(!readOnly.value && generic && !generic.liabilityId)
-}
-
-// A General already partly broken down: new items keep consuming it (mortgages excluded).
+// The Unclassified of a subcategory, alone or partly broken down, keeps being consumed by new
+// items; mortgage-managed estimates keep the additive Add item.
 function canContinueSubcategory(row) {
   return Boolean(
-    !readOnly.value &&
-    row.items.some(
-      (item) =>
-        item.isUnclassified && item.unclassifiedLevel === 'subcategory' && !item.liabilityId,
-    ),
+    !readOnly.value && row.items.some((item) => isSubcategoryResidual(item) && !item.liabilityId),
   )
 }
 
@@ -745,12 +723,11 @@ function visibleItemName(item, fallback) {
   return item.itemName && !te(item.itemName) ? item.itemName : fallback
 }
 
-// A single generic item, or one named like its subcategory, adds nothing below the subcategory
-// name; a residual says what it is.
+// An estimate, or an item named like its subcategory, adds nothing below the subcategory name.
 function singleItemCaption(item, subcategoryName) {
-  if (item.isUnclassified) return t('expenses.planning.unclassified')
+  if (item.isUnclassified) return ''
   const name = visibleItemName(item, '')
-  return ['general', subcategoryName.toLowerCase()].includes(name.toLowerCase()) ? '' : name
+  return name.toLowerCase() === subcategoryName.toLowerCase() ? '' : name
 }
 
 function itemSummary(count) {
@@ -782,10 +759,9 @@ async function preparePage(force = false) {
   }
 }
 
-function addExpense(subcategoryId = null, general = false) {
+function addExpense(subcategoryId = null) {
   if (readOnly.value || categorySimple.value) return
   addingSubcategoryId.value = subcategoryId
-  addingGeneral.value = general
   editingExpense.value = null
   expenseDialog.value = true
 }

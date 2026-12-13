@@ -326,7 +326,7 @@
             }}</span>
           </div>
         </div>
-        <FinancialLinkIndicator :draft="links" @manage="tab = 'settings'" />
+        <FinancialLinkIndicator v-if="linkable" :draft="links" @manage="tab = 'settings'" />
       </div>
 
       <section v-show="tab === 'monthly'" class="form-section">
@@ -346,12 +346,12 @@
       <section v-show="tab === 'settings'" class="form-section">
         <div class="financial-form-stack">
           <FinancialLinkedItems
-            v-if="!draft"
+            v-if="linkable"
             :draft="links"
             :disabled="saving"
             @open="openLinked"
           />
-          <div v-if="isDividendIncome && !draft" class="dialog-field dividend-reinvestment-field">
+          <div v-if="isDividendIncome && linkable" class="dialog-field dividend-reinvestment-field">
             <div class="reinvestment-label">
               <span>{{ t('income.form.dividendReinvestment') }}</span>
               <q-btn
@@ -510,6 +510,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['save', 'cancel', 'delete'])
 const { t } = useI18n()
+// A Simple total stands for the whole category: it cannot be linked or defined by a model.
+const linkable = computed(() => !props.draft && props.income?.entryMode !== 'simple')
 const tab = ref('overview')
 const subcategoryId = ref('')
 const itemName = ref('')

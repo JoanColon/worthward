@@ -180,6 +180,22 @@ describe.each(storeCases)('$name store model watch', ({ useStore, create, add, r
     expect(store.error).toBeNull()
   })
 
+  it('does not duplicate an item the subscription already delivered before the mutation resolved', async () => {
+    const item = { id: 'created', categoryId: 'first' }
+    create.mockImplementationOnce(async () => {
+      mocks.subscriptions[0].handlers.onItems([item], true)
+      return { [resultKey]: item }
+    })
+    const store = useStore()
+    const ready = store.watchModel('workspace-a')
+    settle(0, [])
+    await ready
+
+    await add(store)
+
+    expect(store.itemsForCategory('first')).toEqual([item])
+  })
+
   it('does not apply a completed mutation to a newly selected workspace', async () => {
     let resolveMutation
     create.mockReturnValueOnce(

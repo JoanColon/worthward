@@ -27,7 +27,7 @@ export function validateModelFixture(documents = {}) {
     const collection = path.match(/\/(modelAssets|modelLiabilities|modelIncome)\/[^/]+$/)
     if (!collection) continue
     const section = SECTIONS[collection[1]]
-    const violation = itemStructureViolation(value, { requireEntryMode: true })
+    const violation = itemStructureViolation(value)
     if (violation) throw new Error(`Non-canonical ${section} item: ${path} (${violation})`)
     if (value.entryMode === 'simple' && breakdownBlockReason(value)) {
       throw new Error(`A simple estimate cannot be linked or modeled: ${path}`)

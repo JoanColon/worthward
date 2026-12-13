@@ -3,10 +3,6 @@ import { initializeApp } from '../../functions/node_modules/firebase-admin/lib/e
 import { getFirestore } from '../../functions/node_modules/firebase-admin/lib/esm/firestore/index.js'
 import { mutateFinancialModel } from '../../functions/features/financial-model/service.js'
 import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
-import {
-  legacyPositionResponse,
-  translateLegacyPositionInput,
-} from '../../functions/features/financial-model/position-compat.js'
 import { madridToday } from '../../functions/features/financial-years/service.js'
 
 // Real Admin SDK transactions against the Firestore emulator. Skipped without FIRESTORE_EMULATOR_HOST.
@@ -67,21 +63,38 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
   })
   const enableCash = () =>
     mutate({ operation: 'setPositionCategories', categories: { cash: { enabled: true } } })
+  const itemsOf = async (collection) =>
+    (await firestore.collection(`workspaces/${workspaceId}/${collection}`).get()).docs.map(
+      (document) => ({ id: document.id, ...document.data() }),
+    )
+  // Enabling a category creates its Simple total; this returns it.
+  const enabledCash = async () => (await enableCash(), (await itemsOf('modelAssets'))[0].id)
 
-  it('stores only the enabled flag and shows the category empty until it has an item', async () => {
+  it('stores only the enabled flag and creates the Simple total at zero', async () => {
     await enableCash()
     expect((await configRef('assets').get()).data().categories.cash).toEqual({ enabled: true })
-    expect(await monthCash()).toBeUndefined()
+    expect(await itemsOf('modelAssets')).toEqual([
+      expect.objectContaining({
+        categoryId: 'cash',
+        subcategoryId: 'cash_other',
+        entryMode: 'simple',
+        currentValue: 0,
+        ownership: shared,
+      }),
+    ])
+    expect(await monthCash()).toMatchObject({ total: 0 })
+    // Enabling it again creates nothing new.
+    await enableCash()
+    expect(await itemsOf('modelAssets')).toHaveLength(1)
   })
 
   it('keeps model and open month identical after every simple-value and ownership change', async () => {
-    await enableCash()
-    const created = await mutate({ operation: 'create', item: simpleCash(1000) })
+    const id = await enabledCash()
+    await mutate({ operation: 'update', itemId: id, item: simpleCash(1000) })
     expect(await monthCash()).toMatchObject({
       total: 1000,
       memberValues: { owner: 500, partner: 500 },
     })
-    const id = created.asset.id
     await mutate({ operation: 'update', itemId: id, item: { ...simpleCash(2000) } })
     expect(await monthCash()).toMatchObject({
       total: 2000,
@@ -98,14 +111,12 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
     expect(await monthCash()).toMatchObject({ total: 2000, memberValues: { partner: 2000 } })
   })
 
-  it('rejects invalid configuration, estimates and legacy operations without changing anything', async () => {
-    await enableCash()
-    await mutate({ operation: 'create', item: simpleCash(1000) })
+  it('rejects invalid configuration and estimates without changing anything', async () => {
+    const id = await enabledCash()
+    await mutate({ operation: 'update', itemId: id, item: simpleCash(1000) })
     const before = (await configRef('assets').get()).data()
     const monthBefore = await monthCash()
     const rejected = [
-      { operation: 'setSimplePositionValue', categoryId: 'cash', value: 5 },
-      { operation: 'setSimplePositionOwnership', categoryId: 'cash', ownership: shared },
       { operation: 'setPositionCategories', categories: { cash: { enabled: true, junk: 'x' } } },
       { operation: 'setPositionCategories', categories: { nonsense: { enabled: true } } },
       {
@@ -163,8 +174,9 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
       })
 
     async function simple(value) {
-      await enableCash()
-      return (await mutate({ operation: 'create', item: simpleCash(value) })).asset.id
+      const id = await enabledCash()
+      await mutate({ operation: 'update', itemId: id, item: simpleCash(value) })
+      return id
     }
 
     it('turns the estimate into Unclassified and keeps the total and the month in step', async () => {
@@ -213,25 +225,8 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
       )
     })
 
-    it('refuses specialized and linked items and links on new items', async () => {
-      await firestore
-        .doc(`workspaces/${workspaceId}`)
-        .update({ entitlement: { tier: 'pro', expiresAt: '2099-01-01T00:00:00.000Z' } })
-      await enableCash()
-      const modeled = (
-        await mutate({
-          operation: 'create',
-          item: {
-            ...simpleCash(100),
-            entryMode: 'detailed',
-            detail: { cash: { schemaVersion: 1, annualReturnPercent: 2 } },
-          },
-        })
-      ).asset.id
-      await expect(breakdown(modeled, [known('Savings', 30)])).rejects.toThrow('own model')
-      const sourceId = (
-        await mutate({ operation: 'create', item: { ...simpleCash(100), entryMode: 'detailed' } })
-      ).asset.id
+    it('breaks down only a Simple total or an Unclassified estimate and links nothing new', async () => {
+      const sourceId = await simple(100)
       await expect(
         breakdown(sourceId, [
           {
@@ -240,6 +235,12 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
           },
         ]),
       ).rejects.toThrow('Model new items')
+      const first = await breakdown(sourceId, [known('Savings', 30)])
+      const added = first.items.find(({ id }) => id !== sourceId).id
+      // The concrete item that came out of the breakdown is not an aggregate estimate.
+      await expect(breakdown(added, [known('Sub', 10)])).rejects.toThrow(
+        'Simple total or an Unclassified',
+      )
     })
 
     it('refuses an asset that an income is linked to', async () => {
@@ -247,22 +248,7 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
         operation: 'setPositionCategories',
         categories: { investment: { enabled: true } },
       })
-      const portfolio = (
-        await mutate({
-          operation: 'create',
-          item: {
-            categoryId: 'investment',
-            subcategoryId: 'investment_other',
-            itemName: 'Fund',
-            notes: '',
-            currentValue: 100,
-            detail: {},
-            valueSource: 'manual',
-            entryMode: 'simple',
-            ownership: shared,
-          },
-        })
-      ).asset.id
+      const portfolio = (await itemsOf('modelAssets'))[0].id
       await firestore.collection(`workspaces/${workspaceId}/modelIncome`).add({
         categoryId: 'investments',
         subcategoryId: 'dividends',
@@ -288,70 +274,7 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
     })
   })
 
-  describe('legacy compatibility (installed Android builds)', () => {
-    const legacyConfig = () =>
-      configRef('assets').set({
-        setupCompleted: true,
-        categories: { cash: { enabled: true }, business: { enabled: true } },
-      })
-    // What the callable does for an old client: translate, then run the ordinary operation.
-    const legacyMutate = async (input) => {
-      const request = { workspaceId, userId: 'owner', section: 'assets', ...input }
-      const translated = await translateLegacyPositionInput(firestore, request)
-      return legacyPositionResponse(request, await mutateFinancialModel(firestore, translated))
-    }
-    const categories = async () => (await configRef('assets').get()).data().categories
-
-    it('translates the old value operation into the simple item', async () => {
-      await legacyConfig()
-      const result = await legacyMutate({
-        operation: 'setSimplePositionValue',
-        categoryId: 'cash',
-        value: 2000,
-      })
-      expect(result.categories.cash.manualValue).toBe(2000)
-      const items = (await firestore.collection(`workspaces/${workspaceId}/modelAssets`).get()).docs
-      expect(items.map((document) => document.data())).toEqual([
-        expect.objectContaining({
-          categoryId: 'cash',
-          entryMode: 'simple',
-          currentValue: 2000,
-          ownership: shared,
-        }),
-      ])
-      expect((await categories()).cash).toEqual({ enabled: true })
-      expect(await monthCash()).toMatchObject({ total: 2000 })
-      // A second call updates the same document.
-      await legacyMutate({ operation: 'setSimplePositionValue', categoryId: 'cash', value: 2500 })
-      expect((await firestore.collection(`workspaces/${workspaceId}/modelAssets`).get()).size).toBe(
-        1,
-      )
-      expect(await monthCash()).toMatchObject({ total: 2500 })
-    })
-
-    it('refuses legacy edits of a category that already has detailed items', async () => {
-      await legacyConfig()
-      await mutate({ operation: 'create', item: { ...simpleCash(5), entryMode: 'detailed' } })
-      await expect(
-        legacyMutate({ operation: 'setSimplePositionValue', categoryId: 'cash', value: 9 }),
-      ).rejects.toThrow('Edit the items')
-    })
-
-    it('never persists retired keys sent by a client', async () => {
-      await legacyConfig()
-      await mutate({
-        operation: 'setPositionCategories',
-        categories: {
-          cash: { enabled: true, manualValue: 999999, ownership: shared },
-          investment: { enabled: true, manualValue: 5 },
-        },
-      })
-      expect((await categories()).cash).toEqual({ enabled: true })
-      expect((await categories()).investment).toEqual({ enabled: true })
-    })
-  })
-
-  it('stores only the enabled flag for income categories and keeps the open month in step', async () => {
+  it('stores only the enabled flag for income, creates its Simple total and keeps the month in step', async () => {
     await mutate({
       section: 'income',
       operation: 'setPositionCategories',
@@ -360,6 +283,13 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
     expect((await configRef('income').get()).data().categories).toEqual({
       employment: { enabled: true },
     })
+    expect(await itemsOf('modelIncome')).toEqual([
+      expect.objectContaining({
+        categoryId: 'employment',
+        entryMode: 'simple',
+        calculation: { mode: 'annual_salary', annualAmount: 0, paymentsPerYear: 12 },
+      }),
+    ])
     await expect(
       mutate({
         section: 'income',

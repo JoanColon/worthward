@@ -61,7 +61,11 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
     if (!isCurrentWorkspace(workspaceId)) return result.liability
     liabilitiesByCategory.value = {
       ...liabilitiesByCategory.value,
-      [liability.categoryId]: [...itemsForCategory(liability.categoryId), result.liability],
+      // The realtime subscription may have delivered the document before the callable returns.
+      [liability.categoryId]: [
+        ...itemsForCategory(liability.categoryId).filter(({ id }) => id !== result.liability.id),
+        result.liability,
+      ],
     }
     return result.liability
   }
@@ -85,13 +89,21 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
     }
   }
 
-  /** Explicit breakdown of one liability; the category state reviewed by the user guards concurrency. */
-  async function breakdownLiability(workspaceId, sourceId, items) {
+  /**
+   * The category state a user reviews when opening a breakdown; the server compares it on save.
+   * Persisted documents, not the read-time effective view, are what the server holds.
+   */
+  function breakdownBaseline(sourceId) {
+    const source = findLoadedLiability(sourceId)
+    if (!source) return null
+    return categoryPreviewState(liabilitiesByCategory.value[source.categoryId] || [], config.value)
+  }
+
+  /** Explicit breakdown of one liability against the state reviewed when the dialog was opened. */
+  async function breakdownLiability(workspaceId, sourceId, items, expected) {
     const source = findLoadedLiability(sourceId)
     if (!source) throw new Error('Liability not found')
-    // Persisted documents, not the read-time effective view, are what the server compares.
     const current = liabilitiesByCategory.value[source.categoryId] || []
-    const expected = categoryPreviewState(current, config.value)
     const result = await breakdownLiabilityDocuments(workspaceId, sourceId, items, expected)
     if (!isCurrentWorkspace(workspaceId)) return result
     const changed = new Map(result.items.map((liability) => [liability.id, liability]))
@@ -234,6 +246,7 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
     saveCategorySelection,
     addLiability,
     editLiability,
+    breakdownBaseline,
     breakdownLiability,
     deleteLiability,
     setLiabilityValueSource,

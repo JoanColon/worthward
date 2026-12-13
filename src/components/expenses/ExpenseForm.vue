@@ -334,13 +334,12 @@ const props = defineProps({
 const emit = defineEmits(['save', 'cancel', 'delete', 'archive', 'restore'])
 const { t } = useI18n()
 const tab = ref('overview')
-// Generic, residual and simple estimates keep their stored name and ID but never show them.
+// Residual and simple estimates keep their stored name and ID but never show them.
 const estimateIdentity = computed(
   () =>
     props.hideIdentity ||
     props.expense?.entryMode === 'simple' ||
-    props.expense?.isUnclassified === true ||
-    props.expense?.itemName?.toLowerCase() === 'general',
+    props.expense?.isUnclassified === true,
 )
 // The subcategory is only chosen when nothing in the context determines it.
 const showsSubcategorySelect = computed(

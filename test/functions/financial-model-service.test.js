@@ -2,7 +2,7 @@ import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   financialModelMutationInput,
-  mutateFinancialModel,
+  mutateFinancialModel as mutateModel,
 } from '../../functions/features/financial-model/service.js'
 import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
 import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
@@ -13,6 +13,11 @@ import {
   financialYearMonthValue,
   financialYearValue,
 } from '../../functions/shared/positions/annual-projection.js'
+
+// Every stored item carries its entry mode; fixtures that do not care about it are detailed.
+const detailed = (item) => (item && item.entryMode === undefined ? { ...item, entryMode: 'detailed' } : item)
+const mutateFinancialModel = (firestore, input) =>
+  mutateModel(firestore, { ...input, item: detailed(input.item) })
 
 const ownership = {
   mode: 'single',
@@ -1333,14 +1338,13 @@ describe('atomic financial model mutations', () => {
       expect(created.every(({ data }) => data.entryMode === 'detailed' && !data.isUnclassified)).toBe(true)
     })
 
-    it('breaks an ordinary item down into a Remaining estimate that keeps its ID and subcategory', async () => {
+    it('does not break down an ordinary item: only a Simple total or an Unclassified estimate', async () => {
       const salary = income()
-      const other = income({ id: 'bonus', subcategoryId: 'bonus', itemName: 'Bonus', calculation: salaryCalculation(6000) })
-      const { firestore, writes } = setup([salary, other])
-      await mutateFinancialModel(firestore, breakdown([salary, other], 'salary', [known('Salary A', 30_000), known('Salary B', 20_000)]))
-      expect(stored(writes, 'salary')).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'subcategory', subcategoryId: 'salary', itemName: 'Salary' })
-      expect(stored(writes, 'bonus')).toBeUndefined()
-      expect(financialYearMonthValue(yearOf(writes), '01', 'income')).toBe(5500)
+      const { firestore, writes } = setup([salary])
+      await expect(
+        mutateFinancialModel(firestore, breakdown([salary], 'salary', [known('Salary A', 30_000)])),
+      ).rejects.toThrow('Simple total or an Unclassified')
+      expect(writes).toEqual([])
     })
 
     it('leaves no residual when everything is assigned and raises the total when exceeded', async () => {
@@ -1398,7 +1402,7 @@ describe('atomic financial model mutations', () => {
 
     it('keeps the available percentage of a dividend through a breakdown', async () => {
       const dividend = income({
-        id: 'dividend', categoryId: 'investments', subcategoryId: 'dividends', itemName: 'Dividends', disposablePercentage: 60,
+        id: 'dividend', entryMode: 'simple', categoryId: 'investments', subcategoryId: 'dividends', itemName: 'Dividends', disposablePercentage: 60,
         calculation: { mode: 'recurring', amount: 1200, frequency: 'yearly' },
       })
       const { firestore, writes } = createFirestore({
@@ -1420,7 +1424,7 @@ describe('atomic financial model mutations', () => {
       const stale = setup([simple])
       await expect(mutateFinancialModel(stale.firestore, breakdown([simple], 'salary', [known('A', 1)], { categories: {}, items: [] }))).rejects.toThrow('stale-preview')
       expect(stale.writes).toEqual([])
-      const rental = income({ id: 'rent', categoryId: 'rental', subcategoryId: 'rent', itemName: 'Rent', propertyAssetId: 'flat' })
+      const rental = income({ id: 'rent', entryMode: 'simple', categoryId: 'rental', subcategoryId: 'rent', itemName: 'Rent', propertyAssetId: 'flat' })
       const linked = createFirestore({ section: 'income', collection: 'modelIncome', category: 'rental', configCategory: { enabled: true }, items: [rental] })
       await expect(
         mutateFinancialModel(linked.firestore, {
@@ -2107,6 +2111,10 @@ function createFirestore({
   withoutFinancialYear = false,
   entitlement = { tier: 'pro', expiresAt: new Date(Date.now() + 86_400_000) },
 }) {
+  items = items.map(detailed)
+  linkedAssets = linkedAssets.map(detailed)
+  linkedLiabilities = linkedLiabilities.map(detailed)
+  linkedIncome = linkedIncome.map(detailed)
   const writes = []
   let generatedId = 0
   const year = currentYear()

@@ -95,7 +95,7 @@ mes abierto) por encima de 900 KiB; nunca bloquea cierre, sincronización, recon
 Assets, Liabilities e Income comparten con Expenses el contrato de configuración progresiva:
 `entryMode` (`simple` | `detailed`; ausente se lee como `detailed`), `isUnclassified` y
 `unclassifiedLevel`
-(`category` = Unclassified, `subcategory` = Remaining estimate de un ítem, que conserva su ID y
+(`category` = Unclassified de la categoría, `subcategory` = Unclassified de un ítem o subcategoría, que conserva su ID y
 `subcategoryId`). Un simple es el único ítem activo de su categoría y solo cambia de estructura
 mediante `breakdownItem` (`mutateFinancialModel`): una transacción transforma el origen, crea los
 ítems conocidos, hereda el ownership del origen y actualiza el mes abierto. Rechaza un estado
@@ -355,7 +355,3 @@ Antes de cambiar un campo persistido:
 3. incrementa schema version solo cuando exista estrategia de compatibilidad;
 4. no reutilices un ID con un significado financiero diferente;
 5. valida documentos fuente y `financialYears`.
-
-**Compatibilidad con Android.** La migración de `manualValue` está completada en producción. Solo
-persiste `position-compat.js` para builds Android instalados que aún llaman a
-`setSimplePositionValue/Ownership` o envían `manualValue`/`ownership`; no se persisten nunca.

@@ -69,7 +69,9 @@
               <span class="financial-list__icon financial-list__icon--round"
                 ><q-icon :name="category.icon" /></span
               ><span class="financial-list__copy"
-                ><strong>{{ t(`income.subtypes.${item.subcategoryId}`) }}</strong
+                ><strong>{{
+                  breakdown.label(item, t(`income.subtypes.${item.subcategoryId}`))
+                }}</strong
                 ><small>{{ breakdown.caption(item) }}</small></span
               >
             </div>
@@ -183,6 +185,7 @@
 </template>
 
 <script setup>
+import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
@@ -277,7 +280,7 @@ const visibleIncome = computed(() =>
     (item) => !isEmptyResidual(item, calculateAnnualIncomeAmount(item.calculation)),
   ),
 )
-const simpleItem = computed(() => visibleIncome.value.find((item) => item.entryMode === 'simple'))
+const simpleItem = computed(() => simpleCategoryItem(visibleIncome.value))
 const scopedIncome = computed(() =>
   visibleIncome.value
     .map((item) => ({
@@ -345,14 +348,19 @@ async function preparePage(force = false) {
   }
 }
 function incomeDisplayName(item) {
-  return item?.itemName?.trim() || (item ? t(`income.subtypes.${item.subcategoryId}`) : '')
+  return (
+    breakdown.label(item, item?.itemName?.trim()) ||
+    (item ? t(`income.subtypes.${item.subcategoryId}`) : '')
+  )
 }
 const breakdown = useItemBreakdown({
   section: 'income',
   readOnly,
   selectedMemberId,
   memberIds,
-  save: (sourceId, items) => incomeStore.breakdownIncome(workspaceId.value, sourceId, items),
+  baseline: (sourceId) => incomeStore.breakdownBaseline(sourceId),
+  save: (sourceId, items, expected) =>
+    incomeStore.breakdownIncome(workspaceId.value, sourceId, items, expected),
   savedMessage: () => t('income.saved'),
   errorMessage: () => t('income.errors.save'),
 })
