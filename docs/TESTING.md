@@ -21,7 +21,7 @@ npm run build
 npm run test:rules
 ```
 
-`npm run lint` reescribe archivos y no debe usarse para una verificación de solo lectura.
+`npm run lint` reescribe archivos y no debe usarse para una verificación de solo lectura. `lint:check` también impone que no haya texto visible literal en plantillas (I18N-01).
 
 Para entorno integrado:
 
@@ -101,6 +101,11 @@ entregan los listeners (caché vacía y servidor vacío, caché parcial). `month
 cubre también el cierre con valoración determinista.
 `test/integration/history-transition.emulator.test.js` cubre el script de transición de datos
 (dry-run, aplicación, segunda ejecución, bloqueos, conflictos y restauración selectiva).
+`test/integration/category-configuration.emulator.test.js` cubre la configuración de categorías de A/L/I
+(solo `enabled`), la estimación simple como documento y el breakdown de posiciones (residual,
+borrado sin recuperar, total creciente, estado obsoleto, bloqueos por modelo y por vínculo recibido).
+`category-configuration.emulator.test.js` cubre además la compatibilidad Android (operaciones antiguas traducidas y claves retiradas descartadas) y `seed-demo.test.js`, la
+validación estructural de los fixtures.
 
 ## Validación visual
 

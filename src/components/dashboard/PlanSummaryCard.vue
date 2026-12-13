@@ -134,6 +134,7 @@ const activeCard = computed(() =>
 </script>
 
 <style lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .plan-summary-card {
   display: flex;
   flex-direction: column;
@@ -402,7 +403,7 @@ const activeCard = computed(() =>
     color: var(--color-danger);
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: bp.$desktop-min) {
     box-sizing: border-box;
     height: auto;
     padding-bottom: 0.75rem;

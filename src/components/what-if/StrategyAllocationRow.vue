@@ -26,7 +26,7 @@
       :aria-label="t('whatIf.strategy.editAllocationFor', { title })"
     >
       <strong class="app-row-value">{{ percent }}%</strong>
-      <small class="app-caption">{{ formatCurrency(amount) }} / month</small>
+      <small class="app-caption">{{ formatCurrency(amount) }}{{ t('whatIf.perMonth') }}</small>
       <q-popup-edit
         :model-value="percent"
         buttons

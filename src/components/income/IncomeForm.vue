@@ -6,7 +6,7 @@
     width="42rem"
     :disabled="saving"
     @submit="submit"
-    @cancel="requestCancel"
+    @cancel="cancel"
   >
     <q-tabs v-model="tab" dense align="left" no-caps class="financial-form-tabs">
       <q-tab name="overview" :label="t('financialForm.overviewTab')" />
@@ -345,8 +345,13 @@
 
       <section v-show="tab === 'settings'" class="form-section">
         <div class="financial-form-stack">
-          <FinancialLinkedItems :draft="links" :disabled="saving" @open="openLinked" />
-          <div v-if="isDividendIncome" class="dialog-field dividend-reinvestment-field">
+          <FinancialLinkedItems
+            v-if="!draft"
+            :draft="links"
+            :disabled="saving"
+            @open="openLinked"
+          />
+          <div v-if="isDividendIncome && !draft" class="dialog-field dividend-reinvestment-field">
             <div class="reinvestment-label">
               <span>{{ t('income.form.dividendReinvestment') }}</span>
               <q-btn
@@ -397,7 +402,7 @@
             />
           </div>
         </div>
-        <div v-if="members.length > 1" class="financial-form-ownership">
+        <div v-if="members.length > 1 && !draft" class="financial-form-ownership">
           <h3 class="app-row-title">{{ t('income.ownership.label') }}</h3>
           <OwnershipEditor
             v-model="ownership"
@@ -414,7 +419,7 @@
         :submit-label="income ? t('income.form.saveChanges') : t('income.form.addIncomeAction')"
         :saving="saving"
         :submit-disabled="!formValid"
-        @cancel="requestCancel"
+        @cancel="cancel"
       >
         <template v-if="income" #menu>
           <q-item clickable v-close-popup class="text-negative" @click="$emit('delete')">
@@ -424,7 +429,6 @@
         </template>
       </FinancialFormFooter>
     </template>
-    <DiscardChangesDialog v-model="discardDialog" @confirm="confirmDiscard" />
   </AppFormDialog>
 
   <q-dialog v-model="reinvestmentInfoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
@@ -447,7 +451,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import DiscardChangesDialog from '@/components/financial/DiscardChangesDialog.vue'
 import FinancialFormFooter from '@/components/financial/FinancialFormFooter.vue'
 import MonthChipSelector from '@/components/financial/MonthChipSelector.vue'
 import MonthlyAmountsTable from '@/components/financial/MonthlyAmountsTable.vue'
@@ -455,7 +458,6 @@ import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
 import DividendAnnualSummary from '@/components/income/DividendAnnualSummary.vue'
 import ExtraPaymentsField from '@/components/income/ExtraPaymentsField.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
-import { useDiscardGuard } from '@/composables/useDiscardGuard'
 import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
 import FinancialLinkIndicator from '@/components/financial/FinancialLinkIndicator.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -503,6 +505,8 @@ const props = defineProps({
   members: { type: Array, required: true },
   workspaceEntitlement: { type: Object, default: null },
   saving: { type: Boolean, default: false },
+  // A breakdown draft: ownership, links and the dividend share are inherited from the source.
+  draft: { type: Boolean, default: false },
 })
 const emit = defineEmits(['save', 'cancel', 'delete'])
 const { t } = useI18n()
@@ -558,11 +562,10 @@ const links = useFinancialLinkDraft({
     },
   },
 })
-const { discardDialog, snapshot, requestCancel, requestLeave, confirmDiscard } = useDiscardGuard({
-  getState: formState,
-  isLocked: () => props.saving,
-  onCancel: () => emit('cancel'),
-})
+function cancel() {
+  if (props.saving) return
+  emit('cancel')
+}
 
 // The subcategory is only chosen when creating and nothing in the context determines it.
 const showsSubcategorySelect = computed(
@@ -893,7 +896,6 @@ function reset() {
   links.reset()
   // An automated dividend opens showing the amount its portfolio supplies.
   if (isLinkedDividend.value) applyLinkedPortfolio(linkedPortfolio.value)
-  snapshot()
 }
 
 function openedRental(initial) {
@@ -1069,25 +1071,8 @@ function defaultCalculation(mode, annualSeed) {
 const moneyRule = (value) =>
   normalizeNonNegativeMoneyOrNull(value) !== null || t('income.form.valueInvalid')
 
-// Every draft field, including those of tabs that are not visible, so no edit escapes the guard.
-function formState() {
-  return JSON.stringify([
-    subcategoryId.value,
-    itemName.value,
-    notes.value,
-    calculation.value,
-    rentalMethod.value,
-    rentalMonths.value,
-    ownership.value,
-    dividendReinvestmentPercentage.value,
-    links.state(),
-  ])
-}
-
 function openLinked(row) {
-  requestLeave(() =>
-    router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item)),
-  )
+  router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item))
 }
 
 function submit() {

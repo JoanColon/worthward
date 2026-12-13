@@ -12,7 +12,7 @@
         :aria-pressed="selection === member.id"
         @click="selectSingle(member.id)"
       >
-        <q-avatar class="ownership-avatar" size="3rem">
+        <q-avatar class="member-avatar ownership-avatar" size="3rem">
           <img v-if="member.photoURL" :src="member.photoURL" :alt="member.name" />
           <span v-else>{{ initials(member.name) }}</span>
         </q-avatar>
@@ -25,7 +25,7 @@
         :aria-pressed="selection === 'shared'"
         @click="selectShared"
       >
-        <q-avatar class="ownership-avatar" size="3rem">
+        <q-avatar class="member-avatar ownership-avatar" size="3rem">
           <q-icon name="group" size="1.55rem" />
         </q-avatar>
         <span class="ownership-name">{{ t('financial.ownership.shared') }}</span>
@@ -178,18 +178,6 @@ function initials(name) {
 .ownership-option:focus-visible {
   border-radius: 0.75rem;
   @include focus-ring;
-}
-
-.ownership-avatar {
-  border: 2px solid transparent;
-  background: var(--color-surface-muted);
-  color: var(--color-ink-soft);
-  font-size: 0.86rem;
-  font-weight: 750;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
 }
 
 .ownership-option:hover .ownership-avatar {

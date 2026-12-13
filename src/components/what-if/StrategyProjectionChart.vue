@@ -9,7 +9,7 @@ import { LineChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { CHART_COLORS } from '@/config/chart-theme'
+import { ACCENT_COLORS, CHART_COLORS } from '@/config/chart-theme'
 import { currentFinancialYear } from '../../../functions/shared/positions/annual-projection.js'
 import { calendarYearAtMonth } from '@/utils/chart-time-axis'
 import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
@@ -46,7 +46,7 @@ const INVESTMENT_TYPES = [
   { id: 'realEstate', color: CHART_COLORS.successDark },
   { id: 'fixedIncome', color: CHART_COLORS.purple },
   { id: 'crypto', color: CHART_COLORS.warning },
-  { id: 'businessEquity', color: '#39a8a3' },
+  { id: 'businessEquity', color: ACCENT_COLORS.teal },
   { id: 'other', color: CHART_COLORS.mutedLight },
 ]
 

@@ -10,9 +10,21 @@ import { madridToday, syncOpenMonth } from '../../functions/features/financial-y
 const hasEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST)
 const workspaceId = 'workspace-size'
 const single = { mode: 'single', shares: [{ memberId: 'owner', percentage: 100 }] }
+const cashEstimate = (currentValue) => ({
+  categoryId: 'cash',
+  subcategoryId: 'cash_other',
+  itemName: 'Cash & savings',
+  notes: '',
+  currentValue,
+  detail: {},
+  valueSource: 'manual',
+  entryMode: 'simple',
+  ownership: single,
+})
 
 describe.skipIf(!hasEmulator)('financial year size budget against the Firestore emulator', () => {
   let firestore
+  let estimateId
   const year = madridToday().slice(0, 4)
   const mutate = (input) =>
     mutateFinancialModel(firestore, { workspaceId, userId: 'owner', section: 'assets', ...input })
@@ -30,8 +42,9 @@ describe.skipIf(!hasEmulator)('financial year size budget against the Firestore 
     })
     await mutate({
       operation: 'setPositionCategories',
-      categories: { cash: { enabled: true, manualValue: 10, ownership: single } },
+      categories: { cash: { enabled: true } },
     })
+    estimateId = (await mutate({ operation: 'create', item: cashEstimate(10) })).asset.id
     // The 11 earlier months arrive afterwards, so the year is over budget from now on.
     const filler = Object.fromEntries(
       Array.from({ length: 11 }, (_, index) => [
@@ -53,14 +66,14 @@ describe.skipIf(!hasEmulator)('financial year size budget against the Firestore 
     await expect(
       mutate({
         operation: 'setPositionCategories',
-        categories: { business: { enabled: true, manualValue: 5, ownership: single } },
+        categories: { business: { enabled: true } },
       }),
     ).rejects.toMatchObject({ code: 'resource-exhausted', message: FINANCIAL_YEAR_SIZE_MESSAGE })
   })
 
   it('keeps allowing changes that do not grow the year and deletions', async () => {
     await expect(
-      mutate({ operation: 'setSimplePositionValue', categoryId: 'cash', value: 99 }),
+      mutate({ operation: 'update', itemId: estimateId, item: cashEstimate(99) }),
     ).resolves.toBeDefined()
     await expect(mutate({ operation: 'deleteCategory', categoryId: 'cash' })).resolves.toBeDefined()
   })

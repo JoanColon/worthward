@@ -90,7 +90,13 @@ function resetEditor() {
 
 function save(value) {
   const normalizedValue = normalizeNonNegativeMoneyOrNull(value)
-  if (normalizedValue !== null) emit('save', normalizedValue)
+  // An unchanged value is not a write: saving the untouched input must never replace the stored one.
+  if (
+    normalizedValue !== null &&
+    normalizedValue !== normalizeNonNegativeMoneyOrNull(props.value)
+  ) {
+    emit('save', normalizedValue)
+  }
 }
 </script>
 

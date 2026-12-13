@@ -467,6 +467,7 @@
 </template>
 
 <script setup>
+import { calculateFinancialSharePercent } from '../../functions/shared/positions/overview-metrics.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
@@ -608,7 +609,7 @@ const totalExpenses = computed(() =>
   ),
 )
 const categoryPercentage = computed(() => {
-  const percentage = totalExpenses.value > 0 ? (categoryTotal.value / totalExpenses.value) * 100 : 0
+  const percentage = calculateFinancialSharePercent(categoryTotal.value, totalExpenses.value)
   return t('expenses.categoryDetail.percentageOfTotal', {
     percentage: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(
       percentage,

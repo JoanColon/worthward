@@ -73,6 +73,7 @@ const items = computed(() => [
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 .expenses-section-header:empty {
   display: none;
@@ -118,7 +119,7 @@ const items = computed(() => [
 .expenses-section-nav a:focus-visible {
   @include focus-ring;
 }
-@media (min-width: 900px) {
+@media (min-width: bp.$md-max + 1px) {
   .expenses-section-context:has(.expenses-section-header:not(:empty)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(24rem, 42%);
@@ -168,7 +169,7 @@ const items = computed(() => [
   color: var(--color-ink);
   font-size: 1.08rem;
 }
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .expenses-section-nav a {
     padding: 0.75rem 0.4rem;
     font-size: 0.86rem;

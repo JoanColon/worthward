@@ -807,7 +807,6 @@ function assertText(value, message) {
 export {
   PORTFOLIO_CACHE_TTL_MS,
   canonicalGoogleSheetsUrl,
-  portfolioCacheIsFresh,
   syncInvestmentPortfolio,
   syncWorkspaceInvestmentPortfolios,
   updateInvestmentPortfolio,

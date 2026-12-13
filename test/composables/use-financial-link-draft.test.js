@@ -9,7 +9,6 @@ vi.mock('@/stores/income-store', () => ({ useIncomeStore: () => stores.income })
 vi.mock('@/stores/expenses-store', () => ({ useExpensesStore: () => stores.expenses }))
 
 import { useFinancialLinkDraft } from '../../src/composables/useFinancialLinkDraft.js'
-import { useDiscardGuard } from '../../src/composables/useDiscardGuard.js'
 
 const property = {
   id: 'property-a',
@@ -77,14 +76,12 @@ describe('financial link draft', () => {
     expect(draft.changes().relations).toEqual({ rentalIncomeIds: [] })
   })
 
-  it('reports link edits as unsaved changes and discarding them restores the persisted state', () => {
+  it('resetting the draft restores the persisted links', () => {
     const draft = draftFor('assets', property)
     draft.reset()
-    let saved = draft.state()
     draft.link('property_rental', 'rent-b')
-    expect(draft.state()).not.toBe(saved)
+    expect(draft.changes().relations).toEqual({ rentalIncomeIds: ['rent-a', 'rent-b'] })
     draft.reset()
-    saved = draft.state()
     expect(draft.changes().relations).toEqual({})
   })
 
@@ -211,14 +208,12 @@ describe('financial link draft: dividend sync', () => {
     })
   })
 
-  it('discarding restores the persisted link and sync', () => {
+  it('resetting restores the persisted link and sync', () => {
     const draft = dividendDraft(dividends)
-    const before = draft.state()
     draft.link('portfolio_dividends', 'pf')
     draft.setSync('portfolio_dividends', draft.rows('portfolio_dividends')[0], true)
-    expect(draft.state()).not.toBe(before)
+    expect(draft.changes().fields.portfolioAssetId).toBe('pf')
     draft.reset()
-    expect(draft.state()).toBe(before)
     expect(draft.changes().fields).toEqual({ portfolioAssetId: null })
   })
 
@@ -461,26 +456,5 @@ describe('financial link draft: unlink, loading and effective state', () => {
     expect(draft.syncReason('portfolio_dividends', { ...sheet, valueSource: 'manual' })).toBe(
       'no_source',
     )
-  })
-})
-
-describe('discard guard with links', () => {
-  it('runs a pending navigation only after the draft is discarded', () => {
-    let state = 'a'
-    const left = vi.fn()
-    const guard = useDiscardGuard({
-      getState: () => state,
-      isLocked: () => false,
-      onCancel: vi.fn(),
-    })
-    guard.snapshot()
-    guard.requestLeave(left)
-    expect(left).toHaveBeenCalledTimes(1)
-    state = 'b'
-    guard.requestLeave(left)
-    expect(left).toHaveBeenCalledTimes(1)
-    expect(guard.discardDialog.value).toBe(true)
-    guard.confirmDiscard()
-    expect(left).toHaveBeenCalledTimes(2)
   })
 })

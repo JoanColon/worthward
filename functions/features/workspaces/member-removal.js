@@ -20,9 +20,7 @@ const COLLECTIONS = {
   income: 'modelIncome',
   expenses: 'modelExpenses',
 }
-// Only simple-valued positions carry their own category-level ownership.
-const CATEGORY_OWNERSHIP_MODULES = ['assets', 'liabilities']
-export const FORMER_MEMBER_PLACEHOLDER_NAME = 'Former member'
+const FORMER_MEMBER_PLACEHOLDER_NAME = 'Former member'
 
 function memberError(code, message) {
   const error = new Error(message)
@@ -106,23 +104,6 @@ export async function removeWorkspaceMember(
         return { ...item, ownership }
       })
     }
-    const nextConfig = { ...config }
-    for (const module of CATEGORY_OWNERSHIP_MODULES) {
-      const categories = Object.fromEntries(
-        Object.entries(config[module].categories || {}).map(([id, category]) => [
-          id,
-          ownershipIncludesMember(category?.ownership, memberId) ?
-            { ...category, ownership: toOwner(category.ownership) } :
-            category,
-        ]),
-      )
-      if (JSON.stringify(categories) === JSON.stringify(config[module].categories || {})) continue
-      nextConfig[module] = { ...config[module], categories }
-      writes.push([
-        configReference(module),
-        { categories, updatedAt: FieldValue.serverTimestamp(), updatedBy: actorId },
-      ])
-    }
     const entries = (trackingMonth.entries || []).map((entry) =>
       ownershipIncludesMember(entry.ownership, memberId) ?
         { ...entry, ownership: toOwner(entry.ownership) } :
@@ -143,7 +124,7 @@ export async function removeWorkspaceMember(
       year,
       month,
       today,
-      config: nextConfig,
+      config,
       assets: positions.assets,
       liabilities: positions.liabilities,
       income: nextItems.income,

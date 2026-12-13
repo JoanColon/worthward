@@ -147,6 +147,7 @@ function escapeHtml(value) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .allocation-chart-card {
   min-width: 0;
   padding: 1rem;
@@ -260,7 +261,7 @@ header > strong {
   font-size: 0.8rem;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .allocation-chart-content {
     grid-template-columns: 1fr;
   }

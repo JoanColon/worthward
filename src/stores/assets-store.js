@@ -3,14 +3,12 @@ import { defineStore } from 'pinia'
 import { createModelWatch, groupModelItems } from '@/stores/model-watch'
 import { assetCategoryIds } from '@/config/asset-categories'
 import {
+  breakdownAsset as breakdownAssetDocuments,
   createAsset as createAssetDocument,
   deleteAsset as deleteAssetDocument,
   deleteAssetCategory as deleteAssetCategoryDocuments,
-  saveAssetsSetup,
+  saveAssetsCategories,
   updateAsset as updateAssetDocument,
-  updateAssetsCategories,
-  updateSimpleCategoryOwnership as updateSimpleCategoryOwnershipDocument,
-  updateSimpleCategoryValue as updateSimpleCategoryValueDocument,
 } from '@/services/firebase/assets.service'
 import {
   effectivePositionContext,
@@ -19,6 +17,7 @@ import {
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { buildModelCategories } from '@/domain/financial/model-categories'
+import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 import { roundMoneyOrZero } from '../../functions/shared/core/money.js'
 import {
   disconnectInvestmentPortfolio as disconnectInvestmentPortfolioDocument,
@@ -48,41 +47,19 @@ export const useAssetsStore = defineStore('assets', () => {
       .map(([categoryId]) => categoryId),
   )
 
-  async function completeSetup(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildModelCategories(assetCategoryIds, selectedCategoryIds, {}, memberIds)
-    await saveAssetsSetup(workspaceId, categories)
+  async function completeSetup(workspaceId, selectedCategoryIds) {
+    const categories = buildModelCategories(assetCategoryIds, selectedCategoryIds)
+    await saveAssetsCategories(workspaceId, categories)
     if (!isCurrentWorkspace(workspaceId)) return
     config.value = { setupCompleted: true, categories }
     loadedWorkspaceId.value = workspaceId
   }
 
-  async function saveCategorySelection(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildModelCategories(
-      assetCategoryIds,
-      selectedCategoryIds,
-      config.value?.categories || {},
-      memberIds,
-    )
-    await updateAssetsCategories(workspaceId, categories)
+  async function saveCategorySelection(workspaceId, selectedCategoryIds) {
+    const categories = buildModelCategories(assetCategoryIds, selectedCategoryIds)
+    await saveAssetsCategories(workspaceId, categories)
     if (!isCurrentWorkspace(workspaceId)) return
     config.value = { ...(config.value || {}), setupCompleted: true, categories }
-  }
-
-  async function updateSimpleCategoryValue(workspaceId, categoryId, value) {
-    const category = await updateSimpleCategoryValueDocument(workspaceId, categoryId, value)
-    if (!isCurrentWorkspace(workspaceId)) return
-    replaceCategory(categoryId, category)
-  }
-
-  async function updateSimpleCategoryOwnership(workspaceId, categoryId, ownership, memberIds) {
-    const category = await updateSimpleCategoryOwnershipDocument(
-      workspaceId,
-      categoryId,
-      ownership,
-      memberIds,
-    )
-    if (!isCurrentWorkspace(workspaceId)) return
-    replaceCategory(categoryId, category)
   }
 
   async function addAsset(workspaceId, asset, memberIds) {
@@ -108,6 +85,25 @@ export const useAssetsStore = defineStore('assets', () => {
         candidate.id === assetId ? result.asset : candidate,
       ),
     }
+  }
+
+  /** Explicit breakdown of one asset; the category state reviewed by the user guards concurrency. */
+  async function breakdownAsset(workspaceId, sourceId, items) {
+    const source = findLoadedAsset(sourceId)
+    if (!source) throw new Error('Asset not found')
+    const current = rawItems(source.categoryId)
+    const expected = categoryPreviewState(current, config.value)
+    const result = await breakdownAssetDocuments(workspaceId, sourceId, items, expected)
+    if (!isCurrentWorkspace(workspaceId)) return result
+    const changed = new Map(result.items.map((asset) => [asset.id, asset]))
+    assetsByCategory.value = {
+      ...assetsByCategory.value,
+      [source.categoryId]: [
+        ...current.map((candidate) => changed.get(candidate.id) || candidate),
+        ...result.items.filter(({ id }) => !current.some((candidate) => candidate.id === id)),
+      ],
+    }
+    return result
   }
 
   async function deleteAsset(workspaceId, assetId) {
@@ -209,16 +205,6 @@ export const useAssetsStore = defineStore('assets', () => {
     )
   }
 
-  function replaceCategory(categoryId, category) {
-    config.value = {
-      ...(config.value || {}),
-      categories: {
-        ...(config.value?.categories || {}),
-        [categoryId]: { ...(config.value?.categories?.[categoryId] || {}), ...category },
-      },
-    }
-  }
-
   function findLoadedAsset(assetId) {
     return Object.values(assetsByCategory.value)
       .flat()
@@ -300,10 +286,9 @@ export const useAssetsStore = defineStore('assets', () => {
     enabledCategories,
     completeSetup,
     saveCategorySelection,
-    updateSimpleCategoryValue,
-    updateSimpleCategoryOwnership,
     addAsset,
     editAsset,
+    breakdownAsset,
     deleteAsset,
     saveInvestmentPortfolio,
     disconnectInvestmentPortfolio,

@@ -190,6 +190,7 @@ async function save() {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .quick-links {
@@ -347,7 +348,7 @@ async function save() {
   padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom));
 }
 
-@media (min-width: 1024px) {
+@media (min-width: bp.$desktop-min) {
   .quick-links {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -391,7 +392,7 @@ async function save() {
   }
 }
 
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .quick-links {
     display: grid;
     grid-template-rows: auto auto;

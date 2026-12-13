@@ -52,12 +52,6 @@ function buildPositionMonth(categoryConfig, items, valueField, { asOfDate = null
           ),
         }
       }
-    } else {
-      const total = moneyOrZero(category.manualValue)
-      subcategories[categoryId] = {
-        total,
-        memberValues: allocate(total, category.ownership),
-      }
     }
     categories[categoryId] = { subcategories }
   }

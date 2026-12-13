@@ -551,10 +551,6 @@ small {
 }
 
 @media (max-width: bp.$sm-max) {
-  .pro-page {
-    padding: 1rem;
-  }
-
   .status-card,
   .desktop-card {
     align-items: flex-start;

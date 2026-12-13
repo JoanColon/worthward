@@ -6,6 +6,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { calculateFinancialSharePercent } from '../../../functions/shared/positions/overview-metrics.js'
 import { BarChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, TooltipComponent } from 'echarts/components'
 import { init, use } from 'echarts/core'
@@ -154,7 +155,7 @@ function renderChart() {
 }
 
 function percentageOf(value) {
-  return (Number(value || 0) / percentageBase.value) * 100
+  return calculateFinancialSharePercent(value, percentageBase.value)
 }
 
 function formatPercentage(value) {

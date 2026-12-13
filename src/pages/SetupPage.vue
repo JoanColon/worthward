@@ -387,6 +387,7 @@ function currencyName(code) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .setup-page {
@@ -519,7 +520,7 @@ h1 {
   justify-content: flex-end;
 }
 
-@media (max-width: 699px) {
+@media (max-width: bp.$sm-max) {
   .settings-card {
     border-radius: var(--radius-md);
   }

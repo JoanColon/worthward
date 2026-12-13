@@ -1,3 +1,13 @@
+// Accents used by illustrations (Learn, Strategy, Achievements, real-estate projection) that sit
+// outside the semantic palette; kept here so repeated uses share one value.
+export const ACCENT_COLORS = Object.freeze({
+  violet: '#8754ed',
+  blue: '#0870d8',
+  teal: '#39a8a3',
+  orange: '#e58b43',
+  rose: '#dc4c64',
+})
+
 export const CHART_COLORS = Object.freeze({
   ink: '#172b40',
   copy: '#52677c',

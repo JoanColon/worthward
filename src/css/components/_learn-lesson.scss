@@ -1,0 +1,51 @@
+@use '../foundation/breakpoints' as bp;
+
+// Header, simulation card and icon shared by the Learn lessons (Cash, Investment, Mortgage).
+.learn-lesson__eyebrow {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--color-primary-dark);
+  font-size: var(--font-size-section-label);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.learn-lesson__title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: 1.85rem;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.learn-lesson__lead {
+  margin: var(--space-3) 0 0;
+  color: var(--color-copy);
+  font-size: 1.02rem;
+  line-height: var(--line-height-body);
+}
+
+.learn-lesson__icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+}
+
+.learn-simulation-card {
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+
+  @media (max-width: bp.$xs-max) {
+    padding: var(--space-4);
+  }
+}

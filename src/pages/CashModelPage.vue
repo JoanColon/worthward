@@ -61,7 +61,9 @@
           <q-expansion-item expand-icon="chevron_right" expanded-icon="expand_more">
             <template #header>
               <q-item-section avatar>
-                <div class="parameters-icon"><q-icon name="percent" /></div>
+                <div class="parameters-icon parameters-icon--positive">
+                  <q-icon name="percent" />
+                </div>
               </q-item-section>
               <q-item-section>
                 <q-item-label>{{ t('assets.cashModel.parameters') }}</q-item-label>
@@ -246,6 +248,7 @@ function returnRule(value) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .cash-model-page {
@@ -328,17 +331,6 @@ function returnRule(value) {
   @include financial-model-parameters-card;
 }
 
-.parameters-icon {
-  display: grid;
-  width: 2.8rem;
-  height: 2.8rem;
-  place-items: center;
-  border-radius: 0.8rem;
-  background: linear-gradient(145deg, #eaf8f3, #dcf3ea);
-  color: var(--color-success-dark);
-  font-size: 1.4rem;
-}
-
 .model-parameters-form {
   display: grid;
   grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr) auto;
@@ -371,7 +363,7 @@ function returnRule(value) {
   gap: 0.6rem;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .cash-model-page {
     padding-inline: 0.9rem;
     background: linear-gradient(180deg, #f9fbfe 0%, #f3f7fb 100%);

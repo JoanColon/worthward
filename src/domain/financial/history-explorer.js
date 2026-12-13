@@ -14,7 +14,7 @@ import { isReconciledExpense } from '../../../functions/shared/positions/history
  */
 
 export const HISTORY_SECTIONS = Object.freeze(['assets', 'liabilities', 'income', 'expenses'])
-export const MONTH_KEYS = Object.freeze([
+const MONTH_KEYS = Object.freeze([
   '01',
   '02',
   '03',
@@ -32,7 +32,7 @@ export const MONTH_KEYS = Object.freeze([
 const MAX_DEPTH = 3
 const LEVELS = ['category', 'subcategory', 'item']
 
-export const isFlowSection = (section) => section === 'income' || section === 'expenses'
+const isFlowSection = (section) => section === 'income' || section === 'expenses'
 
 const yearOf = (document) => Number(document?.year || document?.id)
 

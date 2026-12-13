@@ -59,6 +59,7 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
   const income = () => workspace().collection('modelIncome').doc('salary')
   const groceries = () => workspace().collection('modelExpenses').doc('groceries')
   const assetsConfig = () => workspace().collection('modelConfig').doc('assets')
+  const cashEstimate = () => workspace().collection('modelAssets').doc('cash-estimate')
   // The canonical total of a section for the open month (income and expenses are flows).
   const totals = async () => {
     const year = (await yearRef().get()).data()
@@ -88,9 +89,17 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
       entitlement: pro,
       createdBy: 'owner',
     })
-    await assetsConfig().set({
-      setupCompleted: true,
-      categories: { cash: { enabled: true, manualValue: 1000, ownership: threeWay } },
+    await assetsConfig().set({ setupCompleted: true, categories: { cash: { enabled: true } } })
+    await cashEstimate().set({
+      categoryId: 'cash',
+      subcategoryId: 'cash_other',
+      itemName: 'Cash & savings',
+      notes: '',
+      currentValue: 1000,
+      detail: {},
+      valueSource: 'manual',
+      entryMode: 'simple',
+      ownership: threeWay,
     })
     await workspace()
       .collection('modelConfig')
@@ -142,9 +151,11 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
         { memberId: 'third', percentage: 33.334 },
       ],
     })
-    expect((await assetsConfig().get()).data().categories.cash).toMatchObject({
-      manualValue: 1000,
+    expect((await cashEstimate().get()).data()).toMatchObject({
+      currentValue: 1000,
+      ownership: { mode: 'shared' },
     })
+    expect(referencesMember((await cashEstimate().get()).data())).toBe(false)
 
     const after = await openMonth()
     expect(referencesMember(after)).toBe(false)
@@ -209,7 +220,7 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
     for (let attempt = 0; attempt < 4; attempt += 1) {
       await workspace().update({ memberIds: ['owner', 'partner', 'third'], formerMembers: {} })
       await workspace().update({ 'members.partner': { role: 'member', displayName: 'Pat' } })
-      await assetsConfig().update({ 'categories.cash.ownership': threeWay })
+      await cashEstimate().update({ ownership: threeWay })
       await income().update({ ownership: partnerOnly })
       await syncOpenMonth(firestore, workspaceId)
 
@@ -219,15 +230,15 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
           workspaceId,
           userId: 'owner',
           section: 'assets',
-          operation: 'setSimplePositionOwnership',
-          categoryId: 'cash',
-          ownership: partnerOnly,
+          operation: 'update',
+          itemId: cashEstimate().id,
+          item: { ...(await cashEstimate().get()).data(), ownership: partnerOnly },
         }),
       ])
       // The removal always succeeds; the edit either lost (partner was already gone) or was
       // processed first and then reassigned. No share of the removed member survives either way.
       expect(outcomes[0].status).toBe('fulfilled')
-      expect(referencesMember((await assetsConfig().get()).data())).toBe(false)
+      expect(referencesMember((await cashEstimate().get()).data())).toBe(false)
       expect(referencesMember(await openMonth())).toBe(false)
     }
   }, 60000)

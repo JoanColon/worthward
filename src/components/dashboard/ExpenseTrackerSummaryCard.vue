@@ -155,6 +155,7 @@ const progressLabel = computed(() => {
 </script>
 
 <style lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 // One responsive card: a single row when wide, a vertical composition when narrow.
@@ -257,7 +258,7 @@ const progressLabel = computed(() => {
   }
 
   // Desktop (same breakpoint as the Home grid): a single centered row.
-  @media (min-width: 1024px) {
+  @media (min-width: bp.$desktop-min) {
     grid-template-areas: 'head kpis progress actions';
     grid-template-columns: auto auto minmax(10rem, 1fr) auto;
     align-items: center;

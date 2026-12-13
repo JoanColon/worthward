@@ -166,7 +166,7 @@
             :disabled="loadingCategoryEditor"
             @click="openCategoryEditor"
           >
-            <q-icon name="add" /><span>{{ t('expenses.planning.addCategory') }}</span>
+            <q-icon name="add" /><span>{{ t('common.manageCategories') }}</span>
           </button>
         </section>
       </template>
@@ -209,29 +209,17 @@
           class="dialog-close"
           :aria-label="t('common.cancel')"
           :disable="saving"
-          @click="requestCloseCategoryEditor"
+          @click="closeCategoryEditor"
         />
         <ExpensePlanSetup
-          ref="categorySetup"
           adding
           :excluded="unavailableCategoryIds"
           :saving="saving"
           @save="addCategories"
-          @cancel="requestCloseCategoryEditor"
+          @cancel="closeCategoryEditor"
         />
       </q-card>
     </q-dialog>
-
-    <AppConfirmDialog
-      v-model="discardCategoriesDialog"
-      persistent
-      :title="t('expenses.planning.discardTitle')"
-      :message="t('expenses.planning.discardCopy')"
-      :cancel-label="t('common.cancel')"
-      :confirm-label="t('expenses.planning.discardAction')"
-      confirm-color="negative"
-      @confirm="discardCategorySelection"
-    />
 
     <AppConfirmDialog
       v-model="deleteDialog"
@@ -251,6 +239,7 @@
 </template>
 
 <script setup>
+import { calculateFinancialSharePercent } from '../../functions/shared/positions/overview-metrics.js'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
 import ExpenseForm from '@/components/expenses/ExpenseForm.vue'
@@ -261,6 +250,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ExpensePlanSetup from '@/components/expenses/ExpensePlanSetup.vue'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
+import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
@@ -298,8 +288,6 @@ const loadingItems = ref(false)
 const savingCategoryIds = ref(new Set())
 const loadingCategoryEditor = ref(false)
 const editingCategories = ref(false)
-const categorySetup = ref(null)
-const discardCategoriesDialog = ref(false)
 const configurationOpen = ref(false)
 const configuringCategoryId = ref('')
 const configurationView = ref('')
@@ -391,7 +379,7 @@ const breakdownEntries = computed(() => {
   const total = entries.reduce((sum, entry) => sum + entry.value, 0)
   return entries.map((entry) => ({
     ...entry,
-    percentage: total > 0 ? (entry.value / total) * 100 : 0,
+    percentage: calculateFinancialSharePercent(entry.value, total),
   }))
 })
 
@@ -441,8 +429,7 @@ function categoryItems(categoryId) {
 }
 
 function simpleExpense(categoryId) {
-  const items = categoryItems(categoryId)
-  return items.length === 1 && items[0].entryMode === 'simple' ? items[0] : null
+  return simpleCategoryItem(categoryItems(categoryId))
 }
 
 function canQuickEdit(categoryId) {
@@ -568,16 +555,9 @@ async function openCategoryEditor() {
   }
 }
 
-// The pending selection lives in ExpensePlanSetup; closing with one asks first.
-function requestCloseCategoryEditor() {
-  if (saving.value) return
-  if (categorySetup.value?.selected.length) discardCategoriesDialog.value = true
-  else editingCategories.value = false
-}
-
-function discardCategorySelection() {
-  discardCategoriesDialog.value = false
-  editingCategories.value = false
+// Closing discards the pending selection; only Save persists it.
+function closeCategoryEditor() {
+  if (!saving.value) editingCategories.value = false
 }
 
 async function completeSetup(selected) {

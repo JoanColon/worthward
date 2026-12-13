@@ -200,6 +200,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { calculateFinancialSharePercent } from '../../functions/shared/positions/overview-metrics.js'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -297,10 +298,9 @@ const equityAvailable = computed(
 const currentEquity = computed(
   () => Number(asset.value?.currentValue || 0) - Number(linkedMortgage.value?.balance || 0),
 )
-const currentEquityRatio = computed(() => {
-  const value = Number(asset.value?.currentValue || 0)
-  return value > 0 ? (currentEquity.value / value) * 100 : 0
-})
+const currentEquityRatio = computed(() =>
+  calculateFinancialSharePercent(currentEquity.value, asset.value?.currentValue),
+)
 const workspace = computed(
   () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
 )
@@ -453,6 +453,7 @@ function localToday() {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 .model-page {
   @include financial-page;
@@ -485,7 +486,7 @@ function localToday() {
 .panel {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
-  background: #fff;
+  background: var(--color-surface);
   padding: 1.2rem;
 }
 .panel p {
@@ -573,16 +574,6 @@ function localToday() {
 .model-parameters {
   @include financial-model-parameters-card;
 }
-.parameters-icon {
-  display: grid;
-  place-items: center;
-  width: 2.8rem;
-  height: 2.8rem;
-  border-radius: 0.8rem;
-  color: var(--color-primary);
-  background: linear-gradient(145deg, #edf5ff, #e3edf8);
-  font-size: 1.55rem;
-}
 .model-parameters-form {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -618,7 +609,7 @@ function localToday() {
 .chart-panel {
   min-width: 0;
 }
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .model-page {
     padding-inline: 0.9rem;
     background: linear-gradient(180deg, #f9fbfe 0%, #f3f7fb 100%);

@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import { trackingTotal } from '@/domain/financial/expense-tracking'
+import { trackingTotal } from '../../functions/shared/expenses/tracking.js'
 import {
   createTrackedExpense,
   getExpenseTrackingMonth,

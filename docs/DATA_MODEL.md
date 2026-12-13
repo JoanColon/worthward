@@ -74,8 +74,9 @@ no lo descubre.
 Configuración por dominio, incluyendo selecciones de categorías, `whatIf` y `whatIfStrategies`.
 What If y Strategy son documentos separados: guardar Strategy no elimina la configuración Free.
 `expenses`, `assets`, `liabilities` e `income` son server-owned: se escriben mediante
-`mutateFinancialModel` (`setPositionCategories`, `setSimplePositionValue`,
-`setSimplePositionOwnership`) con validación canónica y en la misma transacción que el mes abierto.
+`mutateFinancialModel` con validación canónica y en la misma transacción que el mes abierto. La
+configuración de categorías de Assets, Liabilities e Income solo guarda `enabled`
+(`setPositionCategories`): el valor y el ownership de una categoría viven siempre en sus ítems.
 
 **Límite de tamaño:** `financialYears/{año}` no tiene tope de ítems. `writeOpenMonth` rechaza con
 `resource-exhausted` una mutación que aumente el tamaño anual proyectado (actual + meses restantes ×
@@ -90,6 +91,28 @@ mes abierto) por encima de 900 KiB; nunca bloquea cierre, sincronización, recon
   migración. `frequency` solo con mensual/trimestral; mes e `irregular` solo con anual;
   `monthlyWeights` son doce importes no negativos que actúan como patrón relativo del anual)
 - `modelExpenses`
+
+Assets, Liabilities e Income comparten con Expenses el contrato de configuración progresiva:
+`entryMode` (`simple` | `detailed`; ausente se lee como `detailed`), `isUnclassified` y
+`unclassifiedLevel`
+(`category` = Unclassified, `subcategory` = Remaining estimate de un ítem, que conserva su ID y
+`subcategoryId`). Un simple es el único ítem activo de su categoría y solo cambia de estructura
+mediante `breakdownItem` (`mutateFinancialModel`): una transacción transforma el origen, crea los
+ítems conocidos, hereda el ownership del origen y actualiza el mes abierto. Rechaza un estado
+esperado obsoleto (`stale-preview`), los ítems con relaciones propias (`portfolioAssetId`,
+`propertyAssetId`, `liabilityId`, `mortgageLiabilityId`) o recibidas de otra sección (un ingreso
+vinculado a un activo; un activo o gasto vinculado a un pasivo) y los de modelo especializado
+(`detail`). `create` y `update` nunca alteran `entryMode`,
+`isUnclassified` ni `unclassifiedLevel`. La estructura vive en `functions/shared/core/breakdown.js`.
+
+Estimación simple de Assets y Liabilities: un documento `simple` con la subcategoría genérica de la
+categoría (`real_estate_other`, `investment_other`, `cash_other`, `business_other`,
+`vehicle_valuable_other`, `other`; en pasivos, la propia categoría), valor (`currentValue` o
+`balance`), `valueSource: manual` y el ownership elegido (`functions/shared/positions/simple-estimate.js`).
+Los activos llevan `detail: {}`; los pasivos solo cuando un modelo lo define. El breakdown guarda el
+residual en ese mismo campo de valor (`max(0, original − asignado)`,
+`functions/shared/positions/breakdown.js`). Borrar el último ítem de una categoría la deja vacía: nunca
+se recupera una estimación anterior.
 
 Cada documento tiene categoría/subtipo, valores del dominio, ownership y, cuando corresponde,
 `detail` versionado para modelos avanzados. Las categorías simples pueden usar documentos de
@@ -173,8 +196,7 @@ El ownership puede representar el conjunto o shares por miembro. Una asignación
 - conservarse en documentos fuente y proyecciones derivadas.
 
 Al retirar un miembro (expulsión, salida o eliminación de cuenta; `removeWorkspaceMember`), todo su
-ownership en el modelo vigente pasa al owner: ítems de los cuatro módulos, categorías simples de
-Assets/Liabilities y registros del Tracker del mes abierto. Los porcentajes de los demás miembros y
+ownership en el modelo vigente pasa al owner: ítems de los cuatro módulos (incluidas las estimaciones simples) y registros del Tracker del mes abierto. Los porcentajes de los demás miembros y
 todos los importes se conservan, y el mes abierto se reconstruye con la proyección canónica en la
 misma transacción que la membership. Los meses cerrados y el resto de meses del Tracker conservan el
 UID original. El motor financiero no conoce a los antiguos miembros.
@@ -333,3 +355,7 @@ Antes de cambiar un campo persistido:
 3. incrementa schema version solo cuando exista estrategia de compatibilidad;
 4. no reutilices un ID con un significado financiero diferente;
 5. valida documentos fuente y `financialYears`.
+
+**Compatibilidad con Android.** La migración de `manualValue` está completada en producción. Solo
+persiste `position-compat.js` para builds Android instalados que aún llaman a
+`setSimplePositionValue/Ownership` o envían `manualValue`/`ownership`; no se persisten nunca.

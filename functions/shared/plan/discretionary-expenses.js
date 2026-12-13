@@ -8,7 +8,7 @@
  */
 import { roundMoneyOrZero as moneyOrZero } from '../core/money.js'
 
-export const MAX_DISCRETIONARY_EXPENSE_IDS = 200
+const MAX_DISCRETIONARY_EXPENSE_IDS = 200
 
 function memberAmount(node, memberId) {
   if (!node) return 0

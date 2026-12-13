@@ -70,7 +70,7 @@ function renderChart() {
       symbolSize: 10,
       itemStyle: {
         color: props.highlight.color || CHART_COLORS.warning,
-        borderColor: '#fff',
+        borderColor: CHART_COLORS.inverse,
         borderWidth: 2,
       },
       z: 5,

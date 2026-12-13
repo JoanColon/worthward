@@ -6,7 +6,7 @@
     width="42rem"
     :disabled="saving"
     @submit="submit"
-    @cancel="requestCancel"
+    @cancel="cancel"
   >
     <q-tabs v-model="tab" dense align="left" no-caps class="financial-form-tabs">
       <q-tab name="overview" :label="t('financialForm.overviewTab')" />
@@ -241,7 +241,7 @@
         :saving="saving"
         :submit-disabled="!formValid"
         :show-submit="!readOnly && !expense?.archived"
-        @cancel="requestCancel"
+        @cancel="cancel"
       >
         <template v-if="showsLifecycleActions" #menu>
           <q-item
@@ -264,7 +264,6 @@
         </template>
       </FinancialFormFooter>
     </template>
-    <DiscardChangesDialog v-model="discardDialog" @confirm="confirmDiscard" />
   </AppFormDialog>
 </template>
 
@@ -272,7 +271,6 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
-import DiscardChangesDialog from '@/components/financial/DiscardChangesDialog.vue'
 import FinancialFormFooter from '@/components/financial/FinancialFormFooter.vue'
 import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
 import FinancialLinkIndicator from '@/components/financial/FinancialLinkIndicator.vue'
@@ -284,7 +282,6 @@ import {
   mortgageAutomationEffective,
 } from '../../../functions/shared/financial-links/index.js'
 import MonthlyAmountsTable from '@/components/financial/MonthlyAmountsTable.vue'
-import { useDiscardGuard } from '@/composables/useDiscardGuard'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { defaultExpenseNecessity } from '@/config/expense-categories'
@@ -412,11 +409,10 @@ const links = useFinancialLinkDraft({
     },
   },
 })
-const { discardDialog, snapshot, requestCancel, requestLeave, confirmDiscard } = useDiscardGuard({
-  getState: formState,
-  isLocked: () => props.saving || props.readOnly,
-  onCancel: () => emit('cancel'),
-})
+function cancel() {
+  if (props.saving || props.readOnly) return
+  emit('cancel')
+}
 
 const option = (namespace) => (value) => ({ value, label: t(`expenses.${namespace}.${value}`) })
 const frequencyOptions = computed(() =>
@@ -600,30 +596,10 @@ function seed() {
   )
   links.reset()
   seeding = false
-  snapshot()
-}
-
-function formState() {
-  return JSON.stringify([
-    subcategoryId.value,
-    itemName.value,
-    notes.value,
-    amount.value,
-    frequency.value,
-    startMonth.value,
-    monthlyAmounts.value,
-    variability.value,
-    recurrence.value,
-    necessity.value,
-    ownership.value,
-    links.state(),
-  ])
 }
 
 function openLinked(row) {
-  requestLeave(() =>
-    router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item)),
-  )
+  router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item))
 }
 
 // Maps the form's yearly distribution to the persisted estimate.

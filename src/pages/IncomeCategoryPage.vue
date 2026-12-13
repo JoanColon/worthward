@@ -1,10 +1,13 @@
 <template>
   <q-page class="category-page"
     ><main class="category-shell">
-      <div v-if="pageLoading" class="state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" /><span>{{ t('income.loading') }}</span>
       </div>
-      <section v-else-if="pageError || model.hasError.value || incomeStore.error" class="state">
+      <section
+        v-else-if="pageError || model.hasError.value || incomeStore.error"
+        class="app-page-state"
+      >
         <q-icon name="cloud_off" size="2rem" />
         <h1>{{ t('income.errors.loadTitle') }}</h1>
         <p>{{ t('income.errors.load') }}</p>
@@ -45,7 +48,7 @@
           </template>
         </FinancialCategoryOverviewCard>
         <section
-          v-if="allCategoryIncome.length"
+          v-if="visibleIncome.length"
           class="financial-list financial-list--income"
           :aria-label="t(category.nameKey)"
         >
@@ -67,7 +70,7 @@
                 ><q-icon :name="category.icon" /></span
               ><span class="financial-list__copy"
                 ><strong>{{ t(`income.subtypes.${item.subcategoryId}`) }}</strong
-                ><small>{{ item.itemName }}</small></span
+                ><small>{{ breakdown.caption(item) }}</small></span
               >
             </div>
             <span class="financial-list__amount">
@@ -88,6 +91,23 @@
                     ><q-item-section avatar><q-icon name="edit" /></q-item-section
                     ><q-item-section>{{ t('income.editDetails') }}</q-item-section></q-item
                   ><q-item
+                    v-if="breakdown.status(item)"
+                    clickable
+                    v-close-popup
+                    :disable="breakdown.status(item) !== 'ready'"
+                    @click="breakdown.begin(item)"
+                    ><q-item-section avatar><q-icon name="call_split" /></q-item-section
+                    ><q-item-section
+                      ><span>{{
+                        item.isUnclassified
+                          ? t('income.breakdown.continue')
+                          : t('income.breakdown.action')
+                      }}</span
+                      ><q-item-label v-if="breakdown.status(item) !== 'ready'" caption>{{
+                        breakdown.blockedText(item)
+                      }}</q-item-label></q-item-section
+                    ></q-item
+                  ><q-item
                     v-if="!readOnly"
                     clickable
                     v-close-popup
@@ -100,7 +120,15 @@
               ></q-btn
             >
           </article>
-          <button v-if="!readOnly" type="button" class="financial-list__add" @click="add">
+          <button
+            v-if="!readOnly && simpleItem"
+            type="button"
+            class="financial-list__add"
+            @click="breakdown.begin(simpleItem)"
+          >
+            <q-icon name="call_split" /><span>{{ t('income.breakdown.action') }}</span>
+          </button>
+          <button v-else-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" /><span>{{ t(category.addLabelKey) }}</span>
           </button>
         </section>
@@ -128,6 +156,16 @@
         @cancel="closeIncomeDialog"
         @delete="requestDelete(editingIncome)"
     /></q-dialog>
+    <IncomeBreakdownDialog
+      v-if="category"
+      v-model="breakdown.open.value"
+      :category="category"
+      :source="breakdown.source.value"
+      :members="members"
+      :workspace-entitlement="workspace?.entitlement"
+      :saving="breakdown.saving.value"
+      @save="breakdown.submit"
+    />
     <AppConfirmDialog
       v-model="confirmDelete"
       :title="t('income.delete.title')"
@@ -150,6 +188,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import IncomeBreakdownDialog from '@/components/income/IncomeBreakdownDialog.vue'
 import IncomeForm from '@/components/income/IncomeForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
@@ -158,6 +197,9 @@ import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import { getIncomeCategory } from '@/config/income-categories'
+import { useItemBreakdown } from '@/composables/useItemBreakdown'
+import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
+import { calculateAnnualIncomeAmount } from '../../functions/shared/income/calculations.js'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
   financialYearFlowCategoryValue,
@@ -228,8 +270,16 @@ const incomeDefaults = computed(() => {
     ownership,
   }
 })
+// An Unclassified or Remaining estimate with nothing left stays stored, ready to be reused, but is
+// not listed.
+const visibleIncome = computed(() =>
+  allCategoryIncome.value.filter(
+    (item) => !isEmptyResidual(item, calculateAnnualIncomeAmount(item.calculation)),
+  ),
+)
+const simpleItem = computed(() => visibleIncome.value.find((item) => item.entryMode === 'simple'))
 const scopedIncome = computed(() =>
-  allCategoryIncome.value
+  visibleIncome.value
     .map((item) => ({
       ...item,
       scopedValue: financialYearIncomeModelItemValue(
@@ -297,6 +347,15 @@ async function preparePage(force = false) {
 function incomeDisplayName(item) {
   return item?.itemName?.trim() || (item ? t(`income.subtypes.${item.subcategoryId}`) : '')
 }
+const breakdown = useItemBreakdown({
+  section: 'income',
+  readOnly,
+  selectedMemberId,
+  memberIds,
+  save: (sourceId, items) => incomeStore.breakdownIncome(workspaceId.value, sourceId, items),
+  savedMessage: () => t('income.saved'),
+  errorMessage: () => t('income.errors.save'),
+})
 function add() {
   if (readOnly.value) return
   editingIncome.value = null
@@ -329,12 +388,7 @@ async function saveIncome(payload) {
   formSaving.value = true
   const saved = await persist(() =>
     id
-      ? incomeStore.editIncome(
-          workspaceId.value,
-          id,
-          { ...payload, entryMode: 'detailed' },
-          memberIds.value,
-        )
+      ? incomeStore.editIncome(workspaceId.value, id, payload, memberIds.value)
       : incomeStore.addIncome(
           workspaceId.value,
           { ...payload, entryMode: 'detailed' },
@@ -385,17 +439,5 @@ useEditFromQuery({ items: allCategoryIncome, open: edit })
 }
 .category-shell {
   @include financial-shell(wide);
-}
-.state {
-  display: grid;
-  place-items: center;
-  gap: 0.75rem;
-  min-height: 24rem;
-  text-align: center;
-  color: var(--color-copy);
-}
-.state h1,
-.state p {
-  margin: 0;
 }
 </style>

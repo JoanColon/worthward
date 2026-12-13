@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto'
 import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { FieldValue, GeoPoint, Timestamp } from 'firebase-admin/firestore'
 
-export const LEGACY_MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
-export const PRESERVED_MONTHS = ['10', '11', '12']
-export const BACKUP_FORMAT = 'worthward-history-transition-backup@1'
+const LEGACY_MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
+const PRESERVED_MONTHS = ['10', '11', '12']
+const BACKUP_FORMAT = 'worthward-history-transition-backup@1'
 const ALL_MONTHS = [...LEGACY_MONTHS, ...PRESERVED_MONTHS]
 const OBSERVATION_FIELDS = ['positionStatus', 'positionAsOf', 'positionCalculatedAt', 'positionClosure']
 const PORTFOLIO_LEGACY_FIELDS = ['financialProjectionDirty', 'pendingSections']
@@ -25,7 +25,7 @@ const isPlainObject = (value) =>
   !isReference(value)
 
 /** Lossless JSON form of a Firestore value (timestamps, references, bytes and special numbers). */
-export function encodeValue(value) {
+function encodeValue(value) {
   if (value instanceof Timestamp) {
     return { __type: 'timestamp', seconds: value.seconds, nanoseconds: value.nanoseconds }
   }
@@ -46,7 +46,7 @@ export function encodeValue(value) {
   return value
 }
 
-export function decodeValue(value, firestore) {
+function decodeValue(value, firestore) {
   if (Array.isArray(value)) return value.map((child) => decodeValue(child, firestore))
   if (value && typeof value === 'object') {
     switch (value.__type) {
@@ -108,7 +108,7 @@ function expenseItems(month) {
  * Decides, from the current documents only, what the transition would delete and whether the data
  * still matches the D-6 audit. Returns blockers (stop, report, change nothing) instead of throwing.
  */
-export function planTransition({ workspaceId, year, financialYear, portfolioAssets = [], trackingIds = [] }) {
+function planTransition({ workspaceId, year, financialYear, portfolioAssets = [], trackingIds = [] }) {
   const blockers = []
   const documents = []
   const counts = { legacyMonths: 0, projectionState: 0, portfolioFlags: 0, preservedMonths: 0 }
@@ -198,7 +198,7 @@ const toSnapshot = (doc) => ({
 })
 
 /** Reads the documents the transition can touch. Read-only. */
-export async function readTargets(firestore, { workspaceId, year }) {
+async function readTargets(firestore, { workspaceId, year }) {
   const workspace = firestore.doc(`workspaces/${workspaceId}`)
   const [yearDoc, assets, trackingRefs] = await Promise.all([
     workspace.collection('financialYears').doc(String(year)).get(),
@@ -230,7 +230,7 @@ function backupDocument(snapshot, plan) {
 }
 
 /** Verifies a backup file against its own hashes. Throws on any inconsistency. */
-export function verifyBackup(backup) {
+function verifyBackup(backup) {
   if (backup?.format !== BACKUP_FORMAT) throw new Error('Unsupported backup format')
   const body = { ...backup }
   delete body.sha256

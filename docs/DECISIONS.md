@@ -184,6 +184,55 @@ no sustituyen este registro.
 - **Breakdown:** el ítem simple conserva su ID y pasa a Unclassified; las nuevas subcategorías no
   se activan automáticamente. Los registros no se redistribuyen.
 
+### ALIEA — Configuración progresiva y breakdown unificados
+
+- **Estado:** aprobado. Implementados el núcleo común (`core/breakdown.js`, consumido por Expenses),
+  Income, Assets y Liabilities (sin migración ni despliegue en producción todavía); la unificación
+  final del contrato de Expenses, pendiente.
+  Plan por fases: Expenses como primer consumidor, Income, Assets, Liabilities y, al final, un único
+  contrato estructural para todo ALIE.
+- **Objetivo:** Assets, Liabilities, Income y Expenses comparten la configuración progresiva
+  (estimación simple → breakdown → ítems), el residual y Add item. Solo difiere la organización de L2:
+  plana en A/L/I y agrupada por subcategoría en Expenses.
+- **Regla única:** `calculateBreakdownVectors` (`functions/shared/core/breakdown.js`) calcula el
+  residual por periodo como `max(0, original − asignado)`: doce meses en flujos, un valor en
+  posiciones. Cada sección adapta sus documentos a vectores; no repite la regla.
+- **Breakdown vs Add item:** Breakdown transforma una estimación existente (conserva su ID como
+  residual) y Continue breakdown consume ese residual. Add item incorpora un elemento independiente y
+  no lo consume. Ninguna operación convierte un simple en detallado como efecto de crear o editar.
+- **Contrato estructural:** un simple representa toda la categoría y es su único ítem activo
+  (`simpleCategoryViolation`, compartido por Functions y validadores). Un residual es un ítem
+  `detailed` con `isUnclassified`; `unclassifiedLevel` distingue el residual de categoría
+  (**Unclassified**) del de un ítem o subcategoría (**Remaining estimate**, que conserva ID y
+  `subcategoryId` del origen). No se añade ningún campo nuevo: en A/L/I el nivel no se deduce de la
+  ubicación (no hay subcategoría sintética), por lo que el campo existente es el único discriminador.
+  En Expenses el nivel ya es derivable de `subcategoryId`; la unificación final del contrato decide si
+  se conserva el campo o se deriva.
+- **Bloqueos:** un ítem con relaciones desvinculables (portfolio↔dividendos, inmueble↔alquiler,
+  hipoteca↔gasto) no admite breakdown hasta desvincularlo explícitamente; un ítem con modelo
+  especializado (`detail`) no es desglosable. Sin conversión de modelos.
+- **Ownership y scope:** el breakdown hereda el ownership del origen y solo se ofrece con scope all;
+  Add item mantiene el comportamiento actual.
+- **`manualValue`:** retirado del modelo (Fase 3b/3c) con una capa temporal de compatibilidad. La configuración de categorías de A/L/I solo
+  guarda `enabled`; la estimación simple de una categoría es un documento `simple` y su edición rápida
+  y su ownership son una creación o actualización de ese documento (no existen
+  `setSimplePositionValue/Ownership`). La migración se ejecutó en producción (tres workspaces
+  limpios) y su script se retiró. Solo queda `position-compat.js` para builds Android instalados: el
+  callable traduce las operaciones antiguas (log `legacy-position-operation`) y descarta las claves
+  `manualValue`/`ownership`; se retira cuando esos builds dejen de estar activos. Los consumidores de claves de subcategoría del histórico solo leen los meses ya escritos
+  con `buildPositionMonth`; el mes abierto adopta la nueva clave (`*_other`) en la siguiente mutación.
+- **Strategy (corrección aprobada; ver nota de contabilidad):** `buildStrategyStartingPosition` mapea el saldo
+  inicial por subcategoría. Una estimación simple de investment, real_estate o business se guardaba
+  bajo la clave de la categoría, que el mapa no conoce, de modo que Strategy la ignoraba. Ahora vive en
+  `investment_other` (→ `other`), `real_estate_other` (→ `realEstate`) o `business_other`
+  (→ `businessEquity`) y se incluye en el saldo inicial. Es más coherente, pero cambia el punto de
+  partida de Strategy para esos usuarios. Aprobado; verificado que cada importe cuenta una sola vez
+  (`strategy-simple-estimate.test.js`).
+- **Fixtures y seeder:** `validateModelFixture` (`functions/shared/positions/fixture-validation.js`)
+  valida el contrato estructural común de A/L/I y el seeder del demo falla si un fixture lo incumple.
+- **Fuera de alcance:** Expense Tracker, reconciliación, modelos especializados, fórmulas, Progress,
+  Strategy y Milestones.
+
 ### Expense Tracker — Activación y registro selectivo
 
 - **Estado:** implementado en Fase 3; revisión funcional/visual de la entrega antes de Fase 4.

@@ -1,3 +1,4 @@
+@use '../foundation/breakpoints' as bp;
 // Shared button system. Quasar props define semantics; this layer keeps every
 // action visually consistent without component-specific height/radius rules.
 .q-btn {
@@ -45,7 +46,7 @@
   min-height: var(--button-height-lg);
 }
 
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .app-btn--mobile-block {
     width: 100%;
   }

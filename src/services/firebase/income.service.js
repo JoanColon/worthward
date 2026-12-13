@@ -4,32 +4,25 @@ import {
   normalizeIncomeCalculationModel,
   summarizeIncomeAllocation,
 } from '../../../functions/shared/income/calculations.js'
+import { cloneOwnershipAllocation } from '../../../functions/shared/core/ownership.js'
 import {
-  cloneOwnershipAllocation,
-  isValidOwnershipAllocation,
-} from '../../../functions/shared/core/ownership.js'
-import { canonicalCategories } from '@/domain/financial/model-categories'
+  assertPositionOwnership,
+  savePositionCategories,
+} from '@/services/firebase/position-model.service'
 import {
+  breakdownFinancialModelItem,
   createFinancialModelItem,
   deleteFinancialModelCategory,
   deleteFinancialModelItem,
-  saveFinancialModelCategories,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
-import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
-export async function saveIncomeSetup(workspaceId, categories) {
-  assertMutableWorkspaceId(workspaceId)
-  await saveFinancialModelCategories(workspaceId, 'income', canonicalCategories(categories))
-}
-
-export async function updateIncomeCategories(workspaceId, categories) {
-  assertMutableWorkspaceId(workspaceId)
-  await saveFinancialModelCategories(workspaceId, 'income', canonicalCategories(categories))
+export async function saveIncomeCategories(workspaceId, categories) {
+  return savePositionCategories(workspaceId, 'income', categories)
 }
 
 export async function createIncome(workspaceId, income, memberIds) {
-  assertValidOwnership(income.ownership, memberIds)
+  assertPositionOwnership(income.ownership, memberIds)
   const normalized = normalizeIncomeItem(income)
   return createFinancialModelItem(workspaceId, 'income', {
     ...normalized,
@@ -38,10 +31,21 @@ export async function createIncome(workspaceId, income, memberIds) {
 }
 
 export async function updateIncome(workspaceId, incomeId, changes, memberIds) {
-  assertValidOwnership(changes.ownership, memberIds)
+  assertPositionOwnership(changes.ownership, memberIds)
   return updateFinancialModelItem(workspaceId, 'income', incomeId, {
     ...normalizeIncomeItem(changes),
     ownership: cloneOwnershipAllocation(changes.ownership),
+  })
+}
+
+/**
+ * Breaks a source down into known items. `expected` is the category state the user reviewed; the
+ * server rejects the request when it changed. New items take the source ownership server-side.
+ */
+export async function breakdownIncome(workspaceId, sourceId, items, expected) {
+  return breakdownFinancialModelItem(workspaceId, 'income', sourceId, {
+    expected,
+    items: items.map((item) => ({ ...normalizeIncomeItem(item), entryMode: 'detailed' })),
   })
 }
 
@@ -106,10 +110,4 @@ function normalizeIncomeItem(income) {
 function normalizeOptionalId(value) {
   const normalized = String(value || '').trim()
   return normalized || null
-}
-
-function assertValidOwnership(ownership, memberIds) {
-  if (!isValidOwnershipAllocation(ownership, memberIds)) {
-    throw new Error('Ownership must reference workspace members and add up to 100%')
-  }
 }

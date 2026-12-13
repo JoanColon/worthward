@@ -17,7 +17,7 @@ import {
   calculateTargetProgress,
 } from '../../../functions/shared/progress/metrics.js'
 import { roundMoneyOrZero as money } from '../../../functions/shared/core/money.js'
-import { milestoneDefinitions } from './definitions'
+import { milestoneDefinitions } from '../../../functions/shared/milestones/definitions.js'
 
 export function calculateMilestoneProgress({
   financialYear,

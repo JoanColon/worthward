@@ -70,9 +70,6 @@ const availableCategories = computed(() =>
   expenseCategories.filter(({ id }) => !props.excluded.includes(id)),
 )
 
-// Lets the hosting dialog confirm before discarding a pending selection.
-defineExpose({ selected })
-
 function toggle(categoryId) {
   selected.value = selected.value.includes(categoryId)
     ? selected.value.filter((id) => id !== categoryId)

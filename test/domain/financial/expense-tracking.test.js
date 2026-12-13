@@ -15,7 +15,7 @@ import {
   setItemTrackingDecision,
   trackingTotal,
   updateTrackedItem,
-} from '../../../src/domain/financial/expense-tracking'
+} from '../../../functions/shared/expenses/tracking.js'
 
 const entry = (id, itemId, amount) => ({
   id,

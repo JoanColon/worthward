@@ -29,6 +29,7 @@ async function workspaceCreated({ workspace }) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .new-workspace-page {
   display: grid;
   place-items: center;
@@ -41,7 +42,7 @@ async function workspaceCreated({ workspace }) {
   background: var(--color-page);
 }
 
-@media (max-width: 699px) {
+@media (max-width: bp.$sm-max) {
   .new-workspace-page {
     min-height: calc(100dvh - 56px - env(safe-area-inset-top));
   }

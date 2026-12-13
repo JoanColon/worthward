@@ -6,12 +6,12 @@
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <q-card
-      class="app-info-dialog responsive-info-card tracking-sheet"
+      class="app-info-dialog responsive-info-card app-info-sheet"
       role="dialog"
       :aria-label="t('expenseTracker.manage.title')"
     >
       <div class="info-sheet-handle" aria-hidden="true"></div>
-      <header class="app-info-heading tracking-sheet__heading">
+      <header class="app-info-heading">
         <div>
           <h2>{{ t('expenseTracker.manage.title') }}</h2>
           <p class="app-card-subtitle">{{ t('expenseTracker.manage.subtitle') }}</p>
@@ -27,7 +27,7 @@
         />
       </header>
 
-      <div class="tracking-sheet__body">
+      <div class="app-info-sheet__body">
         <div v-if="loading" class="tracking-sheet__state">
           <q-spinner color="primary" />
         </div>
@@ -320,26 +320,6 @@ function close() {
 
 <style scoped lang="scss">
 // Layout only: fixed heading, scrolling list, rows come from the shared financial-list.
-.tracking-sheet {
-  --financial-list-padding: var(--space-5);
-
-  display: flex;
-  flex-direction: column;
-  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
-  overflow: hidden;
-}
-
-.tracking-sheet__heading {
-  padding: var(--space-4) var(--financial-list-padding) var(--space-2);
-}
-
-.tracking-sheet__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--financial-list-padding) var(--space-4);
-}
-
 .tracking-sheet__summary {
   display: flex;
   align-items: baseline;

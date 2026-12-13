@@ -80,12 +80,12 @@
               </div>
 
               <SimpleValueEditor
-                :value="canonicalCategoryValue(category.id)"
+                :value="estimate.estimateValue(category.id)"
                 :formatted-value="categoryValue(category.id)"
-                :saving="isCategorySaving(category.id)"
-                :disabled="readOnly || isItemizedCategory(category.id)"
+                :saving="estimate.isSaving(category.id)"
+                :disabled="!estimate.canEdit(category.id)"
                 @click="handleValueClick($event, category.id)"
-                @save="saveSimpleCategoryValue(category.id, $event)"
+                @save="estimate.saveValue(category.id, $event)"
               />
 
               <q-btn
@@ -99,15 +99,25 @@
               >
                 <q-menu anchor="bottom right" self="top right">
                   <q-list dense class="category-menu">
-                    <q-item clickable v-close-popup @click="openCategory(category.id)">
+                    <q-item
+                      v-if="estimate.simpleItem(category.id)"
+                      clickable
+                      v-close-popup
+                      :disable="breakdown.status(estimate.simpleItem(category.id)) !== 'ready'"
+                      @click="beginBreakdown(category.id)"
+                    >
+                      <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                      <q-item-section>{{ t('assets.breakdown.action') }}</q-item-section>
+                    </q-item>
+                    <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
                       <q-item-section avatar><q-icon name="visibility" /></q-item-section>
                       <q-item-section>{{ t('assets.overview.viewDetails') }}</q-item-section>
                     </q-item>
                     <q-item
-                      v-if="!readOnly && !isItemizedCategory(category.id)"
+                      v-if="estimate.canEdit(category.id)"
                       clickable
                       v-close-popup
-                      @click="openOwnershipEditor(category.id)"
+                      @click="estimate.openOwnership(category.id)"
                     >
                       <q-item-section avatar><q-icon name="group" /></q-item-section>
                       <q-item-section>{{ t('assets.ownership.label') }}</q-item-section>
@@ -128,16 +138,14 @@
             </div>
           </div>
 
-          <div v-if="!readOnly" class="financial-list__footer">
-            <q-btn
-              flat
-              no-caps
-              icon="tune"
-              color="primary"
-              :label="t('assets.editCategories')"
-              @click="editingCategories = true"
-            />
-          </div>
+          <button
+            v-if="!readOnly"
+            type="button"
+            class="financial-list__add"
+            @click="editingCategories = true"
+          >
+            <q-icon name="add" /><span>{{ t('common.manageCategories') }}</span>
+          </button>
         </section>
       </template>
     </main>
@@ -190,40 +198,30 @@
       @confirm="deleteCategory"
     />
 
-    <q-dialog v-model="ownershipDialog">
-      <q-card class="ownership-dialog-card">
-        <q-btn
-          flat
-          round
-          dense
-          icon="close"
-          class="dialog-close"
-          :aria-label="t('common.cancel')"
-          v-close-popup
-        />
-        <q-card-section>
-          <h2>{{ t('assets.ownership.label') }}</h2>
-          <OwnershipEditor
-            v-if="editingOwnershipCategoryId"
-            v-model="editingOwnership"
-            :members="members"
-            @validity="ownershipValid = $event"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" v-close-popup />
-          <q-btn
-            unelevated
-            no-caps
-            color="primary"
-            :label="t('common.save')"
-            :loading="saving"
-            :disable="!ownershipValid"
-            @click="saveSimpleOwnership"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <SimpleOwnershipDialog
+      :model-value="Boolean(estimate.ownershipCategoryId.value)"
+      :title="t('assets.ownership.label')"
+      :members="members"
+      :ownership="
+        estimate.ownershipCategoryId.value
+          ? estimate.ownershipOf(estimate.ownershipCategoryId.value)
+          : null
+      "
+      :saving="estimate.isSaving(estimate.ownershipCategoryId.value)"
+      @update:model-value="!$event && (estimate.ownershipCategoryId.value = null)"
+      @save="estimate.saveOwnership"
+    />
+    <PositionBreakdownDialog
+      v-if="breakdownCategory"
+      section="assets"
+      v-model="breakdown.open.value"
+      :category="breakdownCategory"
+      :source="breakdown.source.value"
+      :members="members"
+      :workspace-entitlement="workspace?.entitlement"
+      :saving="breakdown.saving.value"
+      @save="breakdown.submit"
+    />
   </q-page>
 </template>
 
@@ -232,7 +230,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
+import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDialog.vue'
+import SimpleOwnershipDialog from '@/components/financial/SimpleOwnershipDialog.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import PositionCategorySetup from '@/components/financial/PositionCategorySetup.vue'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
@@ -253,10 +252,8 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import {
-  cloneOwnershipAllocation,
-  isValidOwnershipAllocation,
-} from '../../functions/shared/core/ownership.js'
+import { useItemBreakdown } from '@/composables/useItemBreakdown'
+import { usePositionEstimate } from '@/composables/usePositionEstimate'
 import { positiveCompositionShares } from '@/utils/flow-period'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
@@ -276,11 +273,7 @@ const confirmDisable = ref(false)
 const confirmCategoryDelete = ref(false)
 const deletingCategory = ref(null)
 const pendingSelection = ref(null)
-const savingCategoryIds = ref(new Set())
-const ownershipDialog = ref(false)
-const editingOwnershipCategoryId = ref(null)
-const editingOwnership = ref({ mode: 'single', shares: [] })
-const ownershipValid = ref(false)
+const breakdownCategory = ref(null)
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
@@ -349,7 +342,7 @@ async function loadAssets(activeWorkspaceId, force = false) {
 }
 
 async function completeSetup(selected) {
-  await persist(() => assetsStore.completeSetup(workspaceId.value, selected, memberIds.value))
+  await persist(() => assetsStore.completeSetup(workspaceId.value, selected))
 }
 
 function requestCategorySave(selected) {
@@ -373,9 +366,7 @@ async function savePendingCategories() {
 }
 
 async function saveCategorySelection(selected) {
-  const saved = await persist(() =>
-    assetsStore.saveCategorySelection(workspaceId.value, selected, memberIds.value),
-  )
+  const saved = await persist(() => assetsStore.saveCategorySelection(workspaceId.value, selected))
   if (saved) editingCategories.value = false
 }
 
@@ -400,13 +391,13 @@ async function deleteCategory() {
 function categoryHasData(categoryId) {
   return (
     financialYearMonthCategoryValue(financialYear.value, currentMonth, 'assets', categoryId) > 0 ||
-    isItemizedCategory(categoryId)
+    estimate.isItemized(categoryId)
   )
 }
 
 function categoryStatus(categoryId) {
   const count = categoryItemCount(categoryId)
-  if (count > 0) {
+  if (count > 0 && !estimate.simpleItem(categoryId)) {
     return t('assets.itemCount', { count })
   }
   return t('assets.simpleTotal')
@@ -426,68 +417,41 @@ function categoryNumericValue(categoryId) {
   )
 }
 
-function isItemizedCategory(categoryId) {
-  return categoryItemCount(categoryId) > 0
-}
-
 function categoryItemCount(categoryId) {
   return financialYearCategoryItemCount(financialYear.value, 'assets', categoryId, currentMonth)
 }
 
-function canonicalCategoryValue(categoryId) {
-  return assetsStore.config?.categories?.[categoryId]?.manualValue ?? 0
-}
-
-function isCategorySaving(categoryId) {
-  return savingCategoryIds.value.has(categoryId)
-}
+// The category estimate is one `simple` asset; the quick edit and its ownership update it.
+const estimate = usePositionEstimate({
+  section: 'assets',
+  itemsForCategory: (categoryId) => assetsStore.itemsForCategory(categoryId),
+  addItem: (asset) => assetsStore.addAsset(workspaceId.value, asset, memberIds.value),
+  editItem: (assetId, asset) =>
+    assetsStore.editAsset(workspaceId.value, assetId, asset, memberIds.value),
+  memberIds,
+  selectedMemberId,
+  readOnly,
+  errorMessage: () => t('assets.errors.save'),
+})
+const breakdown = useItemBreakdown({
+  section: 'assets',
+  readOnly,
+  selectedMemberId,
+  memberIds,
+  save: (sourceId, items) => assetsStore.breakdownAsset(workspaceId.value, sourceId, items),
+  savedMessage: () => t('assets.breakdown.saved'),
+  errorMessage: () => t('assets.errors.save'),
+})
 
 function handleValueClick(event, categoryId) {
-  if (!isItemizedCategory(categoryId)) event.stopPropagation()
+  if (estimate.canEdit(categoryId)) event.stopPropagation()
 }
 
-async function saveSimpleCategoryValue(categoryId, value) {
-  if (isCategorySaving(categoryId)) return
-
-  savingCategoryIds.value = new Set(savingCategoryIds.value).add(categoryId)
-  try {
-    await assetsStore.updateSimpleCategoryValue(workspaceId.value, categoryId, value)
-  } catch {
-    $q.notify({ type: 'negative', message: t('assets.errors.save'), position: 'top' })
-  } finally {
-    const nextSavingIds = new Set(savingCategoryIds.value)
-    nextSavingIds.delete(categoryId)
-    savingCategoryIds.value = nextSavingIds
-  }
-}
-
-function openOwnershipEditor(categoryId) {
-  if (isItemizedCategory(categoryId)) return
-  const ownership = assetsStore.config?.categories?.[categoryId]?.ownership
-  if (!ownership) return
-
-  editingOwnershipCategoryId.value = categoryId
-  editingOwnership.value = cloneOwnershipAllocation(ownership)
-  ownershipValid.value = isValidOwnershipAllocation(editingOwnership.value, memberIds.value)
-  ownershipDialog.value = true
-}
-
-async function saveSimpleOwnership() {
-  if (!editingOwnershipCategoryId.value || !ownershipValid.value) return
-
-  const saved = await persist(() =>
-    assetsStore.updateSimpleCategoryOwnership(
-      workspaceId.value,
-      editingOwnershipCategoryId.value,
-      cloneOwnershipAllocation(editingOwnership.value),
-      memberIds.value,
-    ),
-  )
-
-  if (saved) {
-    ownershipDialog.value = false
-    editingOwnershipCategoryId.value = null
-  }
+function beginBreakdown(categoryId) {
+  const source = estimate.simpleItem(categoryId)
+  if (breakdown.status(source) !== 'ready') return
+  breakdownCategory.value = assetCategories.find((category) => category.id === categoryId)
+  breakdown.begin(source)
 }
 
 function openCategory(categoryId) {
@@ -530,13 +494,5 @@ async function persist(action) {
 
 .category-dialog {
   @include financial-category-dialog-card;
-}
-
-.ownership-dialog-card {
-  @include financial-simple-dialog(34rem);
-}
-
-.ownership-dialog-card h2 {
-  margin-bottom: 1.25rem;
 }
 </style>

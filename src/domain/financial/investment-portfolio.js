@@ -1,3 +1,4 @@
+import { calculateFinancialSharePercent } from '../../../functions/shared/positions/overview-metrics.js'
 const NUMBER_LOCALE = 'en-IE'
 const ALLOCATION_DIMENSIONS = new Set(['ticker', 'country', 'currency', 'sector', 'industry'])
 const ALLOCATION_VALUES = new Set(['marketValueBase', 'annualDividendBase'])
@@ -74,7 +75,7 @@ export function portfolioAllocationGroups(
   return [...grouped.values()]
     .map((group) => ({
       ...group,
-      percentage: total > 0 ? (group.value / total) * 100 : 0,
+      percentage: calculateFinancialSharePercent(group.value, total),
     }))
     .sort((left, right) => right.value - left.value || left.name.localeCompare(right.name))
 }

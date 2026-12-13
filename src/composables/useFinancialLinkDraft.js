@@ -1,9 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { assetCategories } from '@/config/asset-categories'
-import { useAssetsStore } from '@/stores/assets-store'
-import { useExpensesStore } from '@/stores/expenses-store'
-import { useIncomeStore } from '@/stores/income-store'
-import { useLiabilitiesStore } from '@/stores/liabilities-store'
+import { useFinancialLinkModel } from '@/composables/useFinancialLinkModel'
 import {
   FINANCIAL_LINKS,
   FINANCIAL_LINK_STATES,
@@ -38,10 +34,7 @@ export function useFinancialLinkDraft({
   getEntitlement = () => null,
   sync = {},
 }) {
-  const assets = useAssetsStore()
-  const liabilities = useLiabilitiesStore()
-  const income = useIncomeStore()
-  const expenses = useExpensesStore()
+  const { model, ready } = useFinancialLinkModel()
 
   const selected = ref({})
   // Configured sync per link type and whether the user touched it in this draft.
@@ -50,18 +43,8 @@ export function useFinancialLinkDraft({
   let persisted = {}
   const syncTypes = sync.types || []
 
-  const model = computed(() => ({
-    assets: assetCategories.flatMap(({ id }) => assets.itemsForCategory(id)),
-    liabilities: liabilities.allItems,
-    income: income.allItems,
-    expenses: expenses.allItems,
-  }))
-
   // Links of other documents are only known once the whole model is loaded; until then the draft
   // is read-only and saves no relation, so a missing document is never read as an unlink.
-  const ready = computed(() =>
-    [assets, liabilities, income, expenses].every((store) => store.modelStatus === 'ready'),
-  )
 
   // Types follow the item being edited, so a new item changes them while the user picks a subtype.
   const types = computed(() => financialLinkTypesForItem(section, getDraftItem()))
@@ -244,17 +227,6 @@ export function useFinancialLinkDraft({
     return ready.value ? result : { ...result, relations: {} }
   }
 
-  /** Stable text for the discard guard. */
-  function state() {
-    return JSON.stringify(
-      types.value.map((type) => [
-        type,
-        [...(selected.value[type] || [])].sort(),
-        syncTypes.includes(type) ? syncChoice.value[type] === true : null,
-      ]),
-    )
-  }
-
   return {
     section,
     ready,
@@ -273,6 +245,5 @@ export function useFinancialLinkDraft({
     setSync,
     reset,
     changes,
-    state,
   }
 }

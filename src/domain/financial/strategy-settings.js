@@ -38,7 +38,7 @@ function cloneMix(mix) {
 }
 
 /** Returns the next investment mix, or null when the change is not possible. */
-export function adjustInvestmentMix(currentMix, id, delta) {
+function adjustInvestmentMix(currentMix, id, delta) {
   const mix = cloneMix(currentMix)
   if (!mix[id]) return null
   const otherIds = Object.keys(mix).filter((key) => key !== id)

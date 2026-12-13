@@ -1,69 +1,65 @@
 <template>
   <article class="investment-lesson">
-    <span class="lesson-eyebrow">Investment fundamentals</span>
-    <h2>Understanding Bonds &amp; Stocks</h2>
-    <p class="lesson-lead">
-      Understand how different investments generate returns, compound and behave under uncertainty.
-    </p>
+    <span class="learn-lesson__eyebrow">{{ t('learn.investmentLesson.eyebrow') }}</span>
+    <h2>{{ t('learn.investmentLesson.title') }}</h2>
+    <p class="lesson-lead">{{ t('learn.investmentLesson.lead') }}</p>
 
-    <LearnLessonSection label="Lending money vs. owning a business">
+    <LearnLessonSection :label="t('learn.investmentLesson.relationship.heading')">
       <div class="relationship-grid">
         <div class="relationship relationship--bond">
           <span class="relationship__icon"><q-icon name="handshake" /></span>
-          <small>Bonds</small><strong>Become a lender</strong>
-          <p>
-            You exchange money for contractual coupons and repayment at maturity, subject to the
-            issuer meeting its obligations.
-          </p>
+          <small>{{ t('learn.investmentLesson.relationship.bond.label') }}</small
+          ><strong>{{ t('learn.investmentLesson.relationship.bond.title') }}</strong>
+          <p>{{ t('learn.investmentLesson.relationship.bond.body') }}</p>
           <ul>
-            <li>Fixed coupons</li>
-            <li>Predefined maturity</li>
-            <li>No business ownership</li>
+            <li v-for="point in 3" :key="point">
+              {{ t(`learn.investmentLesson.relationship.bond.points.${point}`) }}
+            </li>
           </ul>
         </div>
         <div class="relationship relationship--stock">
           <span class="relationship__icon"><q-icon name="domain" /></span>
-          <small>Stocks</small><strong>Become an owner</strong>
-          <p>
-            You acquire a stake in a company and participate in its future economic performance.
-          </p>
+          <small>{{ t('learn.investmentLesson.relationship.stock.label') }}</small
+          ><strong>{{ t('learn.investmentLesson.relationship.stock.title') }}</strong>
+          <p>{{ t('learn.investmentLesson.relationship.stock.body') }}</p>
           <ul>
-            <li>Potential dividends</li>
-            <li>Potential price growth or loss</li>
-            <li>No maturity or guaranteed repayment</li>
+            <li v-for="point in 3" :key="point">
+              {{ t(`learn.investmentLesson.relationship.stock.points.${point}`) }}
+            </li>
           </ul>
         </div>
       </div>
       <p class="key-line">
-        <strong
-          >A bond gives you a contractual claim on future payments. A share gives you an ownership
-          stake in the future of a business.</strong
-        >
+        <strong>{{ t('learn.investmentLesson.relationship.keyLine') }}</strong>
       </p>
     </LearnLessonSection>
 
-    <LearnLessonSection label="Where does your return come from?">
-      <p>
-        Use the same starting amount to compare contractual bond cash flows with stock price changes
-        and dividends.
-      </p>
-      <div class="simulation-card">
+    <LearnLessonSection :label="t('learn.investmentLesson.comparison.heading')">
+      <p>{{ t('learn.investmentLesson.comparison.intro') }}</p>
+      <div class="learn-simulation-card">
         <div class="card-heading">
-          <strong>Return comparison</strong
-          ><q-btn flat dense no-caps icon="restart_alt" label="Reset" @click="resetComparison" />
+          <strong>{{ t('learn.investmentLesson.comparison.cardTitle') }}</strong
+          ><q-btn
+            flat
+            dense
+            no-caps
+            icon="restart_alt"
+            :label="t('learn.investmentLesson.reset')"
+            @click="resetComparison"
+          />
         </div>
         <div class="input-grid">
           <LearnInput
             v-model="initialInvestment"
-            label="Initial investment"
+            :label="t('learn.investmentLesson.fields.initialInvestment')"
             prefix="€"
             :min="0"
             :step="500"
           />
           <LearnInput
             v-model="horizon"
-            label="Investment horizon"
-            suffix="years"
+            :label="t('learn.investmentLesson.fields.investmentHorizon')"
+            :suffix="t('learn.investmentLesson.fields.years')"
             :min="1"
             :max="100"
             :step="1"
@@ -71,20 +67,26 @@
         </div>
         <div class="asset-inputs">
           <div>
-            <span class="asset-label asset-label--bond">Bond assumptions</span>
+            <span class="asset-label asset-label--bond">{{
+              t('learn.investmentLesson.comparison.bondAssumptions')
+            }}</span>
             <LearnInput
               v-model="couponRate"
-              label="Annual coupon rate"
+              :label="t('learn.investmentLesson.fields.annualCouponRate')"
               suffix="%"
               :min="0"
               :max="100"
               :step="0.1"
             />
-            <q-toggle v-model="reinvestCoupons" label="Reinvest coupons" color="purple" />
+            <q-toggle
+              v-model="reinvestCoupons"
+              :label="t('learn.investmentLesson.fields.reinvestCoupons')"
+              color="purple"
+            />
             <LearnInput
               v-if="reinvestCoupons"
               v-model="couponReinvestmentRate"
-              label="Coupon reinvestment rate"
+              :label="t('learn.investmentLesson.fields.couponReinvestmentRate')"
               suffix="%"
               :min="0"
               :max="100"
@@ -92,10 +94,12 @@
             />
           </div>
           <div>
-            <span class="asset-label asset-label--stock">Stock assumptions</span>
+            <span class="asset-label asset-label--stock">{{
+              t('learn.investmentLesson.comparison.stockAssumptions')
+            }}</span>
             <LearnInput
               v-model="shareGrowth"
-              label="Annual share price growth"
+              :label="t('learn.investmentLesson.fields.sharePriceGrowth')"
               suffix="%"
               :min="-99"
               :max="100"
@@ -103,97 +107,111 @@
             />
             <LearnInput
               v-model="dividendYield"
-              label="Annual dividend yield"
+              :label="t('learn.investmentLesson.fields.dividendYield')"
               suffix="%"
               :min="0"
               :max="100"
               :step="0.1"
             />
-            <q-toggle v-model="reinvestDividends" label="Reinvest dividends" color="primary" />
+            <q-toggle
+              v-model="reinvestDividends"
+              :label="t('learn.investmentLesson.fields.reinvestDividends')"
+              color="primary"
+            />
           </div>
         </div>
         <q-btn
           outline
           no-caps
           icon="science"
-          label="Same return, different mechanics"
+          :label="t('learn.investmentLesson.comparison.sameReturnPreset')"
           class="preset-button"
           @click="applySameReturnPreset"
         />
         <InvestmentLearnChart
           :series="comparisonSeries"
-          aria-label="Accumulated value of the bond and stock examples over time"
+          :aria-label="t('learn.investmentLesson.comparison.chartAria')"
         />
         <div v-if="sameReturnMessage" class="feedback">
           <q-icon name="sync_alt" /><span>{{ sameReturnMessage }}</span>
         </div>
         <div class="result-grid">
-          <InvestmentResult title="Fixed-coupon bond" tone="bond" :result="bondResult" />
-          <InvestmentResult title="Company shares" tone="stock" :result="stockResult" />
+          <InvestmentResult
+            :title="t('learn.investmentLesson.comparison.bondResult')"
+            tone="bond"
+            :result="bondResult"
+          />
+          <InvestmentResult
+            :title="t('learn.investmentLesson.comparison.stockResult')"
+            tone="stock"
+            :result="stockResult"
+          />
         </div>
         <div class="composition-grid">
           <CompositionBreakdown
-            title="Bond final value"
+            :title="t('learn.investmentLesson.comparison.bondFinal')"
             :items="bondComposition"
             :total="comparison.bond.finalValue"
           />
           <CompositionBreakdown
-            title="Stock final value"
+            :title="t('learn.investmentLesson.comparison.stockFinal')"
             :items="stockComposition"
             :total="comparison.stock.finalValue"
           />
         </div>
-        <p class="note">
-          Accumulated value includes distributed income retained by the investor; it is not
-          necessarily the market value of the original holding. Taxes, fees and inflation are
-          excluded.
-        </p>
+        <p class="note">{{ t('learn.investmentLesson.comparison.note') }}</p>
       </div>
       <q-expansion-item
         dense
         expand-separator
         icon="autorenew"
-        label="How compounding works"
+        :label="t('learn.investmentLesson.compounding.heading')"
         class="explanation-expansion"
       >
         <div class="expansion-content">
-          <strong>Compounding is not about what you own, but what happens to your returns.</strong>
-          <p>
-            Bond coupons can compound when reinvested externally. Stocks may compound internally
-            when a company productively reinvests profits, and externally when dividends are
-            reinvested.
-          </p>
+          <strong>{{ t('learn.investmentLesson.compounding.title') }}</strong>
+          <p>{{ t('learn.investmentLesson.compounding.body') }}</p>
           <div class="mechanism-grid">
             <span
-              ><small>Fixed-coupon bonds</small><strong>External</strong> Reinvesting coupons</span
+              ><small>{{ t('learn.investmentLesson.compounding.bonds') }}</small
+              ><strong>{{ t('learn.investmentLesson.compounding.bondsKind') }}</strong>
+              {{ t('learn.investmentLesson.compounding.bondsDetail') }}</span
             ><span
-              ><small>Stocks</small><strong>Internal + external</strong> Business reinvestment and
-              reinvested dividends</span
+              ><small>{{ t('learn.investmentLesson.compounding.stocks') }}</small
+              ><strong>{{ t('learn.investmentLesson.compounding.stocksKind') }}</strong>
+              {{ t('learn.investmentLesson.compounding.stocksDetail') }}</span
             >
           </div>
-          <p class="note">
-            Companies may also distribute profits, repurchase shares or reduce debt. Retained
-            earnings can create or destroy shareholder value.
-          </p>
+          <p class="note">{{ t('learn.investmentLesson.compounding.note') }}</p>
         </div>
       </q-expansion-item>
     </LearnLessonSection>
 
-    <LearnLessonSection label="Fixed income does not mean fixed value">
-      <p>
-        A fixed coupon defines contractual payments, not today's selling price. When comparable
-        market yields change, the present value of those payments changes too.
-      </p>
-      <div class="simulation-card">
+    <LearnLessonSection :label="t('learn.investmentLesson.pricing.heading')">
+      <p>{{ t('learn.investmentLesson.pricing.intro') }}</p>
+      <div class="learn-simulation-card">
         <div class="card-heading">
-          <strong>Bond price explorer</strong
-          ><q-btn flat dense no-caps icon="restart_alt" label="Reset" @click="resetBondPricing" />
+          <strong>{{ t('learn.investmentLesson.pricing.cardTitle') }}</strong
+          ><q-btn
+            flat
+            dense
+            no-caps
+            icon="restart_alt"
+            :label="t('learn.investmentLesson.reset')"
+            @click="resetBondPricing"
+          />
         </div>
         <div class="input-grid input-grid--four">
-          <LearnInput v-model="faceValue" label="Face value" prefix="€" :min="0" :step="500" />
+          <LearnInput
+            v-model="faceValue"
+            :label="t('learn.investmentLesson.pricing.faceValue')"
+            prefix="€"
+            :min="0"
+            :step="500"
+          />
           <LearnInput
             v-model="pricingCoupon"
-            label="Annual coupon rate"
+            :label="t('learn.investmentLesson.fields.annualCouponRate')"
             suffix="%"
             :min="0"
             :max="100"
@@ -201,7 +219,7 @@
           />
           <LearnInput
             v-model="marketYield"
-            label="Market yield"
+            :label="t('learn.investmentLesson.pricing.marketYield')"
             suffix="%"
             :min="0"
             :max="100"
@@ -209,8 +227,8 @@
           />
           <LearnInput
             v-model="remainingYears"
-            label="Years to maturity"
-            suffix="years"
+            :label="t('learn.investmentLesson.pricing.yearsToMaturity')"
+            :suffix="t('learn.investmentLesson.fields.years')"
             :min="1"
             :max="100"
             :step="1"
@@ -218,28 +236,37 @@
         </div>
         <div class="price-comparison">
           <PriceBar
-            label="Face value"
+            :label="t('learn.investmentLesson.pricing.faceValue')"
             :value="bondPrice.faceValue"
             :maximum="priceBarMaximum"
             tone="face"
           />
           <PriceBar
-            label="Theoretical market value"
+            :label="t('learn.investmentLesson.pricing.theoreticalValue')"
             :value="bondPrice.marketPrice"
             :maximum="priceBarMaximum"
             tone="market"
           />
         </div>
         <div class="kpi-grid">
-          <KpiValue label="Annual coupon" :value="formatCurrency(bondPrice.annualCoupon)" />
           <KpiValue
-            label="Price difference"
+            :label="t('learn.investmentLesson.pricing.annualCoupon')"
+            :value="formatCurrency(bondPrice.annualCoupon)"
+          />
+          <KpiValue
+            :label="t('learn.investmentLesson.pricing.priceDifference')"
             :value="signedCurrency(bondPrice.priceDifference)"
             :supporting="signedPercent(bondPrice.priceDifferencePercent)"
             :tone="bondPriceTone"
           />
-          <KpiValue label="Current yield" :value="percent(bondPrice.currentYield)" />
-          <KpiValue label="Yield to maturity" :value="percent(bondPrice.yieldToMaturity)" />
+          <KpiValue
+            :label="t('learn.investmentLesson.pricing.currentYield')"
+            :value="percent(bondPrice.currentYield)"
+          />
+          <KpiValue
+            :label="t('learn.investmentLesson.pricing.yieldToMaturity')"
+            :value="percent(bondPrice.yieldToMaturity)"
+          />
         </div>
         <div class="feedback" :class="`feedback--${bondPriceTone}`">
           <q-icon name="swap_vert" /><span>{{ bondPriceFeedback }}</span>
@@ -249,66 +276,63 @@
           x-key="yield"
           x-suffix="%"
           :highlight="yieldHighlight"
-          aria-label="Inverse relationship between market yield and theoretical bond price"
+          :aria-label="t('learn.investmentLesson.pricing.chartAria')"
         />
-        <p class="note">
-          Annual coupons, unchanged credit risk and valuation on a coupon payment date are assumed.
-          The selected market yield is the simplified YTM.
-        </p>
+        <p class="note">{{ t('learn.investmentLesson.pricing.note') }}</p>
       </div>
       <q-expansion-item
         dense
         expand-separator
         icon="percent"
-        label="Coupon rate, current yield and YTM"
+        :label="t('learn.investmentLesson.pricing.definitionsHeading')"
         class="explanation-expansion"
       >
         <div class="expansion-content definition-list">
-          <p><strong>Coupon rate</strong> — annual contractual coupon divided by face value.</p>
-          <p><strong>Current yield</strong> — annual coupon divided by current market price.</p>
-          <p>
-            <strong>Yield to maturity</strong> — the annualized return implied by price and
-            scheduled cash flows, assuming payments occur. Realizing an equivalent terminal return
-            also depends on coupon reinvestment rates.
+          <p v-for="term in ['couponRate', 'currentYield', 'yieldToMaturity']" :key="term">
+            <strong>{{ t(`learn.investmentLesson.pricing.definitions.${term}.term`) }}</strong>
+            — {{ t(`learn.investmentLesson.pricing.definitions.${term}.body`) }}
           </p>
         </div>
       </q-expansion-item>
       <p class="key-line">
-        <strong>The coupon is fixed. The market price is not.</strong> Holding to maturity can avoid
-        realizing interim price movements, but not credit, inflation, reinvestment or opportunity
-        risk.
+        <strong>{{ t('learn.investmentLesson.pricing.keyLineTitle') }}</strong>
+        {{ t('learn.investmentLesson.pricing.keyLineBody') }}
       </p>
     </LearnLessonSection>
 
-    <LearnLessonSection label="Predictability vs. growth potential">
-      <p>
-        Contractual cash flows can be more predictable, while company outcomes span a wider range.
-        These paths are illustrations—not forecasts or probabilities.
-      </p>
-      <div class="simulation-card">
+    <LearnLessonSection :label="t('learn.investmentLesson.scenarios.heading')">
+      <p>{{ t('learn.investmentLesson.scenarios.intro') }}</p>
+      <div class="learn-simulation-card">
         <div class="card-heading">
-          <strong>Illustrative paths</strong
-          ><q-btn flat dense no-caps icon="restart_alt" label="Reset" @click="resetScenarios" />
+          <strong>{{ t('learn.investmentLesson.scenarios.cardTitle') }}</strong
+          ><q-btn
+            flat
+            dense
+            no-caps
+            icon="restart_alt"
+            :label="t('learn.investmentLesson.reset')"
+            @click="resetScenarios"
+          />
         </div>
         <div class="input-grid">
           <LearnInput
             v-model="scenarioInitial"
-            label="Initial investment"
+            :label="t('learn.investmentLesson.fields.initialInvestment')"
             prefix="€"
             :min="0"
             :step="500"
           />
           <LearnInput
             v-model="scenarioYears"
-            label="Investment horizon"
-            suffix="years"
+            :label="t('learn.investmentLesson.fields.investmentHorizon')"
+            :suffix="t('learn.investmentLesson.fields.years')"
             :min="1"
             :max="50"
             :step="1"
           />
           <LearnInput
             v-model="scenarioCoupon"
-            label="Bond coupon"
+            :label="t('learn.investmentLesson.scenarios.bondCoupon')"
             suffix="%"
             :min="0"
             :max="100"
@@ -316,7 +340,7 @@
           />
           <LearnInput
             v-model="scenarioVolatility"
-            label="Equity volatility"
+            :label="t('learn.investmentLesson.scenarios.volatility')"
             suffix="%"
             :min="0"
             :max="100"
@@ -324,7 +348,7 @@
           />
           <LearnInput
             v-model="favourableGrowth"
-            label="Favourable equity CAGR"
+            :label="t('learn.investmentLesson.scenarios.favourable')"
             suffix="%"
             :min="-99"
             :max="100"
@@ -332,7 +356,7 @@
           />
           <LearnInput
             v-model="moderateGrowth"
-            label="Moderate equity CAGR"
+            :label="t('learn.investmentLesson.scenarios.moderate')"
             suffix="%"
             :min="-99"
             :max="100"
@@ -340,7 +364,7 @@
           />
           <LearnInput
             v-model="unfavourableGrowth"
-            label="Unfavourable equity CAGR"
+            :label="t('learn.investmentLesson.scenarios.unfavourable')"
             suffix="%"
             :min="-99"
             :max="100"
@@ -349,79 +373,68 @@
         </div>
         <InvestmentLearnChart
           :series="scenarioSeries"
-          aria-label="Contractual accumulated bond value and three hypothetical equity paths"
+          :aria-label="t('learn.investmentLesson.scenarios.chartAria')"
         />
-        <p class="note">
-          The bond line is accumulated contractual value—principal plus coupons held as
-          cash—assuming no default. It is not market value and does not make the bond risk-free.
-        </p>
+        <p class="note">{{ t('learn.investmentLesson.scenarios.note') }}</p>
       </div>
       <div class="risk-grid">
         <div>
-          <span class="asset-label asset-label--bond">Bond risks</span>
+          <span class="asset-label asset-label--bond">{{
+            t('learn.investmentLesson.risks.bondTitle')
+          }}</span>
           <ul>
-            <li>Credit and default</li>
-            <li>Interest rates</li>
-            <li>Inflation</li>
-            <li>Reinvestment</li>
-            <li>Liquidity</li>
+            <li v-for="risk in 5" :key="risk">
+              {{ t(`learn.investmentLesson.risks.bond.${risk}`) }}
+            </li>
           </ul>
         </div>
         <div>
-          <span class="asset-label asset-label--stock">Stock risks</span>
+          <span class="asset-label asset-label--stock">{{
+            t('learn.investmentLesson.risks.stockTitle')
+          }}</span>
           <ul>
-            <li>Business performance</li>
-            <li>Valuation</li>
-            <li>Market volatility</li>
-            <li>Dividend cuts</li>
-            <li>Permanent capital loss</li>
+            <li v-for="risk in 5" :key="risk">
+              {{ t(`learn.investmentLesson.risks.stock.${risk}`) }}
+            </li>
           </ul>
         </div>
       </div>
-      <p class="priority-note">
-        Bondholders generally rank ahead of shareholders in insolvency, but payment priority does
-        not guarantee full recovery.
-      </p>
+      <p class="priority-note">{{ t('learn.investmentLesson.risks.priorityNote') }}</p>
       <div
         class="comparison-table"
         role="table"
-        aria-label="Fixed-coupon bonds and stocks compared"
+        :aria-label="t('learn.investmentLesson.table.aria')"
       >
         <div class="comparison-row comparison-row--header">
-          <span></span><strong>Bonds</strong><strong>Stocks</strong>
+          <span></span><strong>{{ t('learn.investmentLesson.relationship.bond.label') }}</strong
+          ><strong>{{ t('learn.investmentLesson.relationship.stock.label') }}</strong>
         </div>
-        <div v-for="row in finalComparison" :key="row.label" class="comparison-row">
-          <span>{{ row.label }}</span
-          ><span>{{ row.bond }}</span
-          ><span>{{ row.stock }}</span>
+        <div v-for="row in finalComparison" :key="row" class="comparison-row">
+          <span>{{ t(`learn.investmentLesson.table.${row}.label`) }}</span
+          ><span>{{ t(`learn.investmentLesson.table.${row}.bond`) }}</span
+          ><span>{{ t(`learn.investmentLesson.table.${row}.stock`) }}</span>
         </div>
       </div>
     </LearnLessonSection>
 
     <aside class="final-takeaway">
-      <strong>Different assets, different purposes</strong>
+      <strong>{{ t('learn.investmentLesson.takeaway.title') }}</strong>
       <div class="role-grid">
-        <span
-          ><q-icon name="account_balance_wallet" /><strong>Cash — Liquidity</strong
-          ><small>Immediate needs, emergencies and short-term commitments.</small></span
-        ><span
-          ><q-icon name="receipt_long" /><strong>Bonds — Predictability</strong
-          ><small>Contractual income and repayment schedules with meaningful risks.</small></span
-        ><span
-          ><q-icon name="trending_up" /><strong>Stocks — Growth</strong
-          ><small>Participation in business performance with greater uncertainty.</small></span
+        <span v-for="role in takeawayRoles" :key="role.key"
+          ><q-icon :name="role.icon" /><strong>{{
+            t(`learn.investmentLesson.takeaway.${role.key}.title`)
+          }}</strong
+          ><small>{{ t(`learn.investmentLesson.takeaway.${role.key}.body`) }}</small></span
         >
       </div>
-      <p>
-        Different investments serve different purposes. Understanding how they generate returns and
-        what risks they carry is the first step towards making better financial decisions.
-      </p>
+      <p>{{ t('learn.investmentLesson.takeaway.body') }}</p>
     </aside>
   </article>
 </template>
 
 <script setup>
 import { computed, defineComponent, h, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { QInput } from 'quasar'
 import InvestmentLearnChart from '@/components/learn/InvestmentLearnChart.vue'
 import LearnLessonSection from '@/components/learn/LearnLessonSection.vue'
@@ -431,8 +444,10 @@ import {
   compareBondAndStock,
   priceFixedCouponBond,
 } from '../../../functions/shared/assets/securities.js'
+import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency } from '@/utils/formatters'
 
+const { t } = useI18n()
 const initialInvestment = ref(10_000),
   horizon = ref(20),
   couponRate = ref(4),
@@ -452,8 +467,8 @@ const scenarioInitial = ref(10_000),
   moderateGrowth = ref(6),
   unfavourableGrowth = ref(-3.5),
   scenarioVolatility = ref(18)
-const bondColor = '#8754ed',
-  stockColor = '#0870d8'
+const bondColor = ACCENT_COLORS.violet,
+  stockColor = ACCENT_COLORS.blue
 
 const comparison = computed(() =>
   compareBondAndStock({
@@ -468,38 +483,54 @@ const comparison = computed(() =>
   }),
 )
 const comparisonSeries = computed(() => [
-  { name: 'Fixed-coupon bond', color: bondColor, points: comparison.value.bond.projection },
-  { name: 'Company shares', color: stockColor, points: comparison.value.stock.projection },
+  {
+    name: t('learn.investmentLesson.comparison.bondResult'),
+    color: bondColor,
+    points: comparison.value.bond.projection,
+  },
+  {
+    name: t('learn.investmentLesson.comparison.stockResult'),
+    color: stockColor,
+    points: comparison.value.stock.projection,
+  },
 ])
 const bondResult = computed(() => resultView(comparison.value.bond))
 const stockResult = computed(() => resultView(comparison.value.stock))
 const bondComposition = computed(() => [
-  { label: 'Original face value', value: comparison.value.bond.faceValue, color: bondColor },
   {
-    label: 'Contractual coupons',
+    label: t('learn.investmentLesson.composition.faceValue'),
+    value: comparison.value.bond.faceValue,
+    color: bondColor,
+  },
+  {
+    label: t('learn.investmentLesson.composition.coupons'),
     value: comparison.value.bond.contractualCoupons,
     color: '#b399ef',
   },
   {
-    label: 'Coupon reinvestment return',
+    label: t('learn.investmentLesson.composition.couponReinvestment'),
     value: comparison.value.bond.reinvestmentReturn,
     color: '#dfd4fa',
   },
 ])
 const stockComposition = computed(() => [
-  { label: 'Original investment', value: money(initialInvestment.value), color: stockColor },
   {
-    label: 'Capital gain or loss',
+    label: t('learn.investmentLesson.composition.originalInvestment'),
+    value: money(initialInvestment.value),
+    color: stockColor,
+  },
+  {
+    label: t('learn.investmentLesson.composition.capitalGain'),
     value: comparison.value.stock.capitalGain,
     color: comparison.value.stock.capitalGain < 0 ? '#c44750' : '#65a9ea',
   },
   {
-    label: 'Dividends received',
+    label: t('learn.investmentLesson.composition.dividends'),
     value: comparison.value.stock.dividendsReceived,
     color: '#36cdb0',
   },
   {
-    label: 'Dividend reinvestment return',
+    label: t('learn.investmentLesson.composition.dividendReinvestment'),
     value: comparison.value.stock.reinvestmentReturn,
     color: '#a9e8dc',
   },
@@ -510,8 +541,8 @@ const sameReturnMessage = computed(() =>
   Number(shareGrowth.value) === 5 &&
   Number(dividendYield.value) === 0
     ? reinvestCoupons.value
-      ? 'Same return. Same compounding effect. With coupons reinvested at the same rate, both examples reach the same final value.'
-      : 'The stock compounds internally in this illustration. Enable coupon reinvestment to see the bond curve converge.'
+      ? t('learn.investmentLesson.comparison.sameReturnConverged')
+      : t('learn.investmentLesson.comparison.sameReturnHint')
     : '',
 )
 
@@ -535,10 +566,10 @@ const bondPriceTone = computed(() =>
 )
 const bondPriceFeedback = computed(() =>
   bondPriceTone.value === 'neutral'
-    ? 'The bond trades at face value in this simplified scenario.'
+    ? t('learn.investmentLesson.pricing.feedback.neutral')
     : bondPriceTone.value === 'positive'
-      ? 'The existing coupon is higher than the selected market yield, so the theoretical price rises.'
-      : 'Comparable new bonds offer a higher yield, so the existing bond becomes less attractive and its theoretical price falls.',
+      ? t('learn.investmentLesson.pricing.feedback.positive')
+      : t('learn.investmentLesson.pricing.feedback.negative'),
 )
 const yieldCurve = computed(() =>
   bondYieldCurve({
@@ -549,13 +580,17 @@ const yieldCurve = computed(() =>
   }),
 )
 const yieldCurveSeries = computed(() => [
-  { name: 'Theoretical price', color: bondColor, points: yieldCurve.value },
+  {
+    name: t('learn.investmentLesson.pricing.theoreticalPrice'),
+    color: bondColor,
+    points: yieldCurve.value,
+  },
 ])
 const yieldHighlight = computed(() => ({
-  name: 'Selected yield',
+  name: t('learn.investmentLesson.pricing.selectedYield'),
   x: positiveRate(marketYield.value),
   value: bondPrice.value.marketPrice,
-  color: '#e58b43',
+  color: ACCENT_COLORS.orange,
 }))
 
 const scenarioPaths = computed(() =>
@@ -570,21 +605,42 @@ const scenarioPaths = computed(() =>
   }),
 )
 const scenarioSeries = computed(() => [
-  { name: 'Bond contractual value', color: bondColor, points: scenarioPaths.value.bond },
-  { name: 'Equity — favourable', color: '#39a8a3', points: scenarioPaths.value.favourable },
-  { name: 'Equity — moderate', color: stockColor, points: scenarioPaths.value.moderate },
-  { name: 'Equity — unfavourable', color: '#e58b43', points: scenarioPaths.value.unfavourable },
+  {
+    name: t('learn.investmentLesson.scenarios.bondValue'),
+    color: bondColor,
+    points: scenarioPaths.value.bond,
+  },
+  {
+    name: t('learn.investmentLesson.scenarios.equityFavourable'),
+    color: ACCENT_COLORS.teal,
+    points: scenarioPaths.value.favourable,
+  },
+  {
+    name: t('learn.investmentLesson.scenarios.equityModerate'),
+    color: stockColor,
+    points: scenarioPaths.value.moderate,
+  },
+  {
+    name: t('learn.investmentLesson.scenarios.equityUnfavourable'),
+    color: ACCENT_COLORS.orange,
+    points: scenarioPaths.value.unfavourable,
+  },
 ])
 
+const takeawayRoles = [
+  { key: 'cash', icon: 'account_balance_wallet' },
+  { key: 'bonds', icon: 'receipt_long' },
+  { key: 'stocks', icon: 'trending_up' },
+]
 const finalComparison = [
-  { label: 'Relationship', bond: 'Lender', stock: 'Owner' },
-  { label: 'Income', bond: 'Contractual coupons', stock: 'Discretionary dividends' },
-  { label: 'Maturity', bond: 'Usually predefined', stock: 'None' },
-  { label: 'Capital repayment', bond: 'Contractual; default risk', stock: 'Not guaranteed' },
-  { label: 'Growth potential', bond: 'Limited by cash flows', stock: 'Potentially unlimited' },
-  { label: 'Predictability', bond: 'Generally higher', stock: 'Generally lower' },
-  { label: 'Market fluctuations', bond: 'Yes', stock: 'Yes' },
-  { label: 'Compounding', bond: 'Coupon reinvestment', stock: 'Internal + external' },
+  'relationship',
+  'income',
+  'maturity',
+  'capital',
+  'growth',
+  'predictability',
+  'fluctuations',
+  'compounding',
 ]
 
 const LearnInput = defineComponent({
@@ -635,10 +691,22 @@ const InvestmentResult = defineComponent({
       h('small', props.title),
       h('strong', props.result.final),
       h('dl', [
-        h('div', [h('dt', 'Income'), h('dd', props.result.income)]),
-        h('div', [h('dt', 'Capital gain/loss'), h('dd', props.result.capital)]),
-        h('div', [h('dt', 'Cumulative return'), h('dd', props.result.cumulative)]),
-        h('div', [h('dt', 'Annualized growth'), h('dd', props.result.annualized)]),
+        h('div', [
+          h('dt', t('learn.investmentLesson.result.income')),
+          h('dd', props.result.income),
+        ]),
+        h('div', [
+          h('dt', t('learn.investmentLesson.result.capital')),
+          h('dd', props.result.capital),
+        ]),
+        h('div', [
+          h('dt', t('learn.investmentLesson.result.cumulative')),
+          h('dd', props.result.cumulative),
+        ]),
+        h('div', [
+          h('dt', t('learn.investmentLesson.result.annualized')),
+          h('dd', props.result.annualized),
+        ]),
       ]),
     ]),
 })
@@ -690,7 +758,9 @@ function resultView(result) {
     income: formatCurrency(result.totalIncome ?? result.dividendsReceived),
     capital: signedCurrency(result.capitalGain),
     cumulative: signedPercent(result.cumulativeReturn),
-    annualized: `${signedPercent(result.annualizedReturn)} / year`,
+    annualized: t('learn.investmentLesson.result.perYear', {
+      value: signedPercent(result.annualizedReturn),
+    }),
   }
 }
 function resetComparison() {
@@ -754,18 +824,10 @@ function signedCurrency(value) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .investment-lesson {
   --learn-lesson-section-gap: var(--space-8);
   color: var(--color-ink);
-}
-.lesson-eyebrow {
-  display: block;
-  margin-bottom: var(--space-2);
-  color: var(--color-primary-dark);
-  font-size: 0.75rem;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 h2 {
   margin: 0;
@@ -814,7 +876,7 @@ h2 {
 .asset-label {
   display: block;
   color: var(--color-muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-section-label);
   font-weight: var(--font-weight-bold);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -838,14 +900,6 @@ h2 {
   border-left: 3px solid var(--color-primary);
   background: var(--color-blue-soft);
   color: var(--color-ink) !important;
-}
-.simulation-card {
-  margin-top: var(--space-5);
-  padding: var(--space-5);
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-soft);
 }
 .card-heading {
   display: flex;
@@ -1167,10 +1221,7 @@ h2 {
   font-size: 0.85rem;
   line-height: 1.5;
 }
-@media (max-width: 599px) {
-  .simulation-card {
-    padding: var(--space-4);
-  }
+@media (max-width: bp.$xs-max) {
   .relationship-grid,
   .result-grid,
   .composition-grid,

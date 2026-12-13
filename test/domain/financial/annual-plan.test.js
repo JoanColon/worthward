@@ -42,7 +42,7 @@ function model() {
           cash: { enabled: true },
           investment: { enabled: true },
           real_estate: { enabled: true },
-          other: { enabled: true, manualValue: 750, ownership: shared },
+          other: { enabled: true },
         },
       },
       liabilities: { categories: { mortgage: { enabled: true }, loan: { enabled: true } } },
@@ -56,6 +56,18 @@ function model() {
       },
     },
     assets: [
+      {
+        id: 'other-estimate',
+        categoryId: 'other',
+        subcategoryId: 'other',
+        itemName: 'Other',
+        notes: '',
+        currentValue: 750,
+        detail: {},
+        valueSource: 'manual',
+        entryMode: 'simple',
+        ownership: shared,
+      },
       {
         id: 'account',
         categoryId: 'cash',

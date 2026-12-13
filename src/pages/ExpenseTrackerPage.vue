@@ -62,7 +62,7 @@
                 :model-value="period"
                 :max="maxPeriod"
                 :label="t('monthlySummary.month')"
-                @update:model-value="requestPeriod"
+                @update:model-value="period = $event"
               />
             </template>
           </ExpenseTrackingOverview>
@@ -94,7 +94,7 @@
               :model-value="period"
               :max="maxPeriod"
               :label="t('monthlySummary.month')"
-              @update:model-value="requestPeriod"
+              @update:model-value="period = $event"
             />
           </template>
         </ExpenseSummaryPanel>
@@ -138,18 +138,6 @@
     />
 
     <AppConfirmDialog
-      v-model="discardDialog"
-      :title="t('monthlySummary.discardTitle')"
-      :message="t('monthlySummary.discardCopy')"
-      :cancel-label="t('monthlySummary.keepEditing')"
-      :confirm-label="t('monthlySummary.discardAction')"
-      confirm-color="negative"
-      @cancel="settleDiscard(false)"
-      @confirm="settleDiscard(true)"
-      @hide="settleDiscard(false)"
-    />
-
-    <AppConfirmDialog
       v-model="deleteDialog"
       :title="t('expenseTracker.delete.title')"
       :message="
@@ -169,10 +157,10 @@
 
 <script setup>
 import { useFinancialModel } from '@/composables/useFinancialModel'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import ExpenseMonthMetric from '@/components/expenses/ExpenseMonthMetric.vue'
 import ExpenseTrackingManager from '@/components/expenses/ExpenseTrackingManager.vue'
 import {
@@ -236,8 +224,6 @@ const manageDialog = ref(false)
 const deleteDialog = ref(false)
 // Unsaved Monthly Summary selections: local and temporary, never persisted as a state.
 const summaryDraft = ref({})
-const discardDialog = ref(false)
-let resolveDiscard = null
 const recordsDialog = ref(false)
 const recordsSubcategory = ref(null)
 // The records dialog is hidden while an entry or delete dialog is open, then restored.
@@ -377,7 +363,6 @@ const periodLabel = computed(() => {
     new Date(year, month - 1, 1),
   )
 })
-const hasUnsavedSummary = computed(() => Object.keys(summaryDraft.value).length > 0)
 const pageLoading = computed(() => preparing.value || trackingStore.loading)
 const expensesRoute = computed(() => ({
   name: 'expenses',
@@ -532,39 +517,8 @@ async function saveDecisions({ decisions, expected, confirmedZeroItemIds }) {
   }
 }
 
-function confirmDiscard() {
-  if (!hasUnsavedSummary.value) return Promise.resolve(true)
-  return new Promise((resolve) => {
-    resolveDiscard?.(false)
-    resolveDiscard = resolve
-    discardDialog.value = true
-  })
-}
-
-function settleDiscard(discard) {
-  discardDialog.value = false
-  resolveDiscard?.(discard)
-  resolveDiscard = null
-}
-
-async function requestPeriod(next) {
-  if (next === period.value) return
-  if (await confirmDiscard()) period.value = next
-}
-
-function warnBeforeUnload(event) {
-  if (!hasUnsavedSummary.value) return
-  event.preventDefault()
-  event.returnValue = ''
-}
-
-onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload))
-onBeforeRouteLeave(() => confirmDiscard())
-// Switching Record/Summary keeps the draft; changing workspace would discard it.
-onBeforeRouteUpdate((to, from) =>
-  to.params.workspaceId === from.params.workspaceId ? true : confirmDiscard(),
-)
+// The Monthly Summary draft is local: changing month or workspace discards it (see the watcher
+// above) and only Save persists decisions.
 
 async function saveEntry(payload) {
   if (readOnly.value || trackingStore.saving || !activeSubcategory.value) return

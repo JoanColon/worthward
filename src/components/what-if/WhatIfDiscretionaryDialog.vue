@@ -6,12 +6,12 @@
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <q-card
-      class="app-info-dialog responsive-info-card discretionary-sheet"
+      class="app-info-dialog responsive-info-card app-info-sheet"
       role="dialog"
       :aria-label="t('whatIf.discretionary.reduceTitle')"
     >
       <div class="info-sheet-handle" aria-hidden="true"></div>
-      <header class="app-info-heading discretionary-sheet__heading">
+      <header class="app-info-heading">
         <div>
           <h2>{{ t('whatIf.discretionary.reduceTitle') }}</h2>
           <p class="app-card-subtitle">{{ t('whatIf.discretionary.selectSubtitle') }}</p>
@@ -27,7 +27,7 @@
         />
       </header>
 
-      <div class="discretionary-sheet__body">
+      <div class="app-info-sheet__body">
         <div class="discretionary-sheet__kpi" aria-live="polite">
           <span class="app-kpi-supporting">{{ t('whatIf.discretionary.potentialSavings') }}</span>
           <strong class="app-kpi-value-secondary app-tone-positive">
@@ -194,26 +194,6 @@ function close() {
 
 <style scoped lang="scss">
 // Layout only: fixed heading and footer, scrolling list; rows come from the shared financial-list.
-.discretionary-sheet {
-  --financial-list-padding: var(--space-5);
-
-  display: flex;
-  flex-direction: column;
-  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
-  overflow: hidden;
-}
-
-.discretionary-sheet__heading {
-  padding: var(--space-4) var(--financial-list-padding) var(--space-2);
-}
-
-.discretionary-sheet__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--financial-list-padding) var(--space-4);
-}
-
 .discretionary-sheet__kpi {
   display: grid;
   gap: var(--space-1);

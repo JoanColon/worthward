@@ -317,6 +317,132 @@
       </section>
 
       <section class="preview-section">
+        <span class="app-section-label">Forms and overlays</span>
+        <h2 class="app-section-title">Inputs, dialogs and bottom sheets</h2>
+        <AppCard title="Form controls" compact>
+          <div class="control-grid">
+            <q-input v-model="sampleText" outlined dense label="Text input" />
+            <q-input
+              v-model.number="sampleAmount"
+              outlined
+              dense
+              type="number"
+              prefix="€"
+              label="Amount with prefix"
+            />
+            <q-input
+              v-model="sampleError"
+              outlined
+              dense
+              label="Input with an error"
+              :rules="[() => 'This field is required']"
+              lazy-rules="ondemand"
+              error
+              error-message="This field is required"
+            />
+            <q-input model-value="Locked value" outlined dense readonly label="Read-only input" />
+            <q-select v-model="selectedPeriod" outlined dense :options="periods" label="Select" />
+            <q-select
+              v-model="selectedPeriod"
+              outlined
+              dense
+              disable
+              :options="periods"
+              label="Disabled select"
+            />
+          </div>
+          <div class="control-row">
+            <q-toggle v-model="sampleToggle" label="Toggle" color="primary" />
+            <q-checkbox v-model="sampleToggle" label="Checkbox" color="primary" />
+            <q-option-group
+              v-model="sampleRadio"
+              type="radio"
+              inline
+              dense
+              color="primary"
+              :options="[
+                { label: 'Option A', value: 'a' },
+                { label: 'Option B', value: 'b' },
+              ]"
+            />
+          </div>
+        </AppCard>
+        <div class="card-grid">
+          <AppFormDialog
+            title="Form dialog"
+            subtitle="Fixed header and actions, scrolling body"
+            cancel-label="Close"
+            width="100%"
+          >
+            <q-input v-model="sampleText" outlined dense label="Name" />
+            <template #actions>
+              <q-btn flat no-caps label="Cancel" />
+              <q-btn unelevated no-caps color="primary" label="Save" type="submit" />
+            </template>
+          </AppFormDialog>
+          <AppCard title="Overlays" subtitle="Open the real components" compact>
+            <div class="control-row">
+              <q-btn
+                outline
+                no-caps
+                color="primary"
+                label="Confirm dialog"
+                @click="confirmOpen = true"
+              />
+              <q-btn
+                outline
+                no-caps
+                color="primary"
+                label="Bottom sheet"
+                @click="sheetOpen = true"
+              />
+            </div>
+          </AppCard>
+        </div>
+        <AppConfirmDialog
+          v-model="confirmOpen"
+          title="Delete this item?"
+          message="Confirm dialogs explain the consequence before the action."
+          confirm-label="Delete"
+          confirm-color="negative"
+          cancel-label="Cancel"
+        />
+        <q-dialog v-model="sheetOpen" position="bottom">
+          <q-card class="app-info-dialog responsive-info-card app-info-sheet" role="dialog">
+            <div class="info-sheet-handle" aria-hidden="true"></div>
+            <header class="app-info-heading">
+              <div>
+                <h2>Bottom sheet</h2>
+                <p class="app-card-subtitle">A card on desktop, a bottom sheet on mobile</p>
+              </div>
+              <q-btn flat round dense icon="close" aria-label="Close" @click="sheetOpen = false" />
+            </header>
+            <div class="app-info-sheet__body">
+              <p class="app-body">Scrolling content sits below a fixed heading.</p>
+            </div>
+          </q-card>
+        </q-dialog>
+        <ProFeatureGate locked title="Pro feature" description="Locked content shows this gate.">
+          <span />
+        </ProFeatureGate>
+      </section>
+
+      <section class="preview-section">
+        <span class="app-section-label">Charts</span>
+        <h2 class="app-section-title">Line chart and states</h2>
+        <AppCard title="Line chart" subtitle="ECharts colours come from chart-theme" compact>
+          <InvestmentLearnChart :series="chartSeries" aria-label="Sample line chart" />
+        </AppCard>
+        <div class="card-grid">
+          <AppEmptyState title="Empty state" description="Nothing to show yet." icon="insights" />
+          <div class="app-page-state">
+            <q-spinner color="primary" size="2rem" />
+            <p>Loading state</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="preview-section">
         <span class="app-section-label">Data density</span>
         <h2 class="app-section-title">Table and colour roles</h2>
         <AppCard :padded="false">
@@ -339,6 +465,11 @@ import FinancialCategoryOverviewCard from '@/components/financial/FinancialCateg
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
+import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
+import AppFormDialog from '@/components/ui/AppFormDialog.vue'
+import InvestmentLearnChart from '@/components/learn/InvestmentLearnChart.vue'
+import ProFeatureGate from '@/components/layout/ProFeatureGate.vue'
+import { CHART_COLORS } from '@/config/chart-theme'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import ExpenseMonthMetric from '@/components/expenses/ExpenseMonthMetric.vue'
@@ -418,6 +549,25 @@ function sumOf(items, key) {
 }
 const periods = ['Monthly', 'Annual']
 const selectedPeriod = ref(periods[1])
+const sampleText = ref('Sample text')
+const sampleAmount = ref(1200)
+const sampleError = ref('')
+const sampleToggle = ref(true)
+const sampleRadio = ref('a')
+const confirmOpen = ref(false)
+const sheetOpen = ref(false)
+const chartSeries = [
+  {
+    name: 'Series A',
+    color: CHART_COLORS.primary,
+    points: [0, 1, 2, 3, 4].map((year) => ({ year, value: 1000 + year * 400 })),
+  },
+  {
+    name: 'Series B',
+    color: CHART_COLORS.success,
+    points: [0, 1, 2, 3, 4].map((year) => ({ year, value: 1000 + year * year * 120 })),
+  },
+]
 const flowPeriod = ref('annual')
 const flowPeriods = [
   { value: 'annual', label: 'Annual' },
@@ -454,6 +604,7 @@ const swatches = [
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .design-system-page {
@@ -476,6 +627,12 @@ const swatches = [
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--card-gap);
+}
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 .control-row {
   display: flex;
@@ -506,8 +663,9 @@ const swatches = [
   border-radius: var(--radius-sm);
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .card-grid,
+  .control-grid,
   .result-grid {
     grid-template-columns: 1fr;
   }

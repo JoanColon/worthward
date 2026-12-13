@@ -101,7 +101,8 @@
                   <small class="app-caption">{{ t('whatIf.cash.title') }}</small>
                   <strong class="app-kpi-value-secondary">{{ allocation.cash }}%</strong>
                   <span class="app-caption"
-                    >{{ formatCurrency(monthlyFor(allocation.cash)) }} / m</span
+                    >{{ formatCurrency(monthlyFor(allocation.cash))
+                    }}{{ t('whatIf.perMonthShort') }}</span
                   >
                 </article>
                 <article class="invest">
@@ -109,7 +110,8 @@
                   <small class="app-caption">{{ t('whatIf.strategy.investments') }}</small>
                   <strong class="app-kpi-value-secondary">{{ allocation.invest }}%</strong>
                   <span class="app-caption"
-                    >{{ formatCurrency(monthlyFor(allocation.invest)) }} / m</span
+                    >{{ formatCurrency(monthlyFor(allocation.invest))
+                    }}{{ t('whatIf.perMonthShort') }}</span
                   >
                 </article>
                 <article v-if="selectedDebt" class="debt">
@@ -117,7 +119,8 @@
                   <small class="app-caption">{{ t('whatIf.debt.title') }}</small>
                   <strong class="app-kpi-value-secondary">{{ allocation.debt }}%</strong>
                   <span class="app-caption"
-                    >{{ formatCurrency(monthlyFor(allocation.debt)) }} / m</span
+                    >{{ formatCurrency(monthlyFor(allocation.debt))
+                    }}{{ t('whatIf.perMonthShort') }}</span
                   >
                 </article>
               </div>
@@ -1041,7 +1044,7 @@
           <h2 class="app-card-title">{{ t('whatIf.strategy.freedomInfoTitle') }}</h2>
           <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
         </q-card-section>
-        <q-card-section class="freedom-info-copy">
+        <q-card-section class="app-info-copy app-info-copy--compact freedom-info-copy">
           <p>{{ t('whatIf.strategy.freedomInfoDescription') }}</p>
           <div>
             <strong>{{ t('whatIf.strategy.freedomInfoIncludedTitle') }}</strong>
@@ -1225,6 +1228,7 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
@@ -1596,11 +1600,11 @@ const projectionWarnings = computed(() => [
   ...monthlyNetWorthProjection.value.warnings,
 ])
 const netWorthBreakdownTypes = computed(() => [
-  { id: 'cash', label: t('whatIf.strategy.netWorthBreakdown.cash'), color: '#0870d8' },
+  { id: 'cash', label: t('whatIf.strategy.netWorthBreakdown.cash'), color: ACCENT_COLORS.blue },
   {
     id: 'investments',
     label: t('whatIf.strategy.netWorthBreakdown.investments'),
-    color: '#8754ed',
+    color: ACCENT_COLORS.violet,
   },
   {
     id: 'realEstate',
@@ -1610,12 +1614,12 @@ const netWorthBreakdownTypes = computed(() => [
   {
     id: 'otherAssets',
     label: t('whatIf.strategy.netWorthBreakdown.otherAssets'),
-    color: '#39a8a3',
+    color: ACCENT_COLORS.teal,
   },
   {
     id: 'liabilities',
     label: t('whatIf.strategy.netWorthBreakdown.liabilities'),
-    color: '#dc4c64',
+    color: ACCENT_COLORS.rose,
   },
 ])
 const projectedNetWorth = computed(() => netWorthPoints.value.at(-1)?.value || 0)
@@ -2947,20 +2951,12 @@ function liabilityCategoryName(categoryId) {
 .freedom-info-copy {
   display: grid;
   gap: 1rem;
-  padding-top: 0;
 }
 .freedom-info-copy div {
   display: grid;
   gap: 0.2rem;
 }
-.freedom-info-copy p {
-  margin: 0;
-  color: var(--color-copy);
-  font-size: 0.9rem;
-  line-height: 1.55;
-}
-
-@media (max-width: 1023px) {
+@media (max-width: bp.$desktop-min - 1px) {
   .desktop-projections {
     display: none;
   }

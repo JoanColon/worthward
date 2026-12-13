@@ -3,14 +3,15 @@ import { defineStore } from 'pinia'
 import { createModelWatch, groupModelItems } from '@/stores/model-watch'
 import { incomeCategoryIds } from '@/config/income-categories'
 import {
+  breakdownIncome as breakdownIncomeDocuments,
   createIncome as createIncomeDocument,
   deleteIncome as deleteIncomeDocument,
   deleteIncomeCategory as deleteIncomeCategoryDocuments,
-  saveIncomeSetup,
+  saveIncomeCategories,
   updateIncome as updateIncomeDocument,
-  updateIncomeCategories,
 } from '@/services/firebase/income.service'
-import { buildIncomeModelCategories } from '@/domain/financial/model-categories'
+import { buildModelCategories } from '@/domain/financial/model-categories'
+import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 
 export const useIncomeStore = defineStore('income', () => {
   const config = ref(null)
@@ -31,27 +32,17 @@ export const useIncomeStore = defineStore('income', () => {
       .map(([categoryId]) => categoryId),
   )
 
-  async function completeSetup(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildIncomeModelCategories(
-      incomeCategoryIds,
-      selectedCategoryIds,
-      {},
-      memberIds,
-    )
-    await saveIncomeSetup(workspaceId, categories)
+  async function completeSetup(workspaceId, selectedCategoryIds) {
+    const categories = buildModelCategories(incomeCategoryIds, selectedCategoryIds)
+    await saveIncomeCategories(workspaceId, categories)
     if (!isCurrentWorkspace(workspaceId)) return
     config.value = { setupCompleted: true, categories }
     loadedWorkspaceId.value = workspaceId
   }
 
-  async function saveCategorySelection(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildIncomeModelCategories(
-      incomeCategoryIds,
-      selectedCategoryIds,
-      config.value?.categories || {},
-      memberIds,
-    )
-    await updateIncomeCategories(workspaceId, categories)
+  async function saveCategorySelection(workspaceId, selectedCategoryIds) {
+    const categories = buildModelCategories(incomeCategoryIds, selectedCategoryIds)
+    await saveIncomeCategories(workspaceId, categories)
     if (!isCurrentWorkspace(workspaceId)) return
     config.value = { ...(config.value || {}), setupCompleted: true, categories }
   }
@@ -77,6 +68,28 @@ export const useIncomeStore = defineStore('income', () => {
         candidate.id === incomeId ? result.income : candidate,
       ),
     }
+  }
+
+  /** Explicit breakdown of one source; the category state reviewed by the user guards concurrency. */
+  async function breakdownIncome(workspaceId, sourceId, items) {
+    const source = findLoadedIncome(sourceId)
+    if (!source) throw new Error('Income source not found')
+    const expected = categoryPreviewState(itemsForCategory(source.categoryId), config.value)
+    const result = await breakdownIncomeDocuments(workspaceId, sourceId, items, expected)
+    if (!isCurrentWorkspace(workspaceId)) return result
+    const changed = new Map(result.items.map((income) => [income.id, income]))
+    incomeByCategory.value = {
+      ...incomeByCategory.value,
+      [source.categoryId]: [
+        ...itemsForCategory(source.categoryId).map(
+          (candidate) => changed.get(candidate.id) || candidate,
+        ),
+        ...result.items.filter(
+          ({ id }) => !itemsForCategory(source.categoryId).some((candidate) => candidate.id === id),
+        ),
+      ],
+    }
+    return result
   }
 
   async function deleteIncome(workspaceId, incomeId) {
@@ -178,6 +191,7 @@ export const useIncomeStore = defineStore('income', () => {
     saveCategorySelection,
     addIncome,
     editIncome,
+    breakdownIncome,
     deleteIncome,
     deleteCategory,
     itemsForCategory,

@@ -66,10 +66,19 @@ function modelDocuments() {
           cash: { enabled: true },
           investment: { enabled: true },
           real_estate: { enabled: true },
-          other: { enabled: true, manualValue: 750, ownership: shared },
+          other: { enabled: true },
         },
       },
       items: [
+        {
+          id: 'other-estimate',
+          categoryId: 'other',
+          subcategoryId: 'other',
+          itemName: 'Other',
+          currentValue: 750,
+          entryMode: 'simple',
+          ownership: shared,
+        },
         {
           id: 'account',
           categoryId: 'cash',

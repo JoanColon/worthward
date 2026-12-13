@@ -52,6 +52,7 @@ function initials(name) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .member-selector {
@@ -82,18 +83,6 @@ function initials(name) {
 .member-option:focus-visible {
   border-radius: 0.75rem;
   @include focus-ring;
-}
-
-.member-avatar {
-  border: 2px solid transparent;
-  background: var(--color-surface-muted);
-  color: var(--color-ink-soft);
-  font-size: 0.86rem;
-  font-weight: 750;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
 }
 
 .member-option:hover .member-avatar {
@@ -150,7 +139,7 @@ function initials(name) {
   border: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .member-selector {
     gap: 0.2rem;
     max-width: 48vw;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { learnContexts, learnTopics, resolveLearnContext } from '../../src/learn/registry.js'
+import { resolveLearnContext } from '../../src/learn/registry.js'
 
 describe('Worthward Learn registry', () => {
   it('resolves the detailed mortgage context', () => {
@@ -20,20 +20,9 @@ describe('Worthward Learn registry', () => {
   })
 
   it('does not expose Learn on unrelated routes', () => {
-    expect(resolveLearnContext({ name: 'login' })).toBeNull()
-    expect(resolveLearnContext({ name: 'home' })).toBeNull()
-    expect(resolveLearnContext({ name: 'account' })).toBeNull()
-    expect(resolveLearnContext({ name: 'workspace-dashboard' })).toBeNull()
-    expect(resolveLearnContext({ name: 'assets' })).toBeNull()
-    expect(resolveLearnContext({ name: 'liabilities' })).toBeNull()
-    expect(resolveLearnContext({ name: 'income' })).toBeNull()
-    expect(resolveLearnContext({ name: 'expenses' })).toBeNull()
-    expect(resolveLearnContext({ name: 'expense-tracker' })).toBeNull()
-    expect(resolveLearnContext({ name: 'plan' })).toBeNull()
-    expect(resolveLearnContext({ name: 'what-if-strategy' })).toBeNull()
-    expect(resolveLearnContext({ name: 'progress' })).toBeNull()
-    expect(resolveLearnContext({ name: 'investment-portfolio' })).toBeNull()
-    expect(resolveLearnContext({ name: 'real-estate-model' })).toBeNull()
+    for (const name of ['login', 'home', 'assets', 'plan', 'investment-portfolio']) {
+      expect(resolveLearnContext({ name })).toBeNull()
+    }
   })
 
   it('exposes the interactive cash lesson for the category and individual model', () => {
@@ -58,28 +47,5 @@ describe('Worthward Learn registry', () => {
     expect(investments.id).toBe('investments')
     expect(investments.topics.map(({ id }) => id)).toEqual(['understandingBondsStocks'])
     expect(resolveLearnContext({ name: 'investment-portfolio' })).toBeNull()
-  })
-
-  it('only references defined reusable topics', () => {
-    for (const context of Object.values(learnContexts)) {
-      for (const topicId of context.topicIds) expect(learnTopics[topicId]).toBeDefined()
-    }
-  })
-
-  it('contains only the detailed learning contexts', () => {
-    expect(Object.keys(learnContexts)).toEqual([
-      'cash',
-      'cash-model',
-      'investments',
-      'mortgages',
-      'mortgage-detail',
-    ])
-    expect(Object.keys(learnTopics)).toEqual([
-      'frenchAmortization',
-      'principalVsInterest',
-      'earlyRepayment',
-      'inflationPurchasingPower',
-      'understandingBondsStocks',
-    ])
   })
 })

@@ -81,7 +81,7 @@
               />
             </q-form>
 
-            <div class="separator">
+            <div class="app-separator separator">
               <span>{{ t('auth.orContinueWith') }}</span>
             </div>
 
@@ -334,20 +334,10 @@ h1 {
 }
 
 .separator {
-  display: flex;
-  align-items: center;
   gap: 1rem;
   margin: 1.6rem 0;
   color: var(--color-muted);
   font-size: 0.8rem;
-}
-
-.separator::before,
-.separator::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--color-line);
 }
 
 .google-button {

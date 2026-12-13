@@ -1,51 +1,11 @@
-import {
-  cloneOwnershipAllocation,
-  createEqualMemberOwnership,
-} from '../../../functions/shared/core/ownership.js'
-
-export function buildModelCategories(
-  categoryIds,
-  selectedCategoryIds,
-  existingCategories,
-  memberIds,
-) {
+/**
+ * Category configuration of a financial section. A category only records whether it is enabled:
+ * its value and ownership always live in its item documents.
+ */
+export function buildModelCategories(categoryIds, selectedCategoryIds) {
   const selected = new Set(selectedCategoryIds)
-
   return Object.fromEntries(
-    categoryIds.map((categoryId) => {
-      const previous = existingCategories[categoryId]
-      if (previous) return [categoryId, { ...previous, enabled: selected.has(categoryId) }]
-
-      const ownership = createEqualMemberOwnership(memberIds)
-      return [
-        categoryId,
-        {
-          enabled: selected.has(categoryId),
-          manualValue: 0,
-          ownership: cloneOwnershipAllocation(ownership),
-        },
-      ]
-    }),
-  )
-}
-
-export function buildIncomeModelCategories(
-  categoryIds,
-  selectedCategoryIds,
-  existingCategories,
-  memberIds,
-) {
-  const categories = buildModelCategories(
-    categoryIds,
-    selectedCategoryIds,
-    existingCategories,
-    memberIds,
-  )
-  return Object.fromEntries(
-    Object.entries(categories).map(([categoryId, category]) => [
-      categoryId,
-      { enabled: category.enabled },
-    ]),
+    categoryIds.map((categoryId) => [categoryId, { enabled: selected.has(categoryId) }]),
   )
 }
 
@@ -61,21 +21,11 @@ export function financialModuleSetupStatus({
   return hasInformation || Number(total) !== 0 ? 'ready' : 'empty'
 }
 
-export function canonicalCategory(category = {}) {
-  const value = { ...category }
-  delete value.itemCount
-  delete value.itemizedValue
-  delete value.memberValues
-  delete value.updatedAt
-  delete value.updatedBy
-  return value
-}
-
 export function canonicalCategories(categories = {}) {
   return Object.fromEntries(
     Object.entries(categories).map(([categoryId, category]) => [
       categoryId,
-      canonicalCategory(category),
+      { enabled: category.enabled },
     ]),
   )
 }

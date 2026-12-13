@@ -49,6 +49,7 @@ const { t } = useI18n()
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .pro-feature-gate {
   position: relative;
   min-height: calc(100vh - 64px);
@@ -79,7 +80,7 @@ const { t } = useI18n()
   padding: clamp(1.5rem, 4vw, 2.5rem);
   border: 1px solid var(--color-line);
   border-radius: 1.25rem;
-  background: rgb(255 255 255 / 94%);
+  background: var(--color-surface-raised);
   box-shadow: 0 1.25rem 3.5rem rgb(25 42 70 / 20%);
   text-align: center;
 }
@@ -109,7 +110,7 @@ const { t } = useI18n()
   line-height: 1.6;
 }
 
-@media (max-width: 699px) {
+@media (max-width: bp.$sm-max) {
   .pro-feature-gate,
   .pro-feature-gate--locked {
     min-height: calc(100dvh - 56px - env(safe-area-inset-top));

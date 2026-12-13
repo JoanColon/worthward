@@ -57,7 +57,7 @@ export default [
       // slots use the "#" shorthand everywhere, as in the Quasar docs
       'vue/v-slot-style': ['warn', 'shorthand'],
       'vue/multi-word-component-names': 'off',
-      'vue/no-undef-components': ['error', { ignorePatterns: ['^q-', '^router-'] }],
+      'vue/no-undef-components': ['error', { ignorePatterns: ['^q-', '^router-', '^i18n-t$'] }],
 
       // allow debugger during development only
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
@@ -70,6 +70,59 @@ export default [
       globals: {
         ...globals.serviceworker,
       },
+    },
+  },
+
+  {
+    // Visible text goes through Vue I18n (I18N-01); /design-system is a development-only reference.
+    files: ['src/**/*.vue'],
+    ignores: ['src/pages/DesignSystemPage.vue'],
+    rules: {
+      'vue/no-bare-strings-in-template': [
+        'error',
+        {
+          allowlist: [
+            '/^[\\d€$.,%\\s]+$/',
+            'G',
+            '(',
+            ')',
+            ',',
+            '.',
+            '&',
+            '+',
+            '-',
+            '=',
+            '*',
+            '/',
+            '%',
+            '!',
+            '?',
+            ':',
+            '·',
+            '—',
+            '–',
+            '|',
+            '€',
+            '$',
+            '×',
+            '→',
+            '↓',
+            '↑',
+          ],
+          attributes: {
+            '/.+/': [
+              'title',
+              'aria-label',
+              'aria-placeholder',
+              'aria-roledescription',
+              'label',
+              'placeholder',
+              'hint',
+            ],
+          },
+          directives: ['v-text'],
+        },
+      ],
     },
   },
 

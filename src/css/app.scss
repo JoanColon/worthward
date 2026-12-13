@@ -2,10 +2,15 @@
 @use './foundation/base';
 @use './foundation/typography';
 @use './components/app-card';
+@use './components/asset-chart-card';
+@use './components/breakdown-config';
 @use './components/buttons';
 @use './components/financial-overview';
 @use './components/financial-form';
 @use './components/financial-list';
 @use './components/financial-progress';
+@use './components/page-state';
+@use './components/learn-lesson';
+@use './components/member-avatar';
 @use './components/milestone-tones';
 @use './components/quasar-overrides';

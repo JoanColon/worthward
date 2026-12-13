@@ -66,6 +66,7 @@ function money(value) {
 </script>
 
 <style lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .financial-position-card {
@@ -180,7 +181,7 @@ function money(value) {
     background: var(--color-line);
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: bp.$desktop-min) {
     .position-layout {
       grid-template-columns: minmax(15rem, 0.78fr) minmax(24rem, 1.22fr);
       height: calc(100% - 3.7rem);
@@ -251,7 +252,7 @@ function money(value) {
     }
   }
 
-  @media (max-width: 599px) {
+  @media (max-width: bp.$xs-max) {
     .app-card__header {
       margin-bottom: var(--space-4);
     }

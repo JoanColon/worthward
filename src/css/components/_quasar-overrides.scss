@@ -88,6 +88,27 @@
   background: var(--color-surface);
 }
 
+// Sheet with a fixed heading and a scrolling body; its rows come from the shared financial-list.
+.app-info-sheet {
+  --financial-list-padding: var(--space-5);
+
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
+  overflow: hidden;
+
+  > .app-info-heading {
+    padding: var(--space-4) var(--financial-list-padding) var(--space-2);
+  }
+}
+
+.app-info-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--financial-list-padding) var(--space-4);
+}
+
 .app-info-heading {
   display: flex;
   align-items: flex-start;
@@ -111,6 +132,14 @@
 
 .app-info-copy p {
   margin: 0;
+}
+
+.app-info-copy--compact {
+  padding-top: 0;
+
+  p {
+    font-size: 0.9rem;
+  }
 }
 
 @media (max-width: bp.$xs-max) {

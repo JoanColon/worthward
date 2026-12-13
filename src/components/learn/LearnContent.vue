@@ -141,6 +141,7 @@ const cashModelData = computed(() => {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .learn-content {
@@ -292,7 +293,7 @@ const cashModelData = computed(() => {
   margin: 0;
 }
 
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .learn-content__header {
     min-height: 4rem;
   }

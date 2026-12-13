@@ -769,6 +769,7 @@ function signedCurrency(value) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .progress-page {
@@ -1002,7 +1003,7 @@ function signedCurrency(value) {
   margin-top: 1.25rem;
 }
 
-@media (min-width: 761px) {
+@media (min-width: bp.$content-compact-max + 1px) {
   .progress-tabs {
     grid-template-columns: repeat(3, 14.5rem);
     justify-content: start;
@@ -1018,7 +1019,7 @@ function signedCurrency(value) {
   }
 }
 
-@media (min-width: 900px) {
+@media (min-width: bp.$md-max + 1px) {
   .progress-header-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(24rem, 42%);
@@ -1037,7 +1038,7 @@ function signedCurrency(value) {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   :deep(.app-page-header p) {
     display: none;
   }

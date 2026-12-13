@@ -42,7 +42,7 @@ export function spreadAnnualAmount(value) {
 }
 
 /** Places the whole annual amount in one calendar month. */
-export function placeAnnualAmountInMonth(value, month) {
+function placeAnnualAmountInMonth(value, month) {
   const amount = normalizeNonNegativeMoneyOrNull(value)
   if (amount === null || !CALENDAR_MONTH_IDS.includes(month)) return null
   return Object.fromEntries(CALENDAR_MONTH_IDS.map((id) => [id, id === month ? amount : 0]))

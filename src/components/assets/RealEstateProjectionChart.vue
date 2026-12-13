@@ -15,7 +15,7 @@ import {
 } from 'echarts/components'
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { CHART_COLORS } from '@/config/chart-theme'
+import { ACCENT_COLORS, CHART_COLORS } from '@/config/chart-theme'
 import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
 
 use([
@@ -71,7 +71,7 @@ function renderChart() {
   const currentPoint = props.projection.find(({ isCurrent }) => isCurrent)
   const series = [line(t('assets.realEstate.propertyValue'), 'propertyValue', CHART_COLORS.primary)]
   if (props.showMortgage) {
-    series.push(line(t('assets.realEstate.mortgageBalance'), 'mortgageBalance', '#dc4c64'))
+    series.push(line(t('assets.realEstate.mortgageBalance'), 'mortgageBalance', ACCENT_COLORS.rose))
   }
   if (props.showEquity) {
     series.push(line(t('assets.realEstate.homeEquity'), 'homeEquity', CHART_COLORS.successDark))
@@ -97,7 +97,7 @@ function renderChart() {
         currentMarker(
           currentPoint,
           'mortgageBalance',
-          '#dc4c64',
+          ACCENT_COLORS.rose,
           t('assets.realEstate.mortgageBalance'),
         ),
       )

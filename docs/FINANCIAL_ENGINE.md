@@ -20,7 +20,7 @@ los agregados deben usar el mismo scope en numerador y denominador.
 
 ## Métricas base
 
-Implementación: `functions/shared/positions/metrics.js` y `overview-metrics.js`.
+Implementación: `functions/shared/positions/metrics.js` y `overview-metrics.js`. Todo porcentaje de reparto («parte sobre un total») usa `calculateFinancialSharePercent`: un decimal y 0 si el total no es positivo.
 
 ```text
 net worth = assets - liabilities
@@ -127,6 +127,17 @@ diferir intencionadamente del efectivo del ejercicio, que procede de `financialY
 snapshots anteriores distintos del modelo actual. Esta separación no cambia los selectores usados por
 Dashboard, Plan, Progress o milestones.
 
+La regla del residual es única para todo ALIE (`calculateBreakdownVectors`, `functions/shared/core/breakdown.js`):
+por periodo, `max(0, original − asignado)`, con doce periodos en flujos y uno en posiciones. Expenses
+(`calculateExpenseBreakdown`), Income (`calculateIncomeBreakdown`) y Assets/Liabilities
+(`calculatePositionBreakdown`, un valor por posición) solo adaptan sus documentos a vectores. El valor
+de una categoría de A/L es siempre la suma de sus ítems: no existe un valor de categoría fuera de ellos,
+de modo que una categoría sin ítems vale cero y borrar el último ítem no recupera una estimación
+anterior. En Income el calendario se obtiene de `calculation`; el residual se guarda como el
+`recurring` anual más simple que reproduce ese calendario (reparto uniforme o `irregular` con los
+importes exactos), y conserva el `disposablePercentage` del origen y el de los ítems nuevos de un
+dividendo.
+
 Breakdown y su preview delegan en `calculateExpenseBreakdown`: para cada mes, el Unclassified resultante es
 `max(0, original - nuevos importes)` (`remaining` en el cálculo). El calendario explícito es
 autoritativo y no se aproxima.
@@ -175,7 +186,7 @@ futura; un elemento manual no cambia hasta reanudarse explícitamente.
 ## Expense Tracker y reconciliación
 
 Implementación: `functions/shared/expenses/reconciliation.js`,
-`src/domain/financial/expense-tracking.js` y servicios/stores de tracking.
+`functions/shared/expenses/tracking.js` y servicios/stores de tracking.
 
 El tracking registra gasto observado por mes y por ítem. Reconciliar selecciona el origen del
 importe efectivo de ese ítem y mes sin cambiar la estimación fuente o futura:

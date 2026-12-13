@@ -7,7 +7,7 @@
     width="38rem"
     :disabled="saving || submitting"
     @submit="submit"
-    @cancel="requestCancel"
+    @cancel="cancel"
   >
     <q-tabs v-model="tab" dense align="left" no-caps class="financial-form-tabs">
       <q-tab name="overview" :label="t('financialForm.overviewTab')" />
@@ -69,11 +69,16 @@
           ]"
         />
       </div>
-      <FinancialLinkIndicator :draft="links" @manage="tab = 'settings'" />
+      <FinancialLinkIndicator v-if="!draft" :draft="links" @manage="tab = 'settings'" />
     </div>
 
     <div v-show="tab === 'settings'" class="financial-form-stack">
-      <FinancialLinkedItems :draft="links" :disabled="saving || submitting" @open="openLinked" />
+      <FinancialLinkedItems
+        v-if="!draft"
+        :draft="links"
+        :disabled="saving || submitting"
+        @open="openLinked"
+      />
       <div class="dialog-field">
         <label>{{ t('liabilities.form.notes') }}</label>
         <q-input
@@ -86,7 +91,7 @@
           :placeholder="t('liabilities.form.notesPlaceholder')"
         />
       </div>
-      <div v-if="members.length > 1" class="financial-form-ownership">
+      <div v-if="members.length > 1 && !draft" class="financial-form-ownership">
         <h3 class="app-row-title">{{ t('liabilities.ownership.label') }}</h3>
         <OwnershipEditor
           v-model="ownership"
@@ -104,7 +109,7 @@
         "
         :saving="saving || submitting"
         :submit-disabled="!ownershipValid"
-        @cancel="requestCancel"
+        @cancel="cancel"
       >
         <template v-if="liability && canDelete" #menu>
           <q-item clickable v-close-popup class="text-negative" @click="$emit('delete')">
@@ -114,14 +119,12 @@
         </template>
       </FinancialFormFooter>
     </template>
-    <DiscardChangesDialog v-model="discardDialog" @confirm="confirmDiscard" />
   </AppFormDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import DiscardChangesDialog from '@/components/financial/DiscardChangesDialog.vue'
 import FinancialFormFooter from '@/components/financial/FinancialFormFooter.vue'
 import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
 import FinancialLinkIndicator from '@/components/financial/FinancialLinkIndicator.vue'
@@ -129,7 +132,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useFinancialLinkDraft } from '@/composables/useFinancialLinkDraft'
 import { linkedItemLocation } from '@/utils/financial-link-routes'
 import OwnershipEditor from '@/components/financial/OwnershipEditor.vue'
-import { useDiscardGuard } from '@/composables/useDiscardGuard'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import ModelManagementStatus from '@/components/financial/ModelManagementStatus.vue'
 import {
@@ -150,6 +152,8 @@ const props = defineProps({
   canResumeModel: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: true },
   workspaceEntitlement: { type: Object, default: null },
+  // A breakdown draft: links and ownership are inherited from the source item.
+  draft: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])
@@ -175,11 +179,10 @@ const links = useFinancialLinkDraft({
   }),
   getEntitlement: () => props.workspaceEntitlement,
 })
-const { discardDialog, snapshot, requestCancel, requestLeave, confirmDiscard } = useDiscardGuard({
-  getState: formState,
-  isLocked: () => props.saving || submitting.value,
-  onCancel: () => emit('cancel'),
-})
+function cancel() {
+  if (props.saving || submitting.value) return
+  emit('cancel')
+}
 
 // The subcategory is only chosen when creating and nothing in the context determines it.
 const showsSubcategorySelect = computed(
@@ -218,24 +221,10 @@ function reset() {
     props.members.map((member) => member.id),
   )
   links.reset()
-  snapshot()
-}
-
-function formState() {
-  return JSON.stringify([
-    subcategoryId.value,
-    name.value,
-    notes.value,
-    balance.value,
-    ownership.value,
-    links.state(),
-  ])
 }
 
 function openLinked(row) {
-  requestLeave(() =>
-    router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item)),
-  )
+  router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item))
 }
 
 async function submit() {

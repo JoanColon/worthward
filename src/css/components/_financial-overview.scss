@@ -60,13 +60,6 @@
   letter-spacing: -0.015em;
 }
 
-.financial-kpi-overview__tools {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .financial-kpi-overview__period {
   margin-bottom: var(--space-4);
 }
@@ -142,7 +135,7 @@
   margin-left: 0.125rem;
   border-radius: 50%;
   color: var(--color-muted);
-  font-size: 0.9375rem;
+  font-size: var(--font-size-body);
   vertical-align: -0.15em;
   cursor: help;
 }

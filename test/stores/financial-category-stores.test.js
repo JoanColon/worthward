@@ -18,31 +18,26 @@ vi.mock('@/services/firebase/assets.service', () => ({
   createAsset: mocks.createAsset,
   deleteAsset: vi.fn(),
   deleteAssetCategory: vi.fn(),
-  saveAssetsSetup: vi.fn(),
+  saveAssetsCategories: vi.fn(),
   updateAsset: vi.fn(),
-  updateAssetsCategories: vi.fn(),
-  updateSimpleCategoryOwnership: vi.fn(),
-  updateSimpleCategoryValue: vi.fn(),
+  breakdownAsset: vi.fn(),
 }))
 
 vi.mock('@/services/firebase/liabilities.service', () => ({
   createLiability: mocks.createLiability,
   deleteLiability: vi.fn(),
   deleteLiabilityCategory: vi.fn(),
-  saveLiabilitiesSetup: vi.fn(),
+  saveLiabilitiesCategories: vi.fn(),
   updateLiability: vi.fn(),
-  updateLiabilityCategories: vi.fn(),
-  updateSimpleLiabilityOwnership: vi.fn(),
-  updateSimpleLiabilityValue: vi.fn(),
+  breakdownLiability: vi.fn(),
 }))
 
 vi.mock('@/services/firebase/income.service', () => ({
   createIncome: mocks.createIncome,
   deleteIncome: vi.fn(),
   deleteIncomeCategory: vi.fn(),
-  saveIncomeSetup: vi.fn(),
+  saveIncomeCategories: vi.fn(),
   updateIncome: vi.fn(),
-  updateIncomeCategories: vi.fn(),
 }))
 
 vi.mock('@/services/firebase/expenses.service', () => ({

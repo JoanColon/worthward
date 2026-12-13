@@ -3,14 +3,12 @@ import { defineStore } from 'pinia'
 import { createModelWatch, groupModelItems } from '@/stores/model-watch'
 import { liabilityCategoryIds } from '@/config/liability-categories'
 import {
+  breakdownLiability as breakdownLiabilityDocuments,
   createLiability as createLiabilityDocument,
   deleteLiability as deleteLiabilityDocument,
   deleteLiabilityCategory as deleteLiabilityCategoryDocuments,
-  saveLiabilitiesSetup,
+  saveLiabilitiesCategories,
   updateLiability as updateLiabilityDocument,
-  updateLiabilityCategories,
-  updateSimpleLiabilityOwnership as updateSimpleLiabilityOwnershipDocument,
-  updateSimpleLiabilityValue as updateSimpleLiabilityValueDocument,
 } from '@/services/firebase/liabilities.service'
 import {
   effectivePositionContext,
@@ -19,6 +17,7 @@ import {
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { buildModelCategories } from '@/domain/financial/model-categories'
+import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 import { setFinancialModelValueSource } from '@/services/firebase/financial-model-mutations.service'
 
 export const useLiabilitiesStore = defineStore('liabilities', () => {
@@ -42,46 +41,19 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
       .map(([categoryId]) => categoryId),
   )
 
-  async function completeSetup(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildModelCategories(
-      liabilityCategoryIds,
-      selectedCategoryIds,
-      {},
-      memberIds,
-    )
-    await saveLiabilitiesSetup(workspaceId, categories)
+  async function completeSetup(workspaceId, selectedCategoryIds) {
+    const categories = buildModelCategories(liabilityCategoryIds, selectedCategoryIds)
+    await saveLiabilitiesCategories(workspaceId, categories)
     if (!isCurrentWorkspace(workspaceId)) return
     config.value = { setupCompleted: true, categories }
     loadedWorkspaceId.value = workspaceId
   }
 
-  async function saveCategorySelection(workspaceId, selectedCategoryIds, memberIds) {
-    const categories = buildModelCategories(
-      liabilityCategoryIds,
-      selectedCategoryIds,
-      config.value?.categories || {},
-      memberIds,
-    )
-    await updateLiabilityCategories(workspaceId, categories)
+  async function saveCategorySelection(workspaceId, selectedCategoryIds) {
+    const categories = buildModelCategories(liabilityCategoryIds, selectedCategoryIds)
+    await saveLiabilitiesCategories(workspaceId, categories)
     if (!isCurrentWorkspace(workspaceId)) return
     config.value = { ...(config.value || {}), setupCompleted: true, categories }
-  }
-
-  async function updateSimpleCategoryValue(workspaceId, categoryId, value) {
-    const category = await updateSimpleLiabilityValueDocument(workspaceId, categoryId, value)
-    if (!isCurrentWorkspace(workspaceId)) return
-    replaceCategory(categoryId, category)
-  }
-
-  async function updateSimpleCategoryOwnership(workspaceId, categoryId, ownership, memberIds) {
-    const category = await updateSimpleLiabilityOwnershipDocument(
-      workspaceId,
-      categoryId,
-      ownership,
-      memberIds,
-    )
-    if (!isCurrentWorkspace(workspaceId)) return
-    replaceCategory(categoryId, category)
   }
 
   async function addLiability(workspaceId, liability, memberIds) {
@@ -111,6 +83,26 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
         candidate.id === liabilityId ? result.liability : candidate,
       ),
     }
+  }
+
+  /** Explicit breakdown of one liability; the category state reviewed by the user guards concurrency. */
+  async function breakdownLiability(workspaceId, sourceId, items) {
+    const source = findLoadedLiability(sourceId)
+    if (!source) throw new Error('Liability not found')
+    // Persisted documents, not the read-time effective view, are what the server compares.
+    const current = liabilitiesByCategory.value[source.categoryId] || []
+    const expected = categoryPreviewState(current, config.value)
+    const result = await breakdownLiabilityDocuments(workspaceId, sourceId, items, expected)
+    if (!isCurrentWorkspace(workspaceId)) return result
+    const changed = new Map(result.items.map((liability) => [liability.id, liability]))
+    liabilitiesByCategory.value = {
+      ...liabilitiesByCategory.value,
+      [source.categoryId]: [
+        ...current.map((candidate) => changed.get(candidate.id) || candidate),
+        ...result.items.filter(({ id }) => !current.some((candidate) => candidate.id === id)),
+      ],
+    }
+    return result
   }
 
   async function deleteLiability(workspaceId, liabilityId) {
@@ -168,16 +160,6 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
       now: entitlementsStore.now,
     })
     return items.map((liability) => withEffectiveLiability(liability, context))
-  }
-
-  function replaceCategory(categoryId, category) {
-    config.value = {
-      ...(config.value || {}),
-      categories: {
-        ...(config.value?.categories || {}),
-        [categoryId]: { ...(config.value?.categories?.[categoryId] || {}), ...category },
-      },
-    }
   }
 
   function findLoadedLiability(liabilityId) {
@@ -250,10 +232,9 @@ export const useLiabilitiesStore = defineStore('liabilities', () => {
     enabledCategories,
     completeSetup,
     saveCategorySelection,
-    updateSimpleCategoryValue,
-    updateSimpleCategoryOwnership,
     addLiability,
     editLiability,
+    breakdownLiability,
     deleteLiability,
     setLiabilityValueSource,
     deleteCategory,

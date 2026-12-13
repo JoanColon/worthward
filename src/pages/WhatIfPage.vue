@@ -1,11 +1,11 @@
 <template>
   <q-page class="what-if-page">
     <main class="what-if-shell">
-      <div v-if="loading" class="state">
+      <div v-if="loading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('whatIf.loading') }}</span>
       </div>
-      <section v-else-if="error" class="state">
+      <section v-else-if="error" class="app-page-state">
         <q-icon name="cloud_off" size="2rem" />
         <h1>{{ t('whatIf.errors.loadTitle') }}</h1>
         <p>{{ t('whatIf.errors.load') }}</p>
@@ -636,19 +636,6 @@ function formatMonthYear(value) {
 
 .what-if-shell {
   @include financial-shell;
-}
-
-.state {
-  display: grid;
-  place-items: center;
-  gap: 0.75rem;
-  min-height: 24rem;
-  color: var(--color-copy);
-  text-align: center;
-}
-.state h1,
-.state p {
-  margin: 0;
 }
 
 .simulator-card,

@@ -16,7 +16,7 @@ import { expenseTrackingCategoryIds } from '@/config/expense-tracking-categories
 import {
   emptyExpenseTrackingMonth,
   normalizeTrackingMonth,
-} from '@/domain/financial/expense-tracking'
+} from '../../../functions/shared/expenses/tracking.js'
 import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import {
   cloneOwnershipAllocation,

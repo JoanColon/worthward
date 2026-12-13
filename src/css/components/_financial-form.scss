@@ -279,3 +279,17 @@
     gap: var(--space-1);
   }
 }
+
+// Labelled divider: the host sets the gap, margin and text style.
+.app-separator {
+  display: flex;
+  align-items: center;
+}
+
+.app-separator::before,
+.app-separator::after {
+  flex: 1;
+  height: 1px;
+  background: var(--color-line);
+  content: '';
+}

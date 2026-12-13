@@ -703,6 +703,7 @@ async function finishNativeStartup() {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .app-layout {
   background: var(--color-page);
 }
@@ -921,7 +922,7 @@ async function finishNativeStartup() {
   color: var(--color-copy);
 }
 
-@media (max-width: 699px) {
+@media (max-width: bp.$sm-max) {
   .app-toolbar {
     min-height: calc(56px + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);

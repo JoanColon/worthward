@@ -153,7 +153,6 @@ const emit = defineEmits(['calculation-info'])
   font-variant-numeric: tabular-nums;
 }
 
-.strategy-milestone-card__metric > strong.is-positive,
 .strategy-milestone-card__qualifier .q-icon {
   color: var(--milestone-accent);
 }

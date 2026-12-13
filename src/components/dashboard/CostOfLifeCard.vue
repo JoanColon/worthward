@@ -128,6 +128,7 @@ function formatPercentage(value) {
 </script>
 
 <style lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .cost-card {
@@ -266,7 +267,7 @@ function formatPercentage(value) {
     text-align: right;
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: bp.$desktop-min) {
     display: flex;
     flex-direction: column;
 
@@ -281,7 +282,7 @@ function formatPercentage(value) {
     }
   }
 
-  @media (max-width: 599px) {
+  @media (max-width: bp.$xs-max) {
     .app-card__header {
       margin-bottom: var(--space-4);
     }

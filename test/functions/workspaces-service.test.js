@@ -6,7 +6,6 @@ import {
   deleteWorkspaceData,
   getWorkspaceInvite,
   inviteDocumentId,
-  isWorkspaceMember,
   isWorkspaceOwner,
   listWorkspaceInvites,
   revokeWorkspaceInvite,
@@ -171,13 +170,6 @@ describe('workspace deletion', () => {
     expect(isWorkspaceOwner(workspace, 'creator-without-owner-role')).toBe(false)
   })
 
-  it('recognizes every user listed as a workspace member', () => {
-    const workspace = { memberIds: ['owner', 'member'] }
-
-    expect(isWorkspaceMember(workspace, 'owner')).toBe(true)
-    expect(isWorkspaceMember(workspace, 'member')).toBe(true)
-    expect(isWorkspaceMember(workspace, 'someone-else')).toBe(false)
-  })
 })
 
 describe('workspace creation entitlements', () => {

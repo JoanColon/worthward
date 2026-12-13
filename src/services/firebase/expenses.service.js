@@ -6,10 +6,8 @@ import {
   normalizeExpenseEstimateModel,
   normalizeMonthlyExpenseSchedule,
 } from '../../../functions/shared/expenses/calculations.js'
-import {
-  cloneOwnershipAllocation,
-  isValidOwnershipAllocation,
-} from '../../../functions/shared/core/ownership.js'
+import { cloneOwnershipAllocation } from '../../../functions/shared/core/ownership.js'
+import { assertPositionOwnership } from '@/services/firebase/position-model.service'
 import {
   createFinancialModelItem,
   deleteFinancialModelCategory,
@@ -18,12 +16,12 @@ import {
 } from '@/services/firebase/financial-model-mutations.service'
 
 export async function createExpense(workspaceId, expense, memberIds) {
-  assertValidOwnership(expense.ownership, memberIds)
+  assertPositionOwnership(expense.ownership, memberIds)
   return createFinancialModelItem(workspaceId, 'expenses', normalizeExpenseItem(expense))
 }
 
 export async function updateExpense(workspaceId, expenseId, changes, memberIds) {
-  assertValidOwnership(changes.ownership, memberIds)
+  assertPositionOwnership(changes.ownership, memberIds)
   return updateFinancialModelItem(workspaceId, 'expenses', expenseId, normalizeExpenseItem(changes))
 }
 
@@ -90,10 +88,4 @@ function normalizeExpenseItem(expense) {
 function normalizeOptionalId(value) {
   const id = String(value || '').trim()
   return id || null
-}
-
-function assertValidOwnership(ownership, memberIds) {
-  if (!isValidOwnershipAllocation(ownership, memberIds)) {
-    throw new Error('Ownership must reference workspace members and add up to 100%')
-  }
 }

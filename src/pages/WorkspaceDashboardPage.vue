@@ -887,6 +887,7 @@ function liabilityCategoryName(categoryId) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .workspace-dashboard-page {
   min-height: calc(100vh - 64px);
   min-height: calc(100dvh - 64px);
@@ -914,7 +915,7 @@ function liabilityCategoryName(categoryId) {
   margin-bottom: 1.15rem;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: bp.$desktop-min) {
   .workspace-dashboard-page {
     min-height: calc(100vh - 64px);
     min-height: calc(100dvh - 64px);
@@ -941,7 +942,7 @@ function liabilityCategoryName(categoryId) {
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: bp.$desktop-min - 1px) {
   .workspace-dashboard-page {
     min-height: calc(100vh - 56px);
     min-height: calc(100dvh - 56px - env(safe-area-inset-top));
@@ -965,7 +966,7 @@ function liabilityCategoryName(categoryId) {
   }
 }
 
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .workspace-dashboard-page :deep(.app-page-title--hero) {
     font-size: 1.625rem;
     line-height: 1.1;
@@ -979,7 +980,7 @@ function liabilityCategoryName(categoryId) {
   }
 }
 
-@media (max-width: 699px) {
+@media (max-width: bp.$sm-max) {
   .dashboard-grid {
     gap: 1rem;
   }

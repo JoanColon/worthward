@@ -1,7 +1,7 @@
 <template>
   <q-page class="mortgage-page">
     <main class="mortgage-shell">
-      <div v-if="pageLoading" class="page-state">
+      <div v-if="pageLoading" class="app-page-state app-page-state--packed">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('liabilities.mortgage.loading') }}</span>
       </div>
@@ -14,7 +14,7 @@
           expensesStore.error ||
           assetsStore.error
         "
-        class="page-state error-state"
+        class="app-page-state app-page-state--packed error-state"
       >
         <q-icon name="cloud_off" />
         <h1 class="app-section-title">{{ t('liabilities.errors.loadTitle') }}</h1>
@@ -816,6 +816,7 @@ function moneyColumn(name, labelKey) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .mortgage-page {
@@ -826,23 +827,8 @@ function moneyColumn(name, labelKey) {
   @include financial-shell(wide);
 }
 
-.page-state {
-  display: grid;
-  min-height: 24rem;
-  place-content: center;
-  justify-items: center;
-  gap: 0.75rem;
-  color: var(--color-copy);
-  text-align: center;
-}
-
 .error-state > .q-icon {
   font-size: 3rem;
-}
-
-.error-state h1,
-.error-state p {
-  margin: 0;
 }
 
 .setup-card,
@@ -1029,17 +1015,6 @@ function moneyColumn(name, labelKey) {
   margin-top: 1.25rem;
 }
 
-.parameters-icon {
-  display: grid;
-  place-items: center;
-  width: 2.8rem;
-  height: 2.8rem;
-  border-radius: 0.8rem;
-  color: var(--color-primary);
-  background: linear-gradient(145deg, #edf5ff, #e3edf8);
-  font-size: 1.55rem;
-}
-
 .parameters-form {
   margin: 0;
   padding: 0 1rem 1rem;
@@ -1129,7 +1104,7 @@ function moneyColumn(name, labelKey) {
   font-weight: 700;
 }
 
-@media (max-width: 900px) {
+@media (max-width: bp.$md-max) {
   .mortgage-overview {
     grid-template-columns: 1fr;
   }
@@ -1145,7 +1120,7 @@ function moneyColumn(name, labelKey) {
   }
 }
 
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .field-grid {
     grid-template-columns: 1fr;
   }

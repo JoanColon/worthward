@@ -3,9 +3,8 @@ import { buildMonthlyExpenseSchedule } from '../../../functions/shared/expenses/
 import {
   calculateExpenseBreakdown,
   expensePlanningAnnualAmount,
-  expensePlanningPreviewState,
-  sameExpensePreview,
 } from '../../../functions/shared/expenses/planning.js'
+import { categoryPreviewState, samePreviewState } from '../../../functions/shared/core/breakdown.js'
 
 const ownership = {
   mode: 'shared',
@@ -45,20 +44,14 @@ describe('expense planning selectors and preview', () => {
 
   it('ignores audit metadata and map order, not changes to financial or descriptive inputs', () => {
     const config = { categories: { food: { enabled: true } } }
-    const first = expensePlanningPreviewState(
-      [{ id: 'item', notes: 'original', updatedAt: 1 }],
-      config,
-    )
-    const reordered = expensePlanningPreviewState(
+    const first = categoryPreviewState([{ id: 'item', notes: 'original', updatedAt: 1 }], config)
+    const reordered = categoryPreviewState(
       [{ updatedAt: 2, notes: 'original', id: 'item' }],
       config,
     )
-    expect(sameExpensePreview(first, reordered)).toBe(true)
+    expect(samePreviewState(first, reordered)).toBe(true)
     expect(
-      sameExpensePreview(
-        first,
-        expensePlanningPreviewState([{ id: 'item', notes: 'changed' }], config),
-      ),
+      samePreviewState(first, categoryPreviewState([{ id: 'item', notes: 'changed' }], config)),
     ).toBe(false)
   })
 })

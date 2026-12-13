@@ -748,6 +748,36 @@ Depende de F2 y F3. Sin rediseño ni cambio de paleta; solo eliminar duplicidade
 - **Código:** `ARQ-05` (`git rm --cached firestore-debug.log` y `.gitignore`); retirar los exports sin consumidores confirmados (ARQ, bajo). **ARQ-01, ARQ-02 y ARQ-04 no se ejecutan** salvo que un cambio de F2/F3 los justifique.
 - **Aceptación:** `font-size` literal fuera de `_typography.scss` ≤ ~30 con excepciones comentadas; ningún `@media` con px literal fuera de `_breakpoints.scss`; hex/rgba fuera de `_tokens`, `quasar.variables` y la fuente única de gráficos = 0; los 25 grupos de estilos idénticos eliminados o justificados; revisión visual a 360/390/768/1024/1440 px; `lint:check`, `test`, `build`.
 
+#### Fase 4 · Estado de ejecución (2026-12-13)
+
+Criterio aplicado: solo consolidaciones que conservan el valor y se verifican mecánicamente; sin navegador disponible no se tocan colores ni tamaños que puedan cambiar el aspecto.
+
+- **Hecho.**
+  - **CSS-02 (breakpoints):** los `@media` con un valor idéntico a un token usan `bp.$…` en 35 archivos (41 `<=599`, 32 `<=760`, 10 `<=699`, 7 `>=1024`…). Único cambio de valor: 900 px → `$md-max + 1px` (899 px). Quedan literales con valor propio (360, 390, 420, 430, 480, 520, 800, 850, 1050, 1300, 1440) como excepciones por contenido.
+  - **CSS-03 (paleta de gráficos):** `themes/_expense-categories.scss` eliminado; su único consumidor usa `EXPENSE_CATEGORY_COLORS` por estilo en línea. `_tokens.scss` es la fuente de los roles de color y `chart-theme-tokens.test.js` (12 tests) falla si `CHART_COLORS` diverge. No se generó el JS desde SCSS (más complejidad que la que elimina).
+  - **I18N-01:** `CashLearnTopic`, `InvestmentLearnTopic`, `LearnDataSourceToggle` y `StrategyAllocationRow` pasan a `t()` (`learn.cashLesson`, `learn.investmentLesson`, `learn.dataSource`, `whatIf.perMonth*`); regla `vue/no-bare-strings-in-template` en `eslint.config.js` (exenta `/design-system`), con 0 incumplimientos. Textos sin cambios.
+  - **ARQ-05:** `firestore-debug.log` fuera del índice y en `.gitignore`.
+  - **Exports sin consumidores:** once exports usados solo dentro de su módulo dejan de exportarse (`adjustInvestmentMix`, `MONTH_KEYS`, `isFlowSection`, `FORMER_MEMBER_PLACEHOLDER_NAME`, `placeAnnualAmountInMonth`, `MAX_DISCRETIONARY_EXPENSE_IDS`, `FINANCIAL_LINK_ROLES`, `isMortgageLiability`, `isMortgagePaymentExpense`, `financialLinkRoles`, `portfolioControlsIncome`). `validateFinancialYearFixture` se conserva: lo usa `functions/scripts/seed-demo.mjs`.
+- **Descartado.** ARQ-01, ARQ-02 y ARQ-04 (sin cambio de F2/F3 que los justifique); generar `chart-theme.js` desde los tokens (ver arriba).
+- **Segunda entrega (consolidación estática, equivalencia verificada en código).**
+  - **CSS-04 (duplicados):** de los 31 grupos de cuerpo idéntico entre ficheros que detecta el barrido (el informe contaba 25), **20 se consolidan** y 11 se mantienen por ser coincidencias accidentales de propiedades (filas flex/grid genéricas: `history-items__header`, `config-value`, `setup-card header`, `reinvestment-info-heading`, `projection-heading`, `check-list`/`category-breakdown__bars`, `history-toolbar`/`invite-list li`, `config-item`/`investment-detail-controls`, cabecera de `ExpensesSectionNav`/`ProgressPage`, `quick-links-header`/`detail-section-heading`, `plan-action__header`/`financial-list__main`, campo de Learn, `app-card__icon .q-icon`).
+    - Learn: `_learn-lesson.scss` (`learn-lesson__eyebrow|title|lead|icon`, `learn-simulation-card`) sustituye 5 grupos en Cash, Investment y Mortgage.
+    - Estados de página: `_page-state.scss` (`app-page-state`, `--packed`) sustituye `.state` ×3 y `.page-state` ×2.
+    - `AppConfirmDialog` pasa a `financial-simple-dialog` (tres grupos idénticos al mixin, −60 líneas).
+    - Barras: Breakdown de Progress y `FinancialCategoryBreakdown` reutilizan `.financial-progress`.
+    - Cards de gráficos de Investments: `_asset-chart-card.scss` (tarjeta, cabecera, título, vacío) para `DividendCompositionChart` y `HistoricDividendsChart`.
+    - Sheets de lista (`ExpenseTrackingManager`, `WhatIfDiscretionaryDialog`): `.app-info-sheet` + `.app-info-sheet__body` en `_quasar-overrides.scss`.
+    - Avatar de miembro (`_member-avatar.scss`), `parameters-icon` (dentro del mixin `financial-model-parameters-card`, con `--positive`), `financial-kpi-overview__tools` → `app-card__actions`, `app-info-copy--compact` (Achievements y Strategy), `app-separator` (Login e Investments).
+    - Muertos retirados: `.value-copy`/`.with-period` (financial-list), `.is-positive` (StrategyMilestoneCard), `.pro-page`. El resto de los ~45 «sin uso» de la auditoría son modificadores generados dinámicamente (`--${tone}`, `--${family}`…) y se mantienen.
+    - Balance de estilos (líneas dentro de `<style>` y `.scss`, contra HEAD): 14 856 → 14 593.
+  - **CSS-01 (tipografía):** los roles `--font-size-*` son `clamp()` y casi ningún literal coincide con un valor fijo. Solo se sustituyen los exactos y del mismo rol: `0.75rem` en etiquetas en mayúsculas → `--font-size-section-label`, `0.9375rem` → `--font-size-body`. Quedan 370 literales (de 383): son tamaños propios de feature sin rol equivalente; unificarlos en el rol más cercano cambia el tamaño renderizado y requiere decisión visual.
+  - **CSS-03 (colores):** `#fff`/`#ffffff` y `rgb(255 255 255 / 72|94%)` → `--color-surface|inverse|inverse-muted|surface-raised`. Los acentos de ilustración repetidos (`#8754ed`, `#0870d8`, `#39a8a3`, `#e58b43`, `#dc4c64`) pasan a `ACCENT_COLORS` en `chart-theme.js` (mismos valores). Quedan 109 literales: tonos propios de Achievements, fondos degradados de los modelos, sombras con rgba y la marca de Google; ninguno equivale a un token y sustituirlos cambiaría el color.
+  - **CSS-05 (`/design-system`):** nueva sección «Inputs, dialogs and bottom sheets» (inputs con prefijo, error, solo lectura y deshabilitado, select, toggle, checkbox, radio, `AppFormDialog`, `AppConfirmDialog`, bottom sheet `app-info-sheet`, `ProFeatureGate`) y «Line chart and states» (gráfico de líneas con `chart-theme`, empty state y loading).
+- **Descartado además.** Unificar las 11 coincidencias accidentales anteriores; mapear tamaños y colores no exactos.
+- **Pendiente de decisión visual / navegador.** Los 370 `font-size` y 109 colores restantes; la unificación de `letter-spacing` del título de Investment con el de Cash/Mortgage (no se aplicó para no alterar el aspecto); el corte de 900 → 899 px; revisión a 360/390/768/1024/1440 px de las superficies tocadas (diálogos de confirmación, sheets, cards de dividendos, lecciones de Learn, avatares, páginas de estado).
+- **Pospuesto por decisión del usuario.** FIN-07, FIN-08 y CSS-06.
+- **Limitaciones.** Sin navegador: sin validación visual desktop/mobile. La regla de lint solo cubre plantillas, no literales en `<script>`.
+
 ### Fase 5 · Validación financiera, testing y preparación operativa
 
 - **TST-01** golden workspace con resultados calculados fuera del motor (hoja versionada); **TST-02** 5 flujos E2E; **REL-01** CI (lint, test, build, Rules, integración con emulador, audit) con rama protegida; **TST-03** cobertura informativa; **OPS-01** PITR o export programado, alertas de cierre mensual/billing/errores de callables, reporte de errores del cliente, alerta de presupuesto, restauración de prueba y runbook.

@@ -1,12 +1,12 @@
 <template>
   <q-page class="portfolio-page">
     <main class="portfolio-shell">
-      <div v-if="loading" class="page-state">
+      <div v-if="loading" class="app-page-state app-page-state--packed">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.portfolio.loading') }}</span>
       </div>
 
-      <section v-else-if="error" class="page-state error-state">
+      <section v-else-if="error" class="app-page-state app-page-state--packed error-state">
         <q-icon name="cloud_off" />
         <h1>{{ t('assets.portfolio.errors.loadTitle') }}</h1>
         <p>{{ t('assets.portfolio.errors.load') }}</p>
@@ -48,7 +48,7 @@
             class="template-button"
           />
 
-          <div class="form-separator">
+          <div class="app-separator form-separator">
             <span>{{ t('assets.portfolio.thenConnect') }}</span>
           </div>
 
@@ -884,6 +884,7 @@ function tableColumn(name, label, align, width, sortField = null) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .portfolio-page {
@@ -892,21 +893,8 @@ function tableColumn(name, label, align, width, sortField = null) {
 .portfolio-shell {
   @include financial-shell(wide);
 }
-.page-state {
-  display: grid;
-  min-height: 24rem;
-  place-content: center;
-  justify-items: center;
-  gap: 0.75rem;
-  color: var(--color-copy);
-  text-align: center;
-}
 .error-state > .q-icon {
   font-size: 3rem;
-}
-.error-state h1,
-.error-state p {
-  margin: 0;
 }
 .setup-card,
 .portfolio-content-card {
@@ -943,19 +931,10 @@ function tableColumn(name, label, align, width, sortField = null) {
   margin-top: 0.5rem;
 }
 .form-separator {
-  display: flex;
-  align-items: center;
   gap: 0.8rem;
   margin: 1.5rem 0;
   color: var(--color-muted);
   font-size: 0.78rem;
-}
-.form-separator::before,
-.form-separator::after {
-  height: 1px;
-  flex: 1;
-  background: var(--color-line);
-  content: '';
 }
 .sheet-form {
   display: grid;
@@ -1289,7 +1268,7 @@ function tableColumn(name, label, align, width, sortField = null) {
   padding: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .portfolio-table :deep(th) {
     padding-right: 0.2rem;
     padding-left: 0.2rem;

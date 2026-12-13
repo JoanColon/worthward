@@ -12,7 +12,7 @@
       <header class="financial-kpi-overview__heading">
         <span class="financial-kpi-overview__icon" aria-hidden="true"><q-icon :name="icon" /></span>
         <h2 class="app-card-title financial-kpi-overview__title">{{ label }}</h2>
-        <div v-if="$slots.actions" class="financial-kpi-overview__tools">
+        <div v-if="$slots.actions" class="app-card__actions">
           <slot name="actions" />
         </div>
       </header>

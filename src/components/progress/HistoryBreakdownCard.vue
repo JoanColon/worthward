@@ -27,7 +27,7 @@
             <span class="financial-list__icon"><q-icon :name="row.icon" /></span>
             <span class="history-row__copy">
               <strong class="app-row-title">{{ row.label }}</strong>
-              <span class="history-row__track" aria-hidden="true">
+              <span class="financial-progress" aria-hidden="true">
                 <i :style="{ width: `${row.share}%` }" />
               </span>
             </span>
@@ -60,6 +60,7 @@ defineEmits(['open'])
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .history-card {
   min-width: 0;
   padding: var(--card-padding);
@@ -130,19 +131,8 @@ defineEmits(['open'])
   overflow-wrap: anywhere;
 }
 
-.history-row__track {
-  display: block;
-  height: var(--financial-distribution-bar-height);
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-chart-track);
-}
-
-.history-row__track i {
-  display: block;
+.history-row__copy .financial-progress > i {
   min-width: 2px;
-  height: 100%;
-  border-radius: inherit;
   background: var(--history-row-accent);
 }
 
@@ -155,7 +145,7 @@ defineEmits(['open'])
   color: var(--color-muted);
 }
 
-@media (min-width: 900px) {
+@media (min-width: bp.$md-max + 1px) {
   .history-breakdown-card--fill {
     position: absolute;
     inset: 0;

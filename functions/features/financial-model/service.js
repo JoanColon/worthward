@@ -2,7 +2,16 @@
  * Owns atomic mutations of editable financial-model documents. It validates canonical shapes and relationships, updates Firestore transactionally, and keeps the current financial-year projection consistent.
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore'
-import { unclassifiedStructureViolation } from '../../shared/expenses/contract.js'
+import {
+  breakdownBlockReason,
+  categoryPreviewState,
+  categoryStructureViolations,
+  itemEntryMode,
+  itemStructureViolation,
+  samePreviewState,
+} from '../../shared/core/breakdown.js'
+import { LEGACY_CATEGORY_KEYS } from './position-compat.js'
+import { expenseStructureViolation } from '../../shared/expenses/contract.js'
 import { isExpenseTrackingEligible } from '../../shared/expenses/tracker-ux.js'
 import {
   classifiedExpense,
@@ -12,7 +21,6 @@ import {
   unclassifiedSubcategoryId,
 } from '../../shared/expenses/categories.js'
 import {
-  EXPENSE_ENTRY_MODES,
   EXPENSE_FREQUENCIES,
   EXPENSE_NECESSITIES,
   EXPENSE_RECURRENCES,
@@ -20,13 +28,13 @@ import {
   EXPENSE_VARIABILITIES,
   buildMonthlyExpenseSchedule,
 } from '../../shared/expenses/calculations.js'
+import { calculateIncomeBreakdown } from '../../shared/income/breakdown.js'
+import { calculatePositionBreakdown } from '../../shared/positions/breakdown.js'
 import { linkedDividendCalculation, normalizeIncomeCalculationModel } from '../../shared/income/calculations.js'
 import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
 import {
   calculateExpenseBreakdown,
-  expensePlanningPreviewState,
   isEmptyUnclassified,
-  sameExpensePreview,
 } from '../../shared/expenses/planning.js'
 import { applyModelToOpenMonth } from '../financial-years/projection.js'
 import { calculatePositionsAt } from '../../shared/positions/position-calculations.js'
@@ -86,7 +94,7 @@ const MAX_TRANSACTION_WRITES = 500
 
 // Category configuration of positions and income. The values are financial data, so they only change
 // through this callable, in the same transaction as the open month.
-const CATEGORY_OPERATIONS = ['setPositionCategories', 'setSimplePositionValue', 'setSimplePositionOwnership']
+const CATEGORY_OPERATIONS = ['setPositionCategories']
 const POSITION_CATEGORY_IDS = {
   assets: ['real_estate', 'investment', 'cash', 'business', 'vehicle_valuable', 'other'],
   liabilities: ['mortgage', 'car_loan', 'student_loan', 'personal_loan', 'credit_card_debt', 'other_debt'],
@@ -109,9 +117,8 @@ function financialModelMutationInput(data = {}, userId) {
     valueSource: data.valueSource,
     resumeMode: data.resumeMode,
     categories: data.categories,
-    value: data.value,
-    ownership: data.ownership,
     ...(data.planning !== undefined ? { planning: data.planning } : {}),
+    ...(data.breakdown !== undefined ? { breakdown: data.breakdown } : {}),
   }
 }
 
@@ -132,9 +139,8 @@ async function mutateFinancialModel(
     valueSource = null,
     resumeMode = null,
     planning = null,
+    breakdown = null,
     categories = null,
-    value = null,
-    ownership = null,
   },
 ) {
   assertText(workspaceId, 'A workspace is required')
@@ -142,7 +148,7 @@ async function mutateFinancialModel(
   assertText(userId, 'Authentication is required')
   const definition = sectionDefinitions[section]
   if (!definition) throw new Error('A valid financial section is required')
-  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration', ...CATEGORY_OPERATIONS].includes(operation)) {
+  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource', 'breakdownItem', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration', ...CATEGORY_OPERATIONS].includes(operation)) {
     throw new Error('A valid model operation is required')
   }
   if (['setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration'].includes(operation)) {
@@ -151,7 +157,7 @@ async function mutateFinancialModel(
   }
 
   if (CATEGORY_OPERATIONS.includes(operation)) {
-    assertCategoryOperationSection(section, operation)
+    assertCategoryOperationSection(section)
   }
   const today = dateInFinancialTimeZone()
   const year = Number(today.slice(0, 4))
@@ -196,7 +202,7 @@ async function mutateFinancialModel(
     }
     const liabilityLinkOperation =
       section === 'liabilities' &&
-      (['update', 'delete', 'deleteCategory', 'setValueSource'].includes(operation) ||
+      (['update', 'delete', 'deleteCategory', 'setValueSource', 'breakdownItem'].includes(operation) ||
         (operation === 'create' && relationsRequested))
     const incomeAssetLinkRequested =
       section === 'income' &&
@@ -229,7 +235,7 @@ async function mutateFinancialModel(
           ) :
         null,
       section === 'assets' &&
-      (['delete', 'deleteCategory'].includes(operation) ||
+      (['delete', 'deleteCategory', 'breakdownItem'].includes(operation) ||
         (relationsRequested && ['create', 'update'].includes(operation))) ?
         transaction.get(linkedIncomeReference) :
         null,
@@ -271,11 +277,19 @@ async function mutateFinancialModel(
     let response
 
     if (operation === 'create') {
-      if (section === 'expenses' && existingItems.some((candidate) => candidate.categoryId === requestedItem.categoryId && candidate.entryMode === 'simple')) {
+      const categoryItems = existingItems.filter((candidate) => candidate.categoryId === requestedItem.categoryId)
+      if (categoryItems.some((candidate) => candidate.entryMode === 'simple')) {
         throw new Error('Break down the category estimate before adding items')
       }
-      if (section === 'expenses' && requestedItem.entryMode === 'simple' && existingItems.some((candidate) => candidate.categoryId === requestedItem.categoryId)) {
+      if (requestedItem.entryMode === 'simple' && categoryItems.length) {
         throw new Error('A detailed category cannot become a simple estimate')
+      }
+      if (requestedItem.entryMode === 'simple' && breakdownBlockReason(requestedItem)) {
+        throw new Error('A simple estimate cannot be linked or defined by its own model')
+      }
+      // Expenses create their residuals through their own planning operations.
+      if (section !== 'expenses' && (requestedItem.isUnclassified || requestedItem.unclassifiedLevel)) {
+        throw new Error('Use the explicit breakdown operation to create a residual')
       }
       assertAdvancedModelAccess(workspace, { item: requestedItem })
       assertCategoryEnabled(config, requestedItem.categoryId, section)
@@ -318,8 +332,15 @@ async function mutateFinancialModel(
       applyDefaultSyncOnLink(section, merged, previous, item)
       const validated = validatedCanonicalItem(section, merged)
       const updated = section === 'expenses' ? plannedExpense(validated, previous) : validated
-      if (section === 'expenses' && (updated.entryMode !== previous.entryMode || Boolean(updated.isUnclassified) !== Boolean(previous.isUnclassified))) {
-        throw new Error('Use the explicit breakdown operation to change an expense structure')
+      if (
+        itemEntryMode(updated) !== itemEntryMode(previous) ||
+        Boolean(updated.isUnclassified) !== Boolean(previous.isUnclassified) ||
+        (updated.unclassifiedLevel || null) !== (previous.unclassifiedLevel || null)
+      ) {
+        throw new Error(`Use the explicit breakdown operation to change the structure of ${definition.result}`)
+      }
+      if (updated.entryMode === 'simple' && breakdownBlockReason(updated)) {
+        throw new Error('A simple estimate cannot be linked or defined by its own model')
       }
       assertAdvancedModelAccess(workspace, { previous, item: updated })
       if (
@@ -347,6 +368,38 @@ async function mutateFinancialModel(
       )
       pendingItemData = itemData
       response = { [definition.result]: clientItem(itemReference.id, itemData) }
+    }
+
+    if (operation === 'breakdownItem') {
+      const known = breakdownKnownItems(section, existingItem, breakdown, {
+        config,
+        existingItems,
+        workspace,
+        // References stored by other sections (the existing link table decides which matter).
+        linkModel: {
+          income: documents(linkedIncomeSnapshot),
+          assets: documents(linkedAssetsSnapshot),
+          expenses: documents(linkedExpensesSnapshot),
+        },
+      })
+      const source = { ...existingItem, ...withAuditFields(known.source, userId, false) }
+      delete source.id
+      nextItems = existingItems.map((candidate) =>
+        candidate.id === itemReference.id ? { id: itemReference.id, ...source } : candidate,
+      )
+      const created = known.items.map((data) => {
+        const reference = itemsReference.doc()
+        const itemData = withAuditFields(data, userId, true)
+        transaction.set(reference, itemData)
+        nextItems.push({ id: reference.id, ...itemData })
+        return clientItem(reference.id, itemData)
+      })
+      const violation = categoryStructureViolations(
+        nextItems.filter((candidate) => candidate.categoryId === existingItem.categoryId),
+      )[0]
+      if (violation) throw new Error(`Invalid ${definition.result} structure: ${violation}`)
+      pendingItemData = source
+      response = { items: [clientItem(itemReference.id, source), ...created], preview: known.preview.annual ?? known.preview }
     }
 
     // Counterpart references (bidirectional UI) change in the same transaction as the item and the
@@ -530,12 +583,7 @@ async function mutateFinancialModel(
     }
 
     if (CATEGORY_OPERATIONS.includes(operation)) {
-      const nextCategories = categoryConfigurationFor(section, operation, config.categories, workspace, {
-        categories,
-        categoryId,
-        value,
-        ownership,
-      })
+      const nextCategories = categoryConfigurationFor(section, config.categories, categories)
       config.categories = nextCategories
       writeCategoryConfiguration(transaction, configReference, configSnapshot, nextCategories, userId)
       response = { categories: nextCategories }
@@ -554,9 +602,11 @@ async function mutateFinancialModel(
           const effectiveItemData = { ...effectiveItem }
           delete effectiveItemData.id
           pendingItemData = effectiveItemData
-          response = {
-            [definition.result]: clientItem(itemReference.id, effectiveItemData),
-          }
+          const effectiveClientItem = clientItem(itemReference.id, effectiveItemData)
+          response =
+            operation === 'breakdownItem' ?
+              { ...response, items: [effectiveClientItem, ...response.items.slice(1)] } :
+              { [definition.result]: effectiveClientItem }
         }
       }
     }
@@ -603,6 +653,7 @@ function validatedCanonicalItem(section, item = {}) {
     assertCanonicalText(item.itemName, 'An asset name is required')
     assertCanonicalTextField(item.notes, 'Canonical asset notes are required')
     assertNonNegativeMoney(item.currentValue, 'A non-negative numeric value is required')
+    assertCanonicalStructure(item, 'asset')
     if (!isPlainObject(item.detail)) throw new Error('A canonical asset is required')
     if (item.mortgageLiabilityId != null) {
       assertCanonicalText(item.mortgageLiabilityId, 'A valid linked mortgage is required')
@@ -639,6 +690,7 @@ function validatedCanonicalItem(section, item = {}) {
     assertCanonicalText(item.itemName, 'A liability name is required')
     assertCanonicalTextField(item.notes, 'Canonical liability notes are required')
     assertNonNegativeMoney(item.balance, 'A non-negative balance is required')
+    assertCanonicalStructure(item, 'liability')
     if (item.categoryId === 'mortgage' && item.detail != null) {
       if (!isPlainObject(item.detail) || Object.keys(item.detail).some((key) => key !== 'mortgage')) {
         throw new Error('A canonical mortgage detail is required')
@@ -669,9 +721,7 @@ function validatedCanonicalItem(section, item = {}) {
     assertCanonicalText(item.itemName, 'An income item name is required')
     assertCanonicalTextField(item.notes, 'Canonical income notes are required')
     assertCanonicalIncomeCalculation(item.calculation)
-    if (item.entryMode != null && !['simple', 'detailed'].includes(item.entryMode)) {
-      throw new Error('A valid income entry mode is required')
-    }
+    assertCanonicalStructure(item, 'income')
     if (item.portfolioAssetId != null) {
       if (category !== 'investments' || item.subcategoryId !== 'dividends') {
         throw new Error('Only dividend income can link to an investment portfolio')
@@ -694,6 +744,12 @@ function validatedCanonicalItem(section, item = {}) {
   }
 
   return canonicalExpense(item, category)
+}
+
+/** Entry mode and residual structure shared by every section; an absent mode means `detailed`. */
+function assertCanonicalStructure(item, label) {
+  const violation = itemStructureViolation(item)
+  if (violation) throw new Error(`Invalid ${label} structure: ${violation}`)
 }
 
 /**
@@ -828,9 +884,6 @@ function canonicalExpense(item, category) {
   if (item.necessity != null && !EXPENSE_NECESSITIES.includes(item.necessity)) {
     throw new Error('A valid expense necessity is required')
   }
-  if (!EXPENSE_ENTRY_MODES.includes(item.entryMode)) {
-    throw new Error('A valid expense entry mode is required')
-  }
   if (item.archived != null && item.archived !== true) {
     throw new Error('A valid expense archive state is required')
   }
@@ -842,8 +895,8 @@ function canonicalExpense(item, category) {
       throw new Error('An archived expense must have a zero estimate')
     }
   }
-  const unclassifiedViolation = unclassifiedStructureViolation({ ...item, categoryId: category })
-  if (unclassifiedViolation) throw new Error(`Invalid Unclassified expense: ${unclassifiedViolation}`)
+  const structureViolation = expenseStructureViolation({ ...item, categoryId: category })
+  if (structureViolation) throw new Error(`Invalid expense structure: ${structureViolation}`)
   if (item.liabilityId != null) {
     assertCanonicalText(item.liabilityId, 'A valid linked mortgage is required')
     if (item.subcategoryId !== 'mortgage_rent') {
@@ -1229,6 +1282,67 @@ function syncMortgageExpenseRelation(
 /**
  * Returns a document array with one item replaced.
  */
+/**
+ * Validates an explicit breakdown request against the persisted state and returns the transformed
+ * source plus the new items. Nothing is written here: the caller commits everything atomically.
+ */
+function breakdownKnownItems(section, source, breakdown, { config, existingItems, workspace, linkModel }) {
+  if (!['income', 'assets', 'liabilities'].includes(section)) {
+    throw new Error('A breakdown is not available for this section')
+  }
+  if (!source) throw new Error('Item not found')
+  assertCategoryEnabled(config, source.categoryId, section)
+  const blocked = breakdownBlockReason(source, { section, model: linkModel })
+  if (blocked === 'linked') throw new Error('Unlink this item before breaking it down into multiple items.')
+  if (blocked) throw new Error('This item is defined by its own model and cannot be broken down')
+  const categoryItems = existingItems.filter((candidate) => candidate.categoryId === source.categoryId)
+  if (!samePreviewState(breakdown?.expected, categoryPreviewState(categoryItems, config))) {
+    throw new Error('stale-preview')
+  }
+  if (!Array.isArray(breakdown?.items) || !breakdown.items.length || breakdown.items.length > 100) {
+    throw new Error('Add at least one known item')
+  }
+  const isIncome = section === 'income'
+  const isDividend = (item) => item.categoryId === 'investments' && item.subcategoryId === 'dividends'
+  const items = breakdown.items.map((entry) => {
+    if (breakdownBlockReason(entry) === 'linked') throw new Error('Link new items after the breakdown')
+    if (breakdownBlockReason(entry)) throw new Error('Model new items after the breakdown')
+    const supplied = cleanItem(entry)
+    delete supplied.isUnclassified
+    delete supplied.unclassifiedLevel
+    const candidate = { ...supplied, categoryId: source.categoryId, entryMode: 'detailed', ownership: source.ownership }
+    if (isIncome) {
+      // The available share of a dividend never changes silently through a breakdown.
+      if (isDividend(candidate)) candidate.disposablePercentage = isDividend(source) ? source.disposablePercentage ?? 100 : 100
+      delete candidate.portfolioIncomeSync
+    } else {
+      candidate.valueSource = 'manual'
+      if (section === 'assets') candidate.detail = {}
+      else delete candidate.detail
+    }
+    if (isIncome) Object.assign(candidate, { portfolioAssetId: null, propertyAssetId: null })
+    const validated = validatedCanonicalItem(section, candidate)
+    assertOwnershipMembers(validated.ownership, workspace.memberIds)
+    assertAdvancedModelAccess(workspace, { item: validated })
+    return validated
+  })
+  const preview = isIncome ? calculateIncomeBreakdown(source, items) : calculatePositionBreakdown(section, source, items)
+  const remainder = isIncome ?
+    { calculation: preview.remainingCalculation } :
+    { [preview.valueField]: preview.remaining }
+  // Simple → category Unclassified; an ordinary item → Remaining estimate; a residual keeps its level.
+  const level = source.isUnclassified ? source.unclassifiedLevel :
+    source.entryMode === 'simple' ? 'category' : 'subcategory'
+  const updated = validatedCanonicalItem(section, {
+    ...cleanItem(source),
+    ...remainder,
+    entryMode: 'detailed',
+    isUnclassified: true,
+    unclassifiedLevel: level,
+  })
+  return { source: updated, items, preview }
+}
+
 function replaceDocument(items, itemId, data) {
   const index = items.findIndex(({ id }) => id === itemId)
   if (index >= 0) items[index] = { id: itemId, ...data }
@@ -1611,76 +1725,41 @@ function assertText(value, message) {
   if (!String(value || '').trim()) throw new Error(message)
 }
 
-/** Restricts each category operation to the sections that own that configuration. */
-function assertCategoryOperationSection(section, operation) {
-  const allowed = operation === 'setPositionCategories' ?
-    ['assets', 'liabilities', 'income'] :
-    ['assets', 'liabilities']
-  if (!allowed.includes(section)) throw new Error('A valid financial section is required')
+/** Category configuration only exists for the sections with a category map in `modelConfig`. */
+function assertCategoryOperationSection(section) {
+  if (!POSITION_CATEGORY_IDS[section]) throw new Error('A valid financial section is required')
 }
 
 /**
- * Returns the category map after a validated category operation. Categories that the request does
- * not mention are preserved; a mentioned one is replaced by its validated canonical form.
+ * Returns the category map after enabling or disabling categories. A category holds nothing else:
+ * its value and ownership live in its item documents. Categories that the request does not mention
+ * are preserved; a mentioned one is replaced by its validated canonical form.
  */
-function categoryConfigurationFor(section, operation, current = {}, workspace, input) {
+function categoryConfigurationFor(section, current = {}, requested) {
   const validIds = POSITION_CATEGORY_IDS[section]
-  if (operation === 'setPositionCategories') {
-    if (!isPlainObject(input.categories) || !Object.keys(input.categories).length) {
-      throw new Error('At least one category is required')
-    }
-    const next = { ...current }
-    for (const [id, category] of Object.entries(input.categories)) {
-      if (!validIds.includes(id)) throw new Error('A valid category is required')
-      next[id] = canonicalCategoryConfiguration(section, category, workspace)
-    }
-    return next
+  if (!isPlainObject(requested) || !Object.keys(requested).length) {
+    throw new Error('At least one category is required')
   }
-  assertText(input.categoryId, 'A category is required')
-  const category = current[input.categoryId]
-  if (!validIds.includes(input.categoryId) || !category?.enabled) {
-    throw new Error('Only simple categories that are enabled can be edited directly')
+  const next = { ...current }
+  for (const [id, category] of Object.entries(requested)) {
+    if (!validIds.includes(id)) throw new Error('A valid category is required')
+    next[id] = canonicalCategoryConfiguration(section, category)
   }
-  if (operation === 'setSimplePositionValue') {
-    const manualValue = roundMoneyOrZero(input.value)
-    assertNonNegativeMoney(input.value, 'A non-negative amount with at most two decimals is required')
-    return { ...current, [input.categoryId]: { ...category, manualValue } }
-  }
-  assertCanonicalOwnership(input.ownership)
-  assertOwnershipMembers(input.ownership, workspace.memberIds)
-  return {
-    ...current,
-    [input.categoryId]: {
-      ...category,
-      ownership: {
-        mode: input.ownership.mode,
-        shares: input.ownership.shares.map(({ memberId, percentage }) => ({ memberId, percentage })),
-      },
-    },
-  }
+  return next
 }
 
 /** Validates one category configuration; unknown keys are rejected instead of persisted. */
-function canonicalCategoryConfiguration(section, category, workspace) {
-  if (!isPlainObject(category) || typeof category.enabled !== 'boolean') {
+function canonicalCategoryConfiguration(section, category) {
+  // LEGACY: old clients of Assets and Liabilities still send the retired keys; they are ignored.
+  const tolerated = section === 'income' ? [] : LEGACY_CATEGORY_KEYS
+  if (
+    !isPlainObject(category) ||
+    typeof category.enabled !== 'boolean' ||
+    Object.keys(category).some((key) => key !== 'enabled' && !tolerated.includes(key))
+  ) {
     throw new Error('A valid category configuration is required')
   }
-  const allowedKeys = section === 'income' ? ['enabled'] : ['enabled', 'manualValue', 'ownership']
-  if (Object.keys(category).some((key) => !allowedKeys.includes(key))) {
-    throw new Error('A valid category configuration is required')
-  }
-  if (section === 'income') return { enabled: category.enabled }
-  assertNonNegativeMoney(category.manualValue, 'A non-negative amount with at most two decimals is required')
-  assertCanonicalOwnership(category.ownership)
-  assertOwnershipMembers(category.ownership, workspace.memberIds)
-  return {
-    enabled: category.enabled,
-    manualValue: category.manualValue,
-    ownership: {
-      mode: category.ownership.mode,
-      shares: category.ownership.shares.map(({ memberId, percentage }) => ({ memberId, percentage })),
-    },
-  }
+  return { enabled: category.enabled }
 }
 
 /** Replaces the whole category map (never a field-level merge) together with its audit fields. */
@@ -1830,8 +1909,8 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       if (!category) throw new Error('A valid expense category is required')
       assertCategoryEnabled(config, category.id, 'expenses')
       const categoryItems = items.filter((candidate) => candidate.categoryId === category.id)
-      const state = expensePlanningPreviewState(categoryItems, config)
-      if (!sameExpensePreview(planning?.expected, state)) throw new Error('stale-preview')
+      const state = categoryPreviewState(categoryItems, config)
+      if (!samePreviewState(planning?.expected, state)) throw new Error('stale-preview')
       if (!Array.isArray(planning?.items) || !planning.items.length || planning.items.length > 100) {
         throw new Error('A configured category requires at least one expense')
       }
@@ -1872,7 +1951,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         else if (
           !structuralSourceIds.has(entry.id) &&
           !EXPENSE_NECESSITIES.includes(expense.necessity) &&
-          !sameExpensePreview(
+          !samePreviewState(
             validatedCanonicalItem('expenses', { ...cleanItem(existing), categoryId: category.id }),
             expense,
           )
@@ -1896,7 +1975,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
 
       if (planning.categoryBreakdownSourceId) {
         const source = byId.get(planning.categoryBreakdownSourceId)
-        if (!source || source.existing?.entryMode !== 'simple' || source.existing.liabilityId) {
+        if (!source || source.existing?.entryMode !== 'simple' || breakdownBlockReason(source.existing)) {
           throw new Error('Breakdown requires an editable simple estimate')
         }
         const allocated = draftEntries
@@ -1932,7 +2011,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           !source ||
           source.existing?.entryMode !== 'detailed' ||
           categoryResidual ||
-          source.existing?.liabilityId ||
+          breakdownBlockReason(source.existing) ||
           source.existing?.itemName?.toLowerCase() !== 'general'
         ) {
           throw new Error('Subcategory breakdown requires an editable General expense')
@@ -1987,9 +2066,13 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       const activeDrafts = draftEntries.filter(
         ({ expense }) => !expense.archived && !isEmptyUnclassified(expense),
       )
-      const activeSimple = activeDrafts.filter(({ expense }) => expense.entryMode === 'simple')
-      if (activeSimple.length > 1 || (activeSimple.length && activeDrafts.length > 1)) {
-        throw new Error('A simple category cannot contain detailed expenses')
+      const [structureViolation] = categoryStructureViolations(activeDrafts.map(({ expense }) => expense))
+      if (structureViolation) {
+        throw new Error(
+          structureViolation.startsWith('a simple') ?
+            'A simple category cannot contain detailed expenses' :
+            `Invalid expense structure: ${structureViolation}`,
+        )
       }
 
       const committedCategoryItems = []
@@ -2023,8 +2106,8 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       if (operation === 'breakdownExpense') {
         assertCategoryEnabled(config, source.categoryId, 'expenses')
         if (source.archived || (source.entryMode !== 'simple' && !source.isUnclassified)) throw new Error('Breakdown requires a category or Unclassified')
-        const state = expensePlanningPreviewState(items.filter((candidate) => candidate.categoryId === source.categoryId), config)
-        if (!sameExpensePreview(planning?.expected, state)) throw new Error('stale-preview')
+        const state = categoryPreviewState(items.filter((candidate) => candidate.categoryId === source.categoryId), config)
+        if (!samePreviewState(planning?.expected, state)) throw new Error('stale-preview')
         if (!Array.isArray(planning?.items) || !planning.items.length || planning.items.length > 100) throw new Error('Add at least one known expense')
         const knownItems = planning.items.map((entry) => {
           // New items take their own classification or their subcategory default, never the source's.

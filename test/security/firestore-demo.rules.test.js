@@ -8,7 +8,7 @@ import { madridToday } from '../../functions/features/financial-years/service.js
 
 const currentYear = () => Number(madridToday().slice(0, 4))
 const currentMonth = () => madridToday().slice(5, 7)
-import { expensePlanningPreviewState } from '../../functions/shared/expenses/planning.js'
+import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 import { buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
 import { expenseReviewState } from '../../functions/shared/expenses/review.js'
 import {
@@ -439,7 +439,7 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
       ...input,
       operation: 'breakdownExpense',
       itemId: source.id,
-      planning: { expected: expensePlanningPreviewState(items, config), items: [known] },
+      planning: { expected: categoryPreviewState(items, config), items: [known] },
     }
     const results = await Promise.allSettled([
       mutateFinancialModel(adminFirestore, breakdown),
@@ -525,31 +525,22 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
   })
 
-  test('never lets a member write category values or ownership of assets, liabilities or income', async () => {
+  test('never lets a member write the category configuration of assets, liabilities or income', async () => {
     const member = environment.authenticatedContext('member').firestore()
     const valid = {
       schemaVersion: 1,
       setupCompleted: true,
-      categories: { cash: { enabled: true, manualValue: 10 } },
+      categories: { cash: { enabled: true } },
       updatedAt: serverTimestamp(),
       updatedBy: 'member',
     }
     const invalidCategories = [
-      { cash: { enabled: true, manualValue: -5000 } },
-      { cash: { enabled: true, manualValue: 'abc' } },
-      { cash: { enabled: true, manualValue: 1e15 } },
+      { cash: { enabled: false } },
+      { cash: { enabled: true, manualValue: 10 } },
       {
         cash: {
           enabled: true,
-          manualValue: 10,
           ownership: { mode: 'single', shares: [{ memberId: 'ghost', percentage: 100 }] },
-        },
-      },
-      {
-        cash: {
-          enabled: true,
-          manualValue: 2000,
-          ownership: { mode: 'shared', shares: [{ memberId: 'member', percentage: 30 }] },
         },
       },
     ]

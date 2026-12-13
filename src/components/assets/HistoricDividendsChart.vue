@@ -1,14 +1,16 @@
 <template>
-  <article class="historic-dividends-card">
+  <article class="asset-chart-card">
     <header>
-      <div class="historic-dividends-title-row">
+      <div class="asset-chart-card__title-row">
         <h3>{{ title }}</h3>
       </div>
       <p>{{ formattedTotal }} {{ subtitle }}</p>
     </header>
 
     <div v-show="values.length" ref="chartElement" class="historic-dividends-chart" />
-    <div v-if="!values.length" class="historic-dividends-empty">{{ emptyLabel }}</div>
+    <div v-if="!values.length" class="asset-chart-card__empty historic-dividends-empty">
+      {{ emptyLabel }}
+    </div>
   </article>
 </template>
 
@@ -157,42 +159,7 @@ function escapeHtml(value) {
 </script>
 
 <style scoped lang="scss">
-.historic-dividends-card {
-  min-width: 0;
-  margin: 1rem;
-  padding: 1.25rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-header {
-  display: block;
-}
-
-header h3,
-header p {
-  margin: 0;
-}
-
-.historic-dividends-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
-.historic-dividends-title-row h3 {
-  color: var(--color-ink);
-  font-size: 1.05rem;
-  line-height: 1.3;
-}
-
-header p {
-  margin-top: 0.3rem;
-  color: var(--color-copy);
-  font-size: 0.88rem;
-  line-height: 1.4;
-}
+@use '@/css/foundation/breakpoints' as bp;
 
 .historic-dividends-chart,
 .historic-dividends-empty {
@@ -205,18 +172,7 @@ header p {
   cursor: pointer;
 }
 
-.historic-dividends-empty {
-  display: grid;
-  place-items: center;
-  color: var(--color-copy);
-  text-align: center;
-}
-
-@media (max-width: 760px) {
-  .historic-dividends-card {
-    margin: 0.75rem;
-    padding: 0.75rem;
-  }
+@media (max-width: bp.$content-compact-max) {
   .historic-dividends-chart,
   .historic-dividends-empty {
     min-height: 18rem;

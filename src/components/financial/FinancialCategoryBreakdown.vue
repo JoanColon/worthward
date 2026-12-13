@@ -11,7 +11,7 @@
           <span>{{ entry.name }}</span>
           <span class="category-breakdown__share">{{ formatShare(entry.percentage) }}</span>
         </div>
-        <span class="category-breakdown__track" aria-hidden="true">
+        <span class="financial-progress" aria-hidden="true">
           <i
             v-if="entry.percentage > 0"
             :class="{ 'category-breakdown__fill--neutral': entry.neutral }"
@@ -120,23 +120,12 @@ function formatShare(value) {
   font-variant-numeric: tabular-nums;
 }
 
-.category-breakdown__track {
-  display: block;
-  height: var(--financial-distribution-bar-height);
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-chart-track);
-}
-
-.category-breakdown__track i {
-  display: block;
+.financial-progress > i {
   min-width: 2px;
-  height: 100%;
-  border-radius: inherit;
   background: var(--distribution-color);
 }
 
-.category-breakdown__track i.category-breakdown__fill--neutral {
+.financial-progress > i.category-breakdown__fill--neutral {
   background: var(--color-muted);
 }
 

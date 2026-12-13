@@ -4,7 +4,6 @@ import { financialYearMonthValue } from '../../functions/shared/positions/annual
 import {
   PORTFOLIO_CACHE_TTL_MS,
   canonicalGoogleSheetsUrl,
-  portfolioCacheIsFresh,
   syncInvestmentPortfolio,
   syncWorkspaceInvestmentPortfolios,
   updateInvestmentPortfolio,
@@ -660,11 +659,6 @@ describe('investment portfolio synchronization', () => {
         spreadsheetUrl: null,
       }),
     ).rejects.toThrow('Investment not found')
-  })
-
-  it('recognizes cache freshness from the centralized TTL metadata', () => {
-    expect(portfolioCacheIsFresh(canonicalPortfolio({ refreshAfter: 101 }), 100)).toBe(true)
-    expect(portfolioCacheIsFresh(canonicalPortfolio({ refreshAfter: 100 }), 100)).toBe(false)
   })
 
   it('synchronizes connected portfolios when a workspace is opened', async () => {

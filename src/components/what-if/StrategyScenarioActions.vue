@@ -57,6 +57,7 @@ const { t } = useI18n()
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .scenario-actions {
   display: flex;
   align-items: center;
@@ -71,7 +72,7 @@ const { t } = useI18n()
   background: var(--color-surface);
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .scenario-actions {
     width: 100%;
   }

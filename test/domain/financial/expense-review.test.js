@@ -3,7 +3,7 @@ import {
   expenseReviewState,
   expenseReviewPreview,
 } from '../../../functions/shared/expenses/review.js'
-import { sameExpensePreview } from '../../../functions/shared/expenses/planning.js'
+import { samePreviewState } from '../../../functions/shared/core/breakdown.js'
 const ownership = { mode: 'single', shares: [{ memberId: 'a', percentage: 100 }] }
 function fixture() {
   const financialMonth = {
@@ -164,12 +164,12 @@ describe('Monthly Review canonical adapter', () => {
   it('compares transport-safe inputs and invalidates changes to records, estimates, choices and eligibility', () => {
     const data = fixture()
     const expected = expenseReviewState(data)
-    expect(sameExpensePreview(expected, expenseReviewState(structuredClone(data)))).toBe(true)
+    expect(samePreviewState(expected, expenseReviewState(structuredClone(data)))).toBe(true)
     data.trackingMonth.entries[0].notes = 'changed'
-    expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(false)
+    expect(samePreviewState(expected, expenseReviewState(data))).toBe(false)
     delete data.trackingMonth.entries[0].notes
     data.financialMonth.expenses.categories.transportation.subcategories.fuel_charging.items.car1.estimated = 150
-    expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(false)
+    expect(samePreviewState(expected, expenseReviewState(data))).toBe(false)
   })
   it('builds the same precondition when client and backend load tracking preferences differently', () => {
     const data = fixture()
@@ -186,12 +186,12 @@ describe('Monthly Review canonical adapter', () => {
         archived: true,
       },
     )
-    expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(true)
+    expect(samePreviewState(expected, expenseReviewState(data))).toBe(true)
   })
   it('still invalidates the precondition when eligibility changes who takes part', () => {
     const data = fixture()
     const expected = expenseReviewState(data)
     data.enabledSubcategories = []
-    expect(sameExpensePreview(expected, expenseReviewState(data))).toBe(false)
+    expect(samePreviewState(expected, expenseReviewState(data))).toBe(false)
   })
 })

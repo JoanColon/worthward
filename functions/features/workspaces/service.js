@@ -474,7 +474,6 @@ export {
   deleteWorkspaceData,
   getWorkspaceInvite,
   inviteDocumentId,
-  isWorkspaceMember,
   isWorkspaceOwner,
   listWorkspaceInvites,
   revokeWorkspaceInvite,

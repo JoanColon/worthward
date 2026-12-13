@@ -1,99 +1,106 @@
 <template>
   <article class="cash-lesson">
-    <span class="cash-lesson__eyebrow">The role of cash</span>
-    <h2>Inflation &amp; Purchasing Power</h2>
-    <p class="cash-lesson__lead">
-      Understand why the amount of money you own is not the same as what that money can buy.
-    </p>
+    <span class="learn-lesson__eyebrow">{{ t('learn.cashLesson.eyebrow') }}</span>
+    <h2 class="learn-lesson__title">{{ t('learn.cashLesson.title') }}</h2>
+    <p class="learn-lesson__lead">{{ t('learn.cashLesson.lead') }}</p>
     <LearnDataSourceToggle
       v-model="dataSource"
       :enabled="modelContext"
       :model-available="Boolean(modelData)"
     />
 
-    <LearnLessonSection label="The silent cost of inflation">
-      <p>
-        Money does not need to disappear from your bank account for you to become poorer. When
-        prices rise, the same amount buys less. This gradual loss of purchasing power is called
-        inflation.
-      </p>
-      <div class="simulation-card">
+    <LearnLessonSection :label="t('learn.cashLesson.inflation.heading')">
+      <p>{{ t('learn.cashLesson.inflation.intro') }}</p>
+      <div class="learn-simulation-card">
         <div class="input-grid">
-          <MoneyInput v-model="inflationCash" label="Initial cash" />
-          <PercentInput v-model="inflationRate" label="Annual inflation" />
-          <YearsInput v-model="inflationYears" label="Time horizon" />
+          <MoneyInput v-model="inflationCash" :label="t('learn.cashLesson.fields.initialCash')" />
+          <PercentInput
+            v-model="inflationRate"
+            :label="t('learn.cashLesson.fields.annualInflation')"
+          />
+          <YearsInput v-model="inflationYears" :label="t('learn.cashLesson.fields.timeHorizon')" />
         </div>
         <CashValueChart
           :points="inflationScenario.projection"
-          aria-label="Nominal cash balance and inflation-adjusted purchasing power over time"
-          nominal-label="Nominal cash"
-          real-label="Purchasing power"
+          :aria-label="t('learn.cashLesson.inflation.chartAria')"
+          :nominal-label="t('learn.cashLesson.inflation.nominalCash')"
+          :real-label="t('learn.cashLesson.chart.purchasingPower')"
         />
         <div class="kpi-grid kpi-grid--three">
           <KpiValue
-            label="Final cash balance"
+            :label="t('learn.cashLesson.kpi.finalCashBalance')"
             :value="formatCurrency(inflationScenario.finalNominalValue)"
           />
           <KpiValue
-            label="Purchasing power today"
+            :label="t('learn.cashLesson.kpi.purchasingPowerToday')"
             :value="formatCurrency(inflationScenario.finalPurchasingPower)"
           />
           <KpiValue
-            label="Purchasing power lost"
+            :label="t('learn.cashLesson.kpi.purchasingPowerLost')"
             :value="formatCurrency(Math.abs(inflationScenario.purchasingPowerChange))"
             :supporting="formatSignedPercent(inflationScenario.purchasingPowerChangePercent)"
             tone="negative"
           />
         </div>
-        <p class="dynamic-explanation">
-          After {{ inflationScenario.years }} years, you will still have
-          <strong>{{ formatCurrency(inflationScenario.finalNominalValue) }}</strong> in your
-          account. However, that money will only buy what approximately
-          <strong>{{ formatCurrency(inflationScenario.finalPurchasingPower) }}</strong> buys today.
-          You will have lost
-          <strong>{{
-            formatPercent(Math.abs(inflationScenario.purchasingPowerChangePercent))
-          }}</strong>
-          of your purchasing power.
-        </p>
+        <i18n-t
+          keypath="learn.cashLesson.inflation.explanation"
+          tag="p"
+          class="dynamic-explanation"
+        >
+          <template #years>{{ inflationScenario.years }}</template>
+          <template #nominal>
+            <strong>{{ formatCurrency(inflationScenario.finalNominalValue) }}</strong>
+          </template>
+          <template #real>
+            <strong>{{ formatCurrency(inflationScenario.finalPurchasingPower) }}</strong>
+          </template>
+          <template #lost>
+            <strong>{{
+              formatPercent(Math.abs(inflationScenario.purchasingPowerChangePercent))
+            }}</strong>
+          </template>
+        </i18n-t>
       </div>
     </LearnLessonSection>
 
-    <LearnLessonSection label="Is your cash earning enough?">
-      <p>
-        Earning interest helps offset inflation. But if your savings grow more slowly than prices,
-        your purchasing power still declines—even when your account balance increases.
-      </p>
-      <div class="simulation-card">
+    <LearnLessonSection :label="t('learn.cashLesson.earning.heading')">
+      <p>{{ t('learn.cashLesson.earning.intro') }}</p>
+      <div class="learn-simulation-card">
         <div class="input-grid input-grid--four">
-          <MoneyInput v-model="earningCash" label="Initial cash" />
-          <PercentInput v-model="interestRate" label="Cash remuneration" />
-          <PercentInput v-model="earningInflationRate" label="Annual inflation" />
-          <YearsInput v-model="earningYears" label="Time horizon" />
+          <MoneyInput v-model="earningCash" :label="t('learn.cashLesson.fields.initialCash')" />
+          <PercentInput
+            v-model="interestRate"
+            :label="t('learn.cashLesson.fields.cashRemuneration')"
+          />
+          <PercentInput
+            v-model="earningInflationRate"
+            :label="t('learn.cashLesson.fields.annualInflation')"
+          />
+          <YearsInput v-model="earningYears" :label="t('learn.cashLesson.fields.timeHorizon')" />
         </div>
         <CashValueChart
           :points="earningScenario.projection"
-          aria-label="Nominal savings, purchasing power and initial value over time"
-          nominal-label="Nominal balance"
-          real-label="Purchasing power"
-          reference-label="Initial value"
+          :aria-label="t('learn.cashLesson.earning.chartAria')"
+          :nominal-label="t('learn.cashLesson.earning.nominalBalance')"
+          :real-label="t('learn.cashLesson.chart.purchasingPower')"
+          :reference-label="t('learn.cashLesson.earning.initialValue')"
         />
         <div class="kpi-grid">
           <KpiValue
-            label="Final cash balance"
+            :label="t('learn.cashLesson.kpi.finalCashBalance')"
             :value="formatCurrency(earningScenario.finalNominalValue)"
           />
           <KpiValue
-            label="Final purchasing power"
+            :label="t('learn.cashLesson.kpi.finalPurchasingPower')"
             :value="formatCurrency(earningScenario.finalPurchasingPower)"
           />
           <KpiValue
-            label="Real annual return"
+            :label="t('learn.cashLesson.kpi.realAnnualReturn')"
             :value="formatSignedPercent(earningScenario.realAnnualReturn)"
             :tone="returnTone"
           />
           <KpiValue
-            label="Purchasing power change"
+            :label="t('learn.cashLesson.kpi.purchasingPowerChange')"
             :value="formatSignedCurrency(earningScenario.purchasingPowerChange)"
             :supporting="formatSignedPercent(earningScenario.purchasingPowerChangePercent)"
             :tone="returnTone"
@@ -111,42 +118,42 @@
           />
           <span>{{ returnFeedback }}</span>
         </div>
-        <p class="dynamic-explanation">
-          After {{ earningScenario.years }} years, your savings will be worth
-          <strong>{{ formatCurrency(earningScenario.finalNominalValue) }}</strong
-          >, but their purchasing power will be
-          <strong>{{ formatCurrency(earningScenario.finalPurchasingPower) }}</strong> in today's
-          money.
-        </p>
-        <p class="simulation-note">
-          Illustrative simulation. Taxes and fees are excluded and may further reduce real returns.
-        </p>
+        <i18n-t keypath="learn.cashLesson.earning.explanation" tag="p" class="dynamic-explanation">
+          <template #years>{{ earningScenario.years }}</template>
+          <template #nominal>
+            <strong>{{ formatCurrency(earningScenario.finalNominalValue) }}</strong>
+          </template>
+          <template #real>
+            <strong>{{ formatCurrency(earningScenario.finalPurchasingPower) }}</strong>
+          </template>
+        </i18n-t>
+        <p class="simulation-note">{{ t('learn.cashLesson.earning.note') }}</p>
       </div>
     </LearnLessonSection>
 
-    <LearnLessonSection label="How much cash do you really need?">
-      <p>
-        Cash is your financial safety net. It covers everyday expenses and unexpected situations,
-        and can prevent you from selling long-term assets at the wrong time. Its primary job is
-        liquidity and resilience—not long-term wealth creation.
-      </p>
+    <LearnLessonSection :label="t('learn.cashLesson.need.heading')">
+      <p>{{ t('learn.cashLesson.need.intro') }}</p>
       <ul class="factor-list">
-        <li>Essential living expenses</li>
-        <li>Income stability and job security</li>
-        <li>Household responsibilities and dependants</li>
-        <li>Alternative liquidity and expected short-term expenses</li>
-        <li>Personal circumstances and risk tolerance</li>
+        <li v-for="factor in 5" :key="factor">
+          {{ t(`learn.cashLesson.need.factors.${factor}`) }}
+        </li>
       </ul>
-      <div class="simulation-card">
+      <div class="learn-simulation-card">
         <div class="input-grid">
-          <MoneyInput v-model="monthlyExpenses" label="Monthly essential expenses" />
-          <MoneyInput v-model="availableCash" label="Current available cash" />
-          <MoneyInput v-model="plannedExpenses" label="Planned short-term expenses" />
+          <MoneyInput
+            v-model="monthlyExpenses"
+            :label="t('learn.cashLesson.fields.monthlyExpenses')"
+          />
+          <MoneyInput v-model="availableCash" :label="t('learn.cashLesson.fields.availableCash')" />
+          <MoneyInput
+            v-model="plannedExpenses"
+            :label="t('learn.cashLesson.fields.plannedExpenses')"
+          />
         </div>
         <div class="coverage-control">
           <div>
-            <span>Months of emergency coverage</span>
-            <strong>{{ coverageMonths }} months</strong>
+            <span>{{ t('learn.cashLesson.need.coverageMonths') }}</span>
+            <strong>{{ t('learn.cashLesson.need.months', { count: coverageMonths }) }}</strong>
           </div>
           <q-slider v-model="coverageMonths" :min="1" :max="24" :step="1" label label-always />
         </div>
@@ -173,29 +180,49 @@
           />
         </div>
         <div class="breakdown-legend">
-          <span><i class="legend-dot legend-dot--emergency" />Emergency fund</span>
-          <span><i class="legend-dot legend-dot--planned" />Planned expenses</span>
-          <span><i class="legend-dot legend-dot--surplus" />Beyond identified needs</span>
+          <span
+            ><i class="legend-dot legend-dot--emergency" />{{
+              t('learn.cashLesson.legend.emergency')
+            }}</span
+          >
+          <span
+            ><i class="legend-dot legend-dot--planned" />{{
+              t('learn.cashLesson.legend.planned')
+            }}</span
+          >
+          <span
+            ><i class="legend-dot legend-dot--surplus" />{{
+              t('learn.cashLesson.legend.surplus')
+            }}</span
+          >
           <span v-if="emergencyScenario.cashShortfall"
-            ><i class="legend-dot legend-dot--shortfall" />Shortfall</span
+            ><i class="legend-dot legend-dot--shortfall" />{{
+              t('learn.cashLesson.legend.shortfall')
+            }}</span
           >
         </div>
         <div class="kpi-grid">
           <KpiValue
-            label="Emergency fund target"
+            :label="t('learn.cashLesson.kpi.emergencyFundTarget')"
             :value="formatCurrency(emergencyScenario.emergencyFund)"
           />
           <KpiValue
-            label="Total liquidity target"
+            :label="t('learn.cashLesson.kpi.totalLiquidityTarget')"
             :value="formatCurrency(emergencyScenario.cashTarget)"
           />
           <KpiValue
-            label="Emergency coverage"
-            :value="`${formatNumber(emergencyScenario.emergencyCoverageMonths)} months`"
+            :label="t('learn.cashLesson.kpi.emergencyCoverage')"
+            :value="
+              t('learn.cashLesson.need.months', {
+                count: formatNumber(emergencyScenario.emergencyCoverageMonths),
+              })
+            "
           />
           <KpiValue
             :label="
-              emergencyScenario.cashShortfall ? 'Liquidity shortfall' : 'Potential surplus cash'
+              emergencyScenario.cashShortfall
+                ? t('learn.cashLesson.kpi.liquidityShortfall')
+                : t('learn.cashLesson.kpi.potentialSurplus')
             "
             :value="
               formatCurrency(emergencyScenario.cashShortfall || emergencyScenario.surplusCash)
@@ -211,32 +238,20 @@
         </div>
         <div v-if="emergencyScenario.cashShortfall" class="feedback feedback--negative">
           <q-icon name="warning_amber" />
-          <span
-            >Your available cash is below the liquidity target in this scenario. Adjust the
-            assumptions to explore a buffer that fits your circumstances.</span
-          >
+          <span>{{ t('learn.cashLesson.need.shortfallFeedback') }}</span>
         </div>
         <p v-else-if="emergencyScenario.surplusCash" class="dynamic-explanation">
-          Once your emergency fund and short-term needs are covered, consider whether the remaining
-          cash could support longer-term goals. Holding unnecessary cash may reduce purchasing power
-          over time; this does not mean every surplus must be invested.
+          {{ t('learn.cashLesson.need.surplusExplanation') }}
         </p>
-        <p class="simulation-note">
-          There is no universally optimal emergency fund. Use this as a scenario, not a
-          recommendation.
-        </p>
+        <p class="simulation-note">{{ t('learn.cashLesson.need.note') }}</p>
       </div>
     </LearnLessonSection>
 
     <aside class="takeaway-card">
-      <span class="takeaway-card__icon"><q-icon name="lightbulb" /></span>
+      <span class="learn-lesson__icon"><q-icon name="lightbulb" /></span>
       <div>
-        <strong>Cash protects your present. Investing can help protect your future.</strong>
-        <p>
-          Keep enough cash for everyday needs, unexpected expenses and short-term commitments.
-          Beyond those needs, consider the long-term cost of money that may not keep pace with
-          inflation.
-        </p>
+        <strong>{{ t('learn.cashLesson.takeaway.title') }}</strong>
+        <p>{{ t('learn.cashLesson.takeaway.body') }}</p>
       </div>
     </aside>
   </article>
@@ -244,6 +259,7 @@
 
 <script setup>
 import { computed, defineComponent, h, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { QInput } from 'quasar'
 import CashValueChart from '@/components/learn/CashValueChart.vue'
 import LearnDataSourceToggle from '@/components/learn/LearnDataSourceToggle.vue'
@@ -260,6 +276,7 @@ const props = defineProps({
   modelData: { type: Object, default: null },
 })
 
+const { t } = useI18n()
 const dataSource = ref('example')
 const inflationCash = ref(20_000)
 const inflationRate = ref(3)
@@ -311,11 +328,9 @@ const returnTone = computed(() => {
   return earningScenario.value.realAnnualReturn > 0 ? 'positive' : 'negative'
 })
 const returnFeedback = computed(() => {
-  if (returnTone.value === 'neutral')
-    return 'Your purchasing power is preserved before taxes and fees.'
-  if (returnTone.value === 'positive')
-    return 'Your cash is gaining purchasing power before taxes and fees.'
-  return 'Your account balance is not keeping pace with prices, so purchasing power is declining.'
+  if (returnTone.value === 'neutral') return t('learn.cashLesson.earning.feedback.neutral')
+  if (returnTone.value === 'positive') return t('learn.cashLesson.earning.feedback.positive')
+  return t('learn.cashLesson.earning.feedback.negative')
 })
 const breakdownWidths = computed(() => {
   const scenario = emergencyScenario.value
@@ -329,12 +344,24 @@ const breakdownWidths = computed(() => {
 })
 const breakdownAria = computed(() => {
   const scenario = emergencyScenario.value
-  return `Available cash ${formatCurrency(scenario.availableCash)}. Emergency fund target ${formatCurrency(scenario.emergencyFund)}. Planned expenses ${formatCurrency(scenario.plannedShortTermExpenses)}. ${scenario.cashShortfall ? `Liquidity shortfall ${formatCurrency(scenario.cashShortfall)}.` : `Potential surplus ${formatCurrency(scenario.surplusCash)}.`}`
+  return t('learn.cashLesson.need.breakdownAria', {
+    cash: formatCurrency(scenario.availableCash),
+    fund: formatCurrency(scenario.emergencyFund),
+    planned: formatCurrency(scenario.plannedShortTermExpenses),
+    outcome: scenario.cashShortfall
+      ? t('learn.cashLesson.need.ariaShortfall', { amount: formatCurrency(scenario.cashShortfall) })
+      : t('learn.cashLesson.need.ariaSurplus', { amount: formatCurrency(scenario.surplusCash) }),
+  })
 })
 
 const MoneyInput = inputComponent('number', () => currencySymbol.value, { min: 0, step: 500 })
 const PercentInput = inputComponent('number', '%', { min: 0, max: 100, step: 0.1 }, 'suffix')
-const YearsInput = inputComponent('number', 'years', { min: 0, max: 100, step: 1 }, 'suffix')
+const YearsInput = inputComponent(
+  'number',
+  () => t('learn.cashLesson.fields.yearsSuffix'),
+  { min: 0, max: 100, step: 1 },
+  'suffix',
+)
 const KpiValue = defineComponent({
   props: { label: String, value: String, supporting: String, tone: { type: String, default: '' } },
   setup(props) {
@@ -434,43 +461,10 @@ function resetSimulationData() {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .cash-lesson {
   --learn-lesson-section-gap: var(--space-8);
   color: var(--color-ink);
-}
-
-.cash-lesson__eyebrow {
-  display: block;
-  margin-bottom: var(--space-2);
-  color: var(--color-primary-dark);
-  font-size: 0.75rem;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.cash-lesson h2 {
-  margin: 0;
-  font-family: var(--font-family-display);
-  font-size: 1.85rem;
-  line-height: 1.12;
-  letter-spacing: -0.025em;
-}
-
-.cash-lesson__lead {
-  margin: var(--space-3) 0 0;
-  color: var(--color-copy);
-  font-size: 1.02rem;
-  line-height: var(--line-height-body);
-}
-
-.simulation-card {
-  margin-top: var(--space-5);
-  padding: var(--space-5);
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-soft);
 }
 
 .input-grid,
@@ -699,17 +693,6 @@ function resetSimulationData() {
   background: var(--color-blue-soft);
 }
 
-.takeaway-card__icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-surface);
-  color: var(--color-primary-dark);
-}
-
 .takeaway-card strong {
   color: var(--color-primary-dark);
 }
@@ -720,17 +703,14 @@ function resetSimulationData() {
   line-height: var(--line-height-body);
 }
 
-@media (max-width: 599px) {
-  .simulation-card {
-    padding: var(--space-4);
-  }
+@media (max-width: bp.$xs-max) {
   .input-grid,
   .input-grid--four,
   .kpi-grid,
   .kpi-grid--three {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .cash-lesson h2 {
+  .learn-lesson__title {
     font-size: 1.65rem;
   }
 }

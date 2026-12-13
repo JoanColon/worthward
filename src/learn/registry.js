@@ -1,7 +1,7 @@
 const assetCategoryContexts = { cash: 'cash', investment: 'investments' }
 const liabilityCategoryContexts = { mortgage: 'mortgages' }
 
-export const learnTopics = {
+const learnTopics = {
   frenchAmortization: topic('frenchAmortization'),
   principalVsInterest: topic('principalVsInterest'),
   earlyRepayment: topic('earlyRepayment'),
@@ -9,7 +9,7 @@ export const learnTopics = {
   understandingBondsStocks: topic('understandingBondsStocks'),
 }
 
-export const learnContexts = {
+const learnContexts = {
   cash: context('cash', ['inflationPurchasingPower']),
   'cash-model': context('cash', ['inflationPurchasingPower']),
   investments: context('investments', ['understandingBondsStocks']),

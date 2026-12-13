@@ -1,5 +1,6 @@
 import { getAssetCategory } from '@/config/asset-categories'
 import {
+  breakdownFinancialModelItem,
   createFinancialModelItem,
   deleteFinancialModelCategory,
   deleteFinancialModelItem,
@@ -14,26 +15,11 @@ import {
 } from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
-  savePositionSetup,
-  updatePositionCategories,
-  updateSimplePositionOwnership,
-  updateSimplePositionValue,
+  savePositionCategories,
 } from '@/services/firebase/position-model.service'
 
-export async function saveAssetsSetup(workspaceId, categories) {
-  return savePositionSetup(workspaceId, 'assets', categories)
-}
-
-export async function updateAssetsCategories(workspaceId, categories) {
-  return updatePositionCategories(workspaceId, 'assets', categories)
-}
-
-export async function updateSimpleCategoryValue(workspaceId, categoryId, value) {
-  return updateSimplePositionValue(workspaceId, 'assets', categoryId, value)
-}
-
-export async function updateSimpleCategoryOwnership(workspaceId, categoryId, ownership, memberIds) {
-  return updateSimplePositionOwnership(workspaceId, 'assets', categoryId, ownership, memberIds)
+export async function saveAssetsCategories(workspaceId, categories) {
+  return savePositionCategories(workspaceId, 'assets', categories)
 }
 
 export async function createAsset(workspaceId, asset, memberIds) {
@@ -70,6 +56,17 @@ function assetRelations(relations) {
   return Object.keys(canonical).length ? canonical : undefined
 }
 
+/**
+ * Explicit breakdown of one asset. `expected` is the category state the user reviewed: the server
+ * rejects the request when it changed. New items take the source ownership server-side.
+ */
+export async function breakdownAsset(workspaceId, sourceId, items, expected) {
+  return breakdownFinancialModelItem(workspaceId, 'assets', sourceId, {
+    expected,
+    items: items.map((item) => canonicalAsset({ ...item, entryMode: 'detailed' }, true)),
+  })
+}
+
 export async function deleteAsset(workspaceId, assetId) {
   return deleteFinancialModelItem(workspaceId, 'assets', assetId)
 }
@@ -95,6 +92,7 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
     notes: String(asset.notes || '').trim(),
     currentValue,
     ownership: cloneOwnershipAllocation(asset.ownership),
+    ...(asset.entryMode ? { entryMode: asset.entryMode } : {}),
   }
   const mortgageEligible =
     category.id === 'real_estate' &&

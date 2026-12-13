@@ -1,3 +1,4 @@
+@use './breakpoints' as bp;
 :root {
   color-scheme: light;
 
@@ -150,13 +151,13 @@
   --touch-target-min: 2.75rem;
 }
 
-@media (min-width: 900px) {
+@media (min-width: bp.$md-max + 1px) {
   :root {
     --financial-card-padding: var(--space-6);
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   :root {
     --page-padding-block: 0.75rem;
     --page-padding-inline: 0.75rem;

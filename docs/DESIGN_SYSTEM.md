@@ -15,9 +15,12 @@ src/css/
     _typography.scss               roles tipográficos globales
     _base.scss                     fundamentos del documento
   components/                      contratos visuales compartidos
+    _learn-lesson.scss             cabecera, icono y card de simulación de las lecciones de Learn
+    _page-state.scss               estado centrado de página (`app-page-state`)
+    _asset-chart-card.scss         card de gráficos de Investments
+    _member-avatar.scss            avatar de miembro
     _financial-overview.scss       overview de nivel 1/2 (FinancialKpiOverview)
     _financial-list.scss           listados editables de nivel 1/2 (.financial-list)
-  themes/_expense-categories.scss  paleta del dominio de gastos
   _mixins.scss                     patrones financieros reutilizables
 ```
 
@@ -139,10 +142,14 @@ Importa `src/css/foundation/_breakpoints.scss`:
 - `$md-max`: 899 px;
 - `$desktop-min`: 1024 px.
 
+Otros: `$overview-stack-max` (749 px). Los componentes importan el módulo (`@use '@/css/foundation/breakpoints' as bp;`) y escriben `bp.$xs-max`, `bp.$md-max + 1px`, etc.; un valor que coincide con un token no se escribe en px. Los breakpoints locales sin token (p. ej. 360, 420, 480, 520, 800, 850, 1300, 1440) son excepciones por contenido. El corte de 900 px pasó a `$md-max + 1px` (899 px; diferencia de 1 px).
+
 Un componente puede justificar un breakpoint local por su contenido. Desktop y mobile conservan los
 mismos roles; las media queries adaptan estructura, wrapping, tablas, formularios y gráficos.
 
 ## Componentes compartidos
+
+Patrones consolidados (CSS-04): `app-page-state`, `app-info-sheet`/`app-info-sheet__body` (sheet con cabecera fija y cuerpo con scroll), `app-info-copy--compact`, `app-separator`, `.financial-progress` (también para barras de distribución) y `AppConfirmDialog`, que reutiliza el mixin `financial-simple-dialog`. `/design-system` los muestra junto con inputs, `AppFormDialog`, bottom sheets, `ProFeatureGate` y un gráfico de líneas.
 
 - `AppPageHeader`: título de ruta, subtítulo, back, acciones y acceso contextual a Learn.
 - `AppCard`: superficie, padding, heading, icono y acciones. `tone` cambia acentos, no inventa otra
@@ -201,8 +208,7 @@ Los formularios ALIE (AssetForm, LiabilityForm, IncomeForm, ExpenseForm) compart
 ExpenseForm como referencia: tabs Overview · Settings (Assets, Liabilities) u Overview · Monthly ·
 Settings (Income, Expenses); header con título y subtítulo categoría · subcategoría (el selector solo
 aparece cuando hay elección real); footer `FinancialFormFooter` (menú `more_vert` con acciones
-secundarias, Cancel y Add/Save changes); `DiscardChangesDialog` mediante `useDiscardGuard`, que
-serializa todos los campos aunque estén en tabs ocultas. Las clases `.financial-form-*`
+secundarias, Cancel y Add/Save changes). Las clases `.financial-form-*`
 (`css/components/_financial-form.scss`) y `MonthlyAmountsTable` son la única fuente de layout; una
 tab con asignación incompleta muestra el indicador `alert`.
 
@@ -214,9 +220,31 @@ agrupan en el menú contextual `more_vert` de las filas para no partir el footer
 las acciones principales van en `.primary-actions`. Los avisos neutros dentro de formularios (modelo
 vinculado, calendario pendiente) usan el mixin `form-notice`.
 
+### Borradores y descarte
+
+Un borrador local (formularios ALIE, configurador de Expenses, `BreakdownDialog`, Monthly Summary del Expense Tracker, selección de
+categorías) se descarta sin pedir confirmación: Cancel, la X, volver atrás y navegar a un ítem
+vinculado cierran y desechan los cambios, y Save es la única acción que persiste. No se añaden
+diálogos «Discard changes?», guards de cambios sin guardar ni comprobaciones de estado sucio para
+decidir si cerrar. Solo se confirma una operación destructiva sobre datos ya persistidos (Delete de un
+ítem o categoría, desactivar una categoría con datos). Un borrador no debe depender de que el usuario
+recuerde confirmarlo: si su pérdida resulta costosa, el diseño correcto es acotarlo, no advertirlo.
+
+### Breakdown y estimación simple de A/L/I
+
+`BreakdownDialog` (`src/components/financial/`) es el único diálogo de desglose de Income, Assets y
+Liabilities: cada sección aporta su formulario (slot, con la prop `draft` que oculta vínculos y
+ownership heredados del origen), el importe de un ítem y su cálculo canónico; el texto sale de
+`<sección>.breakdown.*`. `BreakdownSummary` presenta original, asignado, restante y total
+(`periodic` distingue flujos anuales de posiciones). `useItemBreakdown` decide qué ítems son
+desglosables (listo, vinculado, especializado o scope parcial), y el menú de fila muestra Break down o
+Continue breakdown, con el motivo cuando está bloqueado. `usePositionEstimate` y
+`SimpleOwnershipDialog` implementan la edición rápida y el ownership de la estimación simple de
+Assets y Liabilities. Un residual vacío no se lista.
+
 ## Gráficos
 
-`src/config/chart-theme.js` contiene roles y paletas que ECharts no puede leer desde Sass. Una serie
+`src/config/chart-theme.js` contiene roles y paletas que ECharts no puede leer desde Sass. `_tokens.scss` es la fuente de verdad de los roles de color; `test/domain/chart-theme-tokens.test.js` falla si `CHART_COLORS` diverge. Los componentes DOM que necesitan el color de una categoría de gasto lo reciben por estilo en línea (`--tracking-color`) desde `EXPENSE_CATEGORY_COLORS`. Una serie
 puede tener color local si codifica una categoría propia. Ejes, tooltips y valores deben usar las
 utilidades de formato y soportar valores largos/negativos.
 
@@ -401,7 +429,7 @@ pero su label solo adopta el estado activo cuando la ruta actual es Tracker.
 - **Financial freedom** usa años de Cost of Life cubiertos por riqueza invertible.
 - Categorías: **Cash & savings**, **Investments** y **Debt**.
 
-Todo texto visible usa Vue I18n. La interfaz actual solo contiene `en-US`.
+Todo texto visible usa Vue I18n. La interfaz actual solo contiene `en-US`. Una regla de ESLint (`vue/no-bare-strings-in-template`, en `eslint.config.js`) falla ante texto o atributos visibles literales en plantillas `.vue`; `/design-system` queda exenta y solo se admiten cifras, símbolos y la `G` de marca de Google. El texto con valores enriquecidos usa `<i18n-t>` con slots.
 
 ## Welcome y Worthward Learn
 

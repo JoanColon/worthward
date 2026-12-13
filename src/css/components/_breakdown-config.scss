@@ -1,0 +1,99 @@
+// Shared layout of the progressive-configuration dialogs (Expenses, Income): intro, item rows,
+// breakdown summary and totals. Extracted from ExpenseCategoryDialog, the reference implementation.
+
+.config-label {
+  margin: 0 0 var(--space-2);
+}
+
+.config-intro {
+  margin: 0 0 var(--space-3);
+  color: var(--color-copy);
+}
+
+// Inline items of the expanded subcategory: flat rows with dividers, no nested surface.
+.config-items {
+  display: grid;
+}
+
+.config-items__row {
+  min-height: var(--touch-target-min);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.config-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.config-items .config-value {
+  align-items: center;
+}
+
+.config-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  // The column gap absorbs each button's pull-in, so wrapped actions keep one icon column.
+  gap: var(--space-1) var(--space-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.config-item-actions .q-btn {
+  margin-left: calc(var(--space-2) * -1);
+}
+
+.config-item__copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.config-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.config-summary dd {
+  margin: var(--space-1) 0 0;
+}
+
+.config-note {
+  margin: 0 0 var(--space-2);
+}
+
+// Amounts: annual value first; monthly average as secondary context.
+.config-value {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.config-value__amount {
+  display: grid;
+  justify-items: end;
+  gap: 0.125rem;
+  text-align: right;
+}
+
+.config-value__inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.config-value--remaining {
+  padding-top: var(--space-3);
+}
+
+.config-value--total {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}

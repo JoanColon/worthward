@@ -81,6 +81,7 @@ const learnContext = computed(() => resolveLearnContext(route))
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .app-page-header {
   display: flex;
   align-items: flex-end;
@@ -135,7 +136,7 @@ const learnContext = computed(() => resolveLearnContext(route))
   min-height: 2.75rem;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .app-page-header {
     align-items: flex-end;
     gap: 0.75rem;
@@ -159,7 +160,7 @@ const learnContext = computed(() => resolveLearnContext(route))
   }
 }
 
-@media (max-width: 599px) {
+@media (max-width: bp.$xs-max) {
   .app-page-header--has-actions:not(.app-page-header--inline-actions) {
     align-items: stretch;
     flex-direction: column;

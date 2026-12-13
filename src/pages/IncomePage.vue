@@ -1,10 +1,10 @@
 <template>
   <q-page class="income-page">
     <main class="income-shell">
-      <div v-if="pageLoading" class="state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" /><span>{{ t('income.loading') }}</span>
       </div>
-      <section v-else-if="incomeStore.error || model.hasError.value" class="state">
+      <section v-else-if="incomeStore.error || model.hasError.value" class="app-page-state">
         <q-icon name="cloud_off" size="2rem" />
         <h1>{{ t('income.errors.loadTitle') }}</h1>
         <p>{{ t('income.errors.load') }}</p>
@@ -109,7 +109,17 @@
               >
                 <q-menu>
                   <q-list dense>
-                    <q-item clickable v-close-popup @click="openCategory(category.id)">
+                    <q-item
+                      v-if="simpleIncome(category.id)"
+                      clickable
+                      v-close-popup
+                      :disable="breakdown.status(simpleIncome(category.id)) !== 'ready'"
+                      @click="beginBreakdown(category.id)"
+                    >
+                      <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                      <q-item-section>{{ t('income.breakdown.action') }}</q-item-section>
+                    </q-item>
+                    <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
                       <q-item-section avatar><q-icon name="visibility" /></q-item-section>
                       <q-item-section>{{ t('income.overview.viewDetails') }}</q-item-section>
                     </q-item>
@@ -129,16 +139,14 @@
             </div>
           </div>
 
-          <footer v-if="!readOnly" class="financial-list__footer">
-            <q-btn
-              flat
-              no-caps
-              icon="tune"
-              color="primary"
-              :label="t('income.editCategories')"
-              @click="editingCategories = true"
-            />
-          </footer>
+          <button
+            v-if="!readOnly"
+            type="button"
+            class="financial-list__add"
+            @click="editingCategories = true"
+          >
+            <q-icon name="add" /><span>{{ t('common.manageCategories') }}</span>
+          </button>
         </section>
       </template>
     </main>
@@ -159,6 +167,16 @@
           @save="requestCategorySave"
           @cancel="editingCategories = false" /></q-card
     ></q-dialog>
+    <IncomeBreakdownDialog
+      v-if="breakdownCategory"
+      v-model="breakdown.open.value"
+      :category="breakdownCategory"
+      :source="breakdown.source.value"
+      :members="members"
+      :workspace-entitlement="workspace?.entitlement"
+      :saving="breakdown.saving.value"
+      @save="breakdown.submit"
+    />
     <AppConfirmDialog
       v-model="confirmDisable"
       :title="t('income.setup.disableTitle')"
@@ -191,6 +209,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
+import IncomeBreakdownDialog from '@/components/income/IncomeBreakdownDialog.vue'
 import IncomeCategorySetup from '@/components/income/IncomeCategorySetup.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
@@ -199,11 +218,13 @@ import { incomeCategories } from '@/config/income-categories'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialCategoryColor } from '@/config/chart-theme'
 import { useFlowPeriod } from '@/composables/useFlowPeriod'
+import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { positiveCompositionShares } from '@/utils/flow-period'
 import {
   financialYearFlowCategoryValue,
   financialYearFlowValue,
 } from '../../functions/shared/positions/annual-projection.js'
+import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { calculateIncomeOverviewMetrics } from '../../functions/shared/positions/overview-metrics.js'
 import {
   createEqualMemberOwnership,
@@ -233,6 +254,7 @@ const confirmDisable = ref(false)
 const confirmCategoryDelete = ref(false)
 const deletingCategory = ref(null)
 const pendingSelection = ref(null)
+const breakdownCategory = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const amountHeading = computed(() =>
   isMonthly.value ? t('income.overview.monthlyAverage') : t('income.overview.annualAmount'),
@@ -305,7 +327,7 @@ async function loadPage(force = false) {
 }
 
 async function completeSetup(selected) {
-  await persist(() => incomeStore.completeSetup(workspaceId.value, selected, memberIds.value))
+  await persist(() => incomeStore.completeSetup(workspaceId.value, selected))
 }
 function requestCategorySave(selected) {
   const removedWithData = incomeStore.enabledCategories.some(
@@ -322,9 +344,7 @@ async function savePendingCategories() {
   pendingSelection.value = null
 }
 async function saveCategorySelection(selected) {
-  const saved = await persist(() =>
-    incomeStore.saveCategorySelection(workspaceId.value, selected, memberIds.value),
-  )
+  const saved = await persist(() => incomeStore.saveCategorySelection(workspaceId.value, selected))
   if (saved) editingCategories.value = false
 }
 function requestCategoryDelete(category) {
@@ -358,8 +378,7 @@ function categoryItems(id) {
   return incomeStore.itemsForCategory(id)
 }
 function simpleIncome(id) {
-  const items = categoryItems(id)
-  return items.length === 1 && items[0].entryMode === 'simple' ? items[0] : null
+  return simpleCategoryItem(categoryItems(id))
 }
 function canQuickEdit(id) {
   const items = categoryItems(id)
@@ -405,6 +424,22 @@ async function saveSimpleIncome(category, annualValue) {
     savingCategoryIds.value = next
   }
 }
+// Breakdown is an explicit operation on the simple estimate, only with every member in scope.
+const breakdown = useItemBreakdown({
+  section: 'income',
+  readOnly,
+  selectedMemberId,
+  memberIds,
+  save: (sourceId, items) => incomeStore.breakdownIncome(workspaceId.value, sourceId, items),
+  savedMessage: () => t('income.breakdown.saved'),
+  errorMessage: () => t('income.errors.save'),
+})
+function beginBreakdown(id) {
+  const source = simpleIncome(id)
+  if (breakdown.status(source) !== 'ready') return
+  breakdownCategory.value = incomeCategories.find((category) => category.id === id)
+  breakdown.begin(source)
+}
 function handleValueClick(event, categoryId) {
   if (canQuickEdit(categoryId)) event.stopPropagation()
 }
@@ -445,19 +480,6 @@ async function persist(action) {
 
 .income-shell {
   @include financial-shell(wide);
-}
-
-.state {
-  display: grid;
-  place-items: center;
-  gap: 0.75rem;
-  min-height: 24rem;
-  text-align: center;
-  color: var(--color-copy);
-}
-.state h1,
-.state p {
-  margin: 0;
 }
 
 .category-dialog {

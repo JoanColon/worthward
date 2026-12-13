@@ -1,7 +1,7 @@
 <template>
-  <article class="dividend-composition-card">
+  <article class="asset-chart-card">
     <header>
-      <div class="dividend-composition-title-row">
+      <div class="asset-chart-card__title-row">
         <h3>{{ t('assets.portfolio.historicDividends.compositionTitle') }}</h3>
         <span v-if="year">{{ year }}</span>
       </div>
@@ -15,7 +15,7 @@
     </header>
 
     <div v-show="composition.length" ref="chartElement" class="dividend-composition-chart" />
-    <div v-if="!composition.length" class="dividend-composition-empty">
+    <div v-if="!composition.length" class="asset-chart-card__empty dividend-composition-empty">
       {{ t('assets.portfolio.historicDividends.compositionEmpty') }}
     </div>
   </article>
@@ -23,6 +23,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { calculateFinancialSharePercent } from '../../../functions/shared/positions/overview-metrics.js'
 import { TreemapChart } from 'echarts/charts'
 import { AriaComponent, TooltipComponent } from 'echarts/components'
 import { init, use } from 'echarts/core'
@@ -111,7 +112,7 @@ function renderChart() {
         padding: [9, 12],
         textStyle: { color: CHART_COLORS.inverse, fontSize: 12 },
         formatter: ({ name, value }) => {
-          const percentage = total.value > 0 ? (value / total.value) * 100 : 0
+          const percentage = calculateFinancialSharePercent(value, total.value)
           return `<strong>${escapeHtml(name)}</strong><br/>${escapeHtml(
             formatCurrencyValue(value, props.baseCurrency, 2),
           )} · ${formatPercentage(percentage)}`
@@ -176,33 +177,9 @@ function escapeHtml(value) {
 </script>
 
 <style scoped lang="scss">
-.dividend-composition-card {
-  min-width: 0;
-  margin: 1rem;
-  padding: 1.25rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
+@use '@/css/foundation/breakpoints' as bp;
 
-header h3,
-header p {
-  margin: 0;
-}
-
-.dividend-composition-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
-.dividend-composition-title-row h3 {
-  color: var(--color-ink);
-  font-size: 1.05rem;
-  line-height: 1.3;
-}
-
-.dividend-composition-title-row span {
+.asset-chart-card__title-row span {
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
   background: var(--color-blue-soft);
@@ -210,13 +187,6 @@ header p {
   font-size: 0.78rem;
   font-weight: 750;
   text-align: center;
-}
-
-header p {
-  margin-top: 0.3rem;
-  color: var(--color-copy);
-  font-size: 0.88rem;
-  line-height: 1.4;
 }
 
 .dividend-composition-chart,
@@ -229,18 +199,7 @@ header p {
   background: var(--color-surface-soft);
 }
 
-.dividend-composition-empty {
-  display: grid;
-  place-items: center;
-  color: var(--color-copy);
-  text-align: center;
-}
-
-@media (max-width: 760px) {
-  .dividend-composition-card {
-    margin: 0.75rem;
-    padding: 0.75rem;
-  }
+@media (max-width: bp.$content-compact-max) {
   .dividend-composition-chart,
   .dividend-composition-empty {
     height: 25rem;

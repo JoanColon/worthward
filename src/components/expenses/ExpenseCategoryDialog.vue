@@ -18,28 +18,6 @@
     />
 
     <AppFormDialog
-      v-else-if="view === 'discard'"
-      :title="t('expenses.planning.discardTitle')"
-      :cancel-label="t('common.cancel')"
-      width="32rem"
-      @cancel="cancelDiscard"
-    >
-      <p class="app-body discard-copy">{{ t('expenses.planning.discardCopy') }}</p>
-      <template #actions>
-        <div class="primary-actions">
-          <q-btn outline no-caps :label="t('common.cancel')" @click="cancelDiscard" />
-          <q-btn
-            unelevated
-            no-caps
-            color="negative"
-            :label="t('expenses.planning.discardAction')"
-            @click="close"
-          />
-        </div>
-      </template>
-    </AppFormDialog>
-
-    <AppFormDialog
       v-else-if="category"
       :title="panelTitle"
       :subtitle="panelContext"
@@ -230,63 +208,24 @@
           </div>
         </article>
 
-        <template v-if="operation === 'continue' && residualSource">
-          <dl class="config-summary">
-            <div>
-              <dt class="app-caption">{{ t('expenses.planning.original') }}</dt>
-              <dd class="app-row-value">{{ formatCurrency(itemAnnual(residualSource)) }}</dd>
-            </div>
-            <div>
-              <dt class="app-caption">{{ t('expenses.planning.allocated') }}</dt>
-              <dd class="app-row-value">
-                {{ formatCurrency(continuePreview?.annual.allocated || 0) }}
-              </dd>
-            </div>
-            <div>
-              <dt class="app-caption">{{ t('expenses.planning.remainingAmount') }}</dt>
-              <dd class="app-row-value">{{ formatCurrency(unallocatedAnnual) }}</dd>
-            </div>
-          </dl>
-          <p v-if="continuePreview" class="app-caption config-note">
-            {{ t('expenses.planning.historyKept') }}
-            {{
-              continuePreview.annual.delta > 0
-                ? t('expenses.planning.increase', {
-                    amount: formatCurrency(continuePreview.annual.delta),
-                  })
-                : t('expenses.planning.unchanged')
-            }}
-          </p>
-          <q-checkbox
-            v-if="continuePreview?.annual.delta > 0"
-            v-model="confirmedIncrease"
-            :label="t('expenses.planning.confirmIncrease')"
-            :disable="saving"
-          />
-        </template>
-        <div
-          v-else-if="unallocatedAnnual > 0 && !reusedUnclassified"
-          class="config-value config-value--remaining"
-        >
-          <span class="app-caption">{{ t('expenses.planning.unclassified') }}</span>
-          <span class="config-value__inline">
-            <strong class="app-row-value">{{ formatCurrency(unallocatedAnnual) }}</strong>
-            <span class="app-caption">/ {{ t('dashboard.year') }}</span>
-          </span>
-        </div>
-        <div class="config-value config-value--total">
-          <span class="app-row-title">{{ t('expenses.planning.totalEstimate') }}</span>
-          <span class="config-value__amount">
-            <strong class="app-row-value"
-              >{{ formatCurrency(draftTotal) }} / {{ t('dashboard.year') }}</strong
-            >
-            <span class="app-caption">{{
-              t('expenses.quickEstimate.monthlySummary', {
-                amount: formatCurrency(draftTotal / 12),
-              })
-            }}</span>
-          </span>
-        </div>
+        <BreakdownSummary
+          v-model:confirmed="confirmedIncrease"
+          :detail="operation === 'continue' && Boolean(residualSource)"
+          :remaining-row="unallocatedAnnual > 0 && !reusedUnclassified"
+          :original="residualSource ? itemAnnual(residualSource) : 0"
+          :allocated="continuePreview?.annual.allocated || 0"
+          :remaining="unallocatedAnnual"
+          :delta="continuePreview?.annual.delta || 0"
+          :total="draftTotal"
+          :allocated-label="t('expenses.planning.allocated')"
+          :unchanged-text="t('expenses.planning.unchanged')"
+          :increase-text="
+            t('expenses.planning.increase', {
+              amount: formatCurrency(continuePreview?.annual.delta || 0),
+            })
+          "
+          :disabled="saving"
+        />
       </template>
 
       <template #actions>
@@ -318,6 +257,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
+import BreakdownSummary from '@/components/financial/BreakdownSummary.vue'
 import ExpenseEstimateInput from './ExpenseEstimateInput.vue'
 import ExpenseForm from './ExpenseForm.vue'
 import {
@@ -332,9 +272,9 @@ import { buildMonthlyExpenseSchedule } from '../../../functions/shared/expenses/
 import {
   calculateExpenseBreakdown,
   expensePlanningAnnualAmount,
-  expensePlanningPreviewState,
   isEmptyUnclassified,
 } from '../../../functions/shared/expenses/planning.js'
+import { categoryPreviewState } from '../../../functions/shared/core/breakdown.js'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -362,9 +302,7 @@ const dirty = ref(false)
 const saving = ref(false)
 const editingKey = ref('')
 const editingKind = ref('item')
-// View to restore after ExpenseForm closes; the discard confirmation keeps its own.
 const returnView = ref('simple')
-const discardReturnView = ref('simple')
 // Single accordion state: expanding or collapsing never touches the draft.
 const expandedSubcategoryId = ref('')
 const subcategoryBreakdowns = ref(new Map())
@@ -494,7 +432,7 @@ watch(
 function seed() {
   const source = expenses.itemsForCategory(props.categoryId)
   draftItems.value = source.map(cloneItem)
-  baseline.value = expensePlanningPreviewState(source, expenses.config)
+  baseline.value = categoryPreviewState(source, expenses.config)
   reusedUnclassifiedKey.value =
     source.find((item) => isCategoryResidual(item) && !item.archived && isEmptyUnclassified(item))
       ?.id || ''
@@ -846,18 +784,9 @@ async function save() {
   }
 }
 
+// Closing discards the local draft; only Save persists.
 function requestClose() {
-  if (saving.value || view.value === 'discard') return
-  if (dirty.value) {
-    rememberScroll()
-    discardReturnView.value = view.value
-    view.value = 'discard'
-  } else close()
-}
-
-function cancelDiscard() {
-  view.value = discardReturnView.value
-  restoreScroll()
+  if (!saving.value) close()
 }
 
 function close() {
@@ -867,19 +796,6 @@ function close() {
 
 <style scoped lang="scss">
 // The dialog body owns spacing: rows are separated by dividers, never by nested cards.
-.discard-copy {
-  margin: 0;
-}
-
-.config-label {
-  margin: 0 0 var(--space-2);
-}
-
-.config-intro {
-  margin: 0 0 var(--space-3);
-  color: var(--color-copy);
-}
-
 .config-list {
   display: grid;
 }
@@ -922,99 +838,11 @@ function close() {
   transform: rotate(180deg);
 }
 
-// Inline items of the expanded subcategory: flat rows with dividers, no nested surface.
-.config-items {
-  display: grid;
-}
-
-.config-items__row {
-  min-height: var(--touch-target-min);
-  padding-block: var(--space-2);
-  border-top: 1px solid var(--color-line);
-}
-
-.config-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.config-items .config-value {
-  align-items: center;
-}
-
-.config-item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  // The column gap absorbs each button's pull-in, so wrapped actions keep one icon column.
-  gap: var(--space-1) var(--space-5);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-line);
-}
-
-.config-item-actions .q-btn {
-  margin-left: calc(var(--space-2) * -1);
-}
-
-.config-item__copy {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
 .config-secondary-action {
   padding-top: var(--space-3);
 }
 
 .config-secondary-action .q-btn {
   margin-left: calc(var(--space-2) * -1);
-}
-
-.config-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: var(--space-3);
-  margin: var(--space-4) 0 var(--space-2);
-}
-
-.config-summary dd {
-  margin: var(--space-1) 0 0;
-}
-
-.config-note {
-  margin: 0 0 var(--space-2);
-}
-
-// Amounts: annual value first; monthly average as secondary context.
-.config-value {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.config-value__amount {
-  display: grid;
-  justify-items: end;
-  gap: 0.125rem;
-  text-align: right;
-}
-
-.config-value__inline {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  white-space: nowrap;
-}
-
-.config-value--remaining {
-  padding-top: var(--space-3);
-}
-
-.config-value--total {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-line);
 }
 </style>

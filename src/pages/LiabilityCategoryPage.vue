@@ -41,7 +41,7 @@
         />
 
         <section
-          v-if="allCategoryLiabilities.length"
+          v-if="visibleLiabilities.length"
           class="financial-list financial-list--liabilities"
           :aria-label="t(category.nameKey)"
         >
@@ -64,7 +64,7 @@
               </span>
               <span class="financial-list__copy"
                 ><strong>{{ liabilitySubcategoryLabel(liability) }}</strong
-                ><small>{{ liability.itemName }}</small></span
+                ><small>{{ breakdown.caption(liability) }}</small></span
               >
             </div>
             <span class="financial-list__amount">
@@ -87,6 +87,25 @@
                     ><q-item-section>{{ t('liabilities.editDetails') }}</q-item-section></q-item
                   >
                   <q-item
+                    v-if="breakdown.status(liability)"
+                    clickable
+                    v-close-popup
+                    :disable="breakdown.status(liability) !== 'ready'"
+                    @click="breakdown.begin(liability)"
+                  >
+                    <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                    <q-item-section>
+                      <span>{{
+                        liability.isUnclassified
+                          ? t('liabilities.breakdown.continue')
+                          : t('liabilities.breakdown.action')
+                      }}</span>
+                      <q-item-label v-if="breakdown.status(liability) !== 'ready'" caption>{{
+                        breakdown.blockedText(liability)
+                      }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                  <q-item
                     v-if="categoryId === 'mortgage'"
                     clickable
                     v-close-popup
@@ -108,7 +127,15 @@
               </q-menu>
             </q-btn>
           </article>
-          <button v-if="!readOnly" type="button" class="financial-list__add" @click="add">
+          <button
+            v-if="!readOnly && simpleLiability"
+            type="button"
+            class="financial-list__add"
+            @click="breakdown.begin(simpleLiability)"
+          >
+            <q-icon name="call_split" /><span>{{ t('liabilities.breakdown.action') }}</span>
+          </button>
+          <button v-else-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" /><span>{{ t(category.addLabelKey) }}</span>
           </button>
         </section>
@@ -143,6 +170,18 @@
         @resume-model="resumeMortgageDialog = true"
       />
     </q-dialog>
+
+    <PositionBreakdownDialog
+      section="liabilities"
+      v-if="category"
+      v-model="breakdown.open.value"
+      :category="category"
+      :source="breakdown.source.value"
+      :members="members"
+      :workspace-entitlement="workspace?.entitlement"
+      :saving="breakdown.saving.value"
+      @save="breakdown.submit"
+    />
 
     <AppConfirmDialog
       v-model="confirmSwitchManual"
@@ -220,10 +259,12 @@
 
 <script setup>
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
+import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDialog.vue'
 import LiabilityForm from '@/components/liabilities/LiabilityForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
@@ -249,13 +290,13 @@ import {
 } from '../../functions/shared/billing/model-management.js'
 import {
   moneyForOwnershipScope,
-  cloneOwnershipAllocation,
   createEqualMemberOwnership,
   createSingleMemberOwnership,
 } from '../../functions/shared/core/ownership.js'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
+import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
 import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
 
@@ -330,26 +371,42 @@ const selectedMemberId = computed({
 const allCategoryLiabilities = computed(() => liabilitiesStore.itemsForCategory(categoryId.value))
 const financialYear = computed(() => model.plan.value)
 const liabilityDefaults = computed(() => {
-  const config = categoryConfig.value
-  if (!config) return null
-  const firstItem = allCategoryLiabilities.value.length === 0
+  if (!categoryConfig.value) return null
   const ownership =
     memberIds.value.length === 1
       ? createSingleMemberOwnership(authUser.value?.uid)
-      : cloneOwnershipAllocation(
-          firstItem ? config.ownership : createEqualMemberOwnership(memberIds.value),
-        )
+      : createEqualMemberOwnership(memberIds.value)
   return {
     categoryId: category.value?.id,
     subcategoryId: category.value?.subcategories?.[0] || null,
     itemName: '',
     notes: '',
-    balance: firstItem ? (config.manualValue ?? 0) : 0,
+    balance: 0,
     ownership,
   }
 })
+// An Unclassified or Remaining estimate with nothing left stays stored, ready to be reused, but is
+// not listed.
+const visibleLiabilities = computed(() =>
+  allCategoryLiabilities.value.filter(
+    (liability) => !isEmptyResidual(liability, Number(liability.balance)),
+  ),
+)
+const simpleLiability = computed(() =>
+  visibleLiabilities.value.find((liability) => liability.entryMode === 'simple'),
+)
+const breakdown = useItemBreakdown({
+  section: 'liabilities',
+  readOnly,
+  selectedMemberId,
+  memberIds,
+  save: (sourceId, items) =>
+    liabilitiesStore.breakdownLiability(workspaceId.value, sourceId, items),
+  savedMessage: () => t('liabilities.saved'),
+  errorMessage: () => t('liabilities.errors.save'),
+})
 const scopedLiabilities = computed(() =>
-  allCategoryLiabilities.value
+  visibleLiabilities.value
     .map((liability) => ({
       ...liability,
       scopedValue: moneyForOwnershipScope(
@@ -490,7 +547,11 @@ async function saveLiability(payload) {
   const saved = await persist(() =>
     liabilityId
       ? liabilitiesStore.editLiability(workspaceId.value, liabilityId, payload, memberIds.value)
-      : liabilitiesStore.addLiability(workspaceId.value, payload, memberIds.value),
+      : liabilitiesStore.addLiability(
+          workspaceId.value,
+          { ...payload, entryMode: 'detailed' },
+          memberIds.value,
+        ),
   )
   formSaving.value = false
   if (saved) closeLiabilityDialog()

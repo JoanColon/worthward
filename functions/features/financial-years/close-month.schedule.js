@@ -111,4 +111,4 @@ async function mapWithConcurrency(items, maximumConcurrency, operation) {
   await Promise.all(workers)
 }
 
-export { closeMonthlyFinancialPositions, rolloverWorkspace, mapWithConcurrency }
+export { closeMonthlyFinancialPositions, rolloverWorkspace }

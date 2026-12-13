@@ -151,6 +151,7 @@ function barStyle(month) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .history-chart {
   min-width: 0;
 }
@@ -192,7 +193,7 @@ function barStyle(month) {
   outline-offset: -2px;
 }
 
-@media (min-width: 700px) {
+@media (min-width: bp.$sm-max + 1px) {
   .history-chart__plot {
     height: 12rem;
   }

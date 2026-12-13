@@ -106,19 +106,33 @@ describe('server financial year projection', () => {
     ).toBe('lifestyle')
   })
 
-  it('uses simple asset values and ignores obsolete income values in model configuration', () => {
+  it('uses simple asset items and ignores obsolete income values in model configuration', () => {
     const result = buildCompleteProjection({
       year: 2026,
       config: {
-        assets: { categories: { cash: { enabled: true, manualValue: 2500, ownership } } },
+        assets: { categories: { cash: { enabled: true } } },
         liabilities: { categories: {} },
         expenses: {
           categories: {
             housing: { enabled: true },
           },
         },
-        income: { categories: { other: { enabled: true, manualValue: 12000, ownership } } },
+        income: { categories: { other: { enabled: true } } },
       },
+      assets: [
+        {
+          id: 'estimate',
+          categoryId: 'cash',
+          subcategoryId: 'cash_other',
+          itemName: 'Cash & savings',
+          notes: '',
+          currentValue: 2500,
+          detail: {},
+          valueSource: 'manual',
+          entryMode: 'simple',
+          ownership,
+        },
+      ],
     })
 
     expect(financialYearMonthValue(result, '01', 'assets')).toBe(2500)

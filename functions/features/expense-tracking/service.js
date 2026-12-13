@@ -5,7 +5,7 @@ import {
   isFutureTrackingPeriod,
 } from '../../shared/expenses/tracker-ux.js'
 import { expenseReviewItems, expenseReviewState } from '../../shared/expenses/review.js'
-import { sameExpensePreview } from '../../shared/expenses/planning.js'
+import { samePreviewState } from '../../shared/core/breakdown.js'
 import { applyModelToOpenMonth, applyTrackingMonth } from '../financial-years/projection.js'
 import { readOpenMonthSources } from '../financial-years/service.js'
 import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
@@ -156,7 +156,7 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
       const decisions = canonicalDecisions(input.decisions)
       for (const id of Object.keys(decisions)) assertSnapshotItem(snapshotIds, id)
       const state = expenseReviewState({ financialMonth, trackingMonth: month, modelItems, config: expensesConfigSnapshot.data(), enabledSubcategories: trackingConfigSnapshot.data()?.enabledSubcategories || [] })
-      if (!input.expected || !sameExpensePreview(input.expected, state)) throw new Error('stale-review-preview')
+      if (!input.expected || !samePreviewState(input.expected, state)) throw new Error('stale-review-preview')
       const zeroIds = input.confirmedZeroItemIds ?? []
       if (!Array.isArray(zeroIds) || zeroIds.some((id) => typeof id !== 'string')) throw new Error('Valid zero confirmations are required')
       for (const [id, decision] of Object.entries(decisions)) {

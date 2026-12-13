@@ -3,7 +3,7 @@
     <AppFormDialog
       v-if="subcategory"
       class="records-dialog"
-      :class="`tracking-category--${subcategory.categoryId}`"
+      :style="{ '--tracking-color': EXPENSE_CATEGORY_COLORS[subcategory.categoryId] }"
       :title="t(subcategory.nameKey)"
       :subtitle="periodLabel"
       :cancel-label="t('common.close')"
@@ -77,6 +77,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ExpenseRecentEntries from '@/components/expenses/ExpenseRecentEntries.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
+import { EXPENSE_CATEGORY_COLORS } from '@/config/chart-theme'
 import { trackingProgress } from '@/domain/financial/expense-tracker-cards'
 import { formatCurrency } from '@/utils/formatters'
 
@@ -104,10 +105,6 @@ const progress = computed(() => trackingProgress(props.summary))
 </script>
 
 <style scoped lang="scss">
-@use '@/css/themes/expense-categories' as tracking;
-
-@include tracking.category-colors;
-
 .records-dialog__kpis {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

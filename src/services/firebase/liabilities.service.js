@@ -1,5 +1,6 @@
 import { getLiabilityCategory } from '@/config/liability-categories'
 import {
+  breakdownFinancialModelItem,
   createFinancialModelItem,
   deleteFinancialModelCategory,
   deleteFinancialModelItem,
@@ -14,31 +15,11 @@ import {
 } from '../../../functions/shared/billing/model-management.js'
 import {
   assertPositionOwnership,
-  savePositionSetup,
-  updatePositionCategories,
-  updateSimplePositionOwnership,
-  updateSimplePositionValue,
+  savePositionCategories,
 } from '@/services/firebase/position-model.service'
 
-export async function saveLiabilitiesSetup(workspaceId, categories) {
-  return savePositionSetup(workspaceId, 'liabilities', categories)
-}
-
-export async function updateLiabilityCategories(workspaceId, categories) {
-  return updatePositionCategories(workspaceId, 'liabilities', categories)
-}
-
-export async function updateSimpleLiabilityValue(workspaceId, categoryId, value) {
-  return updateSimplePositionValue(workspaceId, 'liabilities', categoryId, value)
-}
-
-export async function updateSimpleLiabilityOwnership(
-  workspaceId,
-  categoryId,
-  ownership,
-  memberIds,
-) {
-  return updateSimplePositionOwnership(workspaceId, 'liabilities', categoryId, ownership, memberIds)
+export async function saveLiabilitiesCategories(workspaceId, categories) {
+  return savePositionCategories(workspaceId, 'liabilities', categories)
 }
 
 export async function createLiability(workspaceId, liability, memberIds) {
@@ -73,6 +54,17 @@ function liabilityRelations(source) {
   return Object.keys(relations).length ? relations : undefined
 }
 
+/**
+ * Explicit breakdown of one liability. `expected` is the category state the user reviewed: the
+ * server rejects the request when it changed. New items take the source ownership server-side.
+ */
+export async function breakdownLiability(workspaceId, sourceId, items, expected) {
+  return breakdownFinancialModelItem(workspaceId, 'liabilities', sourceId, {
+    expected,
+    items: items.map((item) => canonicalLiability({ ...item, entryMode: 'detailed' })),
+  })
+}
+
 export async function deleteLiability(workspaceId, liabilityId) {
   return deleteFinancialModelItem(workspaceId, 'liabilities', liabilityId)
 }
@@ -98,6 +90,7 @@ function canonicalLiability(liability) {
     notes: String(liability.notes || '').trim(),
     balance,
     ownership: cloneOwnershipAllocation(liability.ownership),
+    ...(liability.entryMode ? { entryMode: liability.entryMode } : {}),
   }
   if (category.id === 'mortgage' && liability.detail?.mortgage) {
     canonical.detail = { mortgage: canonicalMortgageDetail(liability.detail.mortgage) }

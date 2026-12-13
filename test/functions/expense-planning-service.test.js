@@ -2,7 +2,8 @@ import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mutateFinancialModel, financialModelMutationInput } from '../../functions/features/financial-model/service.js'
 import { financialYearExpenseNecessityValue, financialYearFlowValue, financialYearMonthValue } from '../../functions/shared/positions/annual-projection.js'
-import { expensePlanningAnnualAmount, expensePlanningPreviewState, isEmptyUnclassified } from '../../functions/shared/expenses/planning.js'
+import { expensePlanningAnnualAmount, isEmptyUnclassified } from '../../functions/shared/expenses/planning.js'
+import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 import { contractViolations } from '../../functions/shared/expenses/contract.js'
 import { buildAnnualExpenseSchedule, buildMonthlyExpenseSchedule } from '../../functions/shared/expenses/calculations.js'
 
@@ -600,7 +601,7 @@ function fixture(initialItems, { setup = true } = {}) {
     getTracking: () => records.get(`${root}/expenseTracking/2026-07`),
     preferences: () => records.get(`${root}/modelConfig/expenseTracking`),
     mutate: (operation, planning, itemId) => mutateFinancialModel(firestore, { workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses', operation, planning, itemId }),
-    expected: () => expensePlanningPreviewState(api.expenses().filter((expense) => expense.categoryId === 'food'), api.config()),
+    expected: () => categoryPreviewState(api.expenses().filter((expense) => expense.categoryId === 'food'), api.config()),
     breakdown: (items, id = 'original') => api.mutate('breakdownExpense', { expected: api.expected(), items }, id),
     configure: (items, planning = {}) =>
       api.mutate('saveExpenseCategoryConfiguration', {

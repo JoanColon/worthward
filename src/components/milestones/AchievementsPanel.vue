@@ -170,7 +170,7 @@
             <h2>{{ t(`milestones.families.${selectedInfoFamily.id}.infoTitle`) }}</h2>
             <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
           </q-card-section>
-          <q-card-section class="family-info-copy">
+          <q-card-section class="app-info-copy app-info-copy--compact">
             <p>{{ t(`milestones.families.${selectedInfoFamily.id}.info`) }}</p>
           </q-card-section>
         </q-card>
@@ -293,6 +293,7 @@ import { authUser } from '@/services/auth'
 import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 
@@ -575,9 +576,9 @@ async function createAchievementShareImage(milestone) {
   const context = canvas.getContext('2d')
   const familyColor = {
     safety: '#16815f',
-    freedom: '#8754ed',
+    freedom: ACCENT_COLORS.violet,
     debt: '#ea6f22',
-    netWorth: '#0870d8',
+    netWorth: ACCENT_COLORS.blue,
   }[milestone.family]
 
   const background = context.createLinearGradient(0, 0, 1080, 1350)
@@ -680,6 +681,7 @@ function slugify(value) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .family-header p,
@@ -818,16 +820,6 @@ function slugify(value) {
   background: var(--color-purple-soft);
   color: var(--color-purple);
 }
-.family-info-copy {
-  padding-top: 0;
-}
-.family-info-copy p {
-  margin: 0;
-  color: var(--color-copy);
-  font-size: 0.9rem;
-  line-height: 1.55;
-}
-
 .activation-dialog {
   width: min(31rem, calc(100vw - 2rem));
   border-radius: var(--radius-card);
@@ -1154,7 +1146,7 @@ function slugify(value) {
   text-align: center;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .milestone-filters {
     overflow-x: auto;
     padding-bottom: 0.25rem;
@@ -1404,7 +1396,7 @@ function slugify(value) {
   border-color: #0b2239;
   background: #0b2239;
   box-shadow: 0 0.55rem 1.35rem rgb(11 34 57 / 18%);
-  color: #fff;
+  color: var(--color-inverse);
 }
 
 .milestone-filters button.active small {
@@ -1472,7 +1464,7 @@ function slugify(value) {
 .family-header .family-icon {
   width: 2.75rem;
   height: 2.75rem;
-  background: rgb(255 255 255 / 72%);
+  background: var(--color-inverse-muted);
   color: var(--family-color);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%);
 }
@@ -1521,7 +1513,7 @@ function slugify(value) {
   min-height: 12.7rem;
   padding: 0.6rem 0.75rem 0.7rem;
   border-radius: 1rem;
-  background: linear-gradient(180deg, #fff, #fbfcfe);
+  background: linear-gradient(180deg, var(--color-surface), #fbfcfe);
   box-shadow: 0 0.3rem 0.9rem rgb(25 49 77 / 5%);
   cursor: pointer;
   transition:
@@ -1543,7 +1535,11 @@ function slugify(value) {
 
 .achievement-list article.unlocked {
   border-color: color-mix(in srgb, var(--family-color) 48%, white);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--family-color) 6%, white), #fff 70%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--family-color) 6%, white),
+    var(--color-surface) 70%
+  );
 }
 
 .achievement-list article.current {
@@ -1592,7 +1588,9 @@ function slugify(value) {
   overflow: hidden;
   border: 1px solid var(--color-line);
   border-radius: 1.5rem;
-  background: radial-gradient(circle at 50% 18%, rgb(228 248 240 / 80%), transparent 15rem), #fff;
+  background:
+    radial-gradient(circle at 50% 18%, rgb(228 248 240 / 80%), transparent 15rem),
+    var(--color-surface);
   color: var(--color-ink);
   box-shadow: var(--shadow-dialog);
 }
@@ -1602,7 +1600,7 @@ function slugify(value) {
   top: 0.8rem;
   right: 0.8rem;
   z-index: 2;
-  background: rgb(255 255 255 / 72%);
+  background: var(--color-inverse-muted);
   backdrop-filter: blur(8px);
 }
 
@@ -1684,13 +1682,13 @@ function slugify(value) {
   font-weight: 750;
 }
 
-@media (max-width: 1300px) and (min-width: 761px) {
+@media (max-width: 1300px) and (min-width: bp.$content-compact-max + 1px) {
   .achievement-list {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: bp.$md-max) {
   .milestone-filters {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1703,7 +1701,7 @@ function slugify(value) {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .achievements-panel {
     padding-inline: 0.65rem;
     background:
@@ -1799,7 +1797,7 @@ function slugify(value) {
     padding: 0.55rem 0.3rem 0.5rem;
     border: 1px solid var(--color-line);
     border-radius: 1.15rem;
-    background: linear-gradient(180deg, #fff, #f9fbfd);
+    background: linear-gradient(180deg, var(--color-surface), #f9fbfd);
     box-shadow: 0 0.45rem 1.1rem rgb(28 51 79 / 7%);
   }
 

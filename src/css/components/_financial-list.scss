@@ -142,7 +142,6 @@
 }
 
 .financial-list__amount strong,
-.financial-list .financial-list__row .simple-value .value-copy strong,
 .financial-list .financial-list__row .simple-value {
   color: var(--color-ink);
   font-size: 0.875rem;
@@ -150,16 +149,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.financial-list__amount small,
-.financial-list .financial-list__row .simple-value .value-copy small {
+.financial-list__amount small {
   margin-top: 0.125rem;
   color: var(--color-muted);
   font-size: 0.6875rem;
   font-weight: 400;
 }
 
-.financial-list .financial-list__row .simple-value,
-.financial-list .financial-list__row .simple-value.with-period {
+.financial-list .financial-list__row .simple-value {
   min-width: 0;
   min-height: var(--touch-target-min);
   padding: var(--space-1) 0 var(--space-1) 1.8rem;
@@ -170,16 +167,6 @@
   min-height: var(--touch-target-min);
   margin-right: calc(var(--space-2) * -1);
   color: var(--color-copy);
-}
-
-.financial-list__footer {
-  display: flex;
-  justify-content: center;
-  padding-top: var(--space-2);
-}
-
-.financial-list__footer .q-btn {
-  min-height: var(--touch-target-min);
 }
 
 .financial-list__add {

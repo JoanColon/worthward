@@ -82,4 +82,36 @@ describe('demo seeder (canonical fixtures only)', () => {
   it('rejects a fixture for a different workspace id', () => {
     expect(dryRun(minimalFixture({ workspaceId: 'someone_else' })).status).not.toBe(0)
   })
+
+  it('accepts the current Assets, Liabilities and Income contract and rejects the legacy one', () => {
+    const base = minimalFixture().documents
+    const root = 'workspaces/worthward_demo'
+    const single = { mode: 'single', shares: [{ memberId: 'alex-demo', percentage: 100 }] }
+    const cash = (extra = {}) => ({
+      categoryId: 'cash', subcategoryId: 'cash_other', itemName: 'Cash', notes: '', currentValue: 10,
+      detail: {}, valueSource: 'manual', entryMode: 'simple', ownership: single, ...extra,
+    })
+    const fixture = (documents) => minimalFixture({ documents: { ...base, ...documents } })
+    const ok = fixture({
+      [`${root}/modelConfig/assets`]: { categories: { cash: { enabled: true } } },
+      [`${root}/modelAssets/estimate`]: cash(),
+    })
+    expect(dryRun(ok).status).toBe(0)
+
+    const legacyConfig = dryRun(
+      fixture({ [`${root}/modelConfig/assets`]: { categories: { cash: { enabled: true, manualValue: 5 } } } }),
+    )
+    expect(legacyConfig.status).not.toBe(0)
+    expect(legacyConfig.stderr).toContain('Non-canonical category configuration')
+
+    const noMode = cash()
+    delete noMode.entryMode
+    expect(dryRun(fixture({ [`${root}/modelAssets/a`]: noMode })).stderr).toContain('missing entryMode')
+    const crowded = dryRun(
+      fixture({ [`${root}/modelAssets/a`]: cash(), [`${root}/modelAssets/b`]: cash({ entryMode: 'detailed' }) }),
+    )
+    expect(crowded.stderr).toContain('a simple total must be the only active item')
+    const linked = dryRun(fixture({ [`${root}/modelAssets/a`]: cash({ mortgageLiabilityId: 'x' }) }))
+    expect(linked.stderr).toContain('cannot be linked or modeled')
+  })
 })

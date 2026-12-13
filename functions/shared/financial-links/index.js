@@ -28,7 +28,7 @@ export const FINANCIAL_LINK_TYPES = Object.freeze({
 })
 
 /** Roles an item can play; each role belongs to one section. */
-export const FINANCIAL_LINK_ROLES = Object.freeze({
+const FINANCIAL_LINK_ROLES = Object.freeze({
   PORTFOLIO: 'portfolio',
   DIVIDENDS: 'dividends',
   PROPERTY: 'property',
@@ -98,7 +98,7 @@ export function isMortgageEligibleProperty(asset) {
 }
 
 /** Reports whether a Liability is a mortgage. */
-export function isMortgageLiability(liability) {
+function isMortgageLiability(liability) {
   return liability?.categoryId === 'mortgage'
 }
 
@@ -113,7 +113,7 @@ export function isRentalIncome(income) {
 }
 
 /** Reports whether an Expense has the role of a mortgage payment (by subcategory). */
-export function isMortgagePaymentExpense(expense) {
+function isMortgagePaymentExpense(expense) {
   return expense?.categoryId === 'housing' && expense?.subcategoryId === 'mortgage_rent'
 }
 
@@ -135,7 +135,7 @@ const ROLE_GUARDS = Object.freeze({
 })
 
 /** Returns the link roles an item can play. A property also qualifies as a mortgage property. */
-export function financialLinkRoles(item) {
+function financialLinkRoles(item) {
   return Object.entries(ROLE_GUARDS)
     .filter(([, guard]) => guard(item))
     .map(([role]) => role)
@@ -185,7 +185,7 @@ export function mortgageControlsExpense(expense, mortgage) {
 }
 
 /** True when this dividend amount is currently controlled by its portfolio. */
-export function portfolioControlsIncome(income, portfolio) {
+function portfolioControlsIncome(income, portfolio) {
   return dividendIncomeLinkState(income, portfolio) === FINANCIAL_LINK_STATES.AUTOMATED
 }
 
@@ -290,6 +290,22 @@ export function resolveItemLinks(section, item, { assets = [], liabilities = [],
     }
   }
   return links
+}
+
+/**
+ * Whether `item` takes part in any financial link: it stores a reference itself, or a document of
+ * another section stores a reference to it. Driven by the link table above, and independent of
+ * whether the counterpart is eligible today, so no stored reference is ever overlooked.
+ */
+export function hasFinancialLinks(section, item, model = {}) {
+  if (!item) return false
+  return Object.values(FINANCIAL_LINKS).some(({ owner, counterpart }) => {
+    if (owner.section === section && item[owner.field]) return true
+    return (
+      counterpart.section === section &&
+      (model[owner.section] || []).some((other) => other[owner.field] === item.id)
+    )
+  })
 }
 
 /**

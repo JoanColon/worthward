@@ -1,0 +1,12 @@
+// Member avatar of the scope selector and the ownership editor; the host sets size and states.
+.member-avatar {
+  border: 2px solid transparent;
+  background: var(--color-surface-muted);
+  color: var(--color-ink-soft);
+  font-size: 0.86rem;
+  font-weight: 750;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}

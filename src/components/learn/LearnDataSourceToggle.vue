@@ -1,8 +1,8 @@
 <template>
   <section v-if="enabled" class="data-source">
     <div>
-      <strong>Simulation data</strong>
-      <small>Choose a teaching example or start from the model currently open.</small>
+      <strong>{{ t('learn.dataSource.title') }}</strong>
+      <small>{{ t('learn.dataSource.description') }}</small>
     </div>
     <q-option-group
       :model-value="modelValue"
@@ -14,14 +14,14 @@
       @update:model-value="$emit('update:modelValue', $event)"
     />
     <p v-if="modelValue === 'model'">
-      <q-icon name="lock_outline" /> Model values are copied into this local simulation. Changes
-      here are not saved.
+      <q-icon name="lock_outline" /> {{ t('learn.dataSource.modelNotice') }}
     </p>
   </section>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps({
   enabled: { type: Boolean, default: false },
@@ -30,10 +30,11 @@ const props = defineProps({
 })
 
 defineEmits(['update:modelValue'])
+const { t } = useI18n()
 
 const options = computed(() => [
-  { label: 'Use example data', value: 'example' },
-  { label: 'Use model data', value: 'model', disable: !props.modelAvailable },
+  { label: t('learn.dataSource.useExample'), value: 'example' },
+  { label: t('learn.dataSource.useModel'), value: 'model', disable: !props.modelAvailable },
 ])
 </script>
 

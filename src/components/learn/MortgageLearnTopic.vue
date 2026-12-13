@@ -1,8 +1,8 @@
 <template>
   <article class="mortgage-lesson">
-    <span class="mortgage-lesson__eyebrow">{{ t(`${topicKey}.eyebrow`) }}</span>
-    <h2>{{ t(`${topicKey}.title`) }}</h2>
-    <p class="mortgage-lesson__lead">{{ t(`${topicKey}.lead`) }}</p>
+    <span class="learn-lesson__eyebrow">{{ t(`${topicKey}.eyebrow`) }}</span>
+    <h2 class="learn-lesson__title">{{ t(`${topicKey}.title`) }}</h2>
+    <p class="learn-lesson__lead">{{ t(`${topicKey}.lead`) }}</p>
     <LearnDataSourceToggle
       v-model="dataSource"
       :enabled="modelContext"
@@ -356,7 +356,7 @@
     </template>
 
     <aside class="why-card">
-      <span class="why-card__icon"><q-icon name="lightbulb" /></span>
+      <span class="learn-lesson__icon"><q-icon name="lightbulb" /></span>
       <div>
         <strong>{{ t('learn.lesson.whyItMatters') }}</strong>
         <p>{{ t(`${topicKey}.why`) }}</p>
@@ -581,31 +581,6 @@ function resetSimulationData() {
   --learn-lesson-title-gap: var(--space-2);
 
   color: var(--color-ink);
-}
-
-.mortgage-lesson__eyebrow {
-  display: block;
-  margin-bottom: var(--space-2);
-  color: var(--color-primary-dark);
-  font-size: 0.75rem;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.mortgage-lesson h2 {
-  margin: 0;
-  font-family: var(--font-family-display);
-  font-size: 1.85rem;
-  line-height: 1.12;
-  letter-spacing: -0.025em;
-}
-
-.mortgage-lesson__lead {
-  margin: var(--space-3) 0 0;
-  color: var(--color-copy);
-  font-size: 1.02rem;
-  line-height: var(--line-height-body);
 }
 
 .mortgage-flow {
@@ -961,17 +936,6 @@ function resetSimulationData() {
   padding: var(--space-5);
   border-radius: var(--radius-md);
   background: var(--color-blue-soft);
-}
-
-.why-card__icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-surface);
-  color: var(--color-primary-dark);
 }
 
 .why-card p {

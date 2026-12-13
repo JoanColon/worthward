@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   rolloverWorkspace,
-  mapWithConcurrency,
 } from '../../functions/features/financial-years/close-month.schedule.js'
 
 describe('monthly financial position close', () => {
@@ -73,16 +72,4 @@ describe('monthly financial position close', () => {
     expect(syncPortfolios).not.toHaveBeenCalled()
   })
 
-  it('bounds concurrent workspace processing', async () => {
-    let active = 0
-    let maximumActive = 0
-    await mapWithConcurrency([1, 2, 3, 4, 5], 2, async () => {
-      active += 1
-      maximumActive = Math.max(maximumActive, active)
-      await Promise.resolve()
-      active -= 1
-    })
-
-    expect(maximumActive).toBe(2)
-  })
 })

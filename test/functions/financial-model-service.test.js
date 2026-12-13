@@ -6,6 +6,7 @@ import {
 } from '../../functions/features/financial-model/service.js'
 import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
 import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
+import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 import { madridToday } from '../../functions/features/financial-years/service.js'
 const currentYear = () => madridToday().slice(0, 4)
 import {
@@ -1294,6 +1295,183 @@ describe('atomic financial model mutations', () => {
         valueSource: 'model',
       }),
     ).rejects.toThrow('Worthward Pro is required')
+  })
+
+  describe('explicit income breakdown', () => {
+    const salaryCalculation = (annualAmount) => ({ mode: 'annual_salary', annualAmount, paymentsPerYear: 12 })
+    const income = (overrides = {}) => ({
+      id: 'salary', categoryId: 'employment', subcategoryId: 'salary', itemName: 'Salary', notes: '',
+      calculation: salaryCalculation(60_000), disposablePercentage: 100, entryMode: 'detailed', ownership, ...overrides,
+    })
+    const known = (itemName, annualAmount, overrides = {}) => ({
+      categoryId: 'employment', subcategoryId: 'salary', itemName, notes: '',
+      calculation: salaryCalculation(annualAmount), disposablePercentage: 100, ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] },
+      ...overrides,
+    })
+    const config = { categories: { employment: { enabled: true } } }
+    const setup = (items) => createFirestore({
+      section: 'income', collection: 'modelIncome', category: 'employment', configCategory: { enabled: true }, items,
+      financialYear: buildFinancialYearFixture({}, { year: 2026, config: { income: config }, income: items, sections: ['income'] }),
+    })
+    const breakdown = (items, itemId, entries, expected = categoryPreviewState(items, config)) => ({
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'breakdownItem', itemId,
+      breakdown: { expected, items: entries },
+    })
+    const stored = (writes, id) => writes.find(({ path }) => path.endsWith(`/modelIncome/${id}`))?.data
+    const yearOf = (writes) => writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
+
+    it('turns the category estimate into Unclassified and keeps the total when part is assigned', async () => {
+      const simple = income({ entryMode: 'simple', itemName: 'Employment' })
+      const { firestore, writes } = setup([simple])
+      const result = await mutateFinancialModel(firestore, breakdown([simple], 'salary', [known('Salary A', 30_000), known('Salary B', 18_000)]))
+      expect(result.items).toHaveLength(3)
+      expect(stored(writes, 'salary')).toMatchObject({ entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category', subcategoryId: 'salary' })
+      expect(result.preview).toMatchObject({ original: 60_000, remaining: 12_000, delta: 0 })
+      expect(financialYearMonthValue(yearOf(writes), '01', 'income')).toBe(5000)
+      const created = writes.filter(({ path }) => path.includes('/modelIncome/generated-'))
+      expect(created.map(({ data }) => data.subcategoryId)).toEqual(['salary', 'salary'])
+      expect(created.every(({ data }) => data.entryMode === 'detailed' && !data.isUnclassified)).toBe(true)
+    })
+
+    it('breaks an ordinary item down into a Remaining estimate that keeps its ID and subcategory', async () => {
+      const salary = income()
+      const other = income({ id: 'bonus', subcategoryId: 'bonus', itemName: 'Bonus', calculation: salaryCalculation(6000) })
+      const { firestore, writes } = setup([salary, other])
+      await mutateFinancialModel(firestore, breakdown([salary, other], 'salary', [known('Salary A', 30_000), known('Salary B', 20_000)]))
+      expect(stored(writes, 'salary')).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'subcategory', subcategoryId: 'salary', itemName: 'Salary' })
+      expect(stored(writes, 'bonus')).toBeUndefined()
+      expect(financialYearMonthValue(yearOf(writes), '01', 'income')).toBe(5500)
+    })
+
+    it('leaves no residual when everything is assigned and raises the total when exceeded', async () => {
+      const simple = income({ entryMode: 'simple' })
+      const exact = setup([simple])
+      await mutateFinancialModel(exact.firestore, breakdown([simple], 'salary', [known('A', 30_000), known('B', 30_000)]))
+      expect(financialYearMonthValue(yearOf(exact.writes), '01', 'income')).toBe(5000)
+      const exceeded = setup([simple])
+      const result = await mutateFinancialModel(exceeded.firestore, breakdown([simple], 'salary', [known('A', 70_000)]))
+      expect(result.preview).toMatchObject({ remaining: 0, total: 70_000, delta: 10_000 })
+      expect(financialYearMonthValue(yearOf(exceeded.writes), '01', 'income')).toBe(5833.34)
+    })
+
+    it('breaks down from a zero estimate', async () => {
+      const simple = income({ entryMode: 'simple', calculation: salaryCalculation(0) })
+      const { firestore } = setup([simple])
+      const result = await mutateFinancialModel(firestore, breakdown([simple], 'salary', [known('A', 1200)]))
+      expect(result.preview).toMatchObject({ original: 0, remaining: 0, total: 1200 })
+    })
+
+    it('continues a breakdown by consuming only the residual, and Add item never does', async () => {
+      const residual = income({ entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category', calculation: salaryCalculation(12_000) })
+      const first = setup([residual])
+      const result = await mutateFinancialModel(first.firestore, breakdown([residual], 'salary', [known('C', 5000)]))
+      expect(result.preview).toMatchObject({ original: 12_000, remaining: 7000, delta: 0 })
+      expect(stored(first.writes, 'salary')).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'category' })
+      const added = setup([residual])
+      await mutateFinancialModel(added.firestore, {
+        workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'create', item: known('Extra', 5000, { entryMode: 'detailed' }),
+      })
+      expect(stored(added.writes, 'salary')).toBeUndefined()
+      expect(financialYearMonthValue(yearOf(added.writes), '01', 'income')).toBe(1416.67)
+    })
+
+    it('keeps the monthly calendar of what remains', async () => {
+      const schedule = income({
+        entryMode: 'simple',
+        calculation: { mode: 'monthly_schedule', monthlyAmount: 1000, extrasByMonth: { june: 1000, december: 1000 } },
+      })
+      const { firestore, writes } = setup([schedule])
+      await mutateFinancialModel(firestore, breakdown([schedule], 'salary', [known('A', 6000)]))
+      const year = yearOf(writes)
+      expect(financialYearMonthValue(year, '01', 'income')).toBe(1000)
+    })
+
+    it('inherits the source ownership and ignores the ownership sent for new items', async () => {
+      const shared = { mode: 'shared', shares: [{ memberId: 'member-a', percentage: 60 }, { memberId: 'member-b', percentage: 40 }] }
+      const simple = income({ entryMode: 'simple', ownership: shared })
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'employment', configCategory: { enabled: true }, items: [simple], memberIds: ['member-a', 'member-b'],
+      })
+      await mutateFinancialModel(firestore, breakdown([simple], 'salary', [known('A', 10_000)]))
+      expect(writes.find(({ path }) => path.includes('/modelIncome/generated-')).data.ownership).toEqual(shared)
+    })
+
+    it('keeps the available percentage of a dividend through a breakdown', async () => {
+      const dividend = income({
+        id: 'dividend', categoryId: 'investments', subcategoryId: 'dividends', itemName: 'Dividends', disposablePercentage: 60,
+        calculation: { mode: 'recurring', amount: 1200, frequency: 'yearly' },
+      })
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments', configCategory: { enabled: true }, items: [dividend],
+      })
+      await mutateFinancialModel(firestore, {
+        workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'breakdownItem', itemId: 'dividend',
+        breakdown: {
+          expected: categoryPreviewState([dividend], { categories: { investments: { enabled: true } } }),
+          items: [known('Fund', 400, { categoryId: 'investments', subcategoryId: 'dividends', calculation: { mode: 'recurring', amount: 400, frequency: 'yearly' }, disposablePercentage: 100 })],
+        },
+      })
+      expect(stored(writes, 'dividend').disposablePercentage).toBe(60)
+      expect(writes.find(({ path }) => path.includes('/modelIncome/generated-')).data.disposablePercentage).toBe(60)
+    })
+
+    it('rejects a stale preview and linked or specialized sources without writing anything', async () => {
+      const simple = income({ entryMode: 'simple' })
+      const stale = setup([simple])
+      await expect(mutateFinancialModel(stale.firestore, breakdown([simple], 'salary', [known('A', 1)], { categories: {}, items: [] }))).rejects.toThrow('stale-preview')
+      expect(stale.writes).toEqual([])
+      const rental = income({ id: 'rent', categoryId: 'rental', subcategoryId: 'rent', itemName: 'Rent', propertyAssetId: 'flat' })
+      const linked = createFirestore({ section: 'income', collection: 'modelIncome', category: 'rental', configCategory: { enabled: true }, items: [rental] })
+      await expect(
+        mutateFinancialModel(linked.firestore, {
+          workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'breakdownItem', itemId: 'rent',
+          breakdown: { expected: categoryPreviewState([rental], { categories: { rental: { enabled: true } } }), items: [known('A', 1, { categoryId: 'rental', subcategoryId: 'rent' })] },
+        }),
+      ).rejects.toThrow('Unlink this item before breaking it down into multiple items.')
+      expect(linked.writes).toEqual([])
+    })
+
+    it('does not link new items and does not accept an unknown source', async () => {
+      const simple = income({ entryMode: 'simple' })
+      const { firestore } = setup([simple])
+      await expect(mutateFinancialModel(firestore, breakdown([simple], 'salary', [known('A', 1, { propertyAssetId: 'flat' })]))).rejects.toThrow('Link new items')
+      await expect(mutateFinancialModel(firestore, breakdown([simple], 'missing', [known('A', 1)]))).rejects.toThrow('not found')
+    })
+
+    it('forbids implicit structural transitions through ordinary create and update', async () => {
+      const simple = income({ entryMode: 'simple' })
+      const { firestore } = setup([simple])
+      await expect(
+        mutateFinancialModel(firestore, {
+          workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'create', item: known('Other', 100, { entryMode: 'detailed' }),
+        }),
+      ).rejects.toThrow('Break down the category estimate before adding items')
+      await expect(
+        mutateFinancialModel(firestore, {
+          workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'update', itemId: 'salary', item: { ...simple, entryMode: 'detailed' },
+        }),
+      ).rejects.toThrow('explicit breakdown')
+      const detailed = income()
+      const another = setup([detailed])
+      await expect(
+        mutateFinancialModel(another.firestore, {
+          workspaceId: 'workspace-a', userId: 'member-a', section: 'income', operation: 'create', item: known('Estimate', 100, { entryMode: 'simple' }),
+        }),
+      ).rejects.toThrow('cannot become a simple estimate')
+    })
+
+    it('leaves closed months untouched', async () => {
+      vi.setSystemTime(new Date('2026-08-15T12:00:00Z'))
+      const simple = income({ entryMode: 'simple' })
+      const original = buildFinancialYearFixture({}, { year: 2026, config: { income: config }, income: [simple], sections: ['income'] })
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'employment', configCategory: { enabled: true }, items: [simple], financialYear: original,
+      })
+      await mutateFinancialModel(firestore, breakdown([simple], 'salary', [known('A', 70_000)]))
+      const year = yearOf(writes)
+      for (const month of ['01', '07']) expect(year.months[month].income).toEqual(original.months[month].income)
+      expect(financialYearMonthValue(year, '08', 'income')).toBeCloseTo(5833.33, 2)
+    })
   })
 
   describe('financial links', () => {

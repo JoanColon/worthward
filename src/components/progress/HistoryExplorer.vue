@@ -335,6 +335,7 @@ async function persistCorrection(item, value) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .history-explorer {
   display: grid;
   gap: var(--space-4);
@@ -378,7 +379,7 @@ async function persistCorrection(item, value) {
   min-width: 0;
 }
 
-@media (min-width: 900px) {
+@media (min-width: bp.$md-max + 1px) {
   .history-layout {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     gap: var(--space-4);

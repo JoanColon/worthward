@@ -48,7 +48,7 @@
         />
 
         <section
-          v-if="allCategoryAssets.length"
+          v-if="visibleAssets.length"
           class="financial-list financial-list--assets"
           :aria-label="t(category.nameKey)"
         >
@@ -71,7 +71,7 @@
               </span>
               <span class="financial-list__copy">
                 <strong>{{ assetSubcategoryLabel(asset) }}</strong>
-                <small>{{ asset.itemName }}</small>
+                <small>{{ breakdown.caption(asset) }}</small>
               </span>
             </div>
 
@@ -95,6 +95,25 @@
                     <q-item-section avatar><q-icon name="edit" /></q-item-section>
                     <q-item-section>{{ t('assets.editDetails') }}</q-item-section>
                   </q-item>
+                  <q-item
+                    v-if="breakdown.status(asset)"
+                    clickable
+                    v-close-popup
+                    :disable="breakdown.status(asset) !== 'ready'"
+                    @click="breakdown.begin(asset)"
+                  >
+                    <q-item-section avatar><q-icon name="call_split" /></q-item-section>
+                    <q-item-section>
+                      <span>{{
+                        asset.isUnclassified
+                          ? t('assets.breakdown.continue')
+                          : t('assets.breakdown.action')
+                      }}</span>
+                      <q-item-label v-if="breakdown.status(asset) !== 'ready'" caption>{{
+                        breakdown.blockedText(asset)
+                      }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
                   <q-item v-if="hasModel(asset)" clickable v-close-popup @click="openModel(asset)">
                     <q-item-section avatar><q-icon name="account_tree" /></q-item-section>
                     <q-item-section>{{ t('assets.model') }}</q-item-section>
@@ -114,7 +133,16 @@
             </q-btn>
           </article>
 
-          <button v-if="!readOnly" type="button" class="financial-list__add" @click="add">
+          <button
+            v-if="!readOnly && simpleAsset"
+            type="button"
+            class="financial-list__add"
+            @click="breakdown.begin(simpleAsset)"
+          >
+            <q-icon name="call_split" />
+            <span>{{ t('assets.breakdown.action') }}</span>
+          </button>
+          <button v-else-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" />
             <span>{{ t(category.addLabelKey) }}</span>
           </button>
@@ -151,6 +179,18 @@
         @resume-model="confirmResumeModel = true"
       />
     </q-dialog>
+
+    <PositionBreakdownDialog
+      section="assets"
+      v-if="category"
+      v-model="breakdown.open.value"
+      :category="category"
+      :source="breakdown.source.value"
+      :members="members"
+      :workspace-entitlement="workspace?.entitlement"
+      :saving="breakdown.saving.value"
+      @save="breakdown.submit"
+    />
 
     <AppConfirmDialog
       v-model="confirmSwitchManual"
@@ -190,10 +230,12 @@
 
 <script setup>
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
+import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDialog.vue'
 import AssetForm from '@/components/assets/AssetForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
@@ -220,13 +262,13 @@ import {
 } from '../../functions/shared/billing/model-management.js'
 import {
   moneyForOwnershipScope,
-  cloneOwnershipAllocation,
   createEqualMemberOwnership,
   createSingleMemberOwnership,
 } from '../../functions/shared/core/ownership.js'
 import { formatCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
+import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
 import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
 import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 
@@ -308,27 +350,40 @@ const selectedMemberId = computed({
 const allCategoryAssets = computed(() => assetsStore.itemsForCategory(categoryId.value))
 const financialYear = computed(() => model.plan.value)
 const assetDefaults = computed(() => {
-  const config = categoryConfig.value
-  if (!config) return null
+  if (!categoryConfig.value) return null
 
-  const firstItem = allCategoryAssets.value.length === 0
   const ownership =
     memberIds.value.length === 1
       ? createSingleMemberOwnership(authUser.value?.uid)
-      : cloneOwnershipAllocation(
-          firstItem ? config.ownership : createEqualMemberOwnership(memberIds.value),
-        )
+      : createEqualMemberOwnership(memberIds.value)
   return {
     categoryId: category.value?.id,
     subcategoryId: category.value?.subcategories?.[0] || null,
     itemName: '',
     notes: '',
-    currentValue: firstItem ? (config.manualValue ?? 0) : 0,
+    currentValue: 0,
     ownership,
   }
 })
+// An Unclassified or Remaining estimate with nothing left stays stored, ready to be reused, but is
+// not listed.
+const visibleAssets = computed(() =>
+  allCategoryAssets.value.filter((asset) => !isEmptyResidual(asset, Number(asset.currentValue))),
+)
+const simpleAsset = computed(() =>
+  visibleAssets.value.find((asset) => asset.entryMode === 'simple'),
+)
+const breakdown = useItemBreakdown({
+  section: 'assets',
+  readOnly,
+  selectedMemberId,
+  memberIds,
+  save: (sourceId, items) => assetsStore.breakdownAsset(workspaceId.value, sourceId, items),
+  savedMessage: () => t('assets.saved'),
+  errorMessage: () => t('assets.errors.save'),
+})
 const scopedAssets = computed(() =>
-  allCategoryAssets.value
+  visibleAssets.value
     .map((asset) => ({
       ...asset,
       scopedValue: moneyForOwnershipScope(
@@ -500,7 +555,11 @@ async function saveAsset(payload) {
     if (assetId) {
       return assetsStore.editAsset(workspaceId.value, assetId, payload, memberIds.value)
     }
-    return assetsStore.addAsset(workspaceId.value, payload, memberIds.value)
+    return assetsStore.addAsset(
+      workspaceId.value,
+      { ...payload, entryMode: 'detailed' },
+      memberIds.value,
+    )
   })
   formSaving.value = false
   if (saved) closeAssetDialog()

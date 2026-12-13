@@ -16,6 +16,10 @@ export async function updateFinancialModelItem(workspaceId, section, itemId, ite
   return call(payload)
 }
 
+export async function breakdownFinancialModelItem(workspaceId, section, itemId, breakdown) {
+  return call({ workspaceId, section, operation: 'breakdownItem', itemId, breakdown })
+}
+
 export async function deleteFinancialModelItem(workspaceId, section, itemId) {
   return call({ workspaceId, section, operation: 'delete', itemId })
 }
@@ -38,25 +42,6 @@ export async function setFinancialModelValueSource(
 
 export async function saveFinancialModelCategories(workspaceId, section, categories) {
   return call({ workspaceId, section, operation: 'setPositionCategories', categories })
-}
-
-export async function setFinancialModelSimpleValue(workspaceId, section, categoryId, value) {
-  return call({ workspaceId, section, operation: 'setSimplePositionValue', categoryId, value })
-}
-
-export async function setFinancialModelSimpleOwnership(
-  workspaceId,
-  section,
-  categoryId,
-  ownership,
-) {
-  return call({
-    workspaceId,
-    section,
-    operation: 'setSimplePositionOwnership',
-    categoryId,
-    ownership,
-  })
 }
 
 async function call(payload) {

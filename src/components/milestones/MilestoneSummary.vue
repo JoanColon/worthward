@@ -30,6 +30,7 @@ const percentage = computed(() =>
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
 .milestone-summary {
   position: relative;
   display: grid;
@@ -112,7 +113,7 @@ const percentage = computed(() =>
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .milestone-summary {
     grid-template-columns: auto minmax(0, 1fr) auto;
     width: 100%;

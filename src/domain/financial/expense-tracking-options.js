@@ -3,6 +3,7 @@ import {
   getExpenseSubcategory,
   unclassifiedSubcategoryId,
 } from '../../../functions/shared/expenses/categories.js'
+import { simpleCategoryItem } from '../../../functions/shared/core/breakdown.js'
 import { expensePlanningAnnualAmount } from '../../../functions/shared/expenses/planning.js'
 import { isExpenseTrackingEligible } from '../../../functions/shared/expenses/tracker-ux.js'
 
@@ -30,7 +31,7 @@ export function expenseTrackingOptions(config, itemsForCategory) {
         }))
         .sort((a, b) => Number(a.unclassified) - Number(b.unclassified) || b.annual - a.annual)
       if (!rows.length) return null
-      const simple = items.length === 1 && items[0].entryMode === 'simple' ? items[0] : null
+      const simple = simpleCategoryItem(items)
       return {
         id: category.id,
         simpleId: simple?.subcategoryId || '',
