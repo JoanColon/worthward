@@ -31,8 +31,10 @@ safety months = cash / (annual Cost of Life / 12)
 funded years = investable wealth / annual Cost of Life
 ```
 
-Un denominador no positivo produce cero o ausencia según la métrica; conserva el contrato de la
-función existente. Net worth compara posiciones de la misma fecha. Investable wealth no incluye
+Un denominador no positivo devuelve `null` (métrica indefinida, mostrada como "—"), distinto de un
+cero real con denominador válido. La disponibilidad de cada indicador según los módulos conocidos
+vive en `src/domain/financial/data-availability.js`
+([plan](plans/active/progressive-financial-setup.md)). Net worth compara posiciones de la misma fecha. Investable wealth no incluye
 automáticamente todos los activos: usa el selector canónico del dominio.
 
 ## Income

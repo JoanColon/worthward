@@ -9,6 +9,7 @@ import {
   getWorkspaceAccess,
   promotePrimaryWorkspace,
 } from './access.js'
+import { removeWorkspaceMember as removeWorkspaceMemberData } from './member-removal.js'
 import {
   acceptWorkspaceInvite as acceptWorkspaceInviteData,
   createWorkspaceInvite as createWorkspaceInviteData,
@@ -16,6 +17,8 @@ import {
   deleteWorkspaceData,
   getWorkspaceInvite as getWorkspaceInviteData,
   isWorkspaceOwner,
+  listWorkspaceInvites as listWorkspaceInvitesData,
+  revokeWorkspaceInvite as revokeWorkspaceInviteData,
   updateWorkspaceSettings as updateWorkspaceSettingsData,
 } from './service.js'
 
@@ -135,7 +138,8 @@ const deleteWorkspace = onCall({ region: 'europe-west1' }, async (request) => {
 })
 
 /**
- * Validates and updates workspace currency and all member display names transactionally.
+ * Updates currency (owner only, explicit no-conversion confirmation) and display names (own name,
+ * or any name for the owner) transactionally.
  */
 const updateWorkspaceSettings = onCall({ region: 'europe-west1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
@@ -152,6 +156,56 @@ const updateWorkspaceSettings = onCall({ region: 'europe-west1' }, async (reques
       userId: request.auth.uid,
       currency: request.data?.currency,
       memberNames: request.data?.memberNames,
+      confirmNoConversion: request.data?.confirmNoConversion === true,
+    })
+  } catch (error) {
+    throw callableError(error)
+  }
+})
+
+/**
+ * Lists the pending invitations of a workspace for its owner.
+ */
+const listWorkspaceInvites = onCall({ region: 'europe-west1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+  try {
+    return {
+      invites: await listWorkspaceInvitesData(getFirestore(), {
+        workspaceId: String(request.data?.workspaceId || '').trim(),
+        userId: request.auth.uid,
+      }),
+    }
+  } catch (error) {
+    throw callableError(error)
+  }
+})
+
+/**
+ * Revokes a pending invitation. Owner only; works even after Pro has lapsed.
+ */
+const revokeWorkspaceInvite = onCall({ region: 'europe-west1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+  try {
+    return await revokeWorkspaceInviteData(getFirestore(), {
+      workspaceId: String(request.data?.workspaceId || '').trim(),
+      userId: request.auth.uid,
+      inviteId: request.data?.inviteId,
+    })
+  } catch (error) {
+    throw callableError(error)
+  }
+})
+
+/**
+ * Removes a member (owner) or lets the caller leave (no `memberId`). Their ownership passes to the owner.
+ */
+const removeWorkspaceMember = onCall({ region: 'europe-west1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+  try {
+    return await removeWorkspaceMemberData(getFirestore(), {
+      workspaceId: String(request.data?.workspaceId || '').trim(),
+      actorId: request.auth.uid,
+      memberId: String(request.data?.memberId || request.auth.uid).trim(),
     })
   } catch (error) {
     throw callableError(error)
@@ -164,5 +218,8 @@ export {
   createWorkspaceInvite,
   deleteWorkspace,
   getWorkspaceInvite,
+  listWorkspaceInvites,
+  removeWorkspaceMember,
+  revokeWorkspaceInvite,
   updateWorkspaceSettings,
 }

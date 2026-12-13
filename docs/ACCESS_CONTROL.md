@@ -126,6 +126,26 @@ Crear una invitación exige owner y Pro tanto en el gate callable como dentro de
 la persiste. Aceptarla vuelve a comprobar en la misma transacción el entitlement efectivo y el
 límite vigente de miembros; una comprobación previa nunca concede capacidad después de caducar Pro.
 
+`listWorkspaceInvites` y `revokeWorkspaceInvite` son exclusivas del owner y no dependen de Pro (un
+owner sin Pro debe poder revocar). El listado devuelve solo invitaciones `pending` no caducadas, sin
+token (solo se guarda su hash); revocar marca `status: 'revoked'`, tras lo cual la invitación deja de
+poder consultarse o aceptarse. Una invitación `accepted` es ya una membership y no se revoca.
+
+El owner es permanente: no se transfiere ni puede abandonar su workspace (solo eliminarlo con
+`deleteWorkspace`). `removeWorkspaceMember` es la única operación de retirada de miembros: el owner
+expulsa a otro miembro, un miembro sale por sí mismo y `deleteAccount` la reutiliza. En una
+transacción pasa todo el ownership del miembro al owner, reconstruye el mes abierto y revoca la
+membership (Rules solo reconocen `memberIds`). Una invitación aceptada por un antiguo miembro lo
+reincorpora y borra su entrada de `formerMembers`.
+
+`deleteAccount` elimina los workspaces propios (compartidos incluidos, sin transferirlos) y sale de
+los ajenos con `displayName` anonimizado. Es reanudable: un reintento solo encuentra lo que quedó
+pendiente y un workspace que su owner ya está borrando se ignora.
+
+`updateWorkspaceSettings`: solo el owner cambia la divisa, y debe enviar `confirmNoConversion: true`
+(los importes existentes no se convierten); cada miembro solo puede cambiar su propio nombre y el
+owner el de cualquiera. El servidor lo impone; la UI solo oculta controles.
+
 Rules deniega:
 
 - escritura cliente de modelos fuente, `expenseTracking` y `financialYears`;

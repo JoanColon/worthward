@@ -50,7 +50,9 @@ Campos centrales:
 - `createdBy` como owner original;
 - `memberIds` como fuente de membership;
 - `members` como mapa de rol, nombre y metadatos;
-- `entitlement` como proyección efectiva del owner;
+- `entitlement` como proyección efectiva del owner (`createdBy` sigue al owner vigente);
+- `formerMembers[uid] = { displayName, leftAt }`: solo para identificar el histórico cerrado (no concede
+  nada, solo lo escribe el backend, la reincorporación lo elimina y `deleteAccount` anonimiza el nombre);
 - `milestoneTracking`;
 - marcas de creación, actualización y borrado pendiente.
 
@@ -170,8 +172,12 @@ El ownership puede representar el conjunto o shares por miembro. Una asignación
 - sumar exactamente el 100 % según las utilidades canónicas;
 - conservarse en documentos fuente y proyecciones derivadas.
 
-La eliminación de un miembro exige reconciliar datos relacionados; no debe dejar porcentajes hacia
-miembros inexistentes.
+Al retirar un miembro (expulsión, salida o eliminación de cuenta; `removeWorkspaceMember`), todo su
+ownership en el modelo vigente pasa al owner: ítems de los cuatro módulos, categorías simples de
+Assets/Liabilities y registros del Tracker del mes abierto. Los porcentajes de los demás miembros y
+todos los importes se conservan, y el mes abierto se reconstruye con la proyección canónica en la
+misma transacción que la membership. Los meses cerrados y el resto de meses del Tracker conservan el
+UID original. El motor financiero no conoce a los antiguos miembros.
 
 ## Tracking y reconciliación
 

@@ -88,6 +88,12 @@ No existe un wizard obligatorio. Si una cuenta todavía no tiene workspaces, `We
 explorar el demo o crear uno. Después, las pantallas permiten completar el modelo progresivamente.
 Los estados vacíos deben orientar sin bloquear el acceso al producto.
 
+Ningún módulo ALIE es obligatorio: cada indicador se muestra cuando sus datos de entrada son
+conocidos, "—" cuando son desconocidos o la métrica es indefinida, y `0` solo para un cero real. Net
+worth es parcial si solo se conoce Assets o Liabilities. La guía inicial de Home es informativa,
+minimizable y no desbloquea funcionalidades (ver
+[`plans/active/progressive-financial-setup.md`](plans/active/progressive-financial-setup.md).
+
 En Expenses, el onboarding propio solicita seleccionar al menos una categoría y crea las elegidas a
 cero. El plan puede completarse progresivamente mediante un único configurador por categoría: una
 estimación rápida se desglosa primero en estimaciones básicas por subcategoría; la frecuencia, el

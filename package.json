@@ -28,11 +28,9 @@
     "firebase": "^12.19.0",
     "pinia": "^4.0.2",
     "quasar": "^2.34.0",
-    "re2js": "^2.8.3",
     "vue": "^3.5.22",
     "vue-i18n": "^11.3.0",
-    "vue-router": "^5.0.6",
-    "websocket-driver": ">=0.5.1"
+    "vue-router": "^5.0.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -61,5 +59,9 @@
   ],
   "engines": {
     "node": ">= 26 || ^24 || ^22.12"
+  },
+  "resolutions": {
+    "re2js": "^2.8.3",
+    "websocket-driver": "^0.8.3"
   }
 }

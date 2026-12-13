@@ -20,6 +20,9 @@ export {
   createWorkspaceInvite,
   deleteWorkspace,
   getWorkspaceInvite,
+  listWorkspaceInvites,
+  removeWorkspaceMember,
+  revokeWorkspaceInvite,
   updateWorkspaceSettings,
 } from './features/workspaces/callable.js'
 export { closeMonthlyFinancialPositions } from './features/financial-years/close-month.schedule.js'

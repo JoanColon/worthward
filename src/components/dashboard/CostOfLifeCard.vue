@@ -31,7 +31,7 @@
           <rect x="2" y="5" width="20" height="14" rx="2" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-        <strong>{{ formatCurrency(values.income) }}</strong>
+        <strong>{{ money(values.income) }}</strong>
         <span>{{ t('dashboard.costOfLife.income') }}</span>
       </button>
 
@@ -40,7 +40,7 @@
           <rect x="2" y="4" width="20" height="16" rx="2" />
           <path d="M2 9h20M5 15h5" />
         </svg>
-        <strong>{{ formatCurrency(values.cost) }}</strong>
+        <strong>{{ money(values.cost) }}</strong>
         <span>{{ t('dashboard.costOfLife.lifeCosts') }}</span>
       </button>
 
@@ -49,7 +49,7 @@
           <path d="M5 9c2-5 12-5 14 0l3 1v6h-3l-1 4h-3v-3H9v3H6l-1-4H2v-5zM10 7h5" />
         </svg>
         <strong :class="{ 'app-tone-negative': values.savingsCapacity < 0 }">
-          {{ formatCurrency(values.savingsCapacity) }}
+          {{ money(values.savingsCapacity) }}
         </strong>
         <span>{{ t('dashboard.costOfLife.savingsCapacity') }}</span>
       </div>
@@ -99,11 +99,14 @@ const values = computed(() =>
         savingsCapacity: props.data.savingsCapacity,
       },
 )
-const costPercentage = computed(() => Number(props.data.costRatio) || 0)
-const savingsPercentage = computed(() => Number(props.data.savingsRate) || 0)
-const barCostPercentage = computed(() => Math.min(100, Math.max(0, costPercentage.value)))
+// A null ratio is "not calculable" (unknown or zero income), never 0 %: it shows "—" and no bar.
+const costPercentage = computed(() => props.data.costRatio ?? null)
+const savingsPercentage = computed(() => props.data.savingsRate ?? null)
+const barCostPercentage = computed(() =>
+  costPercentage.value == null ? 0 : Math.min(100, Math.max(0, costPercentage.value)),
+)
 const barSavingsPercentage = computed(() =>
-  values.value.income > 0 ? Math.min(100, Math.max(0, savingsPercentage.value)) : 0,
+  savingsPercentage.value == null ? 0 : Math.min(100, Math.max(0, savingsPercentage.value)),
 )
 const spentLabel = computed(() =>
   t('dashboard.costOfLife.spent', { percentage: formatPercentage(costPercentage.value) }),
@@ -114,7 +117,12 @@ const savingsLabel = computed(() =>
   }),
 )
 
+function money(value) {
+  return value == null ? '—' : formatCurrency(value)
+}
+
 function formatPercentage(value) {
+  if (value == null) return '—'
   return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value)
 }
 </script>

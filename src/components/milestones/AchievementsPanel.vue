@@ -499,6 +499,7 @@ function currentTargetLabel(milestone) {
 }
 
 function formatDecimal(value) {
+  if (value == null) return '—'
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(Number(value || 0))
 }
 

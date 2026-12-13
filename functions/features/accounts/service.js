@@ -1,5 +1,5 @@
 /** Permanently removes an account and its private financial data. */
-import { FieldValue } from 'firebase-admin/firestore'
+import { removeWorkspaceMember } from '../workspaces/member-removal.js'
 import { deleteWorkspaceData } from '../workspaces/service.js'
 import { workspaceOwnerId } from '../workspaces/access.js'
 import { isDemoWorkspaceId } from '../../shared/workspaces/demo.js'
@@ -15,19 +15,22 @@ async function deleteAccountData(firestore, { auth, userId }) {
   const owned = mutableMemberships.filter(
     (document) => workspaceOwnerId(document.data()) === userId,
   )
-  const sharedOwned = owned.filter((document) => (document.data().memberIds || []).length > 1)
-  if (sharedOwned.length) {
-    throw accountError(
-      'failed-precondition',
-      'Delete your shared workspaces before deleting your account',
-    )
-  }
 
-  const guestMemberships = mutableMemberships.filter(
-    (document) => workspaceOwnerId(document.data()) !== userId,
-  )
-  for (const document of guestMemberships) {
-    await removeWorkspaceMember(firestore, document.ref, userId)
+  // Idempotent and resumable: a retry after a partial failure only finds what is left. Workspaces of
+  // other owners keep their data (the owner receives this user's ownership); the user's own
+  // workspaces, shared ones included, are deleted. Nothing is transferred.
+  for (const document of mutableMemberships.filter((candidate) => !owned.includes(candidate))) {
+    try {
+      await removeWorkspaceMember(firestore, {
+        workspaceId: document.id,
+        actorId: userId,
+        memberId: userId,
+        anonymize: true,
+      })
+    } catch (error) {
+      // A workspace its owner is already deleting needs nothing from this user.
+      if (error?.code !== 'not-found') throw error
+    }
   }
   for (const document of owned) {
     await deleteWorkspaceData(firestore, document.ref)
@@ -45,29 +48,6 @@ async function deleteAccountData(firestore, { auth, userId }) {
   await auth.deleteUser(userId)
 
   return { status: 'deleted' }
-}
-
-async function removeWorkspaceMember(firestore, workspaceReference, userId) {
-  await firestore.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(workspaceReference)
-    if (!snapshot.exists) return
-    const workspace = snapshot.data()
-    const memberIds = (workspace.memberIds || []).filter((memberId) => memberId !== userId)
-    const members = { ...(workspace.members || {}) }
-    delete members[userId]
-    transaction.update(workspaceReference, {
-      memberIds,
-      members,
-      type: memberIds.length > 1 ? 'shared' : 'personal',
-      updatedAt: FieldValue.serverTimestamp(),
-    })
-  })
-}
-
-function accountError(code, message) {
-  const error = new Error(message)
-  error.code = code
-  return error
 }
 
 export { deleteAccountData }

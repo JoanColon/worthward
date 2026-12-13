@@ -8,6 +8,8 @@ import {
   inviteDocumentId,
   isWorkspaceMember,
   isWorkspaceOwner,
+  listWorkspaceInvites,
+  revokeWorkspaceInvite,
   updateWorkspaceSettings,
 } from '../../functions/features/workspaces/service.js'
 
@@ -401,22 +403,24 @@ describe('workspace invitations', () => {
 })
 
 describe('workspace settings', () => {
-  it('updates currency and member names without replacing member metadata', async () => {
-    const { firestore, records } = createInviteFirestore({
-      workspace: {
-        memberIds: ['owner', 'member'],
-        members: {
-          owner: { displayName: 'Old owner', role: 'owner', photoURL: 'owner-photo' },
-          member: { displayName: 'Old member', role: 'member', photoURL: 'member-photo' },
-        },
-      },
-    })
+  const workspace = () => ({
+    currency: 'EUR',
+    memberIds: ['owner', 'member'],
+    members: {
+      owner: { displayName: 'Old owner', role: 'owner', photoURL: 'owner-photo' },
+      member: { displayName: 'Old member', role: 'member', photoURL: 'member-photo' },
+    },
+  })
+  const update = (firestore, userId, input) =>
+    updateWorkspaceSettings(firestore, { workspaceId: 'workspace-a', userId, ...input })
+
+  it('lets the owner change currency (confirmed) and every name without replacing metadata', async () => {
+    const { firestore, records } = createInviteFirestore({ workspace: workspace() })
 
     await expect(
-      updateWorkspaceSettings(firestore, {
-        workspaceId: 'workspace-a',
-        userId: 'member',
+      update(firestore, 'owner', {
         currency: 'usd',
+        confirmNoConversion: true,
         memberNames: { owner: 'Alex', member: 'Sam' },
       }),
     ).resolves.toMatchObject({ currency: 'USD' })
@@ -430,28 +434,159 @@ describe('workspace settings', () => {
     })
   })
 
-  it('rejects incomplete names and non-members', async () => {
-    const workspace = {
-      memberIds: ['owner', 'member'],
-      members: { owner: { role: 'owner' }, member: { role: 'member' } },
-    }
-    const { firestore } = createInviteFirestore({ workspace })
+  it('requires explicit confirmation that existing amounts are not converted', async () => {
+    const { firestore, writes } = createInviteFirestore({ workspace: workspace() })
+
+    await expect(update(firestore, 'owner', { currency: 'USD' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+    })
+    expect(writes).toEqual([])
+  })
+
+  it('lets a member rename only themselves and never change the currency', async () => {
+    const { firestore, records, writes } = createInviteFirestore({ workspace: workspace() })
 
     await expect(
-      updateWorkspaceSettings(firestore, {
-        workspaceId: 'workspace-a',
-        userId: 'owner',
-        currency: 'EUR',
-        memberNames: { owner: 'Owner' },
-      }),
+      update(firestore, 'member', { currency: 'EUR', memberNames: { member: 'Sam' } }),
+    ).resolves.toMatchObject({ currency: 'EUR' })
+    expect(records.get('workspaces/workspace-a').members.member.displayName).toBe('Sam')
+    expect(records.get('workspaces/workspace-a').members.owner.displayName).toBe('Old owner')
+
+    writes.length = 0
+    await expect(
+      update(firestore, 'member', { currency: 'USD', confirmNoConversion: true }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
+    await expect(
+      update(firestore, 'member', { currency: 'EUR', memberNames: { owner: 'Hacked' } }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
+    expect(writes).toEqual([])
+  })
+
+  it('rejects names for non-members, invalid names and non-members as callers', async () => {
+    const { firestore } = createInviteFirestore({ workspace: workspace() })
+
+    await expect(
+      update(firestore, 'owner', { currency: 'EUR', memberNames: { stranger: 'Eve' } }),
     ).rejects.toMatchObject({ code: 'invalid-argument' })
     await expect(
-      updateWorkspaceSettings(firestore, {
-        workspaceId: 'workspace-a',
-        userId: 'other',
-        currency: 'EUR',
-        memberNames: { owner: 'Owner', member: 'Member' },
-      }),
+      update(firestore, 'owner', { currency: 'EUR', memberNames: { owner: '  ' } }),
+    ).rejects.toMatchObject({ code: 'invalid-argument' })
+    await expect(
+      update(firestore, 'other', { currency: 'EUR', memberNames: { other: 'Eve' } }),
     ).rejects.toMatchObject({ code: 'permission-denied' })
+  })
+})
+
+describe('workspace invitations management', () => {
+  const owner = 'owner'
+  const hash = (letter) => letter.repeat(64)
+  const now = Date.parse('2026-12-13T10:00:00Z')
+  const future = { toMillis: () => now + 1_000_000 }
+  const past = { toMillis: () => now - 1_000 }
+
+  function createFirestore(invites) {
+    const records = new Map([
+      [
+        'workspaces/workspace-a',
+        { memberIds: [owner, 'member'], members: { owner: { role: 'owner' }, member: { role: 'member' } } },
+      ],
+      ['workspaces/workspace-b', { memberIds: ['other'], members: { other: { role: 'owner' } } }],
+      ...Object.entries(invites).map(([id, data]) => [`workspaceInvites/${id}`, data]),
+    ])
+    const reference = (path) => ({
+      id: path.split('/').at(-1),
+      path,
+      async get() {
+        return snapshot(this.id, records.get(path))
+      },
+    })
+    return {
+      records,
+      firestore: {
+        collection(name) {
+          return {
+            doc: (id) => reference(`${name}/${id}`),
+            where(field, op, value) {
+              const filters = [[field, value]]
+              const query = {
+                where(nextField, nextOp, nextValue) {
+                  filters.push([nextField, nextValue])
+                  return query
+                },
+                async get() {
+                  const docs = [...records]
+                    .filter(([path]) => path.startsWith(`${name}/`))
+                    .filter(([, data]) => filters.every(([key, expected]) => data[key] === expected))
+                    .map(([path, data]) => snapshot(path.split('/').at(-1), data))
+                  return { docs }
+                },
+              }
+              return query
+            },
+          }
+        },
+        async runTransaction(callback) {
+          return callback({
+            get: (target) => target.get(),
+            update(target, data) {
+              records.set(target.path, { ...records.get(target.path), ...data })
+            },
+          })
+        },
+      },
+    }
+  }
+
+  const pending = (workspaceId = 'workspace-a', expiresAt = future) => ({
+    workspaceId,
+    status: 'pending',
+    createdBy: owner,
+    expiresAt,
+  })
+
+  it('lists only pending, unexpired invitations to the owner', async () => {
+    const { firestore } = createFirestore({
+      [hash('a')]: pending(),
+      [hash('b')]: pending('workspace-a', past),
+      [hash('c')]: { ...pending(), status: 'accepted' },
+      [hash('d')]: pending('workspace-b'),
+    })
+
+    await expect(
+      listWorkspaceInvites(firestore, { workspaceId: 'workspace-a', userId: owner, now }),
+    ).resolves.toEqual([{ id: hash('a'), createdAt: null, expiresAt: now + 1_000_000 }])
+    await expect(
+      listWorkspaceInvites(firestore, { workspaceId: 'workspace-a', userId: 'member', now }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
+  })
+
+  it('revokes a pending invitation so it can no longer be viewed or accepted', async () => {
+    const { firestore, records } = createFirestore({ [hash('a')]: pending() })
+    const input = { workspaceId: 'workspace-a', userId: owner, inviteId: hash('a') }
+
+    await expect(revokeWorkspaceInvite(firestore, input)).resolves.toMatchObject({ status: 'revoked' })
+    expect(records.get(`workspaceInvites/${hash('a')}`)).toMatchObject({
+      status: 'revoked',
+      revokedBy: owner,
+    })
+    await expect(revokeWorkspaceInvite(firestore, input)).resolves.toMatchObject({ status: 'revoked' })
+  })
+
+  it('refuses members, other workspaces, accepted invitations and malformed IDs', async () => {
+    const { firestore, records } = createFirestore({
+      [hash('a')]: pending(),
+      [hash('c')]: { ...pending(), status: 'accepted' },
+      [hash('d')]: pending('workspace-b'),
+    })
+    const revoke = (userId, inviteId) =>
+      revokeWorkspaceInvite(firestore, { workspaceId: 'workspace-a', userId, inviteId })
+
+    await expect(revoke('member', hash('a'))).rejects.toMatchObject({ code: 'permission-denied' })
+    await expect(revoke(owner, hash('d'))).rejects.toMatchObject({ code: 'not-found' })
+    await expect(revoke(owner, hash('e'))).rejects.toMatchObject({ code: 'not-found' })
+    await expect(revoke(owner, hash('c'))).rejects.toMatchObject({ code: 'failed-precondition' })
+    await expect(revoke(owner, 'nope')).rejects.toMatchObject({ code: 'invalid-argument' })
+    expect(records.get(`workspaceInvites/${hash('a')}`).status).toBe('pending')
+    expect(records.get(`workspaceInvites/${hash('d')}`).status).toBe('pending')
   })
 })

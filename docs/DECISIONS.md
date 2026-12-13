@@ -276,6 +276,18 @@ no sustituyen este registro.
 
 ## Decisiones pendientes
 
+### D-013 — Owner permanente y retirada de miembros con ownership al owner
+
+- **Estado:** aceptada e implementada (sustituye las propuestas de transferencia de owner y de
+  resolución de ownership).
+- **Decisión:** el owner es permanente y solo puede eliminar el workspace. Cuando un miembro sale, es
+  expulsado o elimina su cuenta, todo su ownership vigente pasa automáticamente al owner; los
+  porcentajes de los demás y los importes no cambian, y el histórico cerrado se conserva.
+  `formerMembers` solo conserva el nombre para identificar ese histórico.
+- **Consecuencia:** una única operación (`removeWorkspaceMember`); sin previsualización, estados
+  intermedios ni ownership pendiente. Eliminar la cuenta elimina los workspaces propios, también los
+  compartidos.
+
 ### P-001 — Solo lectura de workspaces adicionales o compartidos
 
 - **Implementado:** ciclo de suspensión Pro de D-011, con escritura ordinaria manual permitida.

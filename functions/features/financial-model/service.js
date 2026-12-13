@@ -1745,7 +1745,7 @@ function writeOpenMonth(transaction, reference, open, previous, month) {
   })
 }
 
-export { financialModelMutationInput, mutateFinancialModel }
+export { financialModelMutationInput, mutateFinancialModel, openFinancialMonth, writeOpenMonth }
 
 /** Planning uses the same canonical model and projection boundary as ordinary edits. */
 async function mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning }) {

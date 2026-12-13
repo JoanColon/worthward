@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteAccountData } from '../../functions/features/accounts/service.js'
+import { removeWorkspaceMember } from '../../functions/features/workspaces/member-removal.js'
+
+vi.mock('../../functions/features/workspaces/member-removal.js', () => ({
+  removeWorkspaceMember: vi.fn().mockResolvedValue({ status: 'removed' }),
+}))
 
 function createFirestore(initialRecords) {
   const records = new Map(Object.entries(initialRecords))
@@ -79,7 +84,9 @@ function createFirestore(initialRecords) {
 }
 
 describe('account deletion', () => {
-  it('blocks deletion while the user owns a shared workspace', async () => {
+  beforeEach(() => vi.mocked(removeWorkspaceMember).mockClear())
+
+  it('deletes the workspaces the user owns, shared ones included, without transferring them', async () => {
     const { firestore, records } = createFirestore({
       'workspaces/shared': {
         createdBy: 'user-a',
@@ -87,16 +94,16 @@ describe('account deletion', () => {
         members: { 'user-a': { role: 'owner' }, 'user-b': { role: 'member' } },
       },
     })
-    const auth = { deleteUser: vi.fn() }
+    const auth = { deleteUser: vi.fn().mockResolvedValue(undefined) }
 
-    await expect(deleteAccountData(firestore, { auth, userId: 'user-a' })).rejects.toMatchObject({
-      code: 'failed-precondition',
-    })
-    expect(records.has('workspaces/shared')).toBe(true)
-    expect(auth.deleteUser).not.toHaveBeenCalled()
+    await deleteAccountData(firestore, { auth, userId: 'user-a' })
+
+    expect(records.has('workspaces/shared')).toBe(false)
+    expect(removeWorkspaceMember).not.toHaveBeenCalled()
+    expect(auth.deleteUser).toHaveBeenCalledWith('user-a')
   })
 
-  it('removes personal data and leaves workspaces owned by other users intact', async () => {
+  it('removes personal data and leaves other owners’ workspaces through the common removal', async () => {
     const { firestore, records } = createFirestore({
       'workspaces/personal': {
         createdBy: 'user-a',
@@ -118,11 +125,45 @@ describe('account deletion', () => {
       status: 'deleted',
     })
     expect(records.has('workspaces/personal')).toBe(false)
-    expect(records.get('workspaces/guest').memberIds).toEqual(['user-b'])
-    expect(records.get('workspaces/guest').members['user-a']).toBeUndefined()
+    expect(removeWorkspaceMember).toHaveBeenCalledWith(firestore, {
+      workspaceId: 'guest',
+      actorId: 'user-a',
+      memberId: 'user-a',
+      anonymize: true,
+    })
     expect(records.has('billingPurchases/purchase')).toBe(false)
     expect(records.has('users/user-a')).toBe(false)
     expect(records.has('users/user-a/private/subscription')).toBe(false)
+    expect(auth.deleteUser).toHaveBeenCalledWith('user-a')
+  })
+
+  it('can be retried after a partial failure and ignores a workspace already being deleted', async () => {
+    const { firestore, records } = createFirestore({
+      'workspaces/guest': {
+        createdBy: 'user-b',
+        memberIds: ['user-b', 'user-a'],
+        members: { 'user-b': { role: 'owner' }, 'user-a': { role: 'member' } },
+      },
+      'workspaces/gone': {
+        createdBy: 'user-c',
+        memberIds: ['user-c', 'user-a'],
+        members: { 'user-c': { role: 'owner' }, 'user-a': { role: 'member' } },
+      },
+      'users/user-a': { activeWorkspaceId: 'guest' },
+    })
+    const auth = { deleteUser: vi.fn().mockResolvedValue(undefined) }
+    vi.mocked(removeWorkspaceMember)
+      .mockRejectedValueOnce(new Error('transient'))
+      .mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'not-found' }))
+      .mockResolvedValue({ status: 'removed' })
+
+    await expect(deleteAccountData(firestore, { auth, userId: 'user-a' })).rejects.toThrow('transient')
+    expect(auth.deleteUser).not.toHaveBeenCalled()
+    expect(records.has('users/user-a')).toBe(true)
+
+    await expect(deleteAccountData(firestore, { auth, userId: 'user-a' })).resolves.toEqual({
+      status: 'deleted',
+    })
     expect(auth.deleteUser).toHaveBeenCalledWith('user-a')
   })
 })

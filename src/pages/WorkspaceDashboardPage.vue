@@ -3,11 +3,16 @@
     <main class="dashboard-shell">
       <AppPageHeader :title="greeting" :subtitle="t('dashboard.snapshotSubtitle')" size="hero" />
 
-      <FinancialSetupCard v-if="showSetup" :items="setupItems" class="setup-guide" />
+      <FinancialSetupCard
+        v-if="showSetup"
+        :items="setupItems"
+        :workspace-id="workspaceId"
+        class="setup-guide"
+      />
 
       <section class="dashboard-grid" :aria-label="t('dashboard.ariaLabel')">
         <FinancialPositionCard
-          v-if="financialPositionReady"
+          v-if="availability.position"
           :data="dashboardData"
           :history-points="historyPoints"
           :history-loading="historyLoading"
@@ -16,23 +21,23 @@
           @open-liabilities="openSection('liabilities')"
         />
         <CostOfLifeCard
-          v-if="cashFlowReady"
+          v-if="availability.cashFlow"
           class="cost-summary"
           :data="dashboardData"
           @open-expenses="openSection('expenses')"
           @open-income="openSection('income')"
         />
         <PlanSummaryCard
-          v-if="setupComplete"
+          v-if="availability.position || availability.cashFlow"
           class="plan-summary"
           :data="planData"
           :progress-data="progressData"
           :plan-route="{ name: 'plan', params: { workspaceId } }"
           :progress-route="{ name: 'progress', params: { workspaceId } }"
-          :setup-route="{ name: 'setup', params: { workspaceId } }"
+          :add-data-route="planAddDataRoute"
         />
         <ExpenseTrackerSummaryCard
-          v-if="setupComplete"
+          v-if="trackerAvailable"
           class="tracker-summary-card"
           :overview="trackerOverview"
           :period="trackerPeriod"
@@ -45,7 +50,7 @@
       </section>
 
       <QuickLinksSection
-        v-if="setupComplete"
+        v-if="!setupLoading"
         :workspace-id="workspaceId"
         :candidates="quickLinkCandidates"
       />
@@ -137,6 +142,7 @@ import {
   trackingSubcategoryLabel,
 } from '@/domain/financial/expense-tracker-cards'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
+import { buildDataAvailability, availableValue } from '@/domain/financial/data-availability'
 import { financialModuleSetupStatus } from '@/domain/financial/model-categories'
 
 const { t, locale } = useI18n()
@@ -247,24 +253,35 @@ const dashboardData = computed(() => {
     ? financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value)
     : 0
   const savingsCapacity = roundMoneyOrZero(calculateSavingsCapacity(income, annualCostOfLife))
+  const known = availability.value
+  const annual = (isAvailable, value) => availableValue(isAvailable, value)
+  const monthly = (isAvailable, value) => {
+    const amount = annual(isAvailable, value)
+    return amount == null ? null : amount / 12
+  }
 
   return {
-    assets,
-    liabilities,
-    income,
-    monthlyIncome: income / 12,
-    annualCost: annualCostOfLife,
-    monthlyCost: annualCostOfLife / 12,
-    savingsCapacity,
-    monthlySavingsCapacity: savingsCapacity / 12,
-    savingsRate: calculateSavingsRatePercent(savingsCapacity, income),
-    costRatio: calculateCostOfLifeRatioPercent(annualCostOfLife, income),
-    netWorth: financialYearMonthValue(
-      financialYear.value,
-      currentMonth.value,
-      'netWorth',
-      selectedMemberId.value,
+    availability: known,
+    assets: annual(known.known.assets, assets),
+    liabilities: annual(known.known.liabilities, liabilities),
+    income: annual(known.incomeAmount, income),
+    monthlyIncome: monthly(known.incomeAmount, income),
+    annualCost: annual(known.costAmount, annualCostOfLife),
+    monthlyCost: monthly(known.costAmount, annualCostOfLife),
+    savingsCapacity: annual(known.savingsCapacity, savingsCapacity),
+    monthlySavingsCapacity: monthly(known.savingsCapacity, savingsCapacity),
+    savingsRate: known.savingsRate ? calculateSavingsRatePercent(savingsCapacity, income) : null,
+    costRatio: known.costRatio ? calculateCostOfLifeRatioPercent(annualCostOfLife, income) : null,
+    netWorth: annual(
+      known.netWorth.available,
+      financialYearMonthValue(
+        financialYear.value,
+        currentMonth.value,
+        'netWorth',
+        selectedMemberId.value,
+      ),
     ),
+    netWorthPartial: known.netWorth.partial,
   }
 })
 const workspaceSetupTotals = computed(() => ({
@@ -279,16 +296,21 @@ const progressData = computed(() => {
   const currentFlow = progressFlowPoints.value.at(-1)
   const hasComparison = Boolean(start && end && start.period !== end.period)
   const wealthChange = hasComparison ? end.netWorth - start.netWorth : null
-  const currentNetWorth = Number(end?.netWorth ?? dashboardData.value.netWorth)
-  const monthlySavings = Number(
-    currentFlow?.savingsCapacity ?? dashboardData.value.monthlySavingsCapacity,
-  )
+  const known = availability.value
+  const currentNetWorth = known.netWorth.available
+    ? Number(end?.netWorth ?? dashboardData.value.netWorth)
+    : null
+  const monthlySavings = known.savingsCapacity
+    ? Number(currentFlow?.savingsCapacity ?? dashboardData.value.monthlySavingsCapacity)
+    : null
+  // Years funded needs assets and a positive Cost of Life; the metric is null otherwise.
+  const yearsFunded = known.fundedYears ? end?.yearsFunded : null
 
   return [
     {
       id: 'wealth-creation',
       label: t('progress.evolution.wealthCreation.label'),
-      value: wealthChange == null ? '—' : signedCurrency(wealthChange),
+      value: wealthChange == null || !known.netWorth.available ? '—' : signedCurrency(wealthChange),
       icon: 'account_balance_wallet',
       tone: 'green',
       negative: wealthChange < 0,
@@ -296,7 +318,7 @@ const progressData = computed(() => {
     {
       id: 'composition',
       label: t('progress.evolution.composition.label'),
-      value: formatCurrency(currentNetWorth),
+      value: currentNetWorth == null ? '—' : formatCurrency(currentNetWorth),
       icon: 'donut_large',
       tone: 'warning',
       negative: currentNetWorth < 0,
@@ -304,7 +326,7 @@ const progressData = computed(() => {
     {
       id: 'freedom',
       label: t('progress.evolution.freedom.label'),
-      value: formatYears(end?.yearsFunded),
+      value: yearsFunded == null ? '—' : formatYears(yearsFunded),
       icon: 'shield',
       tone: 'purple',
       negative: false,
@@ -312,7 +334,7 @@ const progressData = computed(() => {
     {
       id: 'cost-of-life',
       label: t('progress.evolution.costOfLife.label'),
-      value: formatCurrency(monthlySavings),
+      value: monthlySavings == null ? '—' : formatCurrency(monthlySavings),
       icon: 'savings',
       tone: 'blue',
       negative: monthlySavings < 0,
@@ -324,6 +346,11 @@ const activeScenario = computed(
     whatIfStore.config.scenarios.find(({ id }) => id === whatIfStore.config.activeScenarioId) ||
     whatIfStore.config.scenarios[0],
 )
+// When the plan lacks data, point to the module that provides it instead of workspace settings.
+const planAddDataRoute = computed(() => {
+  const needsIncome = !availability.value.known.income || !(dashboardData.value.income > 0)
+  return { name: needsIncome ? 'income' : 'expenses', params: { workspaceId: workspaceId.value } }
+})
 const planData = computed(() => {
   const hasSavedStrategy = Boolean(
     workspaceHasPro.value &&
@@ -332,15 +359,18 @@ const planData = computed(() => {
   )
   const hasWhatIfInputs = dashboardData.value.income > 0 && dashboardData.value.annualCost > 0
 
-  if (!hasSavedStrategy && !hasWhatIfInputs) return { state: 'empty' }
+  // Plan results need known income and Cost of Life; an unknown side is never assumed to be zero.
+  if (!availability.value.savingsCapacity || (!hasSavedStrategy && !hasWhatIfInputs)) {
+    return { state: 'empty' }
+  }
 
   const { reductionPercent, extraMonthlySavings } = resolveWhatIfSavingsInputs(
     whatIfStore.config,
     listDiscretionaryExpenses(financialYear.value, selectedMemberId.value),
   )
   const simulation = calculateSavingsCapacityScenario({
-    availableIncome: dashboardData.value.income,
-    costOfLife: dashboardData.value.annualCost,
+    availableIncome: dashboardData.value.income ?? 0,
+    costOfLife: dashboardData.value.annualCost ?? 0,
     discretionary: financialYearExpenseNecessityValue(
       financialYear.value,
       'lifestyle',
@@ -524,9 +554,15 @@ const setupItems = computed(() => [
 const showSetup = computed(
   () => !setupLoading.value && setupItems.value.some(({ completed }) => !completed),
 )
-const financialPositionReady = computed(() => setupItemsReady(['assets', 'liabilities']))
-const cashFlowReady = computed(() => setupItemsReady(['income', 'expenses']))
-const setupComplete = computed(() => financialPositionReady.value && cashFlowReady.value)
+// KPI-level availability: every indicator depends only on the modules it needs (no ALIE gate).
+const availability = computed(() =>
+  buildDataAvailability(
+    setupLoading.value
+      ? {}
+      : Object.fromEntries(setupItems.value.map(({ key, status }) => [key, status])),
+  ),
+)
+const trackerAvailable = computed(() => !setupLoading.value && expensesStore.setupCompleted)
 const quickLinkCandidates = computed(() => [
   ...generalQuickLinks(),
   ...categoryQuickLinks(),
@@ -763,13 +799,6 @@ function setupItem(key, icon, translationKey, status, total) {
     total,
     to: { name: key, params: { workspaceId: workspaceId.value } },
   }
-}
-
-function setupItemsReady(keys) {
-  return (
-    !setupLoading.value &&
-    keys.every((key) => setupItems.value.find((item) => item.key === key)?.completed)
-  )
 }
 
 function financialSectionHasItems(section) {

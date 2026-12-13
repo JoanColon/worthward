@@ -4,11 +4,24 @@
       <div>
         <span class="app-section-label">{{ t('dashboard.setup.eyebrow') }}</span>
         <h2 class="app-card-title">{{ t('dashboard.setup.title') }}</h2>
-        <p class="app-card-subtitle">{{ t('dashboard.setup.description') }}</p>
+        <p v-if="!minimized" class="app-card-subtitle">{{ t('dashboard.setup.description') }}</p>
+        <p v-else class="app-card-subtitle">
+          {{ t('dashboard.setup.progress', { completed, total: items.length }) }}
+        </p>
       </div>
+      <q-btn
+        flat
+        round
+        dense
+        color="grey-7"
+        :icon="minimized ? 'expand_more' : 'expand_less'"
+        :aria-expanded="String(!minimized)"
+        :aria-label="minimized ? t('dashboard.setup.expand') : t('dashboard.setup.minimize')"
+        @click="minimized = !minimized"
+      />
     </header>
 
-    <div class="setup-progress">
+    <div v-if="!minimized" class="setup-progress">
       <q-linear-progress
         rounded
         size="0.45rem"
@@ -19,7 +32,7 @@
       <strong>{{ t('dashboard.setup.progress', { completed, total: items.length }) }}</strong>
     </div>
 
-    <div class="setup-list">
+    <div v-if="!minimized" class="setup-list">
       <router-link v-for="item in items" :key="item.key" :to="item.to" class="setup-row">
         <span class="setup-icon" :class="item.key"><q-icon :name="item.icon" /></span>
         <span class="setup-copy">
@@ -46,10 +59,16 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSetupGuideMinimized } from '@/composables/useSetupGuideMinimized'
 import { formatCurrency } from '@/utils/formatters'
 
-const props = defineProps({ items: { type: Array, required: true } })
+const props = defineProps({
+  items: { type: Array, required: true },
+  workspaceId: { type: String, default: '' },
+})
 const { t } = useI18n()
+// The guide is informational only: minimizing it is a per-device preference, never a gate.
+const minimized = useSetupGuideMinimized(() => props.workspaceId)
 const completed = computed(() => props.items.filter(({ completed: value }) => value).length)
 const progress = computed(() => (props.items.length ? completed.value / props.items.length : 0))
 </script>
@@ -63,7 +82,10 @@ const progress = computed(() => (props.items.length ? completed.value / props.it
   padding: var(--card-padding);
 }
 .setup-card header {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 .setup-card header span {
   color: var(--color-primary);

@@ -255,9 +255,13 @@ async function acceptWorkspaceInvite(
     }
     const memberIds = [...new Set([...(workspace.memberIds || []), userId])]
 
+    // A returning former member recovers their history: the same uid is attributed again.
+    const formerMembers = { ...(workspace.formerMembers || {}) }
+    delete formerMembers[userId]
     transaction.update(workspaceReference, {
       memberIds,
       members: { ...(workspace.members || {}), [userId]: member },
+      formerMembers,
       type: memberIds.length > 1 ? 'shared' : workspace.type || 'personal',
       updatedAt: FieldValue.serverTimestamp(),
     })
@@ -272,11 +276,15 @@ async function acceptWorkspaceInvite(
 }
 
 /**
- * Validates and updates workspace currency and all member display names transactionally.
+ * Updates workspace currency and member display names transactionally.
+ *
+ * Only the owner may change the currency (and must confirm that existing amounts are not
+ * converted) or rename other members; every member may rename themselves. `memberNames` only
+ * lists the names being set, so a member never has to send names they cannot change.
  */
 async function updateWorkspaceSettings(
   firestore,
-  { workspaceId, userId, currency, memberNames },
+  { workspaceId, userId, currency, memberNames, confirmNoConversion = false },
 ) {
   assertMutableWorkspaceId(workspaceId)
   const workspaceReference = firestore.collection('workspaces').doc(workspaceId)
@@ -289,22 +297,35 @@ async function updateWorkspaceSettings(
     if (!isWorkspaceMember(workspace, userId)) {
       throw workspaceError('permission-denied', 'Workspace membership is required')
     }
+    const isOwner = isWorkspaceOwner(workspace, userId)
 
     const normalizedCurrency = String(currency || '').trim().toUpperCase()
     if (!CURRENCY_PATTERN.test(normalizedCurrency)) {
       throw workspaceError('invalid-argument', 'A valid workspace currency is required')
     }
+    const currencyChanged = normalizedCurrency !== (workspace.currency || 'EUR')
+    if (currencyChanged && !isOwner) {
+      throw workspaceError('permission-denied', 'Only the workspace owner can change the currency')
+    }
+    if (currencyChanged && confirmNoConversion !== true) {
+      throw workspaceError(
+        'failed-precondition',
+        'Confirm that existing amounts will not be converted to the new currency',
+      )
+    }
+
     const names = memberNames && typeof memberNames === 'object' ? memberNames : {}
     const memberIds = [...new Set((workspace.memberIds || []).filter(Boolean))]
-    if (
-      Object.keys(names).length !== memberIds.length ||
-      Object.keys(names).some((memberId) => !memberIds.includes(memberId))
-    ) {
-      throw workspaceError('invalid-argument', 'Names are required for every workspace member')
+    const namedIds = Object.keys(names)
+    if (namedIds.some((memberId) => !memberIds.includes(memberId))) {
+      throw workspaceError('invalid-argument', 'Names can only be set for workspace members')
+    }
+    if (!isOwner && namedIds.some((memberId) => memberId !== userId)) {
+      throw workspaceError('permission-denied', 'You can only change your own name')
     }
 
     const members = { ...(workspace.members || {}) }
-    for (const memberId of memberIds) {
+    for (const memberId of namedIds) {
       const displayName = String(names[memberId] || '').trim()
       if (!displayName || displayName.length > 80) {
         throw workspaceError('invalid-argument', 'Each member needs a valid name')
@@ -319,6 +340,89 @@ async function updateWorkspaceSettings(
     })
     return { currency: normalizedCurrency, members }
   })
+}
+
+/**
+ * Lists the pending, unexpired invitations of a workspace for its owner. The secret token is stored
+ * only as a hash, so entries are identified by their document ID and can be revoked but not re-shared.
+ */
+async function listWorkspaceInvites(firestore, { workspaceId, userId, now = Date.now() }) {
+  assertMutableWorkspaceId(workspaceId)
+  const workspaceSnapshot = await firestore.collection('workspaces').doc(workspaceId).get()
+  const workspace = workspaceSnapshot.data()
+  if (!workspaceSnapshot.exists || workspace?.deletionPendingAt) {
+    throw workspaceError('not-found', 'The workspace does not exist')
+  }
+  assertOwner(workspace, userId)
+
+  const invites = await firestore
+    .collection('workspaceInvites')
+    .where('workspaceId', '==', workspaceId)
+    .where('status', '==', 'pending')
+    .get()
+  return invites.docs
+    .map((document) => ({ id: document.id, ...document.data() }))
+    .filter((invite) => !inviteHasExpired(invite, now))
+    .map((invite) => ({
+      id: invite.id,
+      createdAt: invite.createdAt?.toMillis?.() || null,
+      expiresAt: invite.expiresAt.toMillis(),
+    }))
+    .sort((left, right) => (right.createdAt || 0) - (left.createdAt || 0))
+}
+
+/**
+ * Revokes a pending invitation so it can no longer be viewed or accepted. Only the owner may revoke;
+ * an accepted invitation is a membership, which is removed from the members list instead.
+ */
+async function revokeWorkspaceInvite(firestore, { workspaceId, userId, inviteId }) {
+  assertMutableWorkspaceId(workspaceId)
+  const id = String(inviteId || '').trim()
+  if (!/^[a-f0-9]{64}$/.test(id)) {
+    throw workspaceError('invalid-argument', 'A valid invitation is required')
+  }
+  const workspaceReference = firestore.collection('workspaces').doc(workspaceId)
+  const inviteReference = firestore.collection('workspaceInvites').doc(id)
+
+  return firestore.runTransaction(async (transaction) => {
+    const [workspaceSnapshot, inviteSnapshot] = await Promise.all([
+      transaction.get(workspaceReference),
+      transaction.get(inviteReference),
+    ])
+    const workspace = workspaceSnapshot.data()
+    if (!workspaceSnapshot.exists || workspace?.deletionPendingAt) {
+      throw workspaceError('not-found', 'The workspace does not exist')
+    }
+    assertOwner(workspace, userId)
+    const invite = inviteSnapshot.data()
+    // The same answer for a missing invitation and another workspace's one avoids probing IDs.
+    if (!inviteSnapshot.exists || invite.workspaceId !== workspaceId) {
+      throw workspaceError('not-found', 'The invitation does not exist')
+    }
+    if (invite.status === 'revoked') return { status: 'revoked', inviteId: id }
+    if (invite.status !== 'pending') {
+      throw workspaceError('failed-precondition', 'The invitation has already been used')
+    }
+
+    transaction.update(inviteReference, {
+      status: 'revoked',
+      revokedBy: userId,
+      revokedAt: FieldValue.serverTimestamp(),
+    })
+    return { status: 'revoked', inviteId: id }
+  })
+}
+
+/**
+ * Requires the caller to be a member with the owner role.
+ */
+function assertOwner(workspace, userId) {
+  if (!isWorkspaceMember(workspace, userId)) {
+    throw workspaceError('permission-denied', 'Workspace membership is required')
+  }
+  if (!isWorkspaceOwner(workspace, userId)) {
+    throw workspaceError('permission-denied', 'Workspace ownership is required')
+  }
 }
 
 /**
@@ -372,5 +476,7 @@ export {
   inviteDocumentId,
   isWorkspaceMember,
   isWorkspaceOwner,
+  listWorkspaceInvites,
+  revokeWorkspaceInvite,
   updateWorkspaceSettings,
 }

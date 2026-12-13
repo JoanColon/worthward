@@ -78,12 +78,12 @@ describe('milestones', () => {
     })
 
     expect(milestone(progress, 'safety_1_month')).toMatchObject({
-      currentValue: 0,
+      currentValue: null,
       progress: 0,
       reached: false,
     })
     expect(milestone(progress, 'freedom_5_years')).toMatchObject({
-      currentValue: 0,
+      currentValue: null,
       progress: 0,
       reached: false,
     })

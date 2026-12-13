@@ -23,6 +23,18 @@ La raíz usa Yarn y `yarn.lock` es su único lockfile (P-002, cerrada en
 [`../DECISIONS.md`](../DECISIONS.md)). No uses `npm install` ni `npm audit fix` en la raíz: npm
 reescribe `yarn.lock`. Para auditar usa `yarn audit`.
 
+### Vulnerabilidades conocidas y alcanzabilidad (revisadas 2026-12-13)
+
+Las correcciones restantes exigen saltos mayores (`firebase` 13, `firebase-admin` 14) y se evalúan en
+ramas separadas con la suite completa. `re2js` y `websocket-driver` se fuerzan mediante
+`resolutions` (transitivas, no dependencias directas).
+
+| Ámbito       | Paquete                                                                                                                                                 | Severidad   | Alcanzabilidad                                                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Raíz         | `@grpc/grpc-js` < 1.13.6 vía `firebase` (2 altas: `getAuthContext` con certificados; 2 bajas: mensajes de error del servidor)                           | Alta / baja | Ambas afectan al **servidor** gRPC con mTLS/handlers. El SPA y la app Capacitor ejecutan el SDK web en el navegador (fetch/WebChannel), que no carga `@grpc/grpc-js`. No alcanzable en producción.                    |
+| Raíz         | `vite` 8.3.2 (vía `@quasar/app-vite`)                                                                                                                   | Dev         | Solo servidor de desarrollo; no forma parte del bundle.                                                                                                                                                               |
+| `functions/` | `firebase-admin` 14 → `@google-cloud/*`, `google-gax`, `retry-request`, `teeny-request`, `gaxios`, `uuid`, `glob`, `minimatch`, `rimraf` (12 moderadas) | Moderada    | `uuid` (límite de buffer en v3/v5/v6 con `buf`), `glob`/`minimatch`/`rimraf` (patrones controlados por el atacante) solo son explotables si se pasan entradas externas; Functions no las pasa. Sin altas ni críticas. |
+
 ## SPA conectada a Firebase configurado
 
 ```bash

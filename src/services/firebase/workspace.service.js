@@ -67,7 +67,27 @@ export async function updateWorkspaceSettings(workspaceId, settings) {
     workspaceId,
     currency: settings.currency,
     memberNames: settings.memberNames,
+    confirmNoConversion: settings.confirmNoConversion === true,
   })
+  return result.data
+}
+
+export async function listWorkspaceInvites(workspaceId) {
+  assertMutableWorkspaceId(workspaceId)
+  const result = await httpsCallable(functions, 'listWorkspaceInvites')({ workspaceId })
+  return result.data.invites
+}
+
+export async function revokeWorkspaceInvite(workspaceId, inviteId) {
+  assertMutableWorkspaceId(workspaceId)
+  const result = await httpsCallable(functions, 'revokeWorkspaceInvite')({ workspaceId, inviteId })
+  return result.data
+}
+
+/** Removes a member (owner) or, without `memberId`, makes the caller leave the workspace. */
+export async function removeWorkspaceMember(workspaceId, memberId = null) {
+  assertMutableWorkspaceId(workspaceId)
+  const result = await httpsCallable(functions, 'removeWorkspaceMember')({ workspaceId, memberId })
   return result.data
 }
 

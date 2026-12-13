@@ -537,16 +537,26 @@ const metric = computed(() => {
     return { label: '', value: '', change: '', valueNegative: false }
   if (activePerspective.value === 'freedom') {
     const freedomStart = freedomPoints.value[0]
+    const freedomEnd = freedomPoints.value.at(-1)
+    if (!freedomEnd) {
+      return {
+        label: t('progress.evolution.metrics.yearsFunded'),
+        value: '—',
+        change: '',
+        negative: false,
+        valueNegative: false,
+      }
+    }
     const delta =
-      freedomStart && freedomStart.period !== endPoint.value.period
-        ? endPoint.value.yearsFunded - freedomStart.yearsFunded
+      freedomStart && freedomStart.period !== freedomEnd.period
+        ? freedomEnd.yearsFunded - freedomStart.yearsFunded
         : 0
     return {
       label: t('progress.evolution.metrics.yearsFunded'),
-      value: formatYears(endPoint.value.yearsFunded),
+      value: formatYears(freedomEnd.yearsFunded),
       change: signedYears(delta),
       negative: delta < 0,
-      valueNegative: endPoint.value.yearsFunded < 0,
+      valueNegative: freedomEnd.yearsFunded < 0,
     }
   }
   const delta = endPoint.value.netWorth - startPoint.value.netWorth

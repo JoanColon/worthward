@@ -76,13 +76,8 @@ async function removeAccount() {
     confirmingDelete.value = false
     await router.replace({ name: 'login' })
     $q.notify({ type: 'positive', message: t('account.deleted'), position: 'top' })
-  } catch (error) {
-    const sharedWorkspace = error?.code === 'functions/failed-precondition'
-    $q.notify({
-      type: 'negative',
-      message: t(sharedWorkspace ? 'account.errors.sharedWorkspace' : 'account.errors.generic'),
-      position: 'top',
-    })
+  } catch {
+    $q.notify({ type: 'negative', message: t('account.errors.generic'), position: 'top' })
   } finally {
     deleting.value = false
   }

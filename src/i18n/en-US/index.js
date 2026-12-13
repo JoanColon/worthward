@@ -381,14 +381,13 @@ export default {
     privacyPolicy: 'Read privacy policy',
     deleteTitle: 'Delete account',
     deleteDescription:
-      'Permanently delete your personal workspaces, financial data, subscription records, and sign-in account. Google Play subscriptions must be cancelled separately.',
+      'Permanently delete the workspaces you own, shared ones included, with all their data, plus your subscription records and sign-in account. Google Play subscriptions must be cancelled separately.',
     deleteAction: 'Delete my account',
     confirmTitle: 'Permanently delete account?',
     confirmDescription:
-      'This cannot be undone. If you own a shared workspace, delete that workspace first.',
+      'This cannot be undone. Every workspace you own is deleted with its data, including shared workspaces and what other members entered; nothing is transferred. In workspaces owned by others, your share passes to their owner and your name is removed.',
     deleted: 'Your Worthward account has been deleted.',
     errors: {
-      sharedWorkspace: 'Delete your shared workspaces before deleting your account.',
       generic: 'We could not delete your account. Try again.',
     },
   },
@@ -545,6 +544,7 @@ export default {
     financialPosition: {
       title: 'Your financial position',
       netWorth: 'Net worth',
+      partial: 'Partial: based only on what you have added so far.',
       assets: 'Assets',
       liabilities: 'Liabilities',
       historyLoading: 'Loading your net worth history…',
@@ -556,8 +556,11 @@ export default {
     setup: {
       eyebrow: 'Getting started',
       title: 'Build your financial picture',
-      description: 'Start with estimates. Refine anytime.',
+      description:
+        'Add what you know, in any order. Rough estimates are fine and you can refine them anytime. Everything you add is already reflected on your Home.',
       progress: '{completed} of {total}',
+      minimize: 'Minimize guide',
+      expand: 'Show guide',
       add: 'Add',
       addDetails: 'Add details',
       noneSelected: 'None selected',
@@ -630,6 +633,28 @@ export default {
       name: 'Display name',
       nameRequired: 'Enter a name',
       fallbackName: 'Member',
+      manage: {
+        title: 'Members',
+        description: 'You can leave this workspace at any time.',
+        ownerDescription: 'Remove a member or invite someone new.',
+        remove: 'Remove',
+        leave: 'Leave',
+      },
+      remove: {
+        title: 'Remove {name}?',
+        description:
+          'They lose access immediately. Their share of every item and category passes to you as the owner; amounts and everyone else’s percentages stay as they are, and past months keep their history.',
+        confirm: 'Remove member',
+        done: 'Member removed.',
+        error: 'We could not remove the member. Try again.',
+      },
+      leave: {
+        title: 'Leave this workspace?',
+        description:
+          'You lose access immediately. Your share of every item and category passes to the owner; amounts and everyone else’s percentages stay as they are, and past months keep their history.',
+        confirm: 'Leave workspace',
+        done: 'You left the workspace.',
+      },
     },
     currency: {
       title: 'Workspace currency',
@@ -637,6 +662,21 @@ export default {
       label: 'Currency',
       noConversion:
         'Changing currency changes the display only. Existing amounts are not converted.',
+      ownerOnly: 'Only the workspace owner can change the currency.',
+      confirmTitle: 'Change the workspace currency?',
+      confirmDescription:
+        'Existing amounts will not be converted: they will be shown as {currency} exactly as entered.',
+      confirmAction: 'Change currency',
+    },
+    invites: {
+      title: 'Pending invitations',
+      description:
+        'Invitations that have not been accepted yet. Revoke one to stop it from working.',
+      empty: 'There are no pending invitations.',
+      expires: 'Expires {date}',
+      revoke: 'Revoke',
+      revoked: 'Invitation revoked.',
+      revokeError: 'We could not revoke the invitation. Try again.',
     },
   },
   plan: {

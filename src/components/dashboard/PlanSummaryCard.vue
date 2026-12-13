@@ -50,7 +50,7 @@
           <p>{{ t('dashboard.planSummary.emptyDescription') }}</p>
         </div>
 
-        <router-link class="summary-action" :to="data.state === 'empty' ? setupRoute : planRoute">
+        <router-link class="summary-action" :to="data.state === 'empty' ? addDataRoute : planRoute">
           <span>
             {{
               data.state === 'empty'
@@ -99,7 +99,7 @@ const props = defineProps({
   progressData: { type: Array, required: true },
   planRoute: { type: Object, required: true },
   progressRoute: { type: Object, required: true },
-  setupRoute: { type: Object, required: true },
+  addDataRoute: { type: Object, required: true },
 })
 
 const { t } = useI18n()

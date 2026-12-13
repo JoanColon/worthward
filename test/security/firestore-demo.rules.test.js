@@ -668,4 +668,38 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     await assertFails(updateDoc(trial, { expiresAt: new Date('2099-01-01T00:00:00Z') }))
     await assertFails(deleteDoc(trial))
   })
+
+  test('revokes access to the whole workspace as soon as membership is removed', async () => {
+    const path = ['workspaces', 'shared-ws']
+    await environment.withSecurityRulesDisabled(async (context) => {
+      const firestore = context.firestore()
+      await setDoc(doc(firestore, ...path), {
+        memberIds: ['owner', 'partner'],
+        members: { owner: { role: 'owner' }, partner: { role: 'member' } },
+      })
+      await setDoc(doc(firestore, ...path, 'modelIncome', 'salary'), { itemName: 'Salary' })
+      await setDoc(doc(firestore, ...path, 'modelConfig', 'whatIf'), { schemaVersion: 1 })
+    })
+    const partner = environment.authenticatedContext('partner').firestore()
+    await assertSucceeds(getDoc(doc(partner, ...path)))
+    await assertSucceeds(getDoc(doc(partner, ...path, 'modelIncome', 'salary')))
+
+    // The removal is a backend write of memberIds; the Rules then stop recognising the user.
+    await environment.withSecurityRulesDisabled((context) =>
+      updateDoc(doc(context.firestore(), ...path), {
+        memberIds: ['owner'],
+        members: { owner: { role: 'owner' } },
+        formerMembers: { partner: { displayName: 'Pat' } },
+      }),
+    )
+    await assertFails(getDoc(doc(partner, ...path)))
+    await assertFails(getDoc(doc(partner, ...path, 'modelIncome', 'salary')))
+    await assertFails(setDoc(doc(partner, ...path, 'modelConfig', 'whatIf'), { schemaVersion: 1 }))
+    // Neither the former nor the current member can write membership data from a client.
+    const owner = environment.authenticatedContext('owner').firestore()
+    await assertFails(updateDoc(doc(owner, ...path), { memberIds: ['owner', 'partner'] }))
+    await assertFails(
+      updateDoc(doc(owner, ...path), { formerMembers: { partner: { displayName: 'x' } } }),
+    )
+  })
 })

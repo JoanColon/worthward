@@ -8,15 +8,18 @@
     <div class="position-layout">
       <div class="position-summary">
         <div class="net-worth">
-          <strong>{{ formatCurrency(data.netWorth) }}</strong>
+          <strong>{{ money(data.netWorth) }}</strong>
           <span>{{ t('dashboard.financialPosition.netWorth') }}</span>
+          <span v-if="data.netWorthPartial" class="net-worth-partial">{{
+            t('dashboard.financialPosition.partial')
+          }}</span>
         </div>
 
         <div class="position-breakdown">
           <button class="breakdown-row" type="button" @click="$emit('open-assets')">
             <span class="metric-dot assets" />
             <span class="breakdown-copy">
-              <strong>{{ formatCurrency(data.assets) }}</strong>
+              <strong>{{ money(data.assets) }}</strong>
               <small>{{ t('dashboard.financialPosition.assets') }}</small>
             </span>
           </button>
@@ -26,7 +29,7 @@
           <button class="breakdown-row" type="button" @click="$emit('open-liabilities')">
             <span class="metric-dot liabilities" />
             <span class="breakdown-copy">
-              <strong>{{ formatCurrency(data.liabilities) }}</strong>
+              <strong>{{ money(data.liabilities) }}</strong>
               <small>{{ t('dashboard.financialPosition.liabilities') }}</small>
             </span>
           </button>
@@ -56,6 +59,10 @@ defineProps({
 })
 defineEmits(['open-assets', 'open-liabilities'])
 const { t } = useI18n()
+
+function money(value) {
+  return value == null ? '—' : formatCurrency(value)
+}
 </script>
 
 <style lang="scss">
@@ -94,6 +101,11 @@ const { t } = useI18n()
     margin-top: 0.55rem;
     color: var(--color-copy);
     font-size: 1.08rem;
+  }
+
+  .net-worth .net-worth-partial {
+    margin-top: 0.25rem;
+    font-size: var(--font-size-caption);
   }
 
   .position-breakdown {

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   allocateMoneyByOwnership,
   moneyForOwnershipScope,
+  ownershipIncludesMember,
+  reassignOwnershipShare,
   createEqualMemberOwnership,
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
@@ -96,6 +98,17 @@ describe('allocation', () => {
 })
 
 describe('allocation properties', () => {
+  it('treats a negative amount as zero because the financial contract only admits non-negative money', () => {
+    const ownership = {
+      mode: 'shared',
+      shares: [
+        { memberId: 'a', percentage: 60 },
+        { memberId: 'b', percentage: 40 },
+      ],
+    }
+    expect(allocateMoneyByOwnership(-10, ownership)).toEqual({ a: 0, b: 0 })
+  })
+
   const cases = [
     [25, 25, 25, 25],
     [20, 20, 20, 20, 20],
@@ -134,5 +147,57 @@ describe('allocation properties', () => {
   it('conserves the total when the percentages do not add up to 100', () => {
     expect(allocateMoneyByOwnership(2000, build([30]))).toEqual({ m0: 2000 })
     expect(allocateMoneyByOwnership(10, build([30, 30]))).toEqual({ m0: 5, m1: 5 })
+  })
+})
+
+describe('member ownership reassignment', () => {
+  const shared = {
+    mode: 'shared',
+    shares: [
+      { memberId: 'a', percentage: 60 },
+      { memberId: 'b', percentage: 40 },
+    ],
+  }
+
+  it('moves the whole share to the chosen member and keeps the total at 100', () => {
+    expect(reassignOwnershipShare(shared, 'b', 'a')).toEqual({
+      mode: 'single',
+      shares: [{ memberId: 'a', percentage: 100 }],
+    })
+  })
+
+  it('adds a new share when the target had none', () => {
+    expect(
+      reassignOwnershipShare(
+        { mode: 'single', shares: [{ memberId: 'b', percentage: 100 }] },
+        'b',
+        'c',
+      ),
+    ).toEqual({
+      mode: 'single',
+      shares: [{ memberId: 'c', percentage: 100 }],
+    })
+  })
+
+  it('leaves ownership untouched when the member is not part of it', () => {
+    expect(reassignOwnershipShare(shared, 'x', 'a')).toEqual(shared)
+    expect(ownershipIncludesMember(shared, 'x')).toBe(false)
+    expect(ownershipIncludesMember(shared, 'b')).toBe(true)
+  })
+
+  it('keeps fractional shares exact to three decimals', () => {
+    const result = reassignOwnershipShare(
+      {
+        mode: 'shared',
+        shares: [
+          { memberId: 'a', percentage: 33.333 },
+          { memberId: 'b', percentage: 33.333 },
+          { memberId: 'c', percentage: 33.334 },
+        ],
+      },
+      'c',
+      'a',
+    )
+    expect(result.shares.reduce((sum, share) => sum + share.percentage, 0)).toBeCloseTo(100, 6)
   })
 })

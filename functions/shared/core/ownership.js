@@ -107,3 +107,28 @@ export function moneyForOwnershipScope(value, ownership, memberId) {
   if (!memberId || memberId === 'all') return amount
   return allocateMoneyByOwnership(amount, ownership)[memberId] || 0
 }
+
+/** Reports whether an ownership allocation references the member at all (even with 0 %). */
+export function ownershipIncludesMember(ownership, memberId) {
+  return (ownership?.shares || []).some((share) => share.memberId === memberId)
+}
+
+/**
+ * Moves the whole share of one member to another member (explicit reassignment, never automatic).
+ * The target keeps its own share and receives the departing one; percentages stay at three decimals
+ * and add up to exactly 100. Order is preserved and the mode follows the number of shares.
+ */
+export function reassignOwnershipShare(ownership, fromMemberId, toMemberId) {
+  const shares = (ownership?.shares || []).map((share) => ({
+    memberId: share.memberId,
+    percentage: Number(share.percentage),
+  }))
+  const moved = shares.find((share) => share.memberId === fromMemberId)
+  if (!moved || fromMemberId === toMemberId) return cloneOwnershipAllocation(ownership)
+
+  const rest = shares.filter((share) => share.memberId !== fromMemberId)
+  const target = rest.find((share) => share.memberId === toMemberId)
+  if (target) target.percentage = Math.round((target.percentage + moved.percentage) * 1000) / 1000
+  else rest.push({ memberId: toMemberId, percentage: moved.percentage })
+  return { mode: rest.length > 1 ? 'shared' : 'single', shares: rest }
+}
