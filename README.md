@@ -60,8 +60,9 @@ npm --prefix functions ci
 yarn dev
 ```
 
-La raíz conserva `yarn.lock` y `package-lock.json`. Hasta resolver esa duplicidad, no regeneres
-lockfiles ni cambies de gestor dentro de una tarea no relacionada.
+La raíz usa Yarn y `yarn.lock` es su único lockfile (decisión P-002 cerrada en `docs/DECISIONS.md`).
+`functions/` y `src-capacitor/` mantienen el suyo. No ejecutes `npm install` ni `npm audit fix` en la
+raíz: npm reescribe `yarn.lock`.
 
 ### Comandos habituales
 

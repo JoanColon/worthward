@@ -5,23 +5,46 @@ import { normalizeNonNegativeMoneyOrNull, roundMoneyOrZero } from './money.js'
 
 /**
  * Allocates a non-negative amount across ownership shares in integer cents.
- * The last positive share receives the rounding remainder so member amounts sum exactly to total.
+ *
+ * Largest-remainder method: every share first receives the floor of its exact portion and the
+ * leftover cents go to the largest fractional parts (ties go to the earlier share). The member
+ * amounts therefore always sum exactly to the total, are never negative, and the result depends only
+ * on the inputs. Percentages are weighed against their own sum, so a valid allocation (100 %) is
+ * exact and an invalid one never loses or invents money; rejecting it is the validator's job.
  */
 export function allocateMoneyByOwnership(value, ownership, memberIds = []) {
-  const amountInCents = Math.round(Math.max(0, roundMoneyOrZero(value)) * 100)
-  const shares = (ownership?.shares || []).filter((share) => Number(share.percentage) > 0)
+  const amountInCents = BigInt(Math.round(Math.max(0, roundMoneyOrZero(value)) * 100))
+  const shares = (ownership?.shares || [])
+    .map((share) => ({
+      memberId: share.memberId,
+      weight: BigInt(Math.round(Number(share.percentage) * 1000)),
+    }))
+    .filter((share) => share.weight > 0n)
   const values = Object.fromEntries(memberIds.filter(Boolean).map((memberId) => [memberId, 0]))
-  let assignedCents = 0
+  const totalWeight = shares.reduce((sum, share) => sum + share.weight, 0n)
+  if (!totalWeight) return values
 
-  shares.forEach((share, index) => {
-    const cents =
-      index === shares.length - 1 ?
-        amountInCents - assignedCents :
-        Math.round((amountInCents * Number(share.percentage)) / 100)
-    assignedCents += cents
-    values[share.memberId] = roundMoneyOrZero((values[share.memberId] || 0) + cents / 100)
-  })
-
+  const portions = shares.map((share) => ({
+    ...share,
+    cents: (amountInCents * share.weight) / totalWeight,
+    remainder: (amountInCents * share.weight) % totalWeight,
+  }))
+  let leftover = Number(amountInCents - portions.reduce((sum, share) => sum + share.cents, 0n))
+  const byRemainder = portions
+    .map((share, index) => ({ share, index }))
+    .sort((left, right) =>
+      left.share.remainder === right.share.remainder ?
+        left.index - right.index :
+        left.share.remainder > right.share.remainder ? -1 : 1,
+    )
+  for (const { share } of byRemainder) {
+    if (leftover <= 0) break
+    share.cents += 1n
+    leftover -= 1
+  }
+  for (const share of portions) {
+    values[share.memberId] = roundMoneyOrZero((values[share.memberId] || 0) + Number(share.cents) / 100)
+  }
   return values
 }
 

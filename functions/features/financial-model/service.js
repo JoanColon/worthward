@@ -55,6 +55,8 @@ import {
 } from '../../shared/billing/model-management.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { readOpenMonthSources } from '../financial-years/service.js'
+import { FINANCIAL_YEAR_SIZE_MESSAGE, domainError } from '../callable-errors.js'
+import { financialYearGrowthExceedsLimit } from '../../shared/positions/year-size.js'
 
 const ALL_SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
 
@@ -82,6 +84,15 @@ const sectionDefinitions = {
 
 const MAX_TRANSACTION_WRITES = 500
 
+// Category configuration of positions and income. The values are financial data, so they only change
+// through this callable, in the same transaction as the open month.
+const CATEGORY_OPERATIONS = ['setPositionCategories', 'setSimplePositionValue', 'setSimplePositionOwnership']
+const POSITION_CATEGORY_IDS = {
+  assets: ['real_estate', 'investment', 'cash', 'business', 'vehicle_valuable', 'other'],
+  liabilities: ['mortgage', 'car_loan', 'student_loan', 'personal_loan', 'credit_card_debt', 'other_debt'],
+  income: ['employment', 'business', 'rental', 'investments', 'pensions_benefits', 'other'],
+}
+
 /**
  * Normalizes callable request data into the explicit input accepted by the atomic mutation service.
  */
@@ -97,6 +108,9 @@ function financialModelMutationInput(data = {}, userId) {
     relations: data.relations,
     valueSource: data.valueSource,
     resumeMode: data.resumeMode,
+    categories: data.categories,
+    value: data.value,
+    ownership: data.ownership,
     ...(data.planning !== undefined ? { planning: data.planning } : {}),
   }
 }
@@ -118,6 +132,9 @@ async function mutateFinancialModel(
     valueSource = null,
     resumeMode = null,
     planning = null,
+    categories = null,
+    value = null,
+    ownership = null,
   },
 ) {
   assertText(workspaceId, 'A workspace is required')
@@ -125,7 +142,7 @@ async function mutateFinancialModel(
   assertText(userId, 'Authentication is required')
   const definition = sectionDefinitions[section]
   if (!definition) throw new Error('A valid financial section is required')
-  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration'].includes(operation)) {
+  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration', ...CATEGORY_OPERATIONS].includes(operation)) {
     throw new Error('A valid model operation is required')
   }
   if (['setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration'].includes(operation)) {
@@ -133,6 +150,9 @@ async function mutateFinancialModel(
     return mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning })
   }
 
+  if (CATEGORY_OPERATIONS.includes(operation)) {
+    assertCategoryOperationSection(section, operation)
+  }
   const today = dateInFinancialTimeZone()
   const year = Number(today.slice(0, 4))
   const month = today.slice(5, 7)
@@ -502,16 +522,23 @@ async function mutateFinancialModel(
       const categories = { ...(config.categories || {}) }
       delete categories[categoryId]
       config.categories = categories
-      transaction.set(
-        configReference,
-        {
-          categories,
-          updatedAt: FieldValue.serverTimestamp(),
-          updatedBy: userId,
-        },
-        { merge: true },
-      )
+      // `set(..., { merge: true })` merges maps field by field and would keep the deleted category.
+      const audit = { updatedAt: FieldValue.serverTimestamp(), updatedBy: userId }
+      if (configSnapshot.exists) transaction.update(configReference, { categories, ...audit })
+      else transaction.set(configReference, { categories, ...audit })
       response = { categoryId }
+    }
+
+    if (CATEGORY_OPERATIONS.includes(operation)) {
+      const nextCategories = categoryConfigurationFor(section, operation, config.categories, workspace, {
+        categories,
+        categoryId,
+        value,
+        ownership,
+      })
+      config.categories = nextCategories
+      writeCategoryConfiguration(transaction, configReference, configSnapshot, nextCategories, userId)
+      response = { categories: nextCategories }
     }
 
     if (section === 'assets' || section === 'liabilities') {
@@ -556,7 +583,7 @@ async function mutateFinancialModel(
       workspaceEntitlement: workspace.entitlement,
     })
     // A month the calendar close already froze is never rewritten by an ordinary mutation.
-    if (open.status !== 'closed') writeOpenMonth(transaction, financialYearReference, open, openMonthBase)
+    if (open.status !== 'closed') writeOpenMonth(transaction, financialYearReference, open, openMonthBase, month)
 
     return { ...response, year }
   })
@@ -1211,7 +1238,7 @@ function replaceDocument(items, itemId, data) {
  * Returns the document reference appropriate for create, update, or delete.
  */
 function resolveItemReference(itemsReference, operation, itemId) {
-  if (operation === 'deleteCategory') return null
+  if (operation === 'deleteCategory' || CATEGORY_OPERATIONS.includes(operation)) return null
   if (operation === 'create') {
     return itemsReference.doc()
   }
@@ -1584,6 +1611,101 @@ function assertText(value, message) {
   if (!String(value || '').trim()) throw new Error(message)
 }
 
+/** Restricts each category operation to the sections that own that configuration. */
+function assertCategoryOperationSection(section, operation) {
+  const allowed = operation === 'setPositionCategories' ?
+    ['assets', 'liabilities', 'income'] :
+    ['assets', 'liabilities']
+  if (!allowed.includes(section)) throw new Error('A valid financial section is required')
+}
+
+/**
+ * Returns the category map after a validated category operation. Categories that the request does
+ * not mention are preserved; a mentioned one is replaced by its validated canonical form.
+ */
+function categoryConfigurationFor(section, operation, current = {}, workspace, input) {
+  const validIds = POSITION_CATEGORY_IDS[section]
+  if (operation === 'setPositionCategories') {
+    if (!isPlainObject(input.categories) || !Object.keys(input.categories).length) {
+      throw new Error('At least one category is required')
+    }
+    const next = { ...current }
+    for (const [id, category] of Object.entries(input.categories)) {
+      if (!validIds.includes(id)) throw new Error('A valid category is required')
+      next[id] = canonicalCategoryConfiguration(section, category, workspace)
+    }
+    return next
+  }
+  assertText(input.categoryId, 'A category is required')
+  const category = current[input.categoryId]
+  if (!validIds.includes(input.categoryId) || !category?.enabled) {
+    throw new Error('Only simple categories that are enabled can be edited directly')
+  }
+  if (operation === 'setSimplePositionValue') {
+    const manualValue = roundMoneyOrZero(input.value)
+    assertNonNegativeMoney(input.value, 'A non-negative amount with at most two decimals is required')
+    return { ...current, [input.categoryId]: { ...category, manualValue } }
+  }
+  assertCanonicalOwnership(input.ownership)
+  assertOwnershipMembers(input.ownership, workspace.memberIds)
+  return {
+    ...current,
+    [input.categoryId]: {
+      ...category,
+      ownership: {
+        mode: input.ownership.mode,
+        shares: input.ownership.shares.map(({ memberId, percentage }) => ({ memberId, percentage })),
+      },
+    },
+  }
+}
+
+/** Validates one category configuration; unknown keys are rejected instead of persisted. */
+function canonicalCategoryConfiguration(section, category, workspace) {
+  if (!isPlainObject(category) || typeof category.enabled !== 'boolean') {
+    throw new Error('A valid category configuration is required')
+  }
+  const allowedKeys = section === 'income' ? ['enabled'] : ['enabled', 'manualValue', 'ownership']
+  if (Object.keys(category).some((key) => !allowedKeys.includes(key))) {
+    throw new Error('A valid category configuration is required')
+  }
+  if (section === 'income') return { enabled: category.enabled }
+  assertNonNegativeMoney(category.manualValue, 'A non-negative amount with at most two decimals is required')
+  assertCanonicalOwnership(category.ownership)
+  assertOwnershipMembers(category.ownership, workspace.memberIds)
+  return {
+    enabled: category.enabled,
+    manualValue: category.manualValue,
+    ownership: {
+      mode: category.ownership.mode,
+      shares: category.ownership.shares.map(({ memberId, percentage }) => ({ memberId, percentage })),
+    },
+  }
+}
+
+/** Replaces the whole category map (never a field-level merge) together with its audit fields. */
+function writeCategoryConfiguration(transaction, reference, snapshot, categories, userId) {
+  if (snapshot.exists) {
+    transaction.update(reference, {
+      schemaVersion: 1,
+      setupCompleted: true,
+      categories,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: userId,
+    })
+    return
+  }
+  transaction.set(reference, {
+    schemaVersion: 1,
+    setupCompleted: true,
+    categories,
+    createdAt: FieldValue.serverTimestamp(),
+    createdBy: userId,
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: userId,
+  })
+}
+
 /**
  * Returns the financial year that already contains the open month, creating the month in memory
  * from the current model when it is missing. It only reads, so callers can still write afterwards.
@@ -1610,7 +1732,11 @@ async function openFinancialMonth(
 }
 
 /** Persists the financial year produced by `applyModelToOpenMonth`. */
-function writeOpenMonth(transaction, reference, open, previous) {
+function writeOpenMonth(transaction, reference, open, previous, month) {
+  // The one place where a model mutation persists the year: it refuses growth beyond the size budget.
+  if (financialYearGrowthExceedsLimit(previous, open.financialYear, month)) {
+    throw domainError('resource-exhausted', FINANCIAL_YEAR_SIZE_MESSAGE)
+  }
   transaction.set(reference, {
     ...open.financialYear,
     status: 'active',
@@ -1957,7 +2083,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
     writes.forEach(({ ref, data }) => transaction.set(ref, data))
     if (trackingConfigChanged) transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
     if (configChanged) transaction.set(configRef, { ...config, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
-    if (open.status !== 'closed') writeOpenMonth(transaction, yearRef, open, openMonthBase)
+    if (open.status !== 'closed') writeOpenMonth(transaction, yearRef, open, openMonthBase, month)
     return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), preview, enabledSubcategories }
   })
 }

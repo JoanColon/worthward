@@ -1,5 +1,6 @@
 import { getFirestore } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/https'
+import { toCallableError } from '../callable-errors.js'
 import { expenseTrackingMutationInput, mutateExpenseTracking as mutateData } from './service.js'
 
 const mutateExpenseTracking = onCall({ region: 'europe-west1' }, async (request) => {
@@ -14,8 +15,7 @@ const mutateExpenseTracking = onCall({ region: 'europe-west1' }, async (request)
       entries: result.month.entries.map((entry) => ({ ...entry, date: entry.date.toDate().toISOString() })),
     } }
   } catch (error) {
-    if (error instanceof HttpsError) throw error
-    throw new HttpsError('failed-precondition', error.message)
+    throw toCallableError(error, { callable: 'mutateExpenseTracking' })
   }
 })
 

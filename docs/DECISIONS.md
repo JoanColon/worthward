@@ -52,7 +52,9 @@ no sustituyen este registro.
 - **Estado:** aceptada e implementada.
 - **Decisión:** activos, pasivos, ingresos y gastos se mutan mediante callable junto con la proyección
   afectada.
-- **Consecuencia:** Rules bloquea su escritura directa desde cliente.
+- **Consecuencia:** Rules bloquea su escritura directa desde cliente, incluida la configuración de
+  categorías, valores simples y ownership (`modelConfig/assets|liabilities|income|expenses`). Una
+  guarda central de tamaño anual proyectado (900 KiB) rechaza solo el crecimiento.
 
 ### D-006 — Google Sheets sin OAuth
 
@@ -285,10 +287,10 @@ no sustituyen este registro.
 
 ### P-002 — Gestor de paquetes raíz
 
-- **Estado actual:** existen `yarn.lock` y `package-lock.json`; la convención histórica instala SPA y
-  Capacitor con Yarn, y Functions con npm.
-- **Implicación:** regenerar ambos puede producir dependencias distintas.
-- **Estado:** pendiente de elegir un único lockfile raíz. No resolver dentro de tareas ajenas.
+- **Estado:** cerrada (2026-12-13). La raíz usa Yarn con `yarn.lock` como único lockfile, igual que
+  `src-capacitor/`; `functions/` conserva npm y su `package-lock.json`.
+- **Motivo:** npm sincroniza `yarn.lock` al auditar o instalar, por lo que dos lockfiles raíz podían
+  divergir sin aviso. Se retiró `package-lock.json` de la raíz.
 
 ### P-003 — Roadmap vigente
 

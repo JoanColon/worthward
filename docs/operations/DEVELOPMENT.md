@@ -19,8 +19,9 @@ yarn --cwd src-capacitor install --frozen-lockfile
 npm --prefix functions ci
 ```
 
-La raíz contiene dos lockfiles. No los regeneres ni elimines hasta resolver P-002 en
-[`../DECISIONS.md`](../DECISIONS.md).
+La raíz usa Yarn y `yarn.lock` es su único lockfile (P-002, cerrada en
+[`../DECISIONS.md`](../DECISIONS.md)). No uses `npm install` ni `npm audit fix` en la raíz: npm
+reescribe `yarn.lock`. Para auditar usa `yarn audit`.
 
 ## SPA conectada a Firebase configurado
 

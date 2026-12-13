@@ -1,4 +1,3 @@
-/* global BigInt */
 /**
  * Canonical temporal distribution of an annual amount over the twelve calendar months.
  * Income and Expenses share these rules; neither one owns how an amount is spread, placed,

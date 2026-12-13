@@ -179,9 +179,16 @@
                 :no-data-label="t('assets.portfolio.emptyPortfolio')"
               >
                 <template #body-cell-ticker="props">
-                  <q-td :props="props"
-                    ><strong>{{ props.value }}</strong></q-td
-                  >
+                  <q-td :props="props">
+                    <a
+                      class="ticker-link"
+                      :href="`https://finance.yahoo.com/quote/${encodeURIComponent(props.value)}`"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <strong>{{ props.value }}</strong>
+                    </a>
+                  </q-td>
                 </template>
 
                 <template #body-cell-country="props">
@@ -489,7 +496,7 @@ const selectedDividendYear = ref('')
 const sheetError = ref('')
 const sheetWarnings = ref([])
 const sheetWarningCount = ref(0)
-const tablePagination = ref({ sortBy: 'ticker', descending: false, page: 1, rowsPerPage: 25 })
+const tablePagination = ref({ sortBy: 'ticker', descending: false, page: 1, rowsPerPage: 50 })
 const portfolioView = ref('holdings')
 const allocationDimension = ref('country')
 const selectedAllocation = ref(null)
@@ -1161,6 +1168,15 @@ function tableColumn(name, label, align, width, sortField = null) {
   display: grid;
   gap: 0.05rem;
 }
+.ticker-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ticker-link:hover {
+  text-decoration: underline;
+}
+
 .country-value {
   display: inline-flex;
   align-items: center;

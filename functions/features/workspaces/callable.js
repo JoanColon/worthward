@@ -3,6 +3,7 @@
  */
 import { getFirestore } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/https'
+import { toCallableError } from '../callable-errors.js'
 import {
   assertWorkspaceCapability,
   getWorkspaceAccess,
@@ -18,23 +19,9 @@ import {
   updateWorkspaceSettings as updateWorkspaceSettingsData,
 } from './service.js'
 
-/**
- * Converts service failures into stable Firebase callable error codes.
- */
+/** Converts service failures into stable Firebase callable error codes. */
 function callableError(error) {
-  if (error instanceof HttpsError) return error
-  const supportedCodes = new Set([
-    'deadline-exceeded',
-    'failed-precondition',
-    'invalid-argument',
-    'not-found',
-    'permission-denied',
-    'resource-exhausted',
-  ])
-  return new HttpsError(
-    supportedCodes.has(error?.code) ? error.code : 'internal',
-    error?.message || 'The operation could not be completed',
-  )
+  return toCallableError(error, { callable: 'workspaces' })
 }
 
 /**
@@ -127,20 +114,24 @@ const deleteWorkspace = onCall({ region: 'europe-west1' }, async (request) => {
   const workspaceId = String(request.data?.workspaceId || '').trim()
   if (!workspaceId) throw new HttpsError('invalid-argument', 'A workspace is required')
 
-  const firestore = getFirestore()
-  const workspaceReference = firestore.collection('workspaces').doc(workspaceId)
-  const workspaceSnapshot = await workspaceReference.get()
+  try {
+    const firestore = getFirestore()
+    const workspaceReference = firestore.collection('workspaces').doc(workspaceId)
+    const workspaceSnapshot = await workspaceReference.get()
 
-  if (!workspaceSnapshot.exists) {
-    throw new HttpsError('not-found', 'The workspace does not exist')
-  }
-  if (!isWorkspaceOwner(workspaceSnapshot.data(), request.auth.uid)) {
-    throw new HttpsError('permission-denied', 'Workspace ownership is required')
-  }
+    if (!workspaceSnapshot.exists) {
+      throw new HttpsError('not-found', 'The workspace does not exist')
+    }
+    if (!isWorkspaceOwner(workspaceSnapshot.data(), request.auth.uid)) {
+      throw new HttpsError('permission-denied', 'Workspace ownership is required')
+    }
 
-  const result = await deleteWorkspaceData(firestore, workspaceReference)
-  await promotePrimaryWorkspace(firestore, request.auth.uid)
-  return result
+    const result = await deleteWorkspaceData(firestore, workspaceReference)
+    await promotePrimaryWorkspace(firestore, request.auth.uid)
+    return result
+  } catch (error) {
+    throw callableError(error)
+  }
 })
 
 /**

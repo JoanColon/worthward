@@ -3,6 +3,7 @@
  */
 import { getFirestore } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/https'
+import { toCallableError } from '../callable-errors.js'
 import {
   financialModelMutationInput,
   mutateFinancialModel as mutateFinancialModelData,
@@ -20,8 +21,7 @@ const mutateFinancialModel = onCall({ region: 'europe-west1' }, async (request) 
       financialModelMutationInput(request.data, request.auth.uid),
     )
   } catch (error) {
-    if (error instanceof HttpsError) throw error
-    throw new HttpsError('failed-precondition', error.message)
+    throw toCallableError(error, { callable: 'mutateFinancialModel' })
   }
 })
 

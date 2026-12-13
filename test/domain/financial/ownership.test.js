@@ -94,3 +94,45 @@ describe('allocation', () => {
     expect(moneyForOwnershipScope(100, ownership, 'unknown')).toBe(0)
   })
 })
+
+describe('allocation properties', () => {
+  const cases = [
+    [25, 25, 25, 25],
+    [20, 20, 20, 20, 20],
+    [33.333, 33.333, 33.334],
+    [50, 25, 25],
+    [1, 1, 98],
+    [60, 40],
+  ]
+  const build = (percentages) => ({
+    mode: 'shared',
+    shares: percentages.map((percentage, index) => ({ memberId: `m${index}`, percentage })),
+  })
+
+  it('conserves the total, never goes negative and is deterministic for 0 to 500 cents', () => {
+    for (const percentages of cases) {
+      const ownership = build(percentages)
+      for (let cents = 0; cents <= 500; cents += 1) {
+        const first = allocateMoneyByOwnership(cents / 100, ownership)
+        const amounts = Object.values(first)
+        expect(amounts.every((amount) => amount >= 0)).toBe(true)
+        expect(Math.round(amounts.reduce((sum, amount) => sum + amount, 0) * 100)).toBe(cents)
+        expect(allocateMoneyByOwnership(cents / 100, ownership)).toEqual(first)
+      }
+    }
+  })
+
+  it('splits 0.02 between four equal members without a negative share', () => {
+    expect(allocateMoneyByOwnership(0.02, build([25, 25, 25, 25]))).toEqual({
+      m0: 0.01,
+      m1: 0.01,
+      m2: 0,
+      m3: 0,
+    })
+  })
+
+  it('conserves the total when the percentages do not add up to 100', () => {
+    expect(allocateMoneyByOwnership(2000, build([30]))).toEqual({ m0: 2000 })
+    expect(allocateMoneyByOwnership(10, build([30, 30]))).toEqual({ m0: 5, m1: 5 })
+  })
+})

@@ -36,6 +36,29 @@ export async function setFinancialModelValueSource(
   return call(payload)
 }
 
+export async function saveFinancialModelCategories(workspaceId, section, categories) {
+  return call({ workspaceId, section, operation: 'setPositionCategories', categories })
+}
+
+export async function setFinancialModelSimpleValue(workspaceId, section, categoryId, value) {
+  return call({ workspaceId, section, operation: 'setSimplePositionValue', categoryId, value })
+}
+
+export async function setFinancialModelSimpleOwnership(
+  workspaceId,
+  section,
+  categoryId,
+  ownership,
+) {
+  return call({
+    workspaceId,
+    section,
+    operation: 'setSimplePositionOwnership',
+    categoryId,
+    ownership,
+  })
+}
+
 async function call(payload) {
   assertMutableWorkspaceId(payload.workspaceId)
   const result = await mutateFinancialModel(payload)

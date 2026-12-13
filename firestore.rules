@@ -74,30 +74,14 @@ service cloud.firestore {
         && (!('createdBy' in data) || data.createdBy is string);
     }
 
+    // Assets, liabilities, income and expense configuration (categories, simple values, ownership)
+    // is never client-writable: it changes only through mutateFinancialModel, in the same
+    // transaction as the open month of financialYears.
     function validModelConfigId(configId) {
       return configId in [
-        'assets',
-        'liabilities',
-        'income',
         'whatIf',
         'whatIfStrategies'
       ];
-    }
-
-    function validModelCategoryKeys(configId, categories) {
-      return categories is map
-        && (
-          (configId == 'assets' && categories.keys().hasOnly([
-            'real_estate', 'investment', 'cash', 'business', 'vehicle_valuable', 'other'
-          ]))
-          || (configId == 'liabilities' && categories.keys().hasOnly([
-            'mortgage', 'car_loan', 'student_loan', 'personal_loan',
-            'credit_card_debt', 'other_debt'
-          ]))
-          || (configId == 'income' && categories.keys().hasOnly([
-            'employment', 'business', 'rental', 'investments', 'pensions_benefits', 'other'
-          ]))
-        );
     }
 
     function validModelConfig(configId, data) {
@@ -105,16 +89,6 @@ service cloud.firestore {
         && hasValidAuditFields(data)
         && (
           (
-            configId in ['assets', 'liabilities', 'income']
-            && data.keys().hasOnly([
-              'schemaVersion', 'setupCompleted', 'categories',
-              'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
-            ])
-            && data.schemaVersion == 1
-            && data.setupCompleted is bool
-            && validModelCategoryKeys(configId, data.categories)
-          )
-          || (
             configId == 'whatIf'
             && data.keys().hasOnly([
               'schemaVersion', 'discretionaryReductionPercent', 'extraMonthlySavings',
@@ -247,11 +221,9 @@ service cloud.firestore {
             isDemoWorkspaceId(workspaceId)
             || isWorkspaceMemberById(workspaceId)
           );
-        // Expense configuration is never client-writable: it is owned by the
-        // expense callables, so those IDs are denied explicitly.
+        // Financial configuration is owned by the model callables, so only the plan
+        // simulations remain client-writable (validModelConfigId).
         allow create, update: if canWriteWorkspaceData(workspaceId)
-          && configId != 'expenses'
-          && configId != 'expenseTracking'
           && validModelConfig(configId, request.resource.data)
           && (
             configId != 'whatIfStrategies'

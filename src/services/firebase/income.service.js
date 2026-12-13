@@ -1,5 +1,3 @@
-import { serverTimestamp, writeBatch } from 'firebase/firestore'
-import { db } from '@/firebase/firebase'
 import { getIncomeCategory, getIncomeSubcategory } from '@/config/income-categories'
 import {
   normalizeDisposableIncomePercent,
@@ -11,56 +9,23 @@ import {
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
 import { canonicalCategories } from '@/domain/financial/model-categories'
-import { currentUserId } from '@/services/firebase/current-user'
 import {
   createFinancialModelItem,
   deleteFinancialModelCategory,
   deleteFinancialModelItem,
+  saveFinancialModelCategories,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
-import { modelConfigRef } from '@/services/firebase/model-config.service'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
-
-function configRef(workspaceId) {
-  return modelConfigRef(workspaceId, 'income')
-}
 
 export async function saveIncomeSetup(workspaceId, categories) {
   assertMutableWorkspaceId(workspaceId)
-  const userId = currentUserId()
-  const batch = writeBatch(db)
-  batch.set(
-    configRef(workspaceId),
-    {
-      schemaVersion: 1,
-      setupCompleted: true,
-      categories: canonicalCategories(categories),
-      createdAt: serverTimestamp(),
-      createdBy: userId,
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    },
-    { merge: true },
-  )
-  await batch.commit()
+  await saveFinancialModelCategories(workspaceId, 'income', canonicalCategories(categories))
 }
 
 export async function updateIncomeCategories(workspaceId, categories) {
   assertMutableWorkspaceId(workspaceId)
-  const userId = currentUserId()
-  const batch = writeBatch(db)
-  batch.set(
-    configRef(workspaceId),
-    {
-      schemaVersion: 1,
-      setupCompleted: true,
-      categories: canonicalCategories(categories),
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    },
-    { merge: true },
-  )
-  await batch.commit()
+  await saveFinancialModelCategories(workspaceId, 'income', canonicalCategories(categories))
 }
 
 export async function createIncome(workspaceId, income, memberIds) {

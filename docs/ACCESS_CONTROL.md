@@ -129,8 +129,9 @@ límite vigente de miembros; una comprobación previa nunca concede capacidad de
 Rules deniega:
 
 - escritura cliente de modelos fuente, `expenseTracking` y `financialYears`;
-- escritura cliente de `modelConfig/expenses`, cuya configuración se confirma con el modelo y la
-  proyección mediante callable;
+- escritura cliente de `modelConfig/expenses`, `assets`, `liabilities` e `income`, cuya configuración
+  (categorías, valores simples y ownership) se confirma con el modelo y la proyección mediante
+  callable; solo `whatIf` y `whatIfStrategies` (esta última requiere Pro) son del cliente;
 - acceso cliente a invitaciones y compras;
 - escritura en el demo;
 - acceso no contemplado mediante fallback final.

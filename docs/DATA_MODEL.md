@@ -71,6 +71,13 @@ no lo descubre.
 
 Configuración por dominio, incluyendo selecciones de categorías, `whatIf` y `whatIfStrategies`.
 What If y Strategy son documentos separados: guardar Strategy no elimina la configuración Free.
+`expenses`, `assets`, `liabilities` e `income` son server-owned: se escriben mediante
+`mutateFinancialModel` (`setPositionCategories`, `setSimplePositionValue`,
+`setSimplePositionOwnership`) con validación canónica y en la misma transacción que el mes abierto.
+
+**Límite de tamaño:** `financialYears/{año}` no tiene tope de ítems. `writeOpenMonth` rechaza con
+`resource-exhausted` una mutación que aumente el tamaño anual proyectado (actual + meses restantes ×
+mes abierto) por encima de 900 KiB; nunca bloquea cierre, sincronización, reconciliación ni borrados.
 
 ### Colecciones `model*`
 
@@ -290,7 +297,8 @@ un valor que deja de cumplir puede retirar el documento.
 como conseguido. Rules acepta únicamente IDs canónicos, familias, estados y campos de evidencia
 conocidos. Los
 documentos de `modelConfig` también restringen IDs, versiones, envelopes y categorías conocidas;
-los elementos financieros fuente continúan mutándose mediante callable.
+los elementos financieros fuente y las configuraciones `expenses`/`assets`/`liabilities`/`income`
+continúan mutándose mediante callable.
 
 ## Modelos avanzados
 

@@ -1,13 +1,14 @@
-import { runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore'
-import { db } from '@/firebase/firebase'
 import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
 import {
   cloneOwnershipAllocation,
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
 import { canonicalCategories } from '@/domain/financial/model-categories'
-import { currentUserId } from '@/services/firebase/current-user'
-import { modelConfigRef } from '@/services/firebase/model-config.service'
+import {
+  saveFinancialModelCategories,
+  setFinancialModelSimpleOwnership,
+  setFinancialModelSimpleValue,
+} from '@/services/firebase/financial-model-mutations.service'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
 const definitions = {
@@ -17,61 +18,21 @@ const definitions = {
 
 export async function savePositionSetup(workspaceId, section, categories) {
   assertMutableWorkspaceId(workspaceId)
-  const userId = currentUserId()
-  const batch = writeBatch(db)
-  batch.set(modelConfigRef(workspaceId, section), {
-    schemaVersion: 1,
-    setupCompleted: true,
-    categories: canonicalCategories(categories),
-    createdAt: serverTimestamp(),
-    createdBy: userId,
-    updatedAt: serverTimestamp(),
-    updatedBy: userId,
-  })
-  await batch.commit()
+  await saveFinancialModelCategories(workspaceId, section, canonicalCategories(categories))
 }
 
 export async function updatePositionCategories(workspaceId, section, categories) {
   assertMutableWorkspaceId(workspaceId)
-  const userId = currentUserId()
-  const batch = writeBatch(db)
-  batch.set(
-    modelConfigRef(workspaceId, section),
-    {
-      schemaVersion: 1,
-      setupCompleted: true,
-      categories: canonicalCategories(categories),
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    },
-    { merge: true },
-  )
-  await batch.commit()
+  await saveFinancialModelCategories(workspaceId, section, canonicalCategories(categories))
 }
 
 export async function updateSimplePositionValue(workspaceId, section, categoryId, value) {
   assertMutableWorkspaceId(workspaceId)
-  const definition = definitionFor(section)
-  const userId = currentUserId()
-  const documentRef = modelConfigRef(workspaceId, section)
-  return runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(documentRef)
-    const category = snapshot.data()?.categories?.[categoryId]
-    if (!category?.enabled) {
-      throw new Error(`Only simple ${definition.singular} categories can be edited directly`)
-    }
-
-    const manualValue = normalizeNonNegativeMoneyOrNull(value)
-    if (manualValue === null) throw new Error('A non-negative numeric value is required')
-
-    const updatedCategory = { ...category, manualValue }
-    transaction.update(documentRef, {
-      [`categories.${categoryId}`]: updatedCategory,
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    })
-    return updatedCategory
-  })
+  definitionFor(section)
+  const manualValue = normalizeNonNegativeMoneyOrNull(value)
+  if (manualValue === null) throw new Error('A non-negative numeric value is required')
+  const result = await setFinancialModelSimpleValue(workspaceId, section, categoryId, manualValue)
+  return result.categories[categoryId]
 }
 
 export async function updateSimplePositionOwnership(
@@ -82,25 +43,15 @@ export async function updateSimplePositionOwnership(
   memberIds,
 ) {
   assertMutableWorkspaceId(workspaceId)
-  const definition = definitionFor(section)
+  definitionFor(section)
   assertPositionOwnership(ownership, memberIds)
-  const userId = currentUserId()
-  const documentRef = modelConfigRef(workspaceId, section)
-  return runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(documentRef)
-    const category = snapshot.data()?.categories?.[categoryId]
-    if (!category?.enabled) {
-      throw new Error(`Only simple ${definition.singular} category ownership can be edited`)
-    }
-
-    const updatedCategory = { ...category, ownership: cloneOwnershipAllocation(ownership) }
-    transaction.update(documentRef, {
-      [`categories.${categoryId}`]: updatedCategory,
-      updatedAt: serverTimestamp(),
-      updatedBy: userId,
-    })
-    return updatedCategory
-  })
+  const result = await setFinancialModelSimpleOwnership(
+    workspaceId,
+    section,
+    categoryId,
+    cloneOwnershipAllocation(ownership),
+  )
+  return result.categories[categoryId]
 }
 
 export function assertPositionOwnership(ownership, memberIds) {

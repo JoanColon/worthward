@@ -509,10 +509,10 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
       }),
     )
     await assertSucceeds(
-      setDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'assets'), {
-        schemaVersion: 1,
-        setupCompleted: true,
-        categories: {},
+      setDoc(doc(member, 'workspaces', 'ordinary', 'modelConfig', 'whatIf'), {
+        schemaVersion: 2,
+        discretionaryReductionPercent: 10,
+        extraMonthlySavings: 0,
         updatedAt: serverTimestamp(),
         updatedBy: 'member',
       }),
@@ -523,6 +523,46 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
         total: 0,
       }),
     )
+  })
+
+  test('never lets a member write category values or ownership of assets, liabilities or income', async () => {
+    const member = environment.authenticatedContext('member').firestore()
+    const valid = {
+      schemaVersion: 1,
+      setupCompleted: true,
+      categories: { cash: { enabled: true, manualValue: 10 } },
+      updatedAt: serverTimestamp(),
+      updatedBy: 'member',
+    }
+    const invalidCategories = [
+      { cash: { enabled: true, manualValue: -5000 } },
+      { cash: { enabled: true, manualValue: 'abc' } },
+      { cash: { enabled: true, manualValue: 1e15 } },
+      {
+        cash: {
+          enabled: true,
+          manualValue: 10,
+          ownership: { mode: 'single', shares: [{ memberId: 'ghost', percentage: 100 }] },
+        },
+      },
+      {
+        cash: {
+          enabled: true,
+          manualValue: 2000,
+          ownership: { mode: 'shared', shares: [{ memberId: 'member', percentage: 30 }] },
+        },
+      },
+    ]
+    for (const configId of ['assets', 'liabilities', 'income']) {
+      const reference = doc(member, 'workspaces', 'ordinary', 'modelConfig', configId)
+      await assertFails(setDoc(reference, valid))
+      for (const categories of invalidCategories) {
+        await assertFails(setDoc(reference, { ...valid, categories }))
+        await assertFails(
+          updateDoc(reference, { categories, updatedAt: serverTimestamp(), updatedBy: 'member' }),
+        )
+      }
+    }
   })
 
   test('rejects malformed direct financial documents from workspace members', async () => {
