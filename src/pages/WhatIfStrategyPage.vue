@@ -393,7 +393,7 @@
                   <span class="projected-value-kpi">
                     <small class="app-caption">{{ t('whatIf.strategy.finishEarlier') }}</small>
                     <strong class="app-row-value">{{
-                      formatDuration(debtPayoff.accelerated.monthsEarlier)
+                      formatDuration(debtPayoff.accelerated.monthsEarlier, t)
                     }}</strong>
                   </span>
                   <span>
@@ -923,7 +923,7 @@
                 <span class="projected-value-kpi"
                   ><small class="app-caption">{{ t('whatIf.strategy.finishEarlier') }}</small
                   ><strong class="app-row-value">{{
-                    formatDuration(debtPayoff.accelerated.monthsEarlier)
+                    formatDuration(debtPayoff.accelerated.monthsEarlier, t)
                   }}</strong></span
                 >
                 <span
@@ -1140,7 +1140,7 @@ import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vu
 import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChart.vue'
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
-import { getLiabilityCategory } from '@/config/liability-categories'
+import { liabilityCategoryName } from '@/config/liability-categories'
 import {
   buildStrategyCalculationContext,
   modeledLiabilitiesForPositions,
@@ -1177,8 +1177,9 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { ACCENT_COLORS } from '@/config/chart-theme'
-import { formatCurrency } from '@/utils/formatters'
-import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
+import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -1316,7 +1317,7 @@ const strategyCapacityMetrics = computed(() => [
 const liabilities = computed(() =>
   calculationContext.value.liabilities.map((liability) => ({
     ...liability,
-    name: liability.name || liabilityCategoryName(liability.categoryId),
+    name: liability.name || liabilityCategoryName(liability.categoryId, t),
   })),
 )
 const modeledDebts = computed(() =>
@@ -1376,7 +1377,7 @@ const debtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: selectedDebtModel.value,
     extraMonthlyPayment: monthlyFor(allocation.value.debt),
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const debtInfoText = computed(() =>
@@ -1492,7 +1493,7 @@ const netWorthProjection = computed(() =>
     selectedDebtId: selectedDebt.value?.id,
     realEstateAssets: modeledRealEstateAssets.value,
     mortgages: modeledMortgages.value,
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const netWorthPoints = computed(() => netWorthProjection.value.points)
@@ -1508,7 +1509,7 @@ const baselineNetWorthProjection = computed(() =>
     selectedDebtId: selectedDebt.value?.id,
     realEstateAssets: modeledRealEstateAssets.value,
     mortgages: modeledMortgages.value,
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const baselineNetWorthPoints = computed(() => baselineNetWorthProjection.value.points)
@@ -1526,7 +1527,7 @@ const monthlyNetWorthProjection = computed(() =>
     selectedDebtId: selectedDebt.value?.id,
     realEstateAssets: modeledRealEstateAssets.value,
     mortgages: modeledMortgages.value,
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const monthlyNetWorthPoints = computed(() => monthlyNetWorthProjection.value.points)
@@ -1870,7 +1871,7 @@ const strategyOutcomes = computed(() => {
       goalReachedIcon: debtReached ? 'check_circle_outline' : '',
       projectedLabel: t('whatIf.strategy.timeSaved'),
       projectedValue: debtPayoff.value
-        ? formatDuration(debtPayoff.value.accelerated.monthsEarlier)
+        ? formatDuration(debtPayoff.value.accelerated.monthsEarlier, t)
         : '—',
       projectedQualifier: t('whatIf.strategy.earlierThanPlanned'),
       resultValue: formatCurrency(projectedBalance),
@@ -2134,7 +2135,7 @@ function goalReachedQualifier(months) {
   if (months === 0) return t('whatIf.strategy.targetMet')
   if (months == null)
     return t('whatIf.strategy.withinProjection', { years: activeScenario.value.horizonYears })
-  const estimated = new Date(`${localToday()}T00:00:00Z`)
+  const estimated = new Date(`${financialAsOfDate(workspaceId.value)}T00:00:00Z`)
   estimated.setUTCMonth(estimated.getUTCMonth() + Math.max(0, Math.ceil(months)))
   return t('whatIf.strategy.estimatedYear', { year: estimated.getUTCFullYear() })
 }
@@ -2170,32 +2171,6 @@ function reachEstimate(months) {
   })
 }
 
-function localToday() {
-  if (isDemoWorkspaceId(workspaceId.value)) return DEMO_REFERENCE_DATE
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-}
-
-function formatDuration(months) {
-  const total = Math.max(0, Number(months) || 0)
-  const years = Math.floor(total / 12)
-  const remainingMonths = total % 12
-  if (!years) return t('liabilities.mortgage.durationMonths', { months: remainingMonths })
-  if (!remainingMonths) return t('liabilities.mortgage.durationYears', { years })
-  return t('liabilities.mortgage.duration', { years, months: remainingMonths })
-}
-
-function formatMonthYear(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('en-IE', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
-}
-
 function debtMilestoneId(categoryId) {
   if (categoryId === 'mortgage') return 'debt_mortgage_free'
   if (categoryId === 'car_loan') return 'debt_car_free'
@@ -2207,10 +2182,6 @@ function debtMilestoneId(categoryId) {
 
 function formatNumber(value) {
   return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
-}
-
-function liabilityCategoryName(categoryId) {
-  return t(getLiabilityCategory(categoryId)?.nameKey || 'whatIf.debt.title')
 }
 </script>
 

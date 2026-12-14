@@ -1,13 +1,12 @@
 import { computed, effectScope } from 'vue'
-import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 import { buildAnnualPlan } from '../../functions/shared/positions/annual-plan.js'
-import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '../../functions/shared/workspaces/demo.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useIncomeStore } from '@/stores/income-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 let shared = null
 
@@ -59,11 +58,7 @@ function createFinancialModel() {
   // when it failed; `plan === null` never means an empty model.
   const isPending = computed(() => status.value === 'idle' || status.value === 'loading')
   const hasError = computed(() => status.value === 'error')
-  const asOfDate = computed(() =>
-    isDemoWorkspaceId(workspaceId.value)
-      ? DEMO_REFERENCE_DATE
-      : dateInFinancialTimeZone(new Date(entitlementsStore.now)),
-  )
+  const asOfDate = computed(() => financialAsOfDate(workspaceId.value, entitlementsStore.now))
   const year = computed(() => Number(asOfDate.value.slice(0, 4)))
   const plan = computed(() => {
     if (status.value !== 'ready') return null

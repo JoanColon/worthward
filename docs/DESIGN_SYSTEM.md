@@ -383,8 +383,9 @@ periodo reproduce el de Home (40 px de alto total).
 ### Home · Expense Tracker summary
 
 `ExpenseTrackerSummaryCard` (`AppCard compact`, ancho completo) es una única card responsive por container
-query: ≥ 44 rem una fila (título y mes, Tracked / Planned con divisor, `.financial-progress` con
-porcentaje, Record expense y View tracker); por debajo, composición vertical con KPIs en paralelo,
+query: ≥ 44 rem una fila (título con el mes como subtítulo, Tracked / Planned con divisor,
+`.financial-progress` con porcentaje, Record expense y View tracker; sin registros no hay barra ni
+texto y los KPIs se centran en el espacio libre); por debajo, composición vertical con KPIs en paralelo,
 barra, divisor horizontal y acciones a izquierda y derecha. En mobile se ordena tras Cost of Life.
 
 ### Expense Tracker · Record

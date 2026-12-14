@@ -51,7 +51,7 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useI18n } from 'vue-i18n'
 import { CHART_COLORS } from '@/config/chart-theme'
-import { formatCurrency } from '@/utils/formatters'
+import { formatCurrency, formatPercentage, escapeHtml } from '@/utils/formatters'
 
 use([PieChart, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -146,19 +146,6 @@ function renderChart() {
     },
     true,
   )
-}
-
-function formatPercentage(value) {
-  return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value || 0)}%`
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;')
 }
 </script>
 

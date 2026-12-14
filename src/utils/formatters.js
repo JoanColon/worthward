@@ -41,3 +41,54 @@ function currencyFormatter(currency) {
   }
   return formatterCache.get(currency)
 }
+
+export function formatOptionalCurrency(value) {
+  return value == null ? '—' : formatCurrency(value)
+}
+
+export function formatSignedCurrency(value) {
+  return `${value >= 0 ? '+' : '−'}${formatCurrency(Math.abs(value || 0))}`
+}
+
+export function formatCompactCurrency(value) {
+  return new Intl.NumberFormat('en-IE', {
+    notation: 'compact',
+    style: 'currency',
+    currency: activeCurrency.value,
+    maximumFractionDigits: 1,
+  }).format(value)
+}
+
+/** Month and year of an ISO `YYYY-MM-DD` date. */
+export function formatMonthYear(value) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('en-IE', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`))
+}
+
+export function formatDuration(months, t) {
+  const total = Math.max(0, Number(months) || 0)
+  const years = Math.floor(total / 12)
+  const remainingMonths = total % 12
+  if (!years) return t('liabilities.mortgage.durationMonths', { months: remainingMonths })
+  if (!remainingMonths) return t('liabilities.mortgage.durationYears', { years })
+  return t('liabilities.mortgage.duration', { years, months: remainingMonths })
+}
+
+export function formatYears(value, t) {
+  return t('progress.yearsValue', {
+    value: new Intl.NumberFormat('en-IE', { maximumFractionDigits: 1 }).format(value || 0),
+  })
+}
+
+export function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;')
+}

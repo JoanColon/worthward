@@ -8,7 +8,7 @@
     <div class="position-layout">
       <div class="position-summary">
         <div class="net-worth">
-          <strong>{{ money(data.netWorth) }}</strong>
+          <strong>{{ formatOptionalCurrency(data.netWorth) }}</strong>
           <span>{{ t('dashboard.financialPosition.netWorth') }}</span>
           <span v-if="data.netWorthPartial" class="net-worth-partial">{{
             t('dashboard.financialPosition.partial')
@@ -19,7 +19,7 @@
           <button class="breakdown-row" type="button" @click="$emit('open-assets')">
             <span class="metric-dot assets" />
             <span class="breakdown-copy">
-              <strong>{{ money(data.assets) }}</strong>
+              <strong>{{ formatOptionalCurrency(data.assets) }}</strong>
               <small>{{ t('dashboard.financialPosition.assets') }}</small>
             </span>
           </button>
@@ -29,7 +29,7 @@
           <button class="breakdown-row" type="button" @click="$emit('open-liabilities')">
             <span class="metric-dot liabilities" />
             <span class="breakdown-copy">
-              <strong>{{ money(data.liabilities) }}</strong>
+              <strong>{{ formatOptionalCurrency(data.liabilities) }}</strong>
               <small>{{ t('dashboard.financialPosition.liabilities') }}</small>
             </span>
           </button>
@@ -49,7 +49,7 @@
 import { useI18n } from 'vue-i18n'
 import DashboardCard from './DashboardCard.vue'
 import NetWorthHistoryChart from './NetWorthHistoryChart.vue'
-import { formatCurrency } from '@/utils/formatters'
+import { formatOptionalCurrency } from '@/utils/formatters'
 
 defineProps({
   data: { type: Object, required: true },
@@ -59,10 +59,6 @@ defineProps({
 })
 defineEmits(['open-assets', 'open-liabilities'])
 const { t } = useI18n()
-
-function money(value) {
-  return value == null ? '—' : formatCurrency(value)
-}
 </script>
 
 <style lang="scss">

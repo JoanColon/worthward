@@ -13,6 +13,7 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useI18n } from 'vue-i18n'
 import { CHART_COLORS } from '@/config/chart-theme'
+import { formatPercentage, escapeHtml } from '@/utils/formatters'
 
 use([BarChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -156,19 +157,6 @@ function renderChart() {
 
 function percentageOf(value) {
   return calculateFinancialSharePercent(value, percentageBase.value)
-}
-
-function formatPercentage(value) {
-  return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value)}%`
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;')
 }
 </script>
 

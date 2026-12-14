@@ -38,6 +38,7 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS, CHART_SERIES_COLORS } from '@/config/chart-theme'
 import { formatCurrencyValue } from '@/domain/financial/investment-portfolio'
+import { formatPercentage, escapeHtml } from '@/utils/formatters'
 
 use([PieChart, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -130,19 +131,6 @@ function colorForLabel(label) {
   const labels = props.colorLabels.length ? props.colorLabels : props.groups.map(({ name }) => name)
   const index = labels.indexOf(label)
   return COLORS[(index < 0 ? 0 : index) % COLORS.length]
-}
-
-function formatPercentage(value) {
-  return `${new Intl.NumberFormat('en-IE', { maximumFractionDigits: 1 }).format(value)}%`
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;')
 }
 </script>
 

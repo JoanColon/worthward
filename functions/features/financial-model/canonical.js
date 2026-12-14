@@ -24,6 +24,7 @@ import {
   financialItemHasControllingModel,
 } from '../../shared/billing/model-management.js'
 import { CALENDAR_MONTH_IDS } from '../../shared/core/calendar-months.js'
+import { assertText, isPlainObject } from '../../shared/core/validation.js'
 
 /**
  * Builds and validates the canonical persisted shape for an item in the requested financial section.
@@ -466,18 +467,4 @@ function isOptionalCanonicalId(value) {
   )
 }
 
-/**
- * Reports whether a value is a non-array object.
- */
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-/**
- * Validates text and throws a descriptive error when its contract is not satisfied.
- */
-function assertText(value, message) {
-  if (!String(value || '').trim()) throw new Error(message)
-}
-
-export { assertOwnershipMembers, assertText, cleanItem, isOptionalCanonicalId, isPlainObject, plannedExpense, validatedCanonicalItem }
+export { assertOwnershipMembers, cleanItem, isOptionalCanonicalId, plannedExpense, validatedCanonicalItem }

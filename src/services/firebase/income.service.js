@@ -16,6 +16,7 @@ import {
   deleteFinancialModelItem,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
+import { normalizeOptionalId } from '@/utils/normalize'
 
 export async function saveIncomeCategories(workspaceId, categories) {
   return savePositionCategories(workspaceId, 'income', categories)
@@ -105,9 +106,4 @@ function normalizeIncomeItem(income) {
     normalized.entryMode = income.entryMode
   }
   return normalized
-}
-
-function normalizeOptionalId(value) {
-  const normalized = String(value || '').trim()
-  return normalized || null
 }

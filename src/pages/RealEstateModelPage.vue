@@ -216,9 +216,10 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { currencySymbol, formatCurrency } from '@/utils/formatters'
+import { currencySymbol, formatCurrency, formatPercentage } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 const $q = useQuasar()
 const { t, locale } = useI18n()
@@ -313,7 +314,7 @@ const mortgageRoute = computed(() => ({
   name: 'mortgage-detail',
   params: { workspaceId: workspaceId.value, liabilityId: linkedMortgage.value?.id },
 }))
-const today = localToday()
+const today = financialAsOfDate(workspaceId.value)
 const projection = computed(() => {
   if (
     normalizeNonNegativeMoneyOrNull(purchasePrice.value) === null ||
@@ -441,14 +442,6 @@ function rateRule(value) {
     (Number.isFinite(number) && number >= -100 && number <= 100) ||
     t('assets.realEstate.invalidRate')
   )
-}
-function formatPercentage(value) {
-  return `${Number(value || 0).toLocaleString(locale.value, { maximumFractionDigits: 1 })}%`
-}
-function localToday() {
-  if (isDemoWorkspaceId(workspaceId.value)) return DEMO_REFERENCE_DATE
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 </script>
 

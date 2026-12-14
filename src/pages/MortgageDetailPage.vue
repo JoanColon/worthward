@@ -177,7 +177,7 @@
                   }}{{ t('liabilities.mortgage.perMonth') }}
                 </p>
                 <small class="app-caption"
-                  >{{ formatDuration(projection.remainingPayments) }}
+                  >{{ formatDuration(projection.remainingPayments, t) }}
                   {{ t('liabilities.mortgage.remaining') }}</small
                 >
               </div>
@@ -235,7 +235,7 @@
               :schedule="originalSchedule"
               :starting-balance="mortgageModel.originalPrincipal"
               :start-date="mortgageModel.startDate"
-              :current-date="localToday()"
+              :current-date="financialAsOfDate(workspaceId.value)"
               :current-balance="mortgage.balance"
               :current-label="t('liabilities.mortgage.currentMonth')"
               :aria-label="t('liabilities.mortgage.balanceChartAria')"
@@ -457,9 +457,10 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { currencySymbol, formatCurrency } from '@/utils/formatters'
+import { currencySymbol, formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
-import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -507,7 +508,7 @@ const projection = computed(() => {
   try {
     return compareFrenchMortgagePayoffScenarios({
       ...mortgageModel.value,
-      asOfDate: localToday(),
+      asOfDate: financialAsOfDate(workspaceId.value),
     })
   } catch {
     return null
@@ -533,7 +534,7 @@ const modelParametersSummary = computed(() =>
   [
     `${formatRate(mortgageModel.value?.annualInterestRate || 0)} ${t('liabilities.mortgage.fixed')}`,
     `${formatCurrency(mortgageModel.value?.monthlyPayment || 0)}${t('liabilities.mortgage.perMonth')}`,
-    `${formatDuration(projection.value?.remainingPayments)} ${t('liabilities.mortgage.remaining')}`,
+    `${formatDuration(projection.value?.remainingPayments, t)} ${t('liabilities.mortgage.remaining')}`,
   ].join(' · '),
 )
 const amortizationRows = computed(() => [
@@ -579,7 +580,7 @@ watch(amortizationDialog, (open) => {
     ...amortizationPagination.value,
     page: amortizationPageForDate(
       amortizationRows.value,
-      localToday(),
+      financialAsOfDate(workspaceId.value),
       amortizationPagination.value.rowsPerPage,
     ),
   }
@@ -657,7 +658,7 @@ async function saveModel() {
       annualInterestRate,
       monthlyPayment,
       extraMonthlyPayment: 0,
-      asOfDate: localToday(),
+      asOfDate: financialAsOfDate(workspaceId.value),
     })
   } catch {
     $q.notify({
@@ -690,7 +691,7 @@ async function saveModel() {
             termMonths,
             amortizationType: 'french',
             fixedRate: true,
-            balanceAnchor: { amount: currentBalance, date: localToday() },
+            balanceAnchor: { amount: currentBalance, date: financialAsOfDate(workspaceId.value) },
           },
         },
       },
@@ -764,34 +765,8 @@ function monthPartRule(value) {
   )
 }
 
-function localToday() {
-  if (isDemoWorkspaceId(workspaceId.value)) return DEMO_REFERENCE_DATE
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-}
-
 function formatRate(value) {
   return `${new Intl.NumberFormat('en-IE', { maximumFractionDigits: 2 }).format(value)}%`
-}
-
-function formatDuration(months) {
-  const total = Math.max(0, Number(months) || 0)
-  const years = Math.floor(total / 12)
-  const remainingMonths = total % 12
-  if (!years) return t('liabilities.mortgage.durationMonths', { months: remainingMonths })
-  if (!remainingMonths) return t('liabilities.mortgage.durationYears', { years })
-  return t('liabilities.mortgage.duration', { years, months: remainingMonths })
-}
-
-function formatMonthYear(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('en-IE', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
 }
 
 function formatTableMonth(value) {

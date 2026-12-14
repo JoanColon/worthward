@@ -16,6 +16,7 @@ import {
   normalizeInvestmentPortfolio,
   parseCsv,
 } from './schema.js'
+import { assertText } from '../../shared/core/validation.js'
 
 const GOOGLE_SHEETS_HOST = 'docs.google.com'
 const SPREADSHEET_PATH = /^\/spreadsheets(?:\/u\/\d+)?\/d\/([A-Za-z0-9_-]+)(?:\/|$)/
@@ -795,13 +796,6 @@ function assertRequest(workspaceId, userId, assetId) {
   assertText(workspaceId, 'A workspace is required')
   assertText(userId, 'Authentication is required')
   assertText(assetId, 'An investment is required')
-}
-
-/**
- * Validates text and throws a descriptive error when its contract is not satisfied.
- */
-function assertText(value, message) {
-  if (!String(value || '').trim()) throw new Error(message)
 }
 
 export {

@@ -17,6 +17,7 @@ import {
   assertPositionOwnership,
   savePositionCategories,
 } from '@/services/firebase/position-model.service'
+import { normalizeOptionalId } from '@/utils/normalize'
 
 export async function saveAssetsCategories(workspaceId, categories) {
   return savePositionCategories(workspaceId, 'assets', categories)
@@ -147,9 +148,4 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
     valueSource: asset.valueSource,
   })
   return canonical
-}
-
-function normalizeOptionalId(value) {
-  const id = String(value || '').trim()
-  return id || null
 }

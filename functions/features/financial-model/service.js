@@ -29,12 +29,11 @@ import {
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import {
   assertOwnershipMembers,
-  assertText,
   cleanItem,
-  isPlainObject,
   plannedExpense,
   validatedCanonicalItem,
 } from './canonical.js'
+import { assertText, isPlainObject } from '../../shared/core/validation.js'
 import {
   applyAssetIncomeRelations,
   applyDefaultSyncOnLink,

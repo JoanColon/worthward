@@ -222,7 +222,7 @@
         :close-label="t('common.close')"
         @close="closeProGate"
       >
-        <router-view :key="`${route.fullPath}:${financialPeriodKey}`" />
+        <router-view :key="`${pageKey}:${financialPeriodKey}`" />
       </ProFeatureGate>
     </q-page-container>
 
@@ -288,13 +288,17 @@ import { useQuickLinksStore } from '@/stores/quick-links-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { setWorkspaceCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
+import { getWorkspaceMembers, isSharedWorkspace } from '@/utils/workspace-members'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+// `record` is a one-shot deep link: the Tracker removes it once used and must not be remounted.
+const pageKey = computed(
+  () => router.resolve({ ...route, query: { ...route.query, record: undefined } }).fullPath,
+)
 const assetsStore = useAssetsStore()
 const expensesStore = useExpensesStore()
 const entitlementsStore = useEntitlementsStore()
@@ -556,10 +560,6 @@ async function openNavigationRoute(routeName) {
 
 function closeMobileDrawer() {
   if ($q.screen.lt.md) drawerOpen.value = false
-}
-
-function isSharedWorkspace(workspace) {
-  return Object.keys(workspace.members || {}).length > 1
 }
 
 async function logout() {

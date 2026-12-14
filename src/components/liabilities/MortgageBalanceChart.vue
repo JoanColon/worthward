@@ -16,7 +16,12 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
 import { calendarYearTickIndices } from '@/utils/chart-time-axis'
-import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
+import {
+  formatCurrency,
+  workspaceCurrency,
+  formatMonthYear,
+  formatCompactCurrency,
+} from '@/utils/formatters'
 
 use([
   LineChart,
@@ -120,7 +125,7 @@ function renderChart() {
         type: 'value',
         min: 0,
         splitNumber: 4,
-        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: compactCurrency },
+        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: formatCompactCurrency },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
       series: [
@@ -186,24 +191,6 @@ function formatTooltip(points) {
       return `${marker}${seriesName}: <strong>${formatCurrency(value)}</strong>`
     })
     .join('<br/>')}`
-}
-
-function formatMonthYear(value) {
-  if (!value) return ''
-  return new Intl.DateTimeFormat(locale.value, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
-}
-
-function compactCurrency(value) {
-  return new Intl.NumberFormat(locale.value, {
-    notation: 'compact',
-    style: 'currency',
-    currency: workspaceCurrency.value,
-    maximumFractionDigits: 1,
-  }).format(value)
 }
 </script>
 

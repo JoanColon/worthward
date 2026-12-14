@@ -31,7 +31,7 @@
           <rect x="2" y="5" width="20" height="14" rx="2" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-        <strong>{{ money(values.income) }}</strong>
+        <strong>{{ formatOptionalCurrency(values.income) }}</strong>
         <span>{{ t('dashboard.costOfLife.income') }}</span>
       </button>
 
@@ -40,7 +40,7 @@
           <rect x="2" y="4" width="20" height="16" rx="2" />
           <path d="M2 9h20M5 15h5" />
         </svg>
-        <strong>{{ money(values.cost) }}</strong>
+        <strong>{{ formatOptionalCurrency(values.cost) }}</strong>
         <span>{{ t('dashboard.costOfLife.lifeCosts') }}</span>
       </button>
 
@@ -49,7 +49,7 @@
           <path d="M5 9c2-5 12-5 14 0l3 1v6h-3l-1 4h-3v-3H9v3H6l-1-4H2v-5zM10 7h5" />
         </svg>
         <strong :class="{ 'app-tone-negative': values.savingsCapacity < 0 }">
-          {{ money(values.savingsCapacity) }}
+          {{ formatOptionalCurrency(values.savingsCapacity) }}
         </strong>
         <span>{{ t('dashboard.costOfLife.savingsCapacity') }}</span>
       </div>
@@ -74,7 +74,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import DashboardCard from './DashboardCard.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
-import { formatCurrency } from '@/utils/formatters'
+import { formatOptionalCurrency } from '@/utils/formatters'
 
 const props = defineProps({ data: { type: Object, required: true } })
 const emit = defineEmits(['open-expenses', 'open-income'])
@@ -116,10 +116,6 @@ const savingsLabel = computed(() =>
     percentage: formatPercentage(savingsPercentage.value),
   }),
 )
-
-function money(value) {
-  return value == null ? '—' : formatCurrency(value)
-}
 
 function formatPercentage(value) {
   if (value == null) return '—'

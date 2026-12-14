@@ -18,7 +18,8 @@ import {
 } from '../../shared/financial-links/index.js'
 import { CALENDAR_MONTH_IDS } from '../../shared/core/calendar-months.js'
 import { documents, replaceDocument } from './documents.js'
-import { isOptionalCanonicalId, isPlainObject } from './canonical.js'
+import { isOptionalCanonicalId } from './canonical.js'
+import { isPlainObject } from '../../shared/core/validation.js'
 
 /**
  * Validates unique portfolio income link and throws a descriptive error when its contract is not satisfied.

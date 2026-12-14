@@ -15,6 +15,7 @@ import {
   summarizeAllocation,
   sumMonthlyAmounts,
 } from '../core/payment-schedule.js'
+import { isPlainObject } from '../core/validation.js'
 
 export const RECURRING_INCOME_FREQUENCIES = Object.freeze(['monthly', 'quarterly', 'yearly'])
 const INCOME_CALCULATION_MODES = Object.freeze([
@@ -327,11 +328,4 @@ export function linkedDividendCalculation(income, annualAmount) {
 function normalizePositiveInteger(value) {
   const number = Number(value)
   return Number.isInteger(number) && number > 0 ? number : null
-}
-
-/**
- * Reports whether a value is a non-array object.
- */
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }

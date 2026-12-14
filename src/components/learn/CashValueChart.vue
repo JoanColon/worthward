@@ -9,7 +9,7 @@ import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
-import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
+import { formatCurrency, workspaceCurrency, formatCompactCurrency } from '@/utils/formatters'
 
 use([LineChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -101,7 +101,7 @@ function renderChart() {
         type: 'value',
         splitNumber: 4,
         min: (range) => Math.max(0, Math.floor(range.min * 0.9)),
-        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: compactCurrency },
+        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: formatCompactCurrency },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
       series,
@@ -120,15 +120,6 @@ function lineSeries(name, key, color) {
     itemStyle: { color },
     emphasis: { focus: 'series' },
   }
-}
-
-function compactCurrency(value) {
-  return new Intl.NumberFormat('en-IE', {
-    notation: 'compact',
-    style: 'currency',
-    currency: workspaceCurrency.value,
-    maximumFractionDigits: 1,
-  }).format(value)
 }
 </script>
 

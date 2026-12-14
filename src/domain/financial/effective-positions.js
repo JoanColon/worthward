@@ -1,9 +1,5 @@
 import { calculatePositionsAt } from '../../../functions/shared/positions/position-calculations.js'
-import { dateInFinancialTimeZone } from '../../../functions/shared/core/dates.js'
-import {
-  DEMO_REFERENCE_DATE,
-  isDemoWorkspaceId,
-} from '../../../functions/shared/workspaces/demo.js'
+import { financialAsOfDate } from './as-of-date.js'
 
 /**
  * Read-time effective value of model-driven positions. The persisted document keeps the last
@@ -14,7 +10,7 @@ import {
 export function effectivePositionContext({ workspace, workspaceId, now = Date.now() } = {}) {
   const id = workspaceId || workspace?.id
   return {
-    asOfDate: isDemoWorkspaceId(id) ? DEMO_REFERENCE_DATE : dateInFinancialTimeZone(new Date(now)),
+    asOfDate: financialAsOfDate(id, now),
     workspaceEntitlement: workspace?.entitlement,
   }
 }

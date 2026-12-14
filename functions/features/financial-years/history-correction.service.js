@@ -6,6 +6,7 @@ import {
   HistoryCorrectionError,
   correctHistoricalItem,
 } from '../../shared/positions/history-correction.js'
+import { assertText } from '../../shared/core/validation.js'
 
 function historyCorrectionInput(data = {}, userId) {
   return {
@@ -84,10 +85,6 @@ async function correctFinancialHistory(firestore, input, { now = new Date() } = 
     })
     return { workspaceId, period, section, itemId, value: Number(value) }
   })
-}
-
-function assertText(value, message) {
-  if (!String(value || '').trim()) throw new Error(message)
 }
 
 export { correctFinancialHistory, historyCorrectionInput }

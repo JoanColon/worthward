@@ -25,7 +25,7 @@ import {
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
-import { formatCurrency } from '@/utils/formatters'
+import { formatCurrency, formatSignedCurrency } from '@/utils/formatters'
 
 use([
   BarChart,
@@ -253,7 +253,7 @@ function bridgeOptions() {
               ? props.endValue
               : props.bridge[index - 1]?.value || 0
         const signed = index > 0 && index < labels.length - 1
-        return `<strong>${labels[index]}</strong><br/>${signed ? signedCurrency(value) : formatCurrency(value)}`
+        return `<strong>${labels[index]}</strong><br/>${signed ? formatSignedCurrency(value) : formatCurrency(value)}`
       },
     },
     xAxis: {
@@ -424,10 +424,6 @@ function compactValue(value) {
 
 function signedCompact(value) {
   return `${value >= 0 ? '+' : '−'}${compactValue(Math.abs(value))}`
-}
-
-function signedCurrency(value) {
-  return `${value >= 0 ? '+' : '−'}${formatCurrency(Math.abs(value))}`
 }
 
 function periodStatus(point) {

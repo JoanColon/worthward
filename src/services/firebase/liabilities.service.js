@@ -17,6 +17,7 @@ import {
   assertPositionOwnership,
   savePositionCategories,
 } from '@/services/firebase/position-model.service'
+import { normalizeOptionalId } from '@/utils/normalize'
 
 export async function saveLiabilitiesCategories(workspaceId, categories) {
   return savePositionCategories(workspaceId, 'liabilities', categories)
@@ -140,9 +141,4 @@ function canonicalMortgageDetail(mortgage) {
     fixedRate: true,
     balanceAnchor: { amount, date },
   }
-}
-
-function normalizeOptionalId(value) {
-  const id = String(value || '').trim()
-  return id || null
 }

@@ -34,6 +34,7 @@ import {
   dividendCompositionByYear,
   formatCurrencyValue,
 } from '@/domain/financial/investment-portfolio'
+import { formatPercentage, escapeHtml } from '@/utils/formatters'
 
 use([TreemapChart, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -160,19 +161,6 @@ function renderChart() {
     },
     true,
   )
-}
-
-function formatPercentage(value) {
-  return `${new Intl.NumberFormat('en-IE', { maximumFractionDigits: 1 }).format(value)}%`
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;')
 }
 </script>
 

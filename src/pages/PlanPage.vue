@@ -164,7 +164,7 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
 import StrategyAllocationBar from '@/components/what-if/StrategyAllocationBar.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
-import { getLiabilityCategory } from '@/config/liability-categories'
+import { liabilityCategoryName } from '@/config/liability-categories'
 import {
   calculateScopedCashAnnualReturn,
   extractPositionLiabilities,
@@ -202,12 +202,9 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
-import { formatCurrency } from '@/utils/formatters'
-import {
-  DEMO_REFERENCE_DATE,
-  financialMonthForWorkspace,
-  isDemoWorkspaceId,
-} from '@/domain/access/demo-workspace'
+import { formatCurrency, formatMonthYear } from '@/utils/formatters'
+import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 // Same semantic icons as Your Strategy's allocation summary.
 const OUTCOME_ICONS = { cash: 'health_and_safety', invest: 'trending_up', debt: 'home' }
@@ -293,7 +290,7 @@ const liabilities = computed(() =>
     financialYear.value,
     positionMonth.value,
     selectedMemberId.value,
-    liabilityCategoryName,
+    (categoryId) => liabilityCategoryName(categoryId, t),
   ),
 )
 const selectedDebt = computed(
@@ -392,14 +389,14 @@ const whatIfDebtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: whatIfDebtModel.value,
     extraMonthlyPayment: simulation.value.extraSavings,
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const strategyDebtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: selectedDebtModel.value,
     extraMonthlyPayment: monthlyFor(allocation.value.debt),
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const allocationLabels = computed(() => ({
@@ -528,27 +525,6 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
     name: debtName || t('whatIf.debt.title'),
     date: formatMonthYear(payoff.accelerated.payoffDate),
   })
-}
-
-function localToday() {
-  if (isDemoWorkspaceId(workspaceId.value)) return DEMO_REFERENCE_DATE
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-}
-
-function formatMonthYear(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('en-IE', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
-}
-
-function liabilityCategoryName(categoryId) {
-  return t(getLiabilityCategory(categoryId)?.nameKey || 'whatIf.debt.title')
 }
 </script>
 

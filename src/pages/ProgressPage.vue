@@ -261,7 +261,7 @@ import {
   incompleteYearsOf,
 } from '@/domain/financial/history'
 import { useMilestonesStore } from '@/stores/milestones-store'
-import { formatCurrency } from '@/utils/formatters'
+import { formatCurrency, formatSignedCurrency, formatYears } from '@/utils/formatters'
 import AchievementsPanel from '@/components/milestones/AchievementsPanel.vue'
 
 const { t, locale } = useI18n()
@@ -540,7 +540,7 @@ const metric = computed(() => {
         : 0
     return {
       label: t('progress.evolution.metrics.yearsFunded'),
-      value: formatYears(freedomEnd.yearsFunded),
+      value: formatYears(freedomEnd.yearsFunded, t),
       change: signedYears(delta),
       negative: delta < 0,
       valueNegative: freedomEnd.yearsFunded < 0,
@@ -575,7 +575,7 @@ const breakdownItems = computed(() => {
     return bridgeItems.value.map((item) => ({
       key: item.key,
       label: item.label,
-      value: signedCurrency(item.value),
+      value: formatSignedCurrency(item.value),
       color: item.value >= 0 ? CHART_COLORS.success : CHART_COLORS.danger,
       positive: item.value > 0,
       negative: item.value < 0,
@@ -705,7 +705,7 @@ function metricValue(label, value, change, valueIsDelta = false) {
   if (change == null) {
     return {
       label,
-      value: valueIsDelta ? signedCurrency(value) : formatCurrency(value),
+      value: valueIsDelta ? formatSignedCurrency(value) : formatCurrency(value),
       change: '',
       valueNegative: value < 0,
       variation: valueIsDelta,
@@ -714,8 +714,8 @@ function metricValue(label, value, change, valueIsDelta = false) {
   const changeIsPercent = typeof change === 'string'
   return {
     label,
-    value: valueIsDelta ? signedCurrency(value) : formatCurrency(value),
-    change: changeIsPercent ? change : signedCurrency(change),
+    value: valueIsDelta ? formatSignedCurrency(value) : formatCurrency(value),
+    change: changeIsPercent ? change : formatSignedCurrency(change),
     negative: changeIsPercent ? String(change).startsWith('−') : change < 0,
     valueNegative: value < 0,
     variation: valueIsDelta,
@@ -740,18 +740,8 @@ function formatShortPeriod(period) {
   )
 }
 
-function formatYears(value) {
-  return t('progress.yearsValue', {
-    value: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value || 0),
-  })
-}
-
 function signedYears(value) {
   return `${value >= 0 ? '+' : '−'}${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(Math.abs(value || 0))} ${t('progress.years')}`
-}
-
-function signedCurrency(value) {
-  return `${value >= 0 ? '+' : '−'}${formatCurrency(Math.abs(value || 0))}`
 }
 </script>
 

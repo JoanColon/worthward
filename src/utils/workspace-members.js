@@ -10,3 +10,7 @@ export function getWorkspaceMembers(workspace) {
   })
   return entries
 }
+
+export function isSharedWorkspace(workspace) {
+  return Object.keys(workspace.members || {}).length > 1
+}

@@ -14,6 +14,7 @@ import {
   deleteFinancialModelItem,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
+import { normalizeOptionalId } from '@/utils/normalize'
 
 export async function createExpense(workspaceId, expense, memberIds) {
   assertPositionOwnership(expense.ownership, memberIds)
@@ -83,9 +84,4 @@ function normalizeExpenseItem(expense) {
   }
 
   return normalized
-}
-
-function normalizeOptionalId(value) {
-  const id = String(value || '').trim()
-  return id || null
 }

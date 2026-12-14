@@ -75,9 +75,8 @@ import { assetCategories } from '@/config/asset-categories'
 import { expenseCategories } from '@/config/expense-categories'
 import { FINANCIAL_MODEL_MODULES } from '@/config/financial-model'
 import { incomeCategories } from '@/config/income-categories'
-import { getLiabilityCategory } from '@/config/liability-categories'
+import { liabilityCategoryName } from '@/config/liability-categories'
 import {
-  DEMO_REFERENCE_DATE,
   financialMonthForWorkspace,
   financialYearForWorkspace,
   isDemoWorkspaceId,
@@ -134,7 +133,12 @@ import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
-import { formatCurrency } from '@/utils/formatters'
+import {
+  formatCurrency,
+  formatMonthYear,
+  formatSignedCurrency,
+  formatYears,
+} from '@/utils/formatters'
 import {
   trackerMonthOverview,
   trackingSubcategoryLabel,
@@ -142,8 +146,9 @@ import {
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { buildDataAvailability, availableValue } from '@/domain/financial/data-availability'
 import { financialModuleSetupStatus } from '@/domain/financial/model-categories'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
@@ -297,7 +302,10 @@ const progressData = computed(() => {
     {
       id: 'wealth-creation',
       label: t('progress.evolution.wealthCreation.label'),
-      value: wealthChange == null || !known.netWorth.available ? '—' : signedCurrency(wealthChange),
+      value:
+        wealthChange == null || !known.netWorth.available
+          ? '—'
+          : formatSignedCurrency(wealthChange),
       icon: 'account_balance_wallet',
       tone: 'green',
       negative: wealthChange < 0,
@@ -313,7 +321,7 @@ const progressData = computed(() => {
     {
       id: 'freedom',
       label: t('progress.evolution.freedom.label'),
-      value: yearsFunded == null ? '—' : formatYears(yearsFunded),
+      value: yearsFunded == null ? '—' : formatYears(yearsFunded, t),
       icon: 'shield',
       tone: 'purple',
       negative: false,
@@ -380,7 +388,7 @@ const planData = computed(() => {
     financialYear.value,
     positionMonth,
     selectedMemberId.value,
-    liabilityCategoryName,
+    (categoryId) => liabilityCategoryName(categoryId, t),
   )
   const selectedDebt =
     liabilities.find(({ id }) => id === activeScenario.value.selectedLiabilityId) ||
@@ -413,7 +421,7 @@ const planData = computed(() => {
   const debtPayoff = calculateDebtPayoffImpact({
     liability: selectedDebtModel,
     extraMonthlyPayment: (Math.max(0, simulation.currentSavingsCapacity) * allocation.debt) / 100,
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   })
 
   return {
@@ -839,37 +847,6 @@ function periodIndex(period) {
     .split('-')
     .map(Number)
   return year * 12 + month - 1
-}
-
-function signedCurrency(value) {
-  return `${value >= 0 ? '+' : '−'}${formatCurrency(Math.abs(value || 0))}`
-}
-
-function formatYears(value) {
-  return t('progress.yearsValue', {
-    value: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value || 0),
-  })
-}
-
-function localToday() {
-  if (isDemoWorkspaceId(workspaceId.value)) return DEMO_REFERENCE_DATE
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-}
-
-function formatMonthYear(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('en-IE', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
-}
-
-function liabilityCategoryName(categoryId) {
-  return t(getLiabilityCategory(categoryId)?.nameKey || 'whatIf.debt.title')
 }
 </script>
 

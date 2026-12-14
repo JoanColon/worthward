@@ -16,7 +16,12 @@ import {
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { ACCENT_COLORS, CHART_COLORS } from '@/config/chart-theme'
-import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
+import {
+  formatCurrency,
+  workspaceCurrency,
+  formatMonthYear,
+  formatCompactCurrency,
+} from '@/utils/formatters'
 
 use([
   LineChart,
@@ -148,7 +153,7 @@ function renderChart() {
       yAxis: {
         type: 'value',
         splitNumber: 4,
-        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: compactCurrency },
+        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: formatCompactCurrency },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
       series,
@@ -201,23 +206,6 @@ function periodLabel(value, index, periods, currentDate) {
 function shouldShowPeriodLabel(value, index, periods, currentDate) {
   const month = String(value || '').slice(5, 7)
   return index === 0 || index === periods.length - 1 || value === currentDate || month === '01'
-}
-
-function formatMonthYear(value) {
-  return new Intl.DateTimeFormat(locale.value, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
-}
-
-function compactCurrency(value) {
-  return new Intl.NumberFormat(locale.value, {
-    notation: 'compact',
-    style: 'currency',
-    currency: workspaceCurrency.value,
-    maximumFractionDigits: 1,
-  }).format(value)
 }
 </script>
 

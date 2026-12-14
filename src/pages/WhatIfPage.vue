@@ -178,7 +178,9 @@
                 <template v-if="debtPayoff">
                   <span class="impact-main">
                     <strong class="app-kpi-value-secondary">{{
-                      formatDuration(debtPayoff.accelerated.monthsEarlier)
+                      debtPayoff.accelerated.monthsEarlier > 0
+                        ? formatDuration(debtPayoff.accelerated.monthsEarlier, t)
+                        : t('whatIf.debt.noEarlier')
                     }}</strong>
                     <small
                       v-if="debtPayoff.accelerated.monthsEarlier > 0"
@@ -325,7 +327,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
-import { getLiabilityCategory } from '@/config/liability-categories'
+import { liabilityCategoryName } from '@/config/liability-categories'
 import {
   calculateScopedCashAnnualReturn,
   extractPositionLiabilities,
@@ -358,14 +360,14 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
-import { formatCurrency } from '@/utils/formatters'
+import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
 import WhatIfDiscretionaryDialog from '@/components/what-if/WhatIfDiscretionaryDialog.vue'
 import {
   listDiscretionaryExpenses,
   resolveDiscretionarySelection,
   resolveWhatIfSavingsInputs,
 } from '../../functions/shared/plan/discretionary-expenses.js'
-import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -450,7 +452,7 @@ const liabilities = computed(() =>
     financialYear.value,
     positionMonth.value,
     selectedMemberId.value,
-    liabilityCategoryName,
+    (categoryId) => liabilityCategoryName(categoryId, t),
   ),
 )
 const modeledDebts = computed(() =>
@@ -498,7 +500,7 @@ const debtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: selectedDebt.value,
     extraMonthlyPayment: debtScenario.value.monthly,
-    asOfDate: localToday(),
+    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const showScenarios = computed(() => simulation.value.extraSavings > 0)
@@ -534,10 +536,6 @@ const customSelectionLabel = computed(() => {
 function presetSelected(percentage) {
   return !customReductionSelected.value && config.value.discretionaryReductionPercent === percentage
 }
-function liabilityCategoryName(categoryId) {
-  return t(getLiabilityCategory(categoryId)?.nameKey || 'whatIf.debt.title')
-}
-
 watch(workspaceId, () => prepare(), { immediate: true })
 
 async function prepare(force = false) {
@@ -579,35 +577,10 @@ async function applyCustomSelection(ids) {
   if (saved) customDialogOpen.value = false
 }
 
-function localToday() {
-  if (isDemoWorkspaceId(workspaceId.value)) return DEMO_REFERENCE_DATE
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-}
-
-function formatDuration(months) {
-  const total = Math.max(0, Number(months) || 0)
-  if (!total) return t('whatIf.debt.noEarlier')
-  const years = Math.floor(total / 12)
-  const remainingMonths = total % 12
-  if (!years) return t('liabilities.mortgage.durationMonths', { months: remainingMonths })
-  if (!remainingMonths) return t('liabilities.mortgage.durationYears', { years })
-  return t('liabilities.mortgage.duration', { years, months: remainingMonths })
-}
-
 function formatSafetyMonths(value) {
-  return `${new Intl.NumberFormat('en-IE', { maximumFractionDigits: 1 }).format(value)} months`
-}
-
-function formatMonthYear(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('en-IE', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`))
+  return t('whatIf.cash.monthsValue', {
+    value: new Intl.NumberFormat('en-IE', { maximumFractionDigits: 1 }).format(value),
+  })
 }
 </script>
 

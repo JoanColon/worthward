@@ -10,7 +10,7 @@ import { AriaComponent, GridComponent, TooltipComponent } from 'echarts/componen
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
-import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
+import { formatCurrency, workspaceCurrency, formatCompactCurrency } from '@/utils/formatters'
 
 use([LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -76,7 +76,7 @@ function renderChart() {
       yAxis: {
         type: 'value',
         splitNumber: 4,
-        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: compactCurrency },
+        axisLabel: { color: CHART_COLORS.muted, fontSize: 11, formatter: formatCompactCurrency },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
       series: [
@@ -93,15 +93,6 @@ function renderChart() {
     },
     true,
   )
-}
-
-function compactCurrency(value) {
-  return new Intl.NumberFormat(locale.value, {
-    notation: 'compact',
-    style: 'currency',
-    currency: workspaceCurrency.value,
-    maximumFractionDigits: 1,
-  }).format(value)
 }
 </script>
 

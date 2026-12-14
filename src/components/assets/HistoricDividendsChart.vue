@@ -22,6 +22,7 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
 import { formatCurrencyValue } from '@/domain/financial/investment-portfolio'
+import { escapeHtml } from '@/utils/formatters'
 
 use([BarChart, TooltipComponent, GridComponent, AriaComponent, CanvasRenderer])
 
@@ -146,15 +147,6 @@ function compactCurrency(value, currency) {
   } catch {
     return String(value)
   }
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;')
 }
 </script>
 

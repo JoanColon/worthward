@@ -21,6 +21,7 @@ import {
   TRACKING_DECISIONS,
   updateTrackedItem,
 } from '../../shared/expenses/tracking.js'
+import { assertText } from '../../shared/core/validation.js'
 
 const OPERATIONS = new Set(['createEntry', 'updateEntry', 'deleteEntry', 'setReconciliation'])
 
@@ -256,10 +257,6 @@ function documents(snapshot) {
 
 function assertPeriod(value) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) throw new Error('A valid period is required')
-}
-
-function assertText(value, message) {
-  if (!String(value || '').trim()) throw new Error(message)
 }
 
 export { expenseTrackingMutationInput, mutateExpenseTracking }

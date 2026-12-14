@@ -1,6 +1,7 @@
 <template>
   <AppCard
     class="tracker-summary"
+    :class="{ 'tracker-summary--no-progress': !showProgress }"
     tone="primary"
     compact
     :aria-label="t('dashboard.tracker.title')"
@@ -27,6 +28,7 @@
     </div>
 
     <div
+      v-if="showProgress"
       class="tracker-summary__progress"
       :class="{ 'tracker-summary__progress--text-only': state !== 'active' }"
     >
@@ -124,6 +126,8 @@ const state = computed(() => (props.error ? 'error' : props.overview?.state || '
 const progress = computed(
   () => props.overview?.progress || { hasBudget: false, fill: 0, over: false },
 )
+// Without records there is nothing to report: the KPIs already show it.
+const showProgress = computed(() => state.value !== 'empty')
 const showBar = computed(() => state.value === 'active' && progress.value.hasBudget)
 const canRecord = computed(
   () =>
@@ -144,7 +148,6 @@ const monthLabel = computed(() => {
 })
 const progressLabel = computed(() => {
   if (state.value === 'unconfigured') return t('dashboard.tracker.unconfigured')
-  if (state.value === 'empty') return t('dashboard.tracker.empty')
   if (state.value === 'error') return t('dashboard.tracker.error')
   if (state.value !== 'active') return t('dashboard.tracker.loading')
   if (!progress.value.hasBudget) return t('dashboard.tracker.noBudget')
@@ -175,6 +178,13 @@ const progressLabel = computed(() => {
     'actions actions';
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-4);
+
+  &.tracker-summary--no-progress {
+    grid-template-areas:
+      'head head'
+      'kpis kpis'
+      'actions actions';
+  }
 
   .tracker-summary__head {
     grid-area: head;
@@ -264,8 +274,41 @@ const progressLabel = computed(() => {
     align-items: center;
     gap: 0 var(--space-5);
 
+    // The KPIs take the free space and sit centered in it.
+    &.tracker-summary--no-progress {
+      grid-template-areas: 'head kpis actions';
+      grid-template-columns: auto minmax(0, 1fr) auto;
+
+      .tracker-summary__kpis {
+        justify-self: center;
+      }
+    }
+
+    // The month reads as the title's subtitle.
     .tracker-summary__head {
-      justify-content: flex-start;
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: start;
+      align-content: center;
+      column-gap: var(--card-header-gap);
+    }
+
+    .app-card__heading {
+      display: contents;
+    }
+
+    .app-card__icon {
+      grid-row: span 2;
+      align-self: center;
+    }
+
+    .tracker-summary__month {
+      grid-column: 2;
+      padding: 0;
+      background: none;
+      color: var(--color-copy);
+      font-size: var(--font-size-card-subtitle);
+      font-weight: 400;
     }
 
     .tracker-summary__kpi {

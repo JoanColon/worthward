@@ -193,6 +193,7 @@ import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { isSharedWorkspace } from '@/utils/workspace-members'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -233,10 +234,6 @@ function workspaceDescription(workspace) {
 
 function isDemoWorkspace(workspace) {
   return isDemoWorkspaceId(workspace?.id)
-}
-
-function isSharedWorkspace(workspace) {
-  return Object.keys(workspace.members || {}).length > 1
 }
 
 function isWorkspaceOwner(workspace) {
