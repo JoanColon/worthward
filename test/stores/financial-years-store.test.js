@@ -1,178 +1,136 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-const { ensureFinancialYear, getFinancialYear, subscribeFinancialYear } = vi.hoisted(() => ({
+const { ensureFinancialYear, subscribeFinancialYear } = vi.hoisted(() => ({
   ensureFinancialYear: vi.fn(),
-  getFinancialYear: vi.fn(),
   subscribeFinancialYear: vi.fn(),
 }))
 
 vi.mock('@/services/firebase/financial-years.service', () => ({
   ensureFinancialYear,
-  getFinancialYear,
   subscribeFinancialYear,
 }))
 
-import { currentFinancialYear } from '../../functions/shared/positions/annual-projection.js'
+import {
+  currentFinancialMonth,
+  currentFinancialYear,
+} from '../../functions/shared/positions/annual-projection.js'
 import { useFinancialYearsStore } from '../../src/stores/financial-years-store'
+
+const year = currentFinancialYear()
+const month = currentFinancialMonth()
+const server = { exists: true, fromCache: false }
+const openYear = { id: String(year), months: { [month]: {} } }
+const emptyYear = { id: String(year), months: {} }
+
+/** Every subscription delivers `value` at once and can be driven afterwards. */
+function deliver(value, metadata = server) {
+  const subscriptions = []
+  subscribeFinancialYear.mockImplementation((workspaceId, watchedYear, next, fail) => {
+    const unsubscribe = vi.fn()
+    subscriptions.push({ workspaceId, year: watchedYear, next, fail, unsubscribe })
+    next(value, metadata)
+    return unsubscribe
+  })
+  return subscriptions
+}
 
 describe('financial years store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     ensureFinancialYear.mockReset().mockResolvedValue({})
-    getFinancialYear.mockReset()
     subscribeFinancialYear.mockReset()
-    getFinancialYear.mockResolvedValue({ id: String(currentFinancialYear()), months: {} })
-    subscribeFinancialYear.mockImplementation(() => vi.fn())
   })
 
-  it('reactivates the current-year listener when a cached workspace is reopened', async () => {
+  it('loads and keeps a year through one subscription', async () => {
+    const subscriptions = deliver(openYear)
     const store = useFinancialYearsStore()
-    const year = currentFinancialYear()
+
+    await expect(store.load('workspace-a', year)).resolves.toEqual(openYear)
+    await store.load('workspace-a', year)
+    subscriptions[0].next({ ...openYear, status: 'active' }, server)
+
+    expect(subscribeFinancialYear).toHaveBeenCalledTimes(1)
+    expect(store.get('workspace-a', year).status).toBe('active')
+    expect(ensureFinancialYear).not.toHaveBeenCalled()
+  })
+
+  it('keeps past years live next to the current one', async () => {
+    const subscriptions = deliver(openYear)
+    const store = useFinancialYearsStore()
 
     await store.load('workspace-a', year)
-    store.stopWatching()
-    await store.load('workspace-a', year)
+    await store.load('workspace-a', year - 1)
 
-    expect(getFinancialYear).toHaveBeenCalledTimes(1)
     expect(subscribeFinancialYear).toHaveBeenCalledTimes(2)
-    expect(ensureFinancialYear).toHaveBeenCalledTimes(1)
+    expect(subscriptions[0].unsubscribe).not.toHaveBeenCalled()
   })
 
-  it('moves the listener when returning to another cached workspace', async () => {
+  it('releases the subscriptions of the previous workspace', async () => {
+    const subscriptions = deliver(openYear)
     const store = useFinancialYearsStore()
-    const year = currentFinancialYear()
 
     await store.load('workspace-a', year)
     await store.load('workspace-b', year)
+
+    expect(subscriptions[0].unsubscribe).toHaveBeenCalled()
+    expect(subscriptions[1].unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it('asks the backend once for an open month the server says is missing', async () => {
+    deliver(emptyYear)
+    const store = useFinancialYearsStore()
+
+    await store.load('workspace-a', year)
     await store.load('workspace-a', year)
 
-    expect(getFinancialYear).toHaveBeenCalledTimes(2)
-    expect(subscribeFinancialYear).toHaveBeenCalledTimes(3)
-  })
-
-  it('does not wait for current-year maintenance before returning existing data', async () => {
-    let finishEnsure
-    ensureFinancialYear.mockReturnValue(
-      new Promise((resolve) => {
-        finishEnsure = resolve
-      }),
-    )
-    const store = useFinancialYearsStore()
-    const year = currentFinancialYear()
-
-    await expect(store.load('workspace-a', year)).resolves.toEqual({
-      id: String(year),
-      months: {},
-    })
-
-    expect(ensureFinancialYear).toHaveBeenCalledWith('workspace-a', year)
-    finishEnsure({})
-  })
-
-  it('deduplicates concurrent reads and background maintenance', async () => {
-    const store = useFinancialYearsStore()
-    const year = currentFinancialYear()
-
-    await Promise.all([
-      store.load('workspace-a', year),
-      store.load('workspace-a', year),
-      store.load('workspace-a', year),
-    ])
-
-    expect(getFinancialYear).toHaveBeenCalledTimes(1)
     expect(ensureFinancialYear).toHaveBeenCalledTimes(1)
+    expect(ensureFinancialYear).toHaveBeenCalledWith('workspace-a', year)
   })
 
-  it('keeps an existing snapshot when background maintenance fails', async () => {
-    ensureFinancialYear.mockRejectedValueOnce(new Error('maintenance unavailable'))
+  it('does not ask from a cached snapshot or for a past year', async () => {
+    deliver(emptyYear, { exists: true, fromCache: true })
     const store = useFinancialYearsStore()
-    const year = currentFinancialYear()
-
     await store.load('workspace-a', year)
-    await Promise.resolve()
+    deliver(emptyYear)
+    await store.load('workspace-a', year - 1)
 
-    expect(store.get('workspace-a', year)).toEqual({ id: String(year), months: {} })
-    expect(store.errorFor('workspace-a', year)).toBeNull()
+    expect(ensureFinancialYear).not.toHaveBeenCalled()
   })
 
-  it('does not retain completion from maintenance that finishes after reset', async () => {
-    let finishFirstEnsure
-    ensureFinancialYear
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          finishFirstEnsure = resolve
-        }),
-      )
-      .mockResolvedValueOnce({})
+  it('asks again on a later load when the request failed', async () => {
+    deliver(emptyYear)
+    ensureFinancialYear.mockRejectedValueOnce(new Error('unavailable'))
     const store = useFinancialYearsStore()
-    const year = currentFinancialYear()
 
     await store.load('workspace-a', year)
-    store.reset()
-    finishFirstEnsure({})
     await Promise.resolve()
     await store.load('workspace-a', year)
 
     expect(ensureFinancialYear).toHaveBeenCalledTimes(2)
+    expect(store.get('workspace-a', year)).toEqual(emptyYear)
   })
 
-  it('subscribes to a selected historical year so trigger updates reach the cache', async () => {
-    const store = useFinancialYearsStore()
-
-    await store.load('workspace-a', 2025)
-
-    expect(subscribeFinancialYear).toHaveBeenCalledWith(
-      'workspace-a',
-      2025,
-      expect.any(Function),
-      expect.any(Function),
-    )
-  })
-
-  it('keeps load errors scoped to their workspace and year', async () => {
-    const store = useFinancialYearsStore()
+  it('rejects a failed load and subscribes again on the next one', async () => {
     const failure = new Error('unavailable')
-    getFinancialYear.mockRejectedValueOnce(failure)
+    subscribeFinancialYear.mockImplementationOnce((workspaceId, watchedYear, next, fail) => {
+      queueMicrotask(() => fail(failure))
+      return vi.fn()
+    })
+    const store = useFinancialYearsStore()
 
-    await expect(store.load('workspace-a', 2025)).rejects.toThrow('unavailable')
-
-    expect(store.errorFor('workspace-a', 2025)).toBe(failure)
-    expect(store.errorFor('workspace-b', 2025)).toBeNull()
+    await expect(store.load('workspace-a', year)).rejects.toThrow('unavailable')
+    deliver(openYear)
+    await expect(store.load('workspace-a', year)).resolves.toEqual(openYear)
   })
 
-  it('reads the frozen demo year without requesting backend maintenance', async () => {
-    getFinancialYear.mockResolvedValueOnce({ id: '2026', months: {} })
+  it('never asks the backend to create the frozen demo period', async () => {
+    deliver(null, { exists: false, fromCache: false })
     const store = useFinancialYearsStore()
 
     await store.load('worthward_demo', 2040)
 
-    expect(getFinancialYear).toHaveBeenCalledWith('worthward_demo', 2026)
-    expect(subscribeFinancialYear).toHaveBeenCalledWith(
-      'worthward_demo',
-      2026,
-      expect.any(Function),
-      expect.any(Function),
-    )
-    expect(ensureFinancialYear).not.toHaveBeenCalled()
-  })
-
-  it('ensures the current period without reading or listening to the year', async () => {
-    const store = useFinancialYearsStore()
-
-    await store.ensureOpenMonth('workspace-a')
-    await store.ensureOpenMonth('workspace-a')
-
-    expect(ensureFinancialYear).toHaveBeenCalledTimes(1)
-    expect(getFinancialYear).not.toHaveBeenCalled()
-    expect(subscribeFinancialYear).not.toHaveBeenCalled()
-  })
-
-  it('never materializes the demo period', async () => {
-    const store = useFinancialYearsStore()
-
-    await store.ensureOpenMonth('worthward_demo')
-
+    expect(subscribeFinancialYear.mock.calls[0].slice(0, 2)).toEqual(['worthward_demo', 2026])
     expect(ensureFinancialYear).not.toHaveBeenCalled()
   })
 })

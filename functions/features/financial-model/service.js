@@ -1,7 +1,7 @@
 /**
  * Owns atomic mutations of editable financial-model documents. It validates canonical shapes and relationships, updates Firestore transactionally, and keeps the current financial-year projection consistent.
  */
-import { FieldPath, FieldValue } from 'firebase-admin/firestore'
+import { FieldValue } from 'firebase-admin/firestore'
 import {
   asResidual,
   breakdownBlockReason,
@@ -189,6 +189,10 @@ async function mutateFinancialModel(
     const linkedLiabilitiesReference = workspaceReference.collection('modelLiabilities')
     const linkedExpensesReference = workspaceReference.collection('modelExpenses')
     const expensesConfigReference = workspaceReference.collection('modelConfig').doc('expenses')
+    // Deleting expenses must find any record ever made for them; everything else only needs the
+    // records of the open month.
+    const removesExpenses = section === 'expenses' && ['delete', 'deleteCategory'].includes(operation)
+    const trackingReference = workspaceReference.collection('expenseTracking')
     const [
       itemsSnapshot,
       trackingSnapshot,
@@ -199,16 +203,8 @@ async function mutateFinancialModel(
       expensesConfigSnapshot,
     ] = await Promise.all([
       transaction.get(itemsReference),
-      section === 'expenses' ||
-      liabilityLinkOperation ?
-        transaction.get(
-            section === 'expenses' && ['delete', 'deleteCategory'].includes(operation) ?
-              workspaceReference.collection('expenseTracking') :
-              workspaceReference
-                .collection('expenseTracking')
-                .where(FieldPath.documentId(), '>=', `${year}-01`)
-                .where(FieldPath.documentId(), '<=', `${year}-12`),
-          ) :
+      section === 'expenses' || liabilityLinkOperation ?
+        transaction.get(removesExpenses ? trackingReference : trackingReference.doc(`${year}-${month}`)) :
         null,
       section === 'assets' &&
       (['delete', 'deleteCategory', 'breakdownItem'].includes(operation) ||
@@ -602,9 +598,9 @@ async function mutateFinancialModel(
     }
     if (pendingItemData) transaction.set(itemReference, pendingItemData)
 
-    const trackingMonth = documents(trackingSnapshot).find(
-      ({ id }) => id === `${year}-${month}`,
-    )
+    const trackingMonth = removesExpenses ?
+      documents(trackingSnapshot).find(({ id }) => id === `${year}-${month}`) :
+      trackingSnapshot?.data()
     const open = applyModelToOpenMonth(openMonthBase, {
       year,
       month,

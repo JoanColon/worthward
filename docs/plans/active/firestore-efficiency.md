@@ -2,8 +2,9 @@
 
 ## Estado
 
-Propuesto el 2026-12-15. Sin implementar. Basado en lectura estática del código; no hay mediciones de
-producción.
+Fases 1 a 3 implementadas el 2026-12-15, sin commit ni despliegue. Pasan tests unitarios, de
+integración y de Rules contra el emulador, lint y build. Pendientes: recorrido manual en escritorio y
+Android, y fases 4 y 5. No hay mediciones de producción.
 
 ## Objetivo
 
@@ -34,15 +35,15 @@ Cada fase se puede entregar y validar por separado.
 
 ### Fase 1. Backend: leer solo lo que se usa (antes de publicar, riesgo bajo)
 
-- [ ] **Tracker.** `createEntry` lee solo el ítem referenciado; `updateEntry` y `deleteEntry` no leen
+- [x] **Tracker.** `createEntry` lee solo el ítem referenciado; `updateEntry` y `deleteEntry` no leen
       `modelExpenses`; `setReconciliation` sigue leyendo la colección. De `5 + N` lecturas a 6 al
       crear y 5 al editar o borrar (N = gastos del modelo).
-- [ ] **Meses del Tracker.** Leer solo el documento del mes abierto. Excepción: `delete` y
+- [x] **Meses del Tracker.** Leer solo el documento del mes abierto. Excepción: `delete` y
       `deleteCategory` de gastos, que necesitan todo el histórico para proteger ítems registrados.
-- [ ] **`configureExpenseTracking`.** Sacarlo a una función propia: workspace, configuración de
+- [x] **`configureExpenseTracking`.** Sacarlo a una función propia: workspace, configuración de
       gastos, ítems de la subcategoría y preferencias. Devuelve solo `enabledSubcategories`; ajustar
       `planMutation` para que no sustituya el estado con esa respuesta.
-- [ ] **Trigger.** Borrar `financial-years/triggers.js`, su export en `functions/index.js`, sus
+- [x] **Trigger.** Borrar `financial-years/triggers.js`, su export en `functions/index.js`, sus
       aserciones en `test/functions/exports.test.js` y sus menciones en `ARCHITECTURE.md`.
 
 Tests: en `expense-tracking-service.test.js`, `expense-planning-service.test.js` y
@@ -52,14 +53,14 @@ Aceptación: mismos documentos escritos que antes; las lecturas anteriores, veri
 
 ### Fase 2. Cliente: borrar trabajo (antes de publicar, riesgo bajo)
 
-- [ ] **Listeners.** No parar el modelo al navegar fuera del workspace. Pararlo al cerrar sesión, al
+- [x] **Listeners.** No parar el modelo al navegar fuera del workspace. Pararlo al cerrar sesión, al
       cambiar de workspace y cuando el workspace desaparece de la lista (borrado, salida o
       expulsión).
-- [ ] **Foco.** Quitar `loadWorkspaces(true)` de `revalidateMilestonesOnResume`; conservar el reloj de
+- [x] **Foco.** Quitar `loadWorkspaces(true)` de `revalidateMilestonesOnResume`; conservar el reloj de
       entitlements y la revalidación de logros.
-- [ ] **Código sin consumidores.** `loadYear`, `yearMonths`, `getExpenseTrackingYear`, `itemsFor`,
+- [x] **Código sin consumidores.** `loadYear`, `yearMonths`, `getExpenseTrackingYear`, `itemsFor`,
       `totalFor`, `totalForItem` y `total` del Tracker, con sus tests.
-- [ ] **Portfolios.** Llamar a la sincronización al abrir solo si los assets cargados tienen alguna
+- [x] **Portfolios.** Llamar a la sincronización al abrir solo si los assets cargados tienen alguna
       hoja conectada.
 
 Aceptación: Dashboard → Account → Dashboard no crea suscripciones nuevas; volver de otra pestaña no
@@ -67,20 +68,29 @@ lanza consultas; borrar o abandonar un workspace no deja errores de permisos en 
 
 ### Fase 3. Una sola ruta de carga por dato (recomendable antes de publicar, riesgo medio)
 
-- [ ] **Años.** `financial-years-store` usa solo el listener: fuera `getFinancialYear` y los mapas de
+- [x] **Años.** `financial-years-store` usa solo el listener: fuera `getFinancialYear` y los mapas de
       peticiones. Llama a `ensureFinancialYear` únicamente si el documento del año en curso,
       confirmado por el servidor, no tiene el mes abierto; también al cambiar de día.
-- [ ] **Apertura.** `AppLayout` sustituye `ensureOpenMonth` por esa carga. Eliminar el parámetro
+- [x] **Apertura.** `AppLayout` sustituye `ensureOpenMonth` por esa carga. Eliminar el parámetro
       `refresh` de la callable, que el cliente no envía.
-- [ ] **Tracker.** Listener sobre el documento del mes en lugar de `getDoc` forzado. Desaparecen las
+- [x] **Tracker.** Listener sobre el documento del mes en lugar de `getDoc` forzado. Desaparecen las
       recargas al navegar y la conversión de fechas de la respuesta, y en workspaces compartidos se
       ven los gastos de otros miembros.
-- [ ] **Workspaces.** El primer resultado del listener es la carga inicial. Ignorar un resultado vacío
+- [x] **Workspaces.** El primer resultado del listener es la carga inicial. Ignorar un resultado vacío
       que venga solo de la caché, como hace `model-subscriptions.service.js`. Tras un error, permitir
       volver a suscribirse.
 
 Aceptación: navegar Dashboard ↔ Tracker no relee el mes; abrir un workspace con el mes creado no
 invoca ninguna función de años; un mes ausente se sigue creando.
+
+### Desviaciones al implementar
+
+- Workspaces conserva la consulta inicial: el listener se abre antes y el SDK la sirve desde él. Es
+  más simple que rehacer la carga y mantiene el comportamiento sin conexión.
+- `syncOpenMonth` pasó a ser `ensureOpenMonth`: sin el trigger ni `refresh`, refrescar un mes
+  existente no tenía ningún llamador.
+- El store de años mantiene una suscripción por año consultado, no una que cambie de año.
+- `mutateExpenseTracking` ya no devuelve el mes; cliente y Functions deben desplegarse juntos.
 
 ### Fase 4. Stores del modelo (puede esperar, riesgo medio)
 
@@ -118,9 +128,9 @@ supuesta de 1 s por workspace, se cortaría hacia los 1.500.
 
 ## Dependencias y riesgos
 
-- Hay cambios sin commit en ficheros que este plan toca. Cerrarlos antes de empezar.
 - Sin el trigger, una edición manual de `modelConfig` desde la consola ya no refresca el mes.
-- El despliegue lo hace el usuario; al retirar el trigger Firebase pedirá confirmar su borrado.
+- El despliegue lo hace el usuario; Functions y hosting van juntos, y al retirar el trigger Firebase
+  pedirá confirmar su borrado.
 
 ## Validación
 
@@ -134,4 +144,4 @@ el emulador. Las fases 2 a 4 requieren además recorrido manual en escritorio y 
 
 ## Siguiente paso
 
-Confirmar el alcance y empezar por la fase 1.
+Recorrido manual de las fases 1 a 3 y commit. Después, decidir la fase 4.

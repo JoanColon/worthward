@@ -589,10 +589,57 @@ describe('expense planning transaction', () => {
   })
 })
 
+describe('expense planning reads', () => {
+  const restaurant = {
+    id: 'dining',
+    categoryId: 'food',
+    subcategoryId: 'restaurants_takeaway',
+    itemName: 'Dining',
+    notes: '',
+    entryMode: 'detailed',
+    estimate: { amount: 50, frequency: 'monthly' },
+    monthlyAmounts: buildMonthlyExpenseSchedule({ amount: 50, frequency: 'monthly' }),
+    variability: 'variable',
+    recurrence: 'recurring',
+    necessity: 'lifestyle',
+    ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] },
+  }
+
+  it('switches tracking without reading the year, the Tracker or the liabilities', async () => {
+    const db = fixture([restaurant])
+    const planning = { subcategoryId: 'restaurants_takeaway', enabled: true }
+
+    await expect(db.mutate('configureExpenseTracking', planning)).resolves.toEqual({
+      enabledSubcategories: ['restaurants_takeaway'],
+    })
+    expect(db.reads).toEqual([
+      'workspace',
+      'modelConfig/expenses',
+      'modelConfig/expenseTracking',
+      'modelExpenses',
+    ])
+  })
+
+  it('reads the Tracker records of the open month only', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-15T12:00:00Z'))
+    try {
+      const db = fixture([restaurant])
+      await db.mutate('archiveExpense', null, 'dining')
+      expect(db.reads.filter((path) => path.startsWith('expenseTracking'))).toEqual([
+        'expenseTracking/2026-07',
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 function fixture(initialItems, { setup = true } = {}) {
   const root = 'workspaces/workspace-a'
   const records = new Map()
   const commits = []
+  const reads = []
   let generated = 0
   const config = { schemaVersion: 1, setupCompleted: setup, categories: setup ? Object.fromEntries([...new Set(initialItems.map((expense) => expense.categoryId))].map((id) => [id, { enabled: true }])) : {} }
   records.set(root, { memberIds: ['member-a', 'member-b'], entitlement: { tier: 'free' } })
@@ -604,6 +651,7 @@ function fixture(initialItems, { setup = true } = {}) {
     const pending = []
     const result = await callback({
       async get(reference) {
+        reads.push(reference.path.slice(root.length + 1) || 'workspace')
         if (reference.isCollection) return { docs: [...records].filter(([path]) => path.startsWith(reference.path + '/') && !path.slice(reference.path.length + 1).includes('/')).map(([path, data]) => ({ id: path.split('/').at(-1), ref: ref(path), data: () => data })) }
         return { exists: records.has(reference.path), data: () => records.get(reference.path) }
       },
@@ -615,7 +663,7 @@ function fixture(initialItems, { setup = true } = {}) {
     return result
   } }
   const api = {
-    firestore, commits,
+    firestore, commits, reads,
     year: () => records.get(`${root}/financialYears/2026`),
     config: () => records.get(`${root}/modelConfig/expenses`),
     expenses: () => [...records].filter(([path]) => path.startsWith(`${root}/modelExpenses/`)).map(([path, data]) => ({ id: path.split('/').at(-1), ...data })),

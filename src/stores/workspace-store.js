@@ -21,6 +21,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const initializedForUserId = ref(null)
   let loadRequestId = 0
   let workspaceUnsubscribe = null
+  let watchedUserId = null
 
   const realWorkspaces = computed(() =>
     workspaces.value.filter((workspace) => !isDemoWorkspaceId(workspace.id)),
@@ -40,6 +41,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const requestId = ++loadRequestId
 
     try {
+      // Listening first lets the query below share the listener instead of being billed twice.
+      startWatching(user.uid)
       const [loadedWorkspaces, storedWorkspaceId] = await Promise.all([
         getUserWorkspaces(),
         getActiveWorkspaceId(),
@@ -48,7 +51,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       workspaces.value = loadedWorkspaces
       initializedForUserId.value = user.uid
       await restoreActiveWorkspace(storedWorkspaceId)
-      startWatching(user.uid)
     } catch (loadError) {
       if (requestId !== loadRequestId) return
       error.value = loadError
@@ -131,12 +133,19 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     error.value = null
     initializedForUserId.value = null
     loading.value = false
+    stopWatching()
+  }
+
+  function stopWatching() {
     workspaceUnsubscribe?.()
     workspaceUnsubscribe = null
+    watchedUserId = null
   }
 
   function startWatching(userId) {
-    if (workspaceUnsubscribe) return
+    if (workspaceUnsubscribe && watchedUserId === userId) return
+    stopWatching()
+    watchedUserId = userId
     workspaceUnsubscribe = subscribeUserWorkspaces(
       userId,
       (realWorkspaceUpdates) => {
@@ -152,6 +161,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }
       },
       (watchError) => {
+        // A failed listener is over: the next load subscribes again.
+        stopWatching()
         if (initializedForUserId.value === userId) error.value = watchError
       },
     )

@@ -947,7 +947,7 @@ export default {
     planSummary: {
       title: 'Plan',
       subtitle: 'Put your money to work',
-      scenarioSubtitle: '{name}: {amount} allocated per month',
+      scenarioSubtitle: '{name}: {amount}/month',
       whatIfLabel: 'What if…',
       extraSavings: '+{amount} per month compared with today',
       extraSavingsGenerated: 'extra savings per month',

@@ -3,7 +3,7 @@ import { initializeApp } from '../../functions/node_modules/firebase-admin/lib/e
 import { getFirestore } from '../../functions/node_modules/firebase-admin/lib/esm/firestore/index.js'
 import { FINANCIAL_YEAR_SIZE_MESSAGE } from '../../functions/features/callable-errors.js'
 import { mutateFinancialModel } from '../../functions/features/financial-model/service.js'
-import { madridToday, syncOpenMonth } from '../../functions/features/financial-years/service.js'
+import { madridToday } from '../../functions/features/financial-years/service.js'
 
 // Real transactions against the Firestore emulator. The year already holds 11 closed months that
 // add up to more than the projected budget, so only operations that grow it must be refused.
@@ -80,9 +80,5 @@ describe.skipIf(!hasEmulator)('financial year size budget against the Firestore 
       mutate({ operation: 'update', itemId: estimateId, item: cashEstimate(99) }),
     ).resolves.toBeDefined()
     await expect(mutate({ operation: 'deleteCategory', categoryId: 'cash' })).resolves.toBeDefined()
-  })
-
-  it('never blocks the ordinary projection of the open month', async () => {
-    await expect(syncOpenMonth(firestore, workspaceId)).resolves.toMatchObject({ workspaceId })
   })
 })

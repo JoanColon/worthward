@@ -57,6 +57,22 @@ y workspace; una ruta Pro renderiza alternativamente su página o el bloqueo, nu
 
 ## Lecturas y escrituras
 
+### Carga en el cliente
+
+Cada dato se carga y se mantiene con una sola suscripción, y su primer resultado es la carga inicial:
+
+- secciones del modelo: `subscribeModelSection`;
+- `financialYears` y el mes del Tracker: `stores/live-document.js`. El store de años pide
+  `ensureFinancialYear` solo cuando el servidor confirma que falta el mes abierto;
+- workspaces: el listener se abre antes de la consulta inicial, que así lo comparte.
+
+Las suscripciones siguen abiertas al salir a Home o Account. Se cierran al cambiar de workspace o de
+usuario y cuando el workspace desaparece de la lista. Recuperar el foco no recarga nada.
+
+Las callables leen solo lo que usan: el Tracker lee un ítem al registrar y ninguno al editar o borrar
+(la revisión mensual lee todos), y las mutaciones leen el mes del Tracker del mes abierto, salvo el
+borrado de gastos, que comprueba todo el histórico.
+
 ### Modelo financiero
 
 Assets, liabilities, income y expenses se leen desde colecciones `model*`. Sus mutaciones pasan por
@@ -78,11 +94,12 @@ usen una fecha de suspensión autoritativa sin escribir masivamente cada modelo.
 
 ### Proyección anual
 
-`ensureFinancialYear`, el trigger de configuración, `mutateFinancialModel`, la planificación de
-Expenses y la sincronización de portfolios comparten una única primitiva,
-`applyModelToOpenMonth` (`financial-years/projection.js`, con `syncOpenMonth` y
-`readOpenMonthSources` en `financial-years/service.js`): crea el mes abierto si falta y refresca solo
-las secciones afectadas, en la misma transacción que la fuente. La sincronización de un portfolio
+`mutateFinancialModel`, la planificación de Expenses y la sincronización de portfolios comparten una
+única primitiva, `applyModelToOpenMonth` (`financial-years/projection.js`, con `readOpenMonthSources`
+en `financial-years/service.js`): crea el mes abierto si falta y refresca solo las secciones
+afectadas, en la misma transacción que la fuente. No hay triggers de Firestore. `ensureOpenMonth`
+(callable `ensureFinancialYear`) solo crea el mes cuando falta y nunca modifica uno existente.
+La sincronización de un portfolio
 actualiza activo, ingreso de dividendos y mes abierto atómicamente (`financialProjectionDirty` y
 `pendingSections` ya no se leen; un documento antiguo los conserva hasta que una sincronización real los
 descarta o la transición de datos los elimina). `mutateExpenseTracking` actualiza fuente mensual y proyección en una
@@ -137,8 +154,8 @@ server-owned y solo admiten el contrato canónico v2.
 `ExpenseTrackingManager` es la única configuración UI de Tracker y solo activa o desactiva gastos
 que ya existen en Planning; crear gastos o desglosarlos ocurre únicamente en Planning.
 `configureExpenseTracking` solo escribe preferencias dentro de la frontera existente de Planning.
-`enabledSubcategories` no se escribe desde el cliente. El registro usa la respuesta confirmada del callable y la suscripción existente a
-`financialYears`, sin recargar la página ni volver a leer el mes después de guardar.
+`enabledSubcategories` no se escribe desde el cliente. Tras registrar, el cliente recibe el resultado
+por las suscripciones al mes del Tracker y a `financialYears`, sin recargar la página.
 `functions/shared/expenses/tracker-ux.js` reúne elegibilidad y comparación mensual de presentación;
 no sustituye el reconciliador financiero.
 
@@ -149,7 +166,7 @@ mes los valores deterministas de hipotecas e inmuebles con modelo activo, con ga
 temporal; uno de recuperación no recalcula) y después sincroniza
 portfolios sobre el mes nuevo sin convertir Google Sheets en requisito del cierre. Un fallo del
 rollover relanza el schedule; el reintento no cambia valores ni reconciliaciones ya cerrados.
-`ensureFinancialYear` solo abre o refresca el mes abierto. Los valores calculables de inmuebles e
+`ensureFinancialYear` solo abre el mes que falta. Los valores calculables de inmuebles e
 hipotecas se derivan en memoria (stores del cliente y `readOpenMonthSources` con el entitlement
 vigente); ya no existe persistencia periódica de esos valores.
 
@@ -168,7 +185,7 @@ puede sobrescribir posteriormente un valor congelado o manual.
 `functions/index.js` inicializa Admin SDK una vez y exporta:
 
 - modelo: `mutateFinancialModel`;
-- años: `ensureFinancialYear`, `correctFinancialHistoryValue`, triggers y cierre mensual;
+- años: `ensureFinancialYear`, `correctFinancialHistoryValue` y cierre mensual;
 - workspaces: creación, configuración, invitaciones y borrado;
 - cuenta: borrado de cuenta;
 - billing: verificación y reconciliación de Google Play;

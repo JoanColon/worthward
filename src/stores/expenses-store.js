@@ -34,7 +34,8 @@ export const useExpensesStore = defineStore('expenses', () => {
 
   async function planMutation(workspaceId, operation, planning, itemId) {
     const result = await mutateExpensePlanning(workspaceId, operation, planning, itemId)
-    if (!isCurrentWorkspace(workspaceId)) return result
+    // Some operations only change a preference and return no model.
+    if (!isCurrentWorkspace(workspaceId) || !result.config) return result
     config.value = result.config
     expensesByCategory.value = Object.fromEntries(
       Object.keys(result.config.categories).map((categoryId) => [

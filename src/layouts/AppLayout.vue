@@ -443,8 +443,8 @@ const workspaceNavigationNodes = computed(() => {
 
 onMounted(async () => {
   periodTimer = setInterval(refreshFinancialPeriod, 60_000)
-  document.addEventListener('visibilitychange', revalidateMilestonesOnResume)
-  window.addEventListener('focus', revalidateMilestonesOnResume)
+  document.addEventListener('visibilitychange', revalidateOnResume)
+  window.addEventListener('focus', revalidateOnResume)
   if (!authUser.value) {
     await finishNativeStartup()
     return
@@ -459,11 +459,15 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   closeLearn()
   clearInterval(periodTimer)
-  document.removeEventListener('visibilitychange', revalidateMilestonesOnResume)
-  window.removeEventListener('focus', revalidateMilestonesOnResume)
+  document.removeEventListener('visibilitychange', revalidateOnResume)
+  window.removeEventListener('focus', revalidateOnResume)
 })
 
 watch(() => route.fullPath, syncWorkspaceFromRoute)
+watch(
+  () => workspaceStore.workspaces.map(({ id }) => id),
+  (ids, previousIds) => previousIds.filter((id) => !ids.includes(id)).forEach(releaseWorkspaceData),
+)
 watch(authUser, handleAuthChange)
 watch(
   () => [entitlementsStore.ready, entitlementsStore.entitlements],
@@ -507,9 +511,8 @@ async function syncWorkspaceFromRoute() {
   if (!workspaceStore.ready) return
 
   const workspaceId = route.params.workspaceId
+  // Outside a workspace its subscriptions stay open, so returning does not read everything again.
   if (typeof workspaceId !== 'string') {
-    financialYearsStore.stopWatching()
-    financialModel.stop()
     if (route.name === 'home' && route.query.manage !== '1' && workspaceStore.activeWorkspaceId) {
       await router.replace(workspaceRoute(workspaceStore.activeWorkspaceId))
     }
@@ -517,10 +520,14 @@ async function syncWorkspaceFromRoute() {
   }
 
   if (await workspaceStore.setActiveWorkspace(workspaceId)) return
-
-  financialYearsStore.stopWatching()
-  financialModel.stop()
   await router.replace({ name: 'home' })
+}
+
+/** Releases what is loaded of a workspace that was deleted, left or is no longer shared. */
+function releaseWorkspaceData(workspaceId) {
+  if (financialModel.workspaceId.value === workspaceId) financialModel.stop()
+  financialYearsStore.clearWorkspace(workspaceId)
+  expenseTrackingStore.stopWorkspace(workspaceId)
 }
 
 async function loadWorkspaces(force = false) {
@@ -601,25 +608,28 @@ async function synchronizeWorkspace(workspaceId) {
     return
   }
   const syncId = ++workspaceSyncId
-  const portfolioSync =
-    workspaceHasPro.value && !isDemoWorkspaceId(workspaceId)
-      ? syncPortfoliosOnOpen(workspaceId)
-      : null
+  // Keeps the open month created on any page; it never blocks the workspace.
+  if (!isDemoWorkspaceId(workspaceId)) {
+    void financialYearsStore.load(workspaceId).catch(() => {})
+  }
 
   try {
-    // The annual materialization is still maintained by the backend during the transition;
-    // it no longer blocks the workspace and nothing reads it for the current model.
-    void financialYearsStore.ensureOpenMonth(workspaceId)
     await financialModel.ensureLoaded(workspaceId)
     if (!workspaceSyncIsCurrent(workspaceId, syncId)) return
-    if (portfolioSync) void applyPortfolioSync(workspaceId, syncId, portfolioSync)
+    if (workspaceHasPro.value && !isDemoWorkspaceId(workspaceId) && hasConnectedPortfolio()) {
+      await applyPortfolioSync(workspaceId, syncId)
+    }
   } catch {
-    // The destination page exposes the financial-year error and retry action.
+    // The destination page exposes the loading error and retry action.
   }
 }
 
-async function applyPortfolioSync(workspaceId, syncId, portfolioSync) {
-  const result = await portfolioSync
+function hasConnectedPortfolio() {
+  return assetsStore.allItems.some((asset) => asset.detail?.portfolio?.spreadsheetUrl)
+}
+
+async function applyPortfolioSync(workspaceId, syncId) {
+  const result = await syncPortfoliosOnOpen(workspaceId)
   if (!workspaceSyncIsCurrent(workspaceId, syncId)) return
   for (const portfolio of result?.results || []) {
     assetsStore.applyInvestmentPortfolioSync(portfolio.assetId, portfolio)
@@ -643,10 +653,9 @@ async function syncPortfoliosOnOpen(workspaceId) {
   }
 }
 
-function revalidateMilestonesOnResume() {
+function revalidateOnResume() {
   if (document.visibilityState !== 'visible' || !authUser.value) return
   entitlementsStore.refreshClock()
-  void loadWorkspaces(true)
   if (activeWorkspaceIsDemo.value) return
   milestonesStore.revalidateAchievements()
 }

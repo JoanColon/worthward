@@ -24,7 +24,7 @@ vi.mock('@/services/firebase/financial-years.service', () => {
   const fail = vi.fn(() => {
     throw new Error('The Financial Model must not read financialYears')
   })
-  return { getFinancialYear: fail, subscribeFinancialYear: fail, ensureFinancialYear: fail }
+  return { subscribeFinancialYear: fail, ensureFinancialYear: fail }
 })
 
 const hasEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST)

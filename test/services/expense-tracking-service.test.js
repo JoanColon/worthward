@@ -37,8 +37,8 @@ describe('expense tracking callable client', () => {
     getDoc.mockResolvedValue({ exists: () => true, data: () => month })
   })
 
-  it('sends a calendar date and uses the committed response without a second read', async () => {
-    const result = await createTrackedExpense(
+  it('sends a calendar date and leaves the result to the subscription', async () => {
+    await createTrackedExpense(
       'workspace-a',
       '2026-10',
       'fuel_charging',
@@ -60,7 +60,6 @@ describe('expense tracking callable client', () => {
         entry: expect.objectContaining({ itemId: 'car-1', amount: 135, date: '2026-10-10' }),
       }),
     )
-    expect(result).toEqual(month)
     expect(setDoc).not.toHaveBeenCalled()
     expect(getDoc).not.toHaveBeenCalled()
   })
@@ -84,40 +83,6 @@ describe('expense tracking callable client', () => {
       expected,
       confirmedZeroItemIds: [],
     })
-  })
-
-  it('hydrates committed ISO dates without risking a failed read after a successful write', async () => {
-    getDoc.mockRejectedValue(new Error('Read unavailable'))
-    call.mockResolvedValue({
-      data: {
-        month: {
-          schemaVersion: 2,
-          entries: [
-            {
-              id: 'entry',
-              itemId: 'car-1',
-              amount: 25,
-              ownership,
-              date: '2026-10-10T12:00:00.000Z',
-            },
-          ],
-          reconciliation: {
-            'car-1': { decision: 'tracked' },
-          },
-        },
-      },
-    })
-    const result = await saveTrackingReconciliations(
-      'workspace-a',
-      '2026-10',
-      {
-        'car-1': 'tracked',
-      },
-      { items: [], entries: [], reconciliation: {} },
-    )
-    expect(result.entries[0].date.toDate().toISOString()).toBe('2026-10-10T12:00:00.000Z')
-    expect(result.reconciliation).toEqual({ 'car-1': { decision: 'tracked' } })
-    expect(getDoc).not.toHaveBeenCalled()
   })
 
   it('rejects demo mutations before calling the backend', async () => {

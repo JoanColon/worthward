@@ -26,7 +26,6 @@ export {
   updateWorkspaceSettings,
 } from './features/workspaces/callable.js'
 export { closeMonthlyFinancialPositions } from './features/financial-years/close-month.schedule.js'
-export { onModelConfigWritten } from './features/financial-years/triggers.js'
 
 setGlobalOptions({ maxInstances: 10 })
 

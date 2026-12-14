@@ -62,17 +62,24 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
   const expensesConfigRef = workspaceRef.collection('modelConfig').doc('expenses')
   const trackingConfigRef = workspaceRef.collection('modelConfig').doc('expenseTracking')
   const expensesRef = workspaceRef.collection('modelExpenses')
-  const generatedEntryId = operation === 'createEntry' ? expensesRef.doc().id : null
+  // Model items are only needed to validate a new record (one item) or to review a month (all of
+  // them); editing and deleting work on the month's snapshot.
+  const creating = operation === 'createEntry'
+  const reconciling = operation === 'setReconciliation'
+  const requestedItemId = String(input.entry?.itemId || '')
+  const readsItem = creating && requestedItemId && !requestedItemId.includes('/')
+  const generatedEntryId = creating ? expensesRef.doc().id : null
 
   return firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, monthSnapshot, financialYearSnapshot, expensesConfigSnapshot, trackingConfigSnapshot, expensesSnapshot] =
+    const [workspaceSnapshot, monthSnapshot, financialYearSnapshot, expensesConfigSnapshot, trackingConfigSnapshot, itemSnapshot, expensesSnapshot] =
       await Promise.all([
         transaction.get(workspaceRef),
         transaction.get(monthRef),
         transaction.get(financialYearRef),
         transaction.get(expensesConfigRef),
-        transaction.get(trackingConfigRef),
-        transaction.get(expensesRef),
+        creating || reconciling ? transaction.get(trackingConfigRef) : null,
+        readsItem ? transaction.get(expensesRef.doc(requestedItemId)) : null,
+        reconciling ? transaction.get(expensesRef) : null,
       ])
 
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
@@ -103,15 +110,13 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
       throw new Error('Complete expense onboarding before using Tracker')
     }
 
-    const modelItems = documents(expensesSnapshot)
-    const modelById = new Map(modelItems.map((item) => [item.id, item]))
     // Historical references resolve against the month's snapshot, never the editable model.
     const snapshotIds = new Set(expenseReviewItems(financialMonth).map(({ id }) => id))
     const affectedItemIds = new Set()
     let month = monthSnapshot.exists ? normalizeTrackingMonth(monthSnapshot.data()) : emptyExpenseTrackingMonth()
 
     if (operation === 'createEntry') {
-      const item = assertModelItem(modelById, input.entry?.itemId)
+      const item = assertModelItem(itemSnapshot, requestedItemId)
       assertSnapshotItem(snapshotIds, item.id)
       const enabled = trackingConfigSnapshot.data()?.enabledSubcategories || []
       if (
@@ -154,6 +159,7 @@ async function mutateExpenseTracking(firestore, input, { now = new Date() } = {}
     }
 
     if (operation === 'setReconciliation') {
+      const modelItems = documents(expensesSnapshot)
       const decisions = canonicalDecisions(input.decisions)
       for (const id of Object.keys(decisions)) assertSnapshotItem(snapshotIds, id)
       const state = expenseReviewState({ financialMonth, trackingMonth: month, modelItems, config: expensesConfigSnapshot.data(), enabledSubcategories: trackingConfigSnapshot.data()?.enabledSubcategories || [] })
@@ -231,10 +237,9 @@ function canonicalDecisions(value) {
   return value
 }
 
-function assertModelItem(modelById, itemId) {
-  const item = modelById.get(String(itemId || ''))
-  if (!item) throw new Error('The referenced expense item does not exist')
-  return item
+function assertModelItem(snapshot, itemId) {
+  if (!snapshot?.exists) throw new Error('The referenced expense item does not exist')
+  return { ...snapshot.data(), id: itemId }
 }
 
 function assertSnapshotItem(snapshotIds, itemId) {

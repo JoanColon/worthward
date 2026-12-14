@@ -93,7 +93,7 @@ worthward-rules-test "npx vitest run test/integration"`.
 `test/integration/history-correction.emulator.test.js` ejerce `correctFinancialHistory` con
 transacciones reales y una reconciliación del Tracker concurrente.
 `test/integration/monthly-rollover.emulator.test.js` ejerce `rolloverFinancialMonth` y
-`syncOpenMonth` con transacciones reales del Admin SDK (rollovers simultáneos, escrituras tardías
+`ensureOpenMonth` con transacciones reales del Admin SDK (rollovers simultáneos, escrituras tardías
 sobre un mes cerrado, reintento sin reescritura); ejecuta las suites de Rules e integración por
 separado porque comparten emulador.
 `test/integration/model-subscriptions.emulator.test.js` usa el SDK cliente real para fijar qué

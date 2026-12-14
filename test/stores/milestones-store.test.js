@@ -8,7 +8,7 @@ const {
   ensureFinancialYear,
   getAchievements,
   getFinancialHistory,
-  getFinancialYear,
+  subscribeFinancialYear,
   syncMilestoneAchievements,
 } = vi.hoisted(() => ({
   modelMock: { ensureLoaded: vi.fn(), current: null },
@@ -17,7 +17,7 @@ const {
   ensureFinancialYear: vi.fn(),
   getAchievements: vi.fn(),
   getFinancialHistory: vi.fn(),
-  getFinancialYear: vi.fn(),
+  subscribeFinancialYear: vi.fn(),
   syncMilestoneAchievements: vi.fn(),
 }))
 
@@ -31,8 +31,7 @@ vi.mock('@/services/firebase/achievements.service', () => ({
 vi.mock('@/services/firebase/history.service', () => ({ getFinancialHistory }))
 vi.mock('@/services/firebase/financial-years.service', () => ({
   ensureFinancialYear,
-  getFinancialYear,
-  subscribeFinancialYear: vi.fn(() => vi.fn()),
+  subscribeFinancialYear,
 }))
 // The milestones store reads the current situation only from the Financial Model.
 vi.mock('@/composables/useFinancialModel', async () => {
@@ -67,12 +66,20 @@ import { currentFinancialMonth } from '../../functions/shared/positions/annual-p
 import { useMilestonesStore } from '../../src/stores/milestones-store'
 import { useWorkspaceStore } from '../../src/stores/workspace-store'
 
+function deliverYear(value) {
+  subscribeFinancialYear.mockImplementation((_workspaceId, _year, next) => {
+    next(value, { exists: true, fromCache: false })
+    return vi.fn()
+  })
+}
+
 describe('milestones store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     modelMock.ensureLoaded.mockReset().mockResolvedValue([])
     ensureFinancialYear.mockReset().mockResolvedValue({})
-    getFinancialYear.mockReset().mockResolvedValue({ year: 2026, months: {} })
+    subscribeFinancialYear.mockReset()
+    deliverYear({ year: 2026, months: {} })
     getFinancialHistory.mockReset().mockResolvedValue([{ year: 2025, months: {} }])
     getAchievements.mockReset().mockResolvedValue([])
     activateMilestoneTracking.mockReset().mockResolvedValue({
@@ -193,7 +200,7 @@ describe('milestones store', () => {
 
   it('composes the current year from the live record of the Tracker, not the history read', async () => {
     const live = { year: 2026, months: { '01': { marker: 'live', positionStatus: 'closed' } } }
-    getFinancialYear.mockResolvedValue(live)
+    deliverYear(live)
     getFinancialHistory.mockResolvedValue([{ year: 2026, months: { '01': { marker: 'history' } } }])
     const store = useMilestonesStore()
 
@@ -207,7 +214,7 @@ describe('milestones store', () => {
   it('exposes the recorded history with the live current year and no model estimates', async () => {
     const live = { year: 2026, months: { '01': { marker: 'live', positionStatus: 'closed' } } }
     const older = { year: 2025, months: { 12: { marker: 'old', positionStatus: 'closed' } } }
-    getFinancialYear.mockResolvedValue(live)
+    deliverYear(live)
     getFinancialHistory.mockResolvedValue([
       older,
       { year: 2026, months: { '01': { marker: 'history' } } },
@@ -241,7 +248,7 @@ describe('milestones store', () => {
         },
       },
     }
-    getFinancialYear.mockResolvedValue(recorded)
+    deliverYear(recorded)
     getFinancialHistory.mockResolvedValue([recorded])
     const store = useMilestonesStore()
 
@@ -268,7 +275,7 @@ describe('milestones store', () => {
 
     await store.load('worthward_demo')
 
-    expect(getFinancialYear).toHaveBeenCalledWith('worthward_demo', 2026)
+    expect(subscribeFinancialYear.mock.calls[0].slice(0, 2)).toEqual(['worthward_demo', 2026])
     expect(modelMock.ensureLoaded).toHaveBeenCalledWith('worthward_demo', { force: false })
     expect(ensureFinancialYear).not.toHaveBeenCalled()
     expect(syncMilestoneAchievements).not.toHaveBeenCalled()

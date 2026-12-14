@@ -424,9 +424,8 @@ async function loadPage(force = false, silent = false) {
     // A stale review may also come from another client's tracking configuration.
     if (force) trackingStore.invalidatePreferences(activeWorkspaceId.value)
     await Promise.all([
-      // Always refresh the selected month so entries and decisions stay current.
-      trackingStore.load(activeWorkspaceId.value, period.value, true),
-      financialYearsStore.load(activeWorkspaceId.value, selectedYear.value, force),
+      trackingStore.load(activeWorkspaceId.value, period.value),
+      financialYearsStore.load(activeWorkspaceId.value, selectedYear.value),
       model.ensureLoaded(activeWorkspaceId.value, { force }),
     ])
     if (requestId !== loadRequestId) return

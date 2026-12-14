@@ -1,15 +1,4 @@
-import {
-  collection,
-  doc,
-  documentId,
-  getDoc,
-  getDocs,
-  endAt,
-  orderBy,
-  query,
-  startAt,
-  Timestamp,
-} from 'firebase/firestore'
+import { doc, onSnapshot, Timestamp } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '@/firebase/firebase'
 import { expenseTrackingCategoryIds } from '@/config/expense-tracking-categories'
@@ -31,37 +20,17 @@ function trackingRef(workspaceId, period) {
   return doc(db, 'workspaces', workspaceId, 'expenseTracking', period)
 }
 
-export async function getExpenseTrackingMonth(workspaceId, period) {
+export function subscribeExpenseTrackingMonth(workspaceId, period, onValue, onError) {
   assertPeriod(period)
-  const snapshot = await getDoc(trackingRef(workspaceId, period))
-  return snapshot.exists() ? normalizeTrackingMonth(snapshot.data()) : emptyExpenseTrackingMonth()
-}
-
-export async function getExpenseTrackingYear(workspaceId, year) {
-  const normalizedYear = Number(year)
-  if (!Number.isInteger(normalizedYear) || normalizedYear < 2000 || normalizedYear > 2100) {
-    throw new Error('A valid year is required')
-  }
-  const periods = Array.from(
-    { length: 12 },
-    (_, index) => `${normalizedYear}-${String(index + 1).padStart(2, '0')}`,
-  )
-  const snapshot = await getDocs(
-    query(
-      collection(db, 'workspaces', workspaceId, 'expenseTracking'),
-      orderBy(documentId()),
-      startAt(`${normalizedYear}-01`),
-      endAt(`${normalizedYear}-12`),
-    ),
-  )
-  const savedMonths = new Map(
-    snapshot.docs.map((document) => [document.id, normalizeTrackingMonth(document.data())]),
-  )
-  return Object.fromEntries(
-    periods.map((period) => [
-      period.slice(5),
-      savedMonths.get(period) || emptyExpenseTrackingMonth(),
-    ]),
+  return onSnapshot(
+    trackingRef(workspaceId, period),
+    { includeMetadataChanges: true },
+    (snapshot) =>
+      onValue(
+        snapshot.exists() ? normalizeTrackingMonth(snapshot.data()) : emptyExpenseTrackingMonth(),
+        { exists: snapshot.exists(), fromCache: snapshot.metadata.fromCache },
+      ),
+    onError,
   )
 }
 
@@ -129,20 +98,12 @@ export async function saveTrackingReconciliations(
   })
 }
 
+/** The open month subscription delivers the committed result. */
 async function callMutation(payload) {
   const { workspaceId, period } = payload
   assertMutableWorkspaceId(workspaceId)
   assertPeriod(period)
-  const result = await mutateExpenseTracking(payload)
-  const month = result.data.month
-  // Hydrate the callable's explicit ISO transport; no second read after a committed save.
-  return normalizeTrackingMonth({
-    ...month,
-    entries: month.entries.map((entry) => ({
-      ...entry,
-      date: Timestamp.fromDate(new Date(entry.date)),
-    })),
-  })
+  await mutateExpenseTracking(payload)
 }
 
 function normalizeItem(input, memberIds, period, subcategoryId, expenseItems) {

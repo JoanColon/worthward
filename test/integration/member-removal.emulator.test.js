@@ -7,7 +7,7 @@ import {
   financialYearFlowValue,
   financialYearMonthValue,
 } from '../../functions/shared/positions/annual-projection.js'
-import { madridToday, syncOpenMonth } from '../../functions/features/financial-years/service.js'
+import { madridToday, ensureOpenMonth } from '../../functions/features/financial-years/service.js'
 import { deleteAccountData } from '../../functions/features/accounts/service.js'
 import { removeWorkspaceMember } from '../../functions/features/workspaces/member-removal.js'
 import {
@@ -130,7 +130,7 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
       necessity: 'lifestyle',
       ownership: threeWay,
     })
-    await syncOpenMonth(firestore, workspaceId)
+    await ensureOpenMonth(firestore, workspaceId)
   })
 
   it('passes the whole share to the owner, keeps others and every amount, and revokes access', async () => {
@@ -222,7 +222,7 @@ describe.skipIf(!hasEmulator)('member removal against the Firestore emulator', (
       await workspace().update({ 'members.partner': { role: 'member', displayName: 'Pat' } })
       await cashEstimate().update({ ownership: threeWay })
       await income().update({ ownership: partnerOnly })
-      await syncOpenMonth(firestore, workspaceId)
+      await ensureOpenMonth(firestore, workspaceId)
 
       const outcomes = await Promise.allSettled([
         remove(),

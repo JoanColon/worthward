@@ -189,7 +189,6 @@ import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { BRAND } from '@/config/brand'
 import { authUser } from '@/services/auth'
 import { createWorkspaceInvite } from '@/services/firebase/workspace.service'
-import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
@@ -198,7 +197,6 @@ import { isSharedWorkspace } from '@/utils/workspace-members'
 const $q = useQuasar()
 const { t } = useI18n()
 const router = useRouter()
-const financialYearsStore = useFinancialYearsStore()
 const entitlementsStore = useEntitlementsStore()
 const workspaceStore = useWorkspaceStore()
 const deleteDialog = ref(false)
@@ -328,7 +326,6 @@ async function deleteWorkspace() {
   try {
     const workspaceId = workspaceToDelete.value.id
     await workspaceStore.deleteWorkspace(workspaceId)
-    financialYearsStore.clearWorkspace(workspaceId)
     deleteDialog.value = false
     workspaceToDelete.value = null
     $q.notify({ type: 'positive', message: t('workspace.deleted'), position: 'top' })

@@ -1,17 +1,10 @@
-import { doc, getDoc, onSnapshot } from 'firebase/firestore'
+import { doc, onSnapshot } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '@/firebase/firebase'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
 
 function financialYearRef(workspaceId, year) {
   return doc(db, 'workspaces', workspaceId, 'financialYears', String(year))
-}
-
-export async function getFinancialYear(workspaceId, year) {
-  assertYear(year)
-  const reference = financialYearRef(workspaceId, year)
-  const snapshot = await getDoc(reference)
-  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null
 }
 
 export async function ensureFinancialYear(workspaceId, year) {
@@ -24,7 +17,13 @@ export function subscribeFinancialYear(workspaceId, year, onValue, onError) {
   assertYear(year)
   return onSnapshot(
     financialYearRef(workspaceId, year),
-    (snapshot) => onValue(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null),
+    // Metadata changes tell when the server has confirmed what the cache showed.
+    { includeMetadataChanges: true },
+    (snapshot) =>
+      onValue(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null, {
+        exists: snapshot.exists(),
+        fromCache: snapshot.metadata.fromCache,
+      }),
     onError,
   )
 }

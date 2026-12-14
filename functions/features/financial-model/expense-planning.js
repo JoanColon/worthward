@@ -1,5 +1,5 @@
 /** Expenses planning operations: setup, categories, configuration, breakdown and lifecycle. */
-import { FieldPath, FieldValue } from 'firebase-admin/firestore'
+import { FieldValue } from 'firebase-admin/firestore'
 import {
   asResidual,
   breakdownBlockReason,
@@ -38,8 +38,43 @@ import { clientItem, documents, withAuditFields } from './documents.js'
 import { assertCategoryEnabled, assertWorkspaceAccess } from './access.js'
 import { openFinancialMonth, writeOpenMonth } from './open-month.js'
 
+/**
+ * Turns Tracker recording on or off for a subcategory. It only writes the preference: Planning and
+ * the open month are untouched.
+ */
+async function configureExpenseTracking(firestore, { workspaceId, userId, planning }) {
+  const workspaceRef = firestore.collection('workspaces').doc(workspaceId)
+  const configRef = workspaceRef.collection('modelConfig').doc('expenses')
+  const itemsRef = workspaceRef.collection('modelExpenses')
+  const trackingConfigRef = workspaceRef.collection('modelConfig').doc('expenseTracking')
+  return firestore.runTransaction(async (transaction) => {
+    const [workspaceSnapshot, configSnapshot, trackingConfigSnapshot] = await Promise.all([
+      transaction.get(workspaceRef), transaction.get(configRef), transaction.get(trackingConfigRef),
+    ])
+    assertWorkspaceAccess(workspaceSnapshot, userId)
+    const config = configSnapshot.data() || {}
+    if (!config.setupCompleted) throw new Error('Complete expense onboarding first')
+    const subcategory = getExpenseSubcategory(planning?.subcategoryId)
+    if (!subcategory || typeof planning?.enabled !== 'boolean') throw new Error('A valid tracking selection is required')
+    // Tracker only switches preferences; it never creates, enables or reshapes Planning.
+    if (planning.enabled) {
+      const items = documents(await transaction.get(itemsRef.where('subcategoryId', '==', subcategory.id)))
+      if (!items.some((candidate) => candidate.subcategoryId === subcategory.id && isExpenseTrackingEligible(candidate, config))) {
+        throw new Error('There is no eligible expense in Planning to track')
+      }
+    }
+    const others = (trackingConfigSnapshot.data()?.enabledSubcategories || []).filter((id) => id !== subcategory.id)
+    const enabledSubcategories = planning.enabled ? [...others, subcategory.id] : others
+    transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
+    return { enabledSubcategories }
+  })
+}
+
 /** Planning uses the same canonical model and projection boundary as ordinary edits. */
 async function mutateExpensePlanning(firestore, { workspaceId, userId, operation, itemId, planning }) {
+  if (operation === 'configureExpenseTracking') {
+    return configureExpenseTracking(firestore, { workspaceId, userId, planning })
+  }
   const today = dateInFinancialTimeZone()
   const year = Number(today.slice(0, 4))
   const month = today.slice(5, 7)
@@ -47,13 +82,11 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
   const configRef = workspaceRef.collection('modelConfig').doc('expenses')
   const itemsRef = workspaceRef.collection('modelExpenses')
   const yearRef = workspaceRef.collection('financialYears').doc(String(year))
-  const trackingConfigRef = workspaceRef.collection('modelConfig').doc('expenseTracking')
   return firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, configSnapshot, itemsSnapshot, yearSnapshot, trackingSnapshot, liabilitiesSnapshot, trackingConfigSnapshot] = await Promise.all([
+    const [workspaceSnapshot, configSnapshot, itemsSnapshot, yearSnapshot, trackingSnapshot, liabilitiesSnapshot] = await Promise.all([
       transaction.get(workspaceRef), transaction.get(configRef), transaction.get(itemsRef), transaction.get(yearRef),
-      transaction.get(workspaceRef.collection('expenseTracking').where(FieldPath.documentId(), '>=', `${year}-01`).where(FieldPath.documentId(), '<=', `${year}-12`)),
+      transaction.get(workspaceRef.collection('expenseTracking').doc(`${year}-${month}`)),
       transaction.get(workspaceRef.collection('modelLiabilities')),
-      transaction.get(trackingConfigRef),
     ])
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
     const config = { ...(configSnapshot.data() || {}), categories: { ...(configSnapshot.data()?.categories || {}) } }
@@ -70,19 +103,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
     const writes = []
     let preview = null
     let configChanged = false
-    let enabledSubcategories = trackingConfigSnapshot.data()?.enabledSubcategories || []
-    let trackingConfigChanged = false
-    if (operation === 'configureExpenseTracking') {
-      if (!config.setupCompleted) throw new Error('Complete expense onboarding first')
-      const subcategory = getExpenseSubcategory(planning?.subcategoryId)
-      if (!subcategory || typeof planning?.enabled !== 'boolean') throw new Error('A valid tracking selection is required')
-      // Tracker only switches preferences; it never creates, enables or reshapes Planning.
-      if (planning.enabled && !items.some((candidate) => candidate.subcategoryId === subcategory.id && isExpenseTrackingEligible(candidate, config))) {
-        throw new Error('There is no eligible expense in Planning to track')
-      }
-      enabledSubcategories = planning.enabled ? [...new Set([...enabledSubcategories, subcategory.id])] : enabledSubcategories.filter((id) => id !== subcategory.id)
-      trackingConfigChanged = true
-    } else if (['setupExpenses', 'addExpenseCategory'].includes(operation)) {
+    if (['setupExpenses', 'addExpenseCategory'].includes(operation)) {
       if (operation === 'setupExpenses' && (config.setupCompleted || items.length)) throw new Error('Expenses have already been configured')
       if (operation === 'addExpenseCategory' && !config.setupCompleted) throw new Error('Complete expense onboarding first')
       const categoryIds = planning?.categoryIds
@@ -360,21 +381,16 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
       writes.push({ ref: itemsRef.doc(itemId), data })
     }
-    if (operation === 'configureExpenseTracking' && !writes.length && !configChanged) {
-      transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
-      return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), enabledSubcategories }
-    }
     const open = applyModelToOpenMonth(openMonthBase, {
       year, month, today, config: { expenses: config }, expenses: nextItems, liabilities,
       sections: ['expenses'],
-      trackingMonth: documents(trackingSnapshot).find(({ id }) => id === `${year}-${month}`),
+      trackingMonth: trackingSnapshot.data(),
       workspaceEntitlement: workspace.entitlement,
     })
     writes.forEach(({ ref, data }) => transaction.set(ref, data))
-    if (trackingConfigChanged) transaction.set(trackingConfigRef, { schemaVersion: 2, enabledSubcategories, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
     if (configChanged) transaction.set(configRef, { ...config, updatedAt: FieldValue.serverTimestamp(), updatedBy: userId })
     if (open.status !== 'closed') writeOpenMonth(transaction, yearRef, open, openMonthBase, month)
-    return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), preview, enabledSubcategories }
+    return { year, config, expenses: nextItems.map((expense) => clientItem(expense.id, expense)), preview }
   })
 }
 

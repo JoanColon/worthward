@@ -15,7 +15,6 @@ const publicFunctionNames = [
   'listWorkspaceInvites',
   'mutateExpenseTracking',
   'mutateFinancialModel',
-  'onModelConfigWritten',
   'readInvestmentPortfolioSheet',
   'reconcileGooglePlaySubscriptions',
   'removeWorkspaceMember',
@@ -32,13 +31,7 @@ describe('Firebase Functions public entry points', () => {
     expect(Object.keys(firebaseFunctions).sort()).toEqual(publicFunctionNames)
   })
 
-  it('preserves trigger paths, retries, and scheduler configuration', () => {
-    expect(firebaseFunctions.onModelConfigWritten.__endpoint.eventTrigger).toMatchObject({
-      eventFilterPathPatterns: {
-        document: 'workspaces/{workspaceId}/modelConfig/{section}',
-      },
-      retry: true,
-    })
+  it('preserves scheduler configuration', () => {
     expect(firebaseFunctions.closeMonthlyFinancialPositions.__endpoint).toMatchObject({
       region: ['europe-west1'],
       timeoutSeconds: 540,
@@ -65,7 +58,6 @@ describe('Firebase Functions public entry points', () => {
         ![
           'closeMonthlyFinancialPositions',
           'reconcileGooglePlaySubscriptions',
-          'onModelConfigWritten',
         ].includes(name),
     )
     for (const name of callableNames) {

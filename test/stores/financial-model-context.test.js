@@ -21,7 +21,6 @@ vi.mock('@/services/firebase/workspace.service', () => ({}))
 vi.mock('@/services/firebase/user-preferences.service', () => ({}))
 // Phase 2 invariant: the model never reads FinancialYears, whatever they contain.
 vi.mock('@/services/firebase/financial-years.service', () => ({
-  getFinancialYear: mocks.financialYearReads,
   subscribeFinancialYear: mocks.financialYearReads,
   ensureFinancialYear: mocks.financialYearReads,
 }))

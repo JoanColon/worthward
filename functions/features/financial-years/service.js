@@ -10,35 +10,13 @@ import { applyClosingValuations } from '../../shared/positions/close-valuation.j
 
 const PROJECTION_SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
 /**
- * Applies the current model to the open month of the calendar year, in one transaction.
- *
- * It is the only ordinary writer of materialized months: it creates the month (all sections) when
- * it does not exist, otherwise refreshes only `sections`, never touching another month, Tracker
- * records or reconciliation decisions. A month already closed is never rewritten; if the calendar
- * moved on while the write was prepared, the new month is opened instead.
+ * Creates the open month of the calendar year from the current model, in one transaction, when it
+ * does not exist yet. An existing month is never touched: model and Tracker mutations keep it
+ * current in their own transactions.
  */
-async function syncOpenMonth(
-  firestore,
-  workspaceId,
-  { sections = PROJECTION_SECTIONS, createOnly = false, today = null } = {},
-) {
+async function ensureOpenMonth(firestore, workspaceId, { today = madridToday() } = {}) {
   assertWorkspaceId(workspaceId)
   assertMutableWorkspaceId(workspaceId)
-  const requested = normalizeSections(sections)
-  let reference = today || madridToday()
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const result = await syncOpenMonthAt(firestore, workspaceId, reference, { requested, createOnly })
-    const latest = madridToday()
-    if (result.status === 'closed' && !today && latest !== reference) {
-      reference = latest
-      continue
-    }
-    return result
-  }
-  throw new Error('The open financial month could not be determined')
-}
-
-async function syncOpenMonthAt(firestore, workspaceId, today, { requested, createOnly }) {
   assertDate(today)
   const year = Number(today.slice(0, 4))
   const month = today.slice(5, 7)
@@ -55,25 +33,28 @@ async function syncOpenMonthAt(firestore, workspaceId, today, { requested, creat
       return
     }
     const latest = targetSnapshot.exists ? targetSnapshot.data() : null
-    if (createOnly && latest?.months?.[month]) {
+    if (latest?.months?.[month]) {
       status = 'existing'
       return
     }
-    const sections = latest?.months?.[month] ? requested : PROJECTION_SECTIONS
     const source = await readOpenMonthSources(transaction, workspace, {
-      sections,
+      sections: PROJECTION_SECTIONS,
       period: `${year}-${month}`,
       today,
       workspaceEntitlement: workspaceSnapshot.data()?.entitlement,
     })
-    const result = applyModelToOpenMonth(latest, { year, month, today, sections, ...source })
+    const result = applyModelToOpenMonth(latest, {
+      year,
+      month,
+      today,
+      sections: PROJECTION_SECTIONS,
+      ...source,
+    })
     status = result.status
-    if (result.status === 'closed') return
     transaction.set(target, {
       ...result.financialYear,
       status: 'active',
-      ...(latest?.generatedAt ? { generatedAt: latest.generatedAt } : {}),
-      ...(latest?.generatedAt ? {} : { generatedAt: FieldValue.serverTimestamp() }),
+      generatedAt: latest?.generatedAt || FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     })
   })
@@ -322,8 +303,8 @@ function assertDate(value) {
 }
 
 export {
+  ensureOpenMonth,
   madridToday,
   readOpenMonthSources,
   rolloverFinancialMonth,
-  syncOpenMonth,
 }

@@ -97,6 +97,35 @@ describe('atomic expense tracking mutations', () => {
     })).rejects.toThrow('not eligible')
   })
 
+  it('reads only what each entry operation needs, never the whole expense model', async () => {
+    const always = [
+      'workspace',
+      'expenseTracking/2026-10',
+      'financialYears/2026',
+      'modelConfig/expenses',
+    ]
+    const entry = { itemId: 'car-1', amount: 5, date: '2026-10-11', ownership }
+    const db = createFirestore()
+    const input = { workspaceId: 'workspace-a', userId: 'member-a', period: '2026-10' }
+    const { month } = await mutateExpenseTracking(db.firestore, {
+      ...input,
+      operation: 'createEntry',
+      entry,
+    })
+    expect(db.reads).toEqual([...always, 'modelConfig/expenseTracking', 'modelExpenses/car-1'])
+
+    for (const operation of ['updateEntry', 'deleteEntry']) {
+      const next = createFirestore({ month })
+      await mutateExpenseTracking(next.firestore, {
+        ...input,
+        operation,
+        entryId: month.entries[0].id,
+        entry,
+      })
+      expect(next.reads).toEqual(always)
+    }
+  })
+
   it('requires membership on the backend', async () => {
     const { firestore, writes } = createFirestore()
     await expect(mutateExpenseTracking(firestore, {
@@ -323,6 +352,7 @@ describe('atomic expense tracking mutations', () => {
 
 function createFirestore({ month = null, itemChanges = {}, setupCompleted = true, enabledSubcategories = ['fuel_charging'], deletedModelIds = [], extraModelItems = [], withoutFinancialYear = false, withoutMonths = [] } = {}) {
   const writes = []
+  const reads = []
   const projected = [
     { ...modelExpense('car-1', 120), ...itemChanges },
     modelExpense('car-2', 80),
@@ -379,11 +409,16 @@ function createFirestore({ month = null, itemChanges = {}, setupCompleted = true
     if (target.path === 'workspaces/workspace-a/modelExpenses') {
       return querySnapshot(expenses)
     }
+    if (target.path.startsWith('workspaces/workspace-a/modelExpenses/')) {
+      const found = expenses.find(({ id }) => id === target.id)
+      return documentSnapshot(found ? (({ id: _, ...data }) => data)(found) : null)
+    }
     throw new Error(`Unexpected read: ${target.path}`)
   }
 
   return {
     writes,
+    reads,
     year: financialYear,
     expenses,
     expected: () => expenseReviewState({ financialMonth: financialYear.months['10'], trackingMonth: month, modelItems: expenses, config: { setupCompleted, categories: { transportation: { enabled: true } } }, enabledSubcategories }),
@@ -393,7 +428,10 @@ function createFirestore({ month = null, itemChanges = {}, setupCompleted = true
       },
       async runTransaction(callback) {
         return callback({
-          get: async (target) => snapshot(target),
+          get: async (target) => {
+            reads.push(target.path.replace('workspaces/workspace-a', '').slice(1) || 'workspace')
+            return snapshot(target)
+          },
           set(target, data) {
             writes.push({ path: target.path, data })
           },

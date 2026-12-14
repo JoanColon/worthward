@@ -821,7 +821,7 @@ async function loadTracker(id) {
   const year = financialYearForWorkspace(id, currentFinancialYear())
   const month = financialMonthForWorkspace(id, currentFinancialMonth())
   await Promise.all([
-    trackingStore.load(id, `${year}-${month}`, true),
+    trackingStore.load(id, `${year}-${month}`),
     financialYearsStore.load(id, year),
   ])
 }

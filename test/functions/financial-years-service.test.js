@@ -2,8 +2,8 @@ import { buildFinancialYearFixture } from '../support/financial-year-fixture.js'
 import { describe, expect, it, vi } from 'vitest'
 import { applyModelToOpenMonth } from '../../functions/features/financial-years/projection.js'
 import {
+  ensureOpenMonth,
   rolloverFinancialMonth,
-  syncOpenMonth,
 } from '../../functions/features/financial-years/service.js'
 import { DEMO_WORKSPACE_ID } from '../../functions/shared/workspaces/demo.js'
 import { financialYearMonthValue } from '../../functions/shared/positions/annual-projection.js'
@@ -47,52 +47,44 @@ async function atClock(date, callback) {
   }
 }
 
-describe('open-month synchronization boundary', () => {
+describe('open-month boundary', () => {
+  const refresh = (financialYear, source) =>
+    applyModelToOpenMonth(financialYear, {
+      year: 2026,
+      month: '08',
+      today: '2026-08-15',
+      sections: ['expenses'],
+      config: { expenses: expenseConfig },
+      ...source,
+    })
+
   const twelveMonths = (expenses) =>
     buildFinancialYearFixture(
       {},
       { year: 2026, sections: ['expenses'], config: { expenses: expenseConfig }, expenses },
     )
 
-  it('writes only the open month and leaves every other month untouched, persisted future ones included', async () => {
-    await atClock('2026-08-15T12:00:00Z', async () => {
-      const original = twelveMonths([groceries(200)])
-      const { firestore, writes } = createFirestore({
-        financialYear: original,
-        configs: { expenses: expenseConfig },
-        models: { expenses: [groceries(50)] },
-      })
+  it('refreshes only the open month and keeps every other one, persisted future ones included', () => {
+    const original = twelveMonths([groceries(200)])
 
-      const result = await syncOpenMonth(firestore, 'workspace-a', { sections: ['expenses'] })
+    const result = refresh(original, { expenses: [groceries(50)] })
 
-      expect(result).toMatchObject({ status: 'refreshed', year: 2026, month: '08' })
-      const updated = writes.at(-1).data
-      expect(financialYearMonthValue(updated, '08', 'expenses')).toBe(50)
-      for (const month of Object.keys(original.months).filter((month) => month !== '08')) {
-        expect(updated.months[month]).toBe(original.months[month])
-      }
-      expect(Object.keys(updated.months)).toHaveLength(12)
-    })
+    expect(result.status).toBe('refreshed')
+    expect(financialYearMonthValue(result.financialYear, '08', 'expenses')).toBe(50)
+    for (const month of Object.keys(original.months).filter((month) => month !== '08')) {
+      expect(result.financialYear.months[month]).toBe(original.months[month])
+    }
+    expect(Object.keys(result.financialYear.months)).toHaveLength(12)
   })
 
-  it('never writes a month that the calendar close already froze', async () => {
-    await atClock('2026-08-15T12:00:00Z', async () => {
-      const original = twelveMonths([groceries(200)])
-      original.months['08'] = { ...original.months['08'], positionStatus: 'closed' }
-      const { firestore, writes } = createFirestore({
-        financialYear: original,
-        configs: { expenses: expenseConfig },
-        models: { expenses: [groceries(50)] },
-      })
+  it('never changes a month that the calendar close already froze', () => {
+    const original = twelveMonths([groceries(200)])
+    original.months['08'] = { ...original.months['08'], positionStatus: 'closed' }
 
-      const result = await syncOpenMonth(firestore, 'workspace-a', {
-        sections: ['expenses'],
-        today: '2026-08-15',
-      })
+    const result = refresh(original, { expenses: [groceries(50)] })
 
-      expect(result.status).toBe('closed')
-      expect(writes).toEqual([])
-    })
+    expect(result.status).toBe('closed')
+    expect(result.financialYear).toBe(original)
   })
 
   it('does not rewrite a past month even when the schedule has not closed it', async () => {
@@ -105,11 +97,10 @@ describe('open-month synchronization boundary', () => {
         models: { expenses: [groceries(75)] },
       })
 
-      await syncOpenMonth(firestore, 'workspace-a', { sections: ['expenses'] })
+      await ensureOpenMonth(firestore, 'workspace-a', { today: '2026-09-02' })
 
-      const updated = writes.at(-1).data
-      expect(updated.months['08']).toBe(original.months['08'])
-      expect(financialYearMonthValue(updated, '09', 'expenses')).toBe(75)
+      // The fixture already holds September, so nothing at all is written.
+      expect(writes).toEqual([])
     })
   })
 
@@ -120,7 +111,7 @@ describe('open-month synchronization boundary', () => {
         models: { income: [salary(3000)] },
       })
 
-      const result = await syncOpenMonth(firestore, 'workspace-a')
+      const result = await ensureOpenMonth(firestore, 'workspace-a')
 
       expect(result).toMatchObject({ status: 'created', year: 2026, month: '08' })
       const created = writes.at(-1).data
@@ -143,7 +134,7 @@ describe('open-month synchronization boundary', () => {
         models: { expenses: [groceries(60)] },
       })
 
-      const result = await syncOpenMonth(firestore, 'workspace-a')
+      const result = await ensureOpenMonth(firestore, 'workspace-a')
 
       expect(result).toMatchObject({ status: 'created', year: 2027, month: '01' })
       expect(writes).toHaveLength(1)
@@ -162,7 +153,7 @@ describe('open-month synchronization boundary', () => {
         models: { expenses: [groceries(90)] },
       })
 
-      await syncOpenMonth(firestore, 'workspace-a')
+      await ensureOpenMonth(firestore, 'workspace-a')
 
       const updated = writes.at(-1).data
       expect(Object.keys(updated.months).sort()).toEqual(['06', '09'])
@@ -170,53 +161,39 @@ describe('open-month synchronization boundary', () => {
     })
   })
 
-  it('keeps Tracker records and decisions of the open month when the model changes', async () => {
-    await atClock('2026-08-15T12:00:00Z', async () => {
-      const original = twelveMonths([groceries(200)])
-      const tracking = {
-        entries: [{ id: 'entry-a', itemId: 'food-a', amount: 120, ownership }],
-        reconciliation: { 'food-a': { decision: 'tracked' } },
-      }
-      const { firestore, writes } = createFirestore({
-        financialYear: original,
-        configs: { expenses: expenseConfig },
-        models: { expenses: [groceries(500)] },
-        trackingMonths: { '2026-08': tracking },
-      })
+  it('keeps Tracker records and decisions of the open month when the model changes', () => {
+    const trackingMonth = {
+      entries: [{ id: 'entry-a', itemId: 'food-a', amount: 120, ownership }],
+      reconciliation: { 'food-a': { decision: 'tracked' } },
+    }
 
-      await syncOpenMonth(firestore, 'workspace-a', { sections: ['expenses'] })
-
-      const item =
-        writes.at(-1).data.months['08'].expenses.categories.food.subcategories.groceries
-      expect(item).toMatchObject({ estimated: 500, actual: 120, effective: 120 })
+    const result = refresh(twelveMonths([groceries(200)]), {
+      expenses: [groceries(500)],
+      trackingMonth,
     })
+
+    const item = result.financialYear.months['08'].expenses.categories.food.subcategories.groceries
+    expect(item).toMatchObject({ estimated: 500, actual: 120, effective: 120 })
   })
 
-  it('keeps position metadata and the other sections of the open month', async () => {
-    await atClock('2026-08-15T12:00:00Z', async () => {
-      const original = twelveMonths([groceries(200)])
-      original.months['08'].positionStatus = 'current'
-      original.months['08'].positionAsOf = '2026-08-15'
-      const { firestore, writes } = createFirestore({
-        financialYear: original,
-        configs: { expenses: expenseConfig, income: incomeConfig },
-        models: { expenses: [groceries(80)], income: [salary(9999)] },
-      })
+  it('keeps position metadata and the other sections of the open month', () => {
+    const original = twelveMonths([groceries(200)])
+    original.months['08'].positionStatus = 'current'
+    original.months['08'].positionAsOf = '2026-08-15'
 
-      await syncOpenMonth(firestore, 'workspace-a', { sections: ['expenses'] })
+    const result = refresh(original, { expenses: [groceries(80)], income: [salary(9999)] })
 
-      const month = writes.at(-1).data.months['08']
-      expect(month.positionStatus).toBe('current')
-      expect(month.positionAsOf).toBe('2026-08-15')
-      expect(month.income).toEqual({ categories: {} })
-    })
+    const month = result.financialYear.months['08']
+    expect(month.positionStatus).toBe('current')
+    expect(month.positionAsOf).toBe('2026-08-15')
+    expect(month.income).toEqual({ categories: {} })
   })
 
-  it('reports an existing open month without writing when only creation is requested', async () => {
+  it('never writes when the open month already exists', async () => {
     await atClock('2026-08-15T12:00:00Z', async () => {
       const { firestore, writes } = createFirestore({ financialYear: twelveMonths([groceries(1)]) })
 
-      const result = await syncOpenMonth(firestore, 'workspace-a', { createOnly: true })
+      const result = await ensureOpenMonth(firestore, 'workspace-a')
 
       expect(result.status).toBe('existing')
       expect(writes).toEqual([])
@@ -228,7 +205,7 @@ describe('open-month synchronization boundary', () => {
       workspace: { deletionPendingAt: { seconds: 1 } },
     })
 
-    const result = await syncOpenMonth(firestore, 'workspace-a')
+    const result = await ensureOpenMonth(firestore, 'workspace-a')
 
     expect(result.status).toBe('skipped')
     expect(writes).toEqual([])

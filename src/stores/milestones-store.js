@@ -138,7 +138,7 @@ export const useMilestonesStore = defineStore('milestones', () => {
     currentMonth.value = month
 
     // Recorded months of the current year follow the Tracker live; never blocks the model.
-    void financialYearsStore.load(id, year, force).catch(() => {})
+    void financialYearsStore.load(id, year).catch(() => {})
 
     if (!force && loadedKey.value === key) {
       await model.ensureLoaded(id).catch(() => {})

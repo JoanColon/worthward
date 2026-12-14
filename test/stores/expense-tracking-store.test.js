@@ -3,72 +3,110 @@ import { createPinia, setActivePinia } from 'pinia'
 
 const {
   createTrackedExpense,
-  getExpenseTrackingMonth,
   getExpenseTrackingPreferences,
-  getExpenseTrackingYear,
   saveTrackingReconciliations,
+  subscribeExpenseTrackingMonth,
 } = vi.hoisted(() => ({
   createTrackedExpense: vi.fn(),
-  getExpenseTrackingMonth: vi.fn(),
   getExpenseTrackingPreferences: vi.fn(),
-  getExpenseTrackingYear: vi.fn(),
   saveTrackingReconciliations: vi.fn(),
+  subscribeExpenseTrackingMonth: vi.fn(),
 }))
 
 vi.mock('@/services/firebase/expense-tracking.service', () => ({
   createTrackedExpense,
-  getExpenseTrackingMonth,
   getExpenseTrackingPreferences,
-  getExpenseTrackingYear,
   removeTrackedExpense: vi.fn(),
   saveTrackingReconciliations,
+  subscribeExpenseTrackingMonth,
   updateTrackedExpense: vi.fn(),
 }))
 
 import { useExpenseTrackingStore } from '../../src/stores/expense-tracking-store'
 
+const server = { exists: true, fromCache: false }
+const trackingMonth = (period) => ({
+  schemaVersion: 2,
+  entries: [{ id: period, itemId: 'item-a', amount: 1 }],
+  reconciliation: {},
+})
+
 describe('expense tracking store', () => {
+  let subscriptions
+
   beforeEach(() => {
     setActivePinia(createPinia())
-    getExpenseTrackingMonth.mockReset()
     getExpenseTrackingPreferences.mockReset()
-    getExpenseTrackingYear.mockReset()
     createTrackedExpense.mockReset()
     saveTrackingReconciliations.mockReset()
-    getExpenseTrackingMonth.mockImplementation(async (_, period) => ({
-      schemaVersion: 2,
-      entries: [{ id: period, itemId: 'item-a', amount: 1 }],
-      reconciliation: {},
-    }))
+    subscriptions = []
+    subscribeExpenseTrackingMonth.mockReset().mockImplementation((_, period, next) => {
+      const unsubscribe = vi.fn()
+      subscriptions.push({ next, unsubscribe })
+      next(trackingMonth(period), server)
+      return unsubscribe
+    })
     getExpenseTrackingPreferences.mockResolvedValue({
       enabledSubcategories: ['groceries'],
     })
-    getExpenseTrackingYear.mockImplementation(async (_, year) => ({
-      '01': {
-        schemaVersion: 2,
-        entries: [{ id: String(year), itemId: 'item-a', amount: 1 }],
-        reconciliation: {},
-      },
-    }))
   })
 
-  it('reuses workspace preferences while loading different months', async () => {
+  it('reads a selected month once and follows its changes', async () => {
     const store = useExpenseTrackingStore()
 
-    await store.load('workspace-a', '2026-09', true)
-    await store.load('workspace-a', '2026-10', true)
-    await store.load('workspace-a', '2026-11', true)
+    await store.load('workspace-a', '2026-09')
+    await store.load('workspace-a', '2026-09')
+    subscriptions[0].next(trackingMonth('changed'), server)
 
-    expect(getExpenseTrackingMonth).toHaveBeenCalledTimes(3)
+    expect(subscribeExpenseTrackingMonth).toHaveBeenCalledTimes(1)
+    expect(store.month.entries[0].id).toBe('changed')
+    expect(store.loading).toBe(false)
+  })
+
+  it('moves the subscription with the month and reuses the preferences', async () => {
+    const store = useExpenseTrackingStore()
+
+    await store.load('workspace-a', '2026-09')
+    await store.load('workspace-a', '2026-10')
+
+    expect(subscriptions[0].unsubscribe).toHaveBeenCalled()
+    expect(store.month.entries[0].id).toBe('2026-10')
     expect(getExpenseTrackingPreferences).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases the month of a workspace that is no longer available', async () => {
+    const store = useExpenseTrackingStore()
+    await store.load('workspace-a', '2026-09')
+
+    store.stopWorkspace('workspace-b')
+    expect(subscriptions[0].unsubscribe).not.toHaveBeenCalled()
+    store.stopWorkspace('workspace-a')
+    expect(subscriptions[0].unsubscribe).toHaveBeenCalled()
+    expect(store.month).toBeNull()
+  })
+
+  it('reports a failed month and subscribes again on the next load', async () => {
+    subscribeExpenseTrackingMonth.mockImplementationOnce((_, period, next, fail) => {
+      queueMicrotask(() => fail(new Error('unavailable')))
+      return vi.fn()
+    })
+    const store = useExpenseTrackingStore()
+
+    await store.load('workspace-a', '2026-09')
+    expect(store.error?.message).toBe('unavailable')
+    expect(store.loading).toBe(false)
+
+    await store.load('workspace-a', '2026-09')
+    expect(store.error).toBeNull()
+    expect(store.month.entries[0].id).toBe('2026-09')
   })
 
   it('reloads preferences after the expense model is invalidated', async () => {
     const store = useExpenseTrackingStore()
 
-    await store.load('workspace-a', '2026-09', true)
+    await store.load('workspace-a', '2026-09')
     store.invalidatePreferences('workspace-a')
-    await store.load('workspace-a', '2026-10', true)
+    await store.load('workspace-a', '2026-10')
 
     expect(getExpenseTrackingPreferences).toHaveBeenCalledTimes(2)
   })
@@ -85,17 +123,6 @@ describe('expense tracking store', () => {
     expect(store.enabledSubcategories).toEqual(['groceries', 'fuel_charging'])
   })
 
-  it('loads and caches the selected tracking year independently from the active month', async () => {
-    const store = useExpenseTrackingStore()
-
-    await store.loadYear('workspace-a', 2026)
-    await store.loadYear('workspace-a', 2026)
-    await store.loadYear('workspace-a', 2027)
-
-    expect(getExpenseTrackingYear).toHaveBeenCalledTimes(2)
-    expect(store.yearMonths['01'].entries[0].id).toBe('2027')
-  })
-
   it('accepts a committed selection without a second read and ignores a different workspace', async () => {
     const store = useExpenseTrackingStore()
     await store.loadPreferences('workspace-a')
@@ -106,50 +133,9 @@ describe('expense tracking store', () => {
     expect(store.enabledSubcategories).toHaveLength(2)
   })
 
-  it('ignores a completed mutation after the user has moved to another month', async () => {
-    const store = useExpenseTrackingStore()
-    let resolveMutation
-    createTrackedExpense.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveMutation = resolve
-        }),
-    )
-
-    await store.load('workspace-a', '2026-09', true)
-    const mutation = store.add('workspace-a', '2026-09', 'groceries', {}, [])
-    await store.load('workspace-a', '2026-10', true)
-    resolveMutation({
-      schemaVersion: 2,
-      entries: [{ id: '2026-09', itemId: 'item-a', amount: 1 }],
-      reconciliation: {},
-    })
-    await mutation
-
-    expect(store.month.entries[0].id).toBe('2026-10')
-  })
-
-  it('breaks a subcategory total down by expense item', async () => {
-    getExpenseTrackingMonth.mockResolvedValue({
-      schemaVersion: 2,
-      reconciliation: {},
-      entries: [
-        { id: 'entry-a', itemId: 'netflix', amount: 18 },
-        { id: 'entry-b', itemId: 'spotify', amount: 12 },
-        { id: 'entry-c', itemId: 'netflix', amount: 5 },
-      ],
-    })
-    const store = useExpenseTrackingStore()
-
-    await store.load('workspace-a', '2026-10', true)
-
-    expect(store.totalForItem('netflix')).toBe(23)
-    expect(store.totalForItem('spotify')).toBe(12)
-  })
-
   it('forwards a review atomically and preserves cached data after a stale failure', async () => {
     const store = useExpenseTrackingStore()
-    await store.load('workspace-a', '2026-10', true)
+    await store.load('workspace-a', '2026-10')
     const expected = { items: [] }
     saveTrackingReconciliations.mockRejectedValueOnce(new Error('stale-review-preview'))
     await expect(
@@ -159,12 +145,7 @@ describe('expense tracking store', () => {
     ).rejects.toThrow('stale-review-preview')
     expect(store.month.entries[0].id).toBe('2026-10')
     expect(store.saving).toBe(false)
-    const committed = {
-      schemaVersion: 2,
-      entries: [],
-      reconciliation: { 'item-a': { decision: 'tracked' } },
-    }
-    saveTrackingReconciliations.mockResolvedValueOnce(committed)
+    saveTrackingReconciliations.mockResolvedValueOnce()
     await store.saveReconciliations('workspace-a', '2026-10', { 'item-a': 'tracked' }, expected, [
       'item-a',
     ])
@@ -175,7 +156,6 @@ describe('expense tracking store', () => {
       expected,
       ['item-a'],
     )
-    expect(store.month).toEqual(committed)
   })
 
   it('rejects duplicate submits while a mutation is pending', async () => {

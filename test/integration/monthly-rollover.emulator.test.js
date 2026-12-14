@@ -6,7 +6,7 @@ import {
 } from '../../functions/node_modules/firebase-admin/lib/esm/firestore/index.js'
 import {
   rolloverFinancialMonth,
-  syncOpenMonth,
+  ensureOpenMonth,
 } from '../../functions/features/financial-years/service.js'
 import { calculatePositionsAt } from '../../functions/shared/positions/position-calculations.js'
 
@@ -60,10 +60,9 @@ describe.skipIf(!hasEmulator)('monthly rollover against the Firestore emulator',
       rolloverFinancialMonth(firestore, workspaceId, '2026-11-01'),
       rolloverFinancialMonth(firestore, workspaceId, '2026-11-01'),
       rolloverFinancialMonth(firestore, workspaceId, '2026-11-01'),
-      syncOpenMonth(firestore, workspaceId, { today: '2026-11-01' }),
-      // Income is empty in both the model and the record, so a write landing before the close is
-      // harmless and the outcome never depends on which of the two wins the race.
-      syncOpenMonth(firestore, workspaceId, { today: '2026-10-31', sections: ['income'] }),
+      ensureOpenMonth(firestore, workspaceId, { today: '2026-11-01' }),
+      // A late call for the previous day finds October recorded and leaves it alone.
+      ensureOpenMonth(firestore, workspaceId, { today: '2026-10-31' }),
     ])
 
     const months = (await year().get()).data().months
@@ -87,14 +86,11 @@ describe.skipIf(!hasEmulator)('monthly rollover against the Firestore emulator',
     expect((await year().get()).updateTime.isEqual(first)).toBe(true)
   })
 
-  it('refuses to write a month the rollover already closed', async () => {
+  it('never writes a month the rollover already closed', async () => {
     await rolloverFinancialMonth(firestore, workspaceId, '2026-11-01')
-    const result = await syncOpenMonth(firestore, workspaceId, {
-      today: '2026-10-31',
-      sections: ['assets'],
-    })
+    const result = await ensureOpenMonth(firestore, workspaceId, { today: '2026-10-31' })
 
-    expect(result.status).toBe('closed')
+    expect(result.status).toBe('existing')
     expect(
       (await year().get()).data().months['10'].assets.categories.cash.subcategories.current_account
         .total,
@@ -149,12 +145,11 @@ describe.skipIf(!hasEmulator)('monthly rollover against the Firestore emulator',
         categories: { mortgage: { enabled: true } },
       })
       await firestore.doc(`workspaces/${workspaceId}/modelLiabilities/home-loan`).set(model)
-      await syncOpenMonth(firestore, workspaceId, { today: '2026-10-03', createOnly: true })
-      // The app opening later in the month does not refresh the month (createOnly).
-      expect(
-        (await syncOpenMonth(firestore, workspaceId, { today: '2026-10-20', createOnly: true }))
-          .status,
-      ).toBe('existing')
+      await ensureOpenMonth(firestore, workspaceId, { today: '2026-10-03' })
+      // The app opening later in the month does not refresh the month.
+      expect((await ensureOpenMonth(firestore, workspaceId, { today: '2026-10-20' })).status).toBe(
+        'existing',
+      )
     }
 
     it('records the mid-month payment when the month is closed on the 1st', async () => {
@@ -198,10 +193,10 @@ describe.skipIf(!hasEmulator)('monthly rollover against the Firestore emulator',
       const value = mortgageItem(await month10()).total
 
       const retry = await rolloverFinancialMonth(firestore, workspaceId, '2026-11-01')
-      const late = await syncOpenMonth(firestore, workspaceId, { today: '2026-10-31' })
+      const late = await ensureOpenMonth(firestore, workspaceId, { today: '2026-10-31' })
 
       expect(retry.status).toBe('existing')
-      expect(late.status).toBe('closed')
+      expect(late.status).toBe('existing')
       expect((await year().get()).updateTime.isEqual(closedAt)).toBe(true)
       expect(mortgageItem(await month10()).total).toBe(value)
     })

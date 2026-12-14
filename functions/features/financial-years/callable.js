@@ -1,14 +1,14 @@
 /**
- * Firebase callable boundary for ensuring the current financial year. It validates membership, refreshes modeled positions, applies the model to the open month, and returns synchronization status.
+ * Firebase callable boundary for ensuring the current financial year. It validates membership and creates the open month when it is missing.
  */
 import { getFirestore } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/https'
 import * as logger from 'firebase-functions/logger'
 import { assertWorkspaceCapability } from '../workspaces/access.js'
-import { madridToday, syncOpenMonth } from './service.js'
+import { ensureOpenMonth, madridToday } from './service.js'
 
 /**
- * Exposes the authenticated callable that ensures and synchronizes the current financial year.
+ * Exposes the authenticated callable that ensures the current financial year.
  */
 const ensureFinancialYear = onCall({ region: 'europe-west1' }, async (request) => {
   const startedAt = Date.now()
@@ -33,7 +33,7 @@ const ensureFinancialYear = onCall({ region: 'europe-west1' }, async (request) =
 })
 
 /**
- * Validates a callable request and opens or refreshes the open month.
+ * Validates a callable request and creates the open month when it is missing.
  */
 async function handleFinancialYearRequest(request) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
@@ -51,10 +51,7 @@ async function handleFinancialYearRequest(request) {
     { workspaceId, userId: request.auth.uid },
     'canWrite',
   )
-  // Only the open month is ever written: it is created when missing, and a refresh re-applies
-  // the current model to all its sections. Dynamic values are derived in memory, not persisted.
-  const refresh = request.data?.refresh === true
-  return syncOpenMonth(firestore, workspaceId, { createOnly: !refresh })
+  return ensureOpenMonth(firestore, workspaceId)
 }
 
 export { ensureFinancialYear }

@@ -9,7 +9,8 @@
     <template #action>
       <AppPeriodSwitch
         v-model="activeSlide"
-        variant="compact"
+        variant="light"
+        size="large"
         :aria-label="t('dashboard.summaryCarousel.navigationLabel')"
         :options="slides"
       />
@@ -23,6 +24,28 @@
       transition-prev="slide-right"
       transition-next="slide-left"
     >
+      <q-carousel-slide name="progress" class="summary-slide">
+        <div class="progress-metrics">
+          <article
+            v-for="metric in progressData"
+            :key="metric.id"
+            class="progress-metric"
+            :class="metric.tone"
+          >
+            <span class="progress-metric-icon"><q-icon :name="metric.icon" /></span>
+            <span class="progress-metric-copy">
+              <small>{{ metric.label }}</small>
+              <strong :class="{ negative: metric.negative }">{{ metric.value }}</strong>
+            </span>
+          </article>
+        </div>
+
+        <router-link class="summary-action" :to="progressRoute">
+          <span>{{ t('dashboard.progressSummary.action') }}</span>
+          <q-icon name="arrow_forward" />
+        </router-link>
+      </q-carousel-slide>
+
       <q-carousel-slide name="plan" class="summary-slide">
         <div v-if="data.state === 'strategy'" class="plan-result strategy-plan-result">
           <ul class="strategy-outcomes" :aria-label="t('plan.outcomes.label')">
@@ -61,28 +84,6 @@
           <q-icon name="arrow_forward" />
         </router-link>
       </q-carousel-slide>
-
-      <q-carousel-slide name="progress" class="summary-slide">
-        <div class="progress-metrics">
-          <article
-            v-for="metric in progressData"
-            :key="metric.id"
-            class="progress-metric"
-            :class="metric.tone"
-          >
-            <span class="progress-metric-icon"><q-icon :name="metric.icon" /></span>
-            <span class="progress-metric-copy">
-              <small>{{ metric.label }}</small>
-              <strong :class="{ negative: metric.negative }">{{ metric.value }}</strong>
-            </span>
-          </article>
-        </div>
-
-        <router-link class="summary-action" :to="progressRoute">
-          <span>{{ t('dashboard.progressSummary.action') }}</span>
-          <q-icon name="arrow_forward" />
-        </router-link>
-      </q-carousel-slide>
     </q-carousel>
   </DashboardCard>
 </template>
@@ -105,8 +106,8 @@ const props = defineProps({
 const { t } = useI18n()
 const activeSlide = ref('plan')
 const slides = computed(() => [
-  { value: 'plan', label: t('dashboard.planSummary.title') },
   { value: 'progress', label: t('progress.title') },
+  { value: 'plan', label: t('dashboard.planSummary.title') },
 ])
 const planSubtitle = computed(() =>
   props.data.state === 'strategy'
