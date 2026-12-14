@@ -175,7 +175,10 @@ puede sobrescribir posteriormente un valor congelado o manual.
 - trial: inicio y confirmación del aviso final;
 - portfolios: lectura, actualización y sincronización.
 
-Los wrappers callable convierten errores; la lógica testeable vive en `service.js`. Todas las
+Los wrappers callable convierten errores; la lógica testeable vive en `service.js`. En
+`financial-model/`, `service.js` coordina las mutaciones y delega en `canonical.js` (formas canónicas),
+`relations.js` (hipoteca, dividendos y alquileres), `access.js` (membership y entitlement),
+`documents.js`, `open-month.js` (mes abierto) y `expense-planning.js` (planificación de Expenses). Todas las
 Functions usan `europe-west1` y las opciones globales limitan instancias salvo override local.
 
 ## Integraciones

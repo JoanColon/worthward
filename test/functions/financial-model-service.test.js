@@ -1302,6 +1302,33 @@ describe('atomic financial model mutations', () => {
     ).rejects.toThrow('Worthward Pro is required')
   })
 
+  describe.each([
+    ['assets', 'modelAssets', 'cash', 'cash_other', 'currentValue'],
+    ['liabilities', 'modelLiabilities', 'car_loan', 'car_loan', 'balance'],
+  ])('explicit %s breakdown', (section, collection, categoryId, subcategoryId, field) => {
+    const base = { categoryId, subcategoryId, notes: '', valueSource: 'manual', ownership }
+    const detail = section === 'assets' ? { detail: {} } : {}
+    const config = { categories: { [categoryId]: { enabled: true } } }
+
+    it('turns the Simple total into Unclassified and keeps the total', async () => {
+      const simple = { id: 'total', ...base, ...detail, itemName: 'Simple total', [field]: 10_000, entryMode: 'simple' }
+      const { firestore, writes } = createFirestore({
+        section, collection, category: categoryId, configCategory: { enabled: true }, items: [simple],
+        financialYear: buildFinancialYearFixture({}, { year: 2026, config: { [section]: config }, [section]: [simple], sections: [section] }),
+      })
+      const entry = { ...base, ...detail, itemName: 'Known', [field]: 4_000 }
+      const result = await mutateFinancialModel(firestore, {
+        workspaceId: 'workspace-a', userId: 'member-a', section, operation: 'breakdownItem', itemId: 'total',
+        breakdown: { expected: categoryPreviewState([simple], config), items: [entry] },
+      })
+      const stored = writes.find(({ path }) => path.endsWith(`/${collection}/total`)).data
+      expect(stored).toMatchObject({
+        entryMode: 'detailed', itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'category', subcategoryId, [field]: 6_000,
+      })
+      expect(result.preview).toMatchObject({ original: 10_000, remaining: 6_000, delta: 0 })
+    })
+  })
+
   describe('explicit income breakdown', () => {
     const salaryCalculation = (annualAmount) => ({ mode: 'annual_salary', annualAmount, paymentsPerYear: 12 })
     const income = (overrides = {}) => ({
@@ -1330,7 +1357,7 @@ describe('atomic financial model mutations', () => {
       const { firestore, writes } = setup([simple])
       const result = await mutateFinancialModel(firestore, breakdown([simple], 'salary', [known('Salary A', 30_000), known('Salary B', 18_000)]))
       expect(result.items).toHaveLength(3)
-      expect(stored(writes, 'salary')).toMatchObject({ entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category', subcategoryId: 'salary' })
+      expect(stored(writes, 'salary')).toMatchObject({ entryMode: 'detailed', itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'category', subcategoryId: 'salary' })
       expect(result.preview).toMatchObject({ original: 60_000, remaining: 12_000, delta: 0 })
       expect(financialYearMonthValue(yearOf(writes), '01', 'income')).toBe(5000)
       const created = writes.filter(({ path }) => path.includes('/modelIncome/generated-'))

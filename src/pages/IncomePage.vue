@@ -62,24 +62,19 @@
             <span>{{ amountHeading }}</span>
           </div>
           <div class="financial-list__rows">
-            <div
+            <FinancialCategoryRow
               v-for="category in enabledCategories"
               :key="category.id"
-              class="financial-list__row"
-              :style="{ '--financial-list-item-accent': categoryColor(category.id) }"
-              role="link"
-              tabindex="0"
-              @click="openCategoryOrItem(category.id)"
-              @keydown.enter.self="openCategoryOrItem(category.id)"
-              @keydown.space.self.prevent="openCategoryOrItem(category.id)"
+              :category="category"
+              :accent="categoryColor(category.id)"
+              :status="categoryStatus(category.id)"
+              :simple="Boolean(simpleIncome(category.id))"
+              :breakdown-ready="breakdown.status(simpleIncome(category.id)) === 'ready'"
+              :read-only="readOnly"
+              @open="openCategoryOrItem(category.id)"
+              @breakdown="beginBreakdown(category.id)"
+              @delete="requestCategoryDelete(category)"
             >
-              <div class="financial-list__main">
-                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
-                <span class="financial-list__copy">
-                  <strong>{{ t(category.nameKey) }}</strong>
-                  <small>{{ categoryStatus(category.id) }}</small>
-                </span>
-              </div>
               <SimpleValueEditor
                 :value="categoryAnnualValue(category.id)"
                 :formatted-value="formatCurrency(amount(categoryAnnualValue(category.id)))"
@@ -91,61 +86,13 @@
                     value: formatCurrency(categoryAnnualValue(category.id)),
                   })
                 "
-                :title="t('income.quickEdit.title', { category: t(category.nameKey) })"
                 :input-label="t('income.quickEdit.inputLabel')"
                 :input-suffix="`/ ${t('dashboard.year')}`"
                 :invalid-message="t('income.quickEdit.invalid')"
                 @click="handleValueClick($event, category.id)"
                 @save="saveSimpleIncome(category, $event)"
               />
-              <q-btn
-                flat
-                round
-                dense
-                icon="more_vert"
-                class="financial-list__menu"
-                :aria-label="t('common.moreActions', { name: t(category.nameKey) })"
-                @click.stop
-              >
-                <q-menu>
-                  <q-list dense>
-                    <q-item
-                      v-if="simpleIncome(category.id) && !readOnly"
-                      clickable
-                      v-close-popup
-                      @click="openCategoryOrItem(category.id)"
-                    >
-                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                      <q-item-section>{{ t('income.form.editTitle') }}</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="simpleIncome(category.id)"
-                      clickable
-                      v-close-popup
-                      :disable="breakdown.status(simpleIncome(category.id)) !== 'ready'"
-                      @click="beginBreakdown(category.id)"
-                    >
-                      <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                      <q-item-section>{{ t('income.breakdown.action') }}</q-item-section>
-                    </q-item>
-                    <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
-                      <q-item-section avatar><q-icon name="visibility" /></q-item-section>
-                      <q-item-section>{{ t('income.overview.viewDetails') }}</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="!readOnly"
-                      clickable
-                      v-close-popup
-                      class="text-negative"
-                      @click="requestCategoryDelete(category)"
-                    >
-                      <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-                      <q-item-section>{{ t('common.delete') }}</q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-menu>
-              </q-btn>
-            </div>
+            </FinancialCategoryRow>
           </div>
 
           <button
@@ -225,11 +172,13 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import IncomeForm from '@/components/income/IncomeForm.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
+import FinancialCategoryRow from '@/components/financial/FinancialCategoryRow.vue'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import IncomeBreakdownDialog from '@/components/income/IncomeBreakdownDialog.vue'
@@ -238,34 +187,29 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { incomeCategories } from '@/config/income-categories'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialCategoryColor } from '@/config/chart-theme'
 import { useFlowPeriod } from '@/composables/useFlowPeriod'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { positiveCompositionShares } from '@/utils/flow-period'
 import {
+  currentFinancialMonth,
+  financialYearCategoryItemCount,
   financialYearFlowCategoryValue,
   financialYearFlowValue,
 } from '../../functions/shared/positions/annual-projection.js'
+import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { calculateIncomeOverviewMetrics } from '../../functions/shared/positions/overview-metrics.js'
 import { simpleIncomeCalculation } from '../../functions/shared/income/simple-estimate.js'
-import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useIncomeStore } from '@/stores/income-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 
 const $q = useQuasar()
 const { t } = useI18n()
-const route = useRoute()
 const router = useRouter()
 const incomeStore = useIncomeStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const saving = ref(false)
 const loadingItems = ref(false)
 const savingCategoryIds = ref(new Set())
@@ -278,24 +222,15 @@ const breakdownCategory = ref(null)
 const itemDialog = ref(false)
 const editingItem = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const amountHeading = computed(() =>
   isMonthly.value ? t('income.overview.monthlyAverage') : t('income.overview.annualAmount'),
 )
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
 const workspaceHomeRoute = computed(() => ({
   name: 'workspace-dashboard',
   params: { workspaceId: workspaceId.value },
 }))
-const workspace = computed(
-  () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const financialYear = computed(() => model.plan.value)
 const enabledCategories = computed(() =>
   incomeCategories
@@ -388,11 +323,12 @@ function categoryHasData(id) {
 }
 function categoryStatus(id) {
   if (simpleIncome(id)) return t('income.simpleTotal')
-  const subcategories =
-    financialYear.value?.months?.['01']?.income?.categories?.[id]?.subcategories || {}
-  const count = Object.values(subcategories).reduce(
-    (total, subcategory) => total + Object.keys(subcategory.items || {}).length,
-    0,
+  // The plan lists every income item in every month, so the current month counts them all.
+  const count = financialYearCategoryItemCount(
+    financialYear.value,
+    'income',
+    id,
+    financialMonthForWorkspace(workspaceId.value, currentFinancialMonth()),
   )
   return t('income.itemCount', { count })
 }

@@ -11,6 +11,7 @@ export default {
     close: 'Close',
     continue: 'Continue',
     delete: 'Delete',
+    viewDetails: 'View details',
     done: 'Done',
     edit: 'Edit',
     email: 'Email address',
@@ -831,6 +832,7 @@ export default {
     },
   },
   breakdown: {
+    action: 'Break down into items',
     original: 'Original estimate',
     remaining: 'Remaining',
     unclassified: 'Unclassified',
@@ -1807,12 +1809,10 @@ export default {
       unchanged: 'Your total remains unchanged.',
       increase: 'Your total will increase by {amount}.',
       save: 'Save breakdown',
-      action: 'Break down into items',
       continue: 'Continue breakdown',
       saved: 'Breakdown saved.',
     },
     quickEdit: {
-      title: 'Total value',
       editLabel: 'Edit total value, currently {value}',
     },
     itemCount: '{count} items',
@@ -1829,7 +1829,6 @@ export default {
       categoriesTitle: 'Asset categories',
       category: 'Category',
       currentValue: 'Current value',
-      viewDetails: 'View details',
     },
     categoryDetail: {
       item: 'Asset',
@@ -2133,7 +2132,6 @@ export default {
       unchanged: 'Your total remains unchanged.',
       increase: 'Your total will increase by {amount}.',
       save: 'Save breakdown',
-      action: 'Break down into items',
       continue: 'Continue breakdown',
       saved: 'Breakdown saved.',
     },
@@ -2153,7 +2151,6 @@ export default {
       categoriesTitle: 'Liability categories',
       category: 'Category',
       currentBalance: 'Current balance',
-      viewDetails: 'View details',
     },
     categoryDetail: {
       item: 'Liability',
@@ -2161,9 +2158,7 @@ export default {
       breakdownTitle: 'Balance by liability',
       breakdownEmpty: 'Add liabilities to see this breakdown.',
     },
-    quickEdit: {
-      title: 'Total balance',
-    },
+    quickEdit: {},
     setup: {
       title: 'What liabilities do you have?',
       editTitle: 'Edit liability categories',
@@ -2333,7 +2328,6 @@ export default {
       unchanged: 'Your annual income remains unchanged.',
       increase: 'Your annual income will increase by {amount}.',
       save: 'Save breakdown',
-      action: 'Break down into items',
       continue: 'Continue breakdown',
       saved: 'Breakdown saved.',
     },
@@ -2345,7 +2339,6 @@ export default {
       category: 'Category',
       annualAmount: 'Annual amount',
       monthlyAverage: 'Monthly average',
-      viewDetails: 'View details',
     },
     categoryDetail: {
       item: 'Income source',
@@ -2354,7 +2347,6 @@ export default {
       breakdownEmpty: 'Add income sources to see this breakdown.',
     },
     quickEdit: {
-      title: '{category} total',
       inputLabel: 'Income amount',
       editLabel: 'Edit {category}, currently {value}',
       invalid: 'Enter a valid amount of zero or more',
@@ -2664,7 +2656,6 @@ export default {
     categoryDetail: {
       editSubcategories: 'Edit subcategories',
       editEstimate: 'Edit estimate',
-      simpleEstimate: 'Simple estimate',
       percentageOfTotal: '{percentage}% of total Expenses',
       categoryCost: 'Category cost',
       showMoreSubcategories: 'Show {count} more subcategories',
@@ -2720,9 +2711,7 @@ export default {
       disableAction: 'Hide categories',
     },
     quickEdit: {
-      title: 'Category estimate',
       label: 'Edit category estimate, currently {value}',
-      simpleTitle: '{category} total',
       inputLabel: 'Expense amount',
       editLabel: 'Edit {category}, currently {value}',
       invalid: 'Enter a valid amount of zero or more',

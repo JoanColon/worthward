@@ -59,6 +59,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -122,7 +123,6 @@ import {
   normalizeStrategyForOptions,
 } from '../../functions/shared/plan/what-if.js'
 import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
@@ -131,12 +131,10 @@ import { useIncomeStore } from '@/stores/income-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useMilestonesStore } from '@/stores/milestones-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
   trackerMonthOverview,
   trackingSubcategoryLabel,
@@ -156,13 +154,10 @@ const milestonesStore = useMilestonesStore()
 const trackingStore = useExpenseTrackingStore()
 const financialYearsStore = useFinancialYearsStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const whatIfStore = useWhatIfStore()
 const entitlementsStore = useEntitlementsStore()
 const setupLoading = ref(true)
 
-const workspaceId = computed(() => String(route.params.workspaceId))
 const {
   currentMonth,
   currentYear,
@@ -173,18 +168,10 @@ const {
   historyError,
   historyLoading,
 } = storeToRefs(milestonesStore)
-const workspace = computed(
-  () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
-)
+const { workspaceId, workspace, members, selectedMemberId } = useWorkspaceContext()
 const workspaceHasPro = computed(() =>
   resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const meaningfulHistoryDocuments = computed(() =>
   historyDocuments.value.map((document) => ({
     ...document,

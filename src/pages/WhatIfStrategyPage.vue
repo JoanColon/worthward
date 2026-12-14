@@ -593,40 +593,23 @@
                     <strong class="app-row-title">{{ t('whatIf.strategy.costOfLife') }}</strong>
                     <small class="app-caption">{{ t('whatIf.strategy.inflationAdjusted') }}</small>
                   </div>
-                  <button
-                    type="button"
+                  <InlineValueEdit
                     class="mix-card-metric editable-metric return-metric"
+                    :value="Number(sheetScenario.inflationAnnualPercent)"
+                    :label="t('whatIf.strategy.inflationAnnualPercent')"
                     :aria-label="t('whatIf.strategy.inflationAnnualPercent')"
+                    :parse="parseDecimalPercent"
+                    :min="0"
+                    :max="100"
+                    :step="0.1"
+                    suffix="%"
+                    @save="setInflation"
                   >
                     <strong class="app-row-value"
                       >{{ Number(sheetScenario.inflationAnnualPercent).toFixed(1) }}%</strong
                     >
                     <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small>
-                    <q-popup-edit
-                      :model-value="sheetScenario.inflationAnnualPercent"
-                      buttons
-                      :title="t('whatIf.strategy.inflationAnnualPercent')"
-                      :label-set="t('common.save')"
-                      :label-cancel="t('common.cancel')"
-                      @save="setInflation"
-                    >
-                      <template #default="scope">
-                        <q-input
-                          v-model.number="scope.value"
-                          :aria-label="t('whatIf.strategy.inflationAnnualPercent')"
-                          autofocus
-                          dense
-                          outlined
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          suffix="%"
-                          @keyup.enter="scope.set"
-                        />
-                      </template>
-                    </q-popup-edit>
-                  </button>
+                  </InlineValueEdit>
                 </article>
 
                 <div class="sheet-subheading">
@@ -639,10 +622,17 @@
                     <strong class="app-row-title">{{ t('whatIf.cash.title') }}</strong>
                     <small class="app-caption">{{ sheetCashReturnSourceLabel }}</small>
                   </div>
-                  <button
-                    type="button"
+                  <InlineValueEdit
                     class="mix-card-metric editable-metric return-metric"
+                    :value="Number(sheetCashAnnualReturnPercent)"
+                    :label="t('whatIf.strategy.cashAnnualReturn')"
                     :aria-label="t('whatIf.strategy.cashAnnualReturn')"
+                    :parse="parseDecimalPercent"
+                    :min="-100"
+                    :max="100"
+                    :step="0.1"
+                    suffix="%"
+                    @save="setCashReturn"
                   >
                     <strong class="app-row-value"
                       >{{ Number(sheetCashAnnualReturnPercent).toFixed(1) }}%</strong
@@ -650,31 +640,7 @@
                     <small class="app-caption">{{
                       t('whatIf.strategy.expectedReturnShort')
                     }}</small>
-                    <q-popup-edit
-                      :model-value="sheetCashAnnualReturnPercent"
-                      buttons
-                      :title="t('whatIf.strategy.cashAnnualReturn')"
-                      :label-set="t('common.save')"
-                      :label-cancel="t('common.cancel')"
-                      @save="setCashReturn"
-                    >
-                      <template #default="scope">
-                        <q-input
-                          v-model.number="scope.value"
-                          :aria-label="t('whatIf.strategy.cashAnnualReturn')"
-                          autofocus
-                          dense
-                          outlined
-                          type="number"
-                          min="-100"
-                          max="100"
-                          step="0.1"
-                          suffix="%"
-                          @keyup.enter="scope.set"
-                        />
-                      </template>
-                    </q-popup-edit>
-                  </button>
+                  </InlineValueEdit>
                   <q-btn
                     v-if="sheetCashReturnOverridden"
                     flat
@@ -706,10 +672,17 @@
                       <strong class="app-row-title">{{ entry.label }}</strong>
                       <small class="app-caption">{{ entry.description }}</small>
                     </div>
-                    <button
-                      type="button"
+                    <InlineValueEdit
                       class="mix-card-metric editable-metric return-metric"
+                      :value="Number(entry.annualReturnPercent)"
+                      :label="`${entry.label} · ${t('whatIf.strategy.expectedAnnualReturn')}`"
                       :aria-label="`${entry.label} · ${t('whatIf.strategy.expectedAnnualReturn')}`"
+                      :parse="parseDecimalPercent"
+                      :min="0"
+                      :max="100"
+                      :step="0.1"
+                      suffix="%"
+                      @save="setReturn(entry.id, $event)"
                     >
                       <strong class="app-row-value"
                         >{{ Number(entry.annualReturnPercent).toFixed(1) }}%</strong
@@ -717,31 +690,7 @@
                       <small class="app-caption">{{
                         t('whatIf.strategy.expectedReturnShort')
                       }}</small>
-                      <q-popup-edit
-                        :model-value="entry.annualReturnPercent"
-                        buttons
-                        :title="t('whatIf.strategy.expectedAnnualReturn')"
-                        :label-set="t('common.save')"
-                        :label-cancel="t('common.cancel')"
-                        @save="setReturn(entry.id, $event)"
-                      >
-                        <template #default="scope">
-                          <q-input
-                            v-model.number="scope.value"
-                            :aria-label="`${entry.label} · ${t('whatIf.strategy.expectedAnnualReturn')}`"
-                            autofocus
-                            dense
-                            outlined
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.1"
-                            suffix="%"
-                            @keyup.enter="scope.set"
-                          />
-                        </template>
-                      </q-popup-edit>
-                    </button>
+                    </InlineValueEdit>
                   </article>
                 </div>
               </section>
@@ -1171,10 +1120,11 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import { useScenarioDraft } from '@/composables/useScenarioDraft'
 import * as settingsEdit from '@/domain/financial/strategy-settings'
@@ -1183,6 +1133,7 @@ import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import MortgageComparisonChart from '@/components/liabilities/MortgageComparisonChart.vue'
+import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import StrategyAllocationRow from '@/components/what-if/StrategyAllocationRow.vue'
 import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vue'
 import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vue'
@@ -1221,28 +1172,21 @@ import {
 } from '../../functions/shared/plan/what-if.js'
 import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import { displayProgressPercent } from '../../functions/shared/progress/metrics.js'
-import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
-const route = useRoute()
 const router = useRouter()
 const model = useFinancialModel()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
-const scopeStore = useFinancialScopeStore()
 const whatIfStore = useWhatIfStore()
-const workspaceStore = useWorkspaceStore()
 const pageError = ref(null)
 const freedomInfoDialogOpen = ref(false)
 const calculationInfoDialogOpen = ref(false)
@@ -1263,6 +1207,7 @@ const sheetScenario = settingsDraft.scenario
 const settingsSaving = settingsDraft.saving
 const settingsTab = ref('allocation')
 const STATUS_ICONS = { positive: 'check_circle', progress: 'schedule', negative: 'error_outline' }
+const { workspaceId, selectedMemberId } = useWorkspaceContext()
 const allocationLabels = computed(() => ({
   cash: t('whatIf.cash.title'),
   invest: t('whatIf.strategy.investments'),
@@ -1277,15 +1222,6 @@ const capacityPeriodOptions = computed(() => [
   { value: 'annual', label: t('dashboard.costOfLife.annual') },
   { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
 ])
-const workspaceId = computed(() => String(route.params.workspaceId))
-const workspace = computed(
-  () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map(({ id }) => id))
-const selectedMemberId = computed(() =>
-  scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-)
 const config = computed(() => whatIfStore.config)
 const financialYear = computed(() => model.plan.value)
 const loading = computed(
@@ -2148,6 +2084,11 @@ function removeMix(id) {
 
 function applyMix(mix) {
   if (mix) settingsDraft.apply({ investmentMix: mix })
+}
+
+// The settings helpers clamp to each field's range; only non-numeric input is rejected here.
+function parseDecimalPercent(raw) {
+  return raw === '' || raw === null || !Number.isFinite(Number(raw)) ? null : Number(raw)
 }
 
 function setReturn(id, value) {

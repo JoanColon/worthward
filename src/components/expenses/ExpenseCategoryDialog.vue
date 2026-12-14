@@ -253,7 +253,7 @@
 </template>
 
 <script setup>
-import { simpleCategoryItem } from '../../../functions/shared/core/breakdown.js'
+import { simpleCategoryItem, UNCLASSIFIED_NAME } from '../../../functions/shared/core/breakdown.js'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
@@ -268,7 +268,10 @@ import {
 } from '@/config/expense-categories'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { formatCurrency } from '@/utils/formatters'
-import { createEqualMemberOwnership } from '../../../functions/shared/core/ownership.js'
+import {
+  cloneOwnershipAllocation,
+  createEqualMemberOwnership,
+} from '../../../functions/shared/core/ownership.js'
 import { buildMonthlyExpenseSchedule } from '../../../functions/shared/expenses/calculations.js'
 import {
   calculateExpenseBreakdown,
@@ -320,7 +323,8 @@ let temporaryId = 0
 
 const category = computed(() => getExpenseCategory(props.categoryId))
 const activeItems = computed(() =>
-  draftItems.value.filter((item) => !item.archived && !isEmptyUnclassified(item)),
+  // A new draft stays visible at zero while it is being edited; only persisted ones are hidden.
+  draftItems.value.filter((item) => !item.archived && (item._new || !isEmptyUnclassified(item))),
 )
 const simpleItem = computed(() => simpleCategoryItem(activeItems.value))
 const editingItem = computed(() =>
@@ -360,7 +364,9 @@ const reusedUnclassified = computed(() =>
     ? draftItems.value.find((item) => itemKey(item) === reusedUnclassifiedKey.value) || null
     : null,
 )
-const newItems = computed(() => activeItems.value.filter((item) => item._new))
+const newItems = computed(() =>
+  activeItems.value.filter((item) => item._new && !isEmptyEstimate(item)),
+)
 const residualSource = computed(() =>
   props.operation === 'continue'
     ? activeItems.value.find((item) => !item._new && isCategoryResidual(item))
@@ -577,7 +583,9 @@ function toggleExpanded(subcategoryId) {
 
 function toggleSubcategory(subcategory, selected) {
   if (selected) {
-    draftItems.value.push(createDraftItem(subcategory.id, true))
+    // Estimates of a breakdown come from the category estimate: they inherit its ownership.
+    const source = simpleItem.value || residualSource.value
+    draftItems.value.push(createDraftItem(subcategory.id, true, source))
   } else {
     const removed = new Set(
       draftItems.value
@@ -595,7 +603,8 @@ function toggleSubcategory(subcategory, selected) {
   dirty.value = true
 }
 
-function createDraftItem(subcategoryId, estimateOnly = false) {
+/** `source`: the estimate this item is allocated from; it keeps the source's ownership. */
+function createDraftItem(subcategoryId, estimateOnly = false, source = null) {
   const suggestion = category.value.suggestions.find((item) => item.id === subcategoryId)
   const estimate = { amount: 0, frequency: suggestion?.defaults.frequency || 'monthly' }
   return {
@@ -603,8 +612,8 @@ function createDraftItem(subcategoryId, estimateOnly = false) {
     _new: true,
     categoryId: category.value.id,
     subcategoryId,
-    // An estimate is the Unclassified of its subcategory; it carries the subcategory key as name.
-    itemName: estimateOnly ? suggestion?.nameKey || '' : '',
+    // An estimate is the Unclassified of its subcategory.
+    itemName: estimateOnly ? UNCLASSIFIED_NAME : '',
     ...(estimateOnly ? { isUnclassified: true, unclassifiedLevel: 'subcategory' } : {}),
     notes: '',
     estimate,
@@ -612,7 +621,10 @@ function createDraftItem(subcategoryId, estimateOnly = false) {
     variability: suggestion?.defaults.variability || 'variable',
     recurrence: suggestion?.defaults.recurrence || 'recurring',
     necessity: defaultExpenseNecessity(category.value.id, subcategoryId),
-    ownership: createEqualMemberOwnership(props.members.map((member) => member.id)),
+    ownership: source
+      ? cloneOwnershipAllocation(source.ownership)
+      : createEqualMemberOwnership(props.members.map((member) => member.id)),
+    _inheritsOwnership: Boolean(source),
     entryMode: 'detailed',
     liabilityId: null,
   }
@@ -652,7 +664,11 @@ function subcategoryBreakdownSource(subcategoryId) {
 /** consume: the new item is allocated from the subcategory source instead of adding to it. */
 function addItem(subcategoryId, consume) {
   pendingSourceId.value = consume ? consumableSource(subcategoryId)?.id || '' : ''
-  pendingItem.value = createDraftItem(subcategoryId)
+  pendingItem.value = createDraftItem(
+    subcategoryId,
+    false,
+    consume ? consumableSource(subcategoryId) : null,
+  )
   openForm(pendingItem.value, 'item')
 }
 
@@ -764,10 +780,12 @@ async function save() {
     await expenses.planMutation(props.workspaceId, 'saveExpenseCategoryConfiguration', {
       categoryId: props.categoryId,
       expected: baseline.value,
-      items: draftItems.value.map((item) => ({
-        ...sanitizedItem(item),
-        ...(item._clientId ? { clientId: item._clientId } : {}),
-      })),
+      items: draftItems.value
+        .filter((item) => !isEmptyEstimate(item))
+        .map((item) => ({
+          ...sanitizedItem(item),
+          ...(item._clientId ? { clientId: item._clientId } : {}),
+        })),
       categoryBreakdownSourceId:
         simpleItem.value && rootView.value === 'breakdown' ? simpleItem.value.id : null,
       subcategoryBreakdowns: [...subcategoryBreakdowns.value].map(([sourceId, clientIds]) => ({

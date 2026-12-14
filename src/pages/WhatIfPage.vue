@@ -319,10 +319,10 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import { getLiabilityCategory } from '@/config/liability-categories'
@@ -352,13 +352,10 @@ import {
   calculateSafetyCoverageScenario,
   calculateSavingsCapacityScenario,
 } from '../../functions/shared/plan/what-if.js'
-import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency } from '@/utils/formatters'
@@ -368,18 +365,14 @@ import {
   resolveDiscretionarySelection,
   resolveWhatIfSavingsInputs,
 } from '../../functions/shared/plan/discretionary-expenses.js'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { DEMO_REFERENCE_DATE, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
 const { t } = useI18n()
-const route = useRoute()
 const model = useFinancialModel()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
-const scopeStore = useFinancialScopeStore()
 const whatIfStore = useWhatIfStore()
-const workspaceStore = useWorkspaceStore()
 const entitlementsStore = useEntitlementsStore()
 const discretionaryInfoOpen = ref(false)
 const unclassifiedInfoOpen = ref(false)
@@ -387,17 +380,9 @@ const debtInfoOpen = ref(false)
 const pageError = ref(null)
 const reductionOptions = [0, 10, 25, 50]
 const customDialogOpen = ref(false)
-const workspaceId = computed(() => String(route.params.workspaceId))
-const workspace = computed(
-  () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
-)
+const { workspaceId, workspace, selectedMemberId } = useWorkspaceContext()
 const workspaceHasPro = computed(() =>
   resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map(({ id }) => id))
-const selectedMemberId = computed(() =>
-  scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
 )
 const config = computed(() => whatIfStore.config)
 const financialYear = computed(() => model.plan.value)

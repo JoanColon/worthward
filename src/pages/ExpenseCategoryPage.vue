@@ -84,7 +84,7 @@
                   ><q-icon :name="category.icon"
                 /></span>
                 <span class="financial-list__copy">
-                  <strong>{{ t('expenses.categoryDetail.simpleEstimate') }}</strong>
+                  <strong>{{ t(category.nameKey) }}</strong>
                   <small>{{ t('expenses.simpleTotal') }}</small>
                 </span>
               </div>
@@ -99,9 +99,7 @@
                   dense
                   icon="more_vert"
                   class="financial-list__menu q-ml-sm"
-                  :aria-label="
-                    t('common.moreActions', { name: t('expenses.categoryDetail.simpleEstimate') })
-                  "
+                  :aria-label="t('common.moreActions', { name: t(category.nameKey) })"
                 >
                   <q-menu>
                     <q-list dense>
@@ -297,11 +295,7 @@
                   @keydown.space.self.prevent="edit(item)"
                 >
                   <span class="financial-list__copy">
-                    <strong>{{
-                      item.isUnclassified
-                        ? t('expenses.planning.unclassified')
-                        : visibleItemName(item, subcategory.name)
-                    }}</strong>
+                    <strong>{{ visibleItemName(item, subcategory.name) }}</strong>
                   </span>
                   <span aria-hidden="true" />
                   <span class="financial-list__amount">
@@ -463,6 +457,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { calculateFinancialSharePercent } from '../../functions/shared/positions/overview-metrics.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
@@ -477,7 +472,6 @@ import FinancialCategoryOverviewCard from '@/components/financial/FinancialCateg
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { getExpenseCategory, unclassifiedSubcategoryId } from '@/config/expense-categories'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import {
   createEqualMemberOwnership,
@@ -485,11 +479,8 @@ import {
 } from '../../functions/shared/core/ownership.js'
 import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
   expensePlanningAnnualAmount,
   isEmptyUnclassified,
@@ -506,10 +497,10 @@ const route = useRoute()
 const router = useRouter()
 const expensesStore = useExpensesStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const amountHeading = computed(() =>
   isMonthly.value ? t('expenses.overview.monthlyAmount') : t('expenses.overview.annualAmount'),
 )
@@ -530,8 +521,6 @@ const lifecycleItem = ref(null)
 const lifecycleOperation = ref('archiveExpense')
 let preparationId = 0
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
 const categoryId = computed(() => String(route.params.category))
 const expensesRoute = computed(() => ({
   name: 'expenses',
@@ -540,15 +529,6 @@ const expensesRoute = computed(() => ({
 const category = computed(() => getExpenseCategory(categoryId.value))
 const categoryColor = computed(() => financialCategoryColor('expenses', categoryId.value))
 const categoryConfig = computed(() => expensesStore.config?.categories?.[categoryId.value])
-const workspace = computed(
-  () => workspaceStore.workspaces.find((item) => item.id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const allExpenses = computed(() => expensesStore.itemsForCategory(categoryId.value))
 const activeExpenses = computed(() =>
   allExpenses.value.filter((item) => !item.archived && !isEmptyUnclassified(item)),
@@ -637,10 +617,7 @@ const breakdownEntries = computed(() =>
   subcategoryRows.value.map(({ id, name, annualValue }) => ({
     id,
     neutral: isUnclassifiedSubcategory(id) && categorySimple.value?.subcategoryId !== id,
-    name:
-      categorySimple.value?.subcategoryId === id
-        ? t('expenses.categoryDetail.simpleEstimate')
-        : name,
+    name: categorySimple.value?.subcategoryId === id ? t(category.value.nameKey) : name,
     value: annualValue,
   })),
 )
@@ -718,7 +695,7 @@ function hasRowMenu() {
   return !readOnly.value
 }
 
-// Generic estimates are stored with the category's i18n key as their name; never show the key.
+// A simple estimate is stored with the category's i18n key as its name; never show the key.
 function visibleItemName(item, fallback) {
   return item.itemName && !te(item.itemName) ? item.itemName : fallback
 }

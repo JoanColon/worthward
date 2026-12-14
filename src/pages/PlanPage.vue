@@ -157,9 +157,9 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
 import StrategyAllocationBar from '@/components/what-if/StrategyAllocationBar.vue'
@@ -196,17 +196,13 @@ import {
   normalizeStrategyForOptions,
   resolveCashAnnualReturnPercent,
 } from '../../functions/shared/plan/what-if.js'
-import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import {
   DEMO_REFERENCE_DATE,
   financialMonthForWorkspace,
@@ -217,15 +213,13 @@ import {
 const OUTCOME_ICONS = { cash: 'health_and_safety', invest: 'trending_up', debt: 'home' }
 
 const { t } = useI18n()
-const route = useRoute()
 const model = useFinancialModel()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const entitlementsStore = useEntitlementsStore()
 const period = ref('monthly')
+const { workspaceId, workspace, selectedMemberId } = useWorkspaceContext()
 const periodOptions = computed(() => [
   { value: 'annual', label: t('dashboard.costOfLife.annual') },
   { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
@@ -233,19 +227,9 @@ const periodOptions = computed(() => [
 const infoOpen = ref(false)
 const pageError = ref(null)
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const workspace = computed(
-  () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
-)
 const workspaceHasPro = computed(() =>
   resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map(({ id }) => id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const financialYear = computed(() => model.plan.value)
 const loading = computed(
   () =>

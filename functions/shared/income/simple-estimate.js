@@ -1,17 +1,10 @@
+import { getIncomeCategory } from './categories.js'
+
 /**
  * Simple estimate of an Income category: one `simple` document that stands for the whole category
  * until it is broken down. Its classification is the category's generic subcategory, never a
- * synthetic one, and its calculation mode the first mode of the catalog in
- * `src/config/income-categories.js`.
+ * synthetic one, and its calculation mode the first mode of the category in the taxonomy.
  */
-const SIMPLE_INCOME = {
-  employment: { subcategoryId: 'other_employment', mode: 'annual_salary', name: 'Employment' },
-  business: { subcategoryId: 'other_business', mode: 'recurring', name: 'Business' },
-  rental: { subcategoryId: 'other_rental', mode: 'recurring', name: 'Rental' },
-  investments: { subcategoryId: 'other_investment', mode: 'recurring', name: 'Investments' },
-  pensions_benefits: { subcategoryId: 'other_pension_benefit', mode: 'annual_salary', name: 'Pensions & benefits' },
-  other: { subcategoryId: 'other', mode: 'recurring', name: 'Other' },
-}
 
 /** Calculation of a simple income that yields `annualValue` a year in the given mode. */
 export function simpleIncomeCalculation(mode, annualValue) {
@@ -25,14 +18,14 @@ export function simpleIncomeCalculation(mode, annualValue) {
 
 /** Canonical document of a category's simple estimate; null when the category is unknown. */
 export function buildSimpleIncomeItem(categoryId, { annualValue, ownership }) {
-  const category = SIMPLE_INCOME[categoryId]
+  const category = getIncomeCategory(categoryId)
   if (!category) return null
   return {
     categoryId,
-    subcategoryId: category.subcategoryId,
-    itemName: category.name,
+    subcategoryId: category.subcategories.at(-1),
+    itemName: category.simpleItemName,
     notes: '',
-    calculation: simpleIncomeCalculation(category.mode, annualValue),
+    calculation: simpleIncomeCalculation(category.calculationModes[0], annualValue),
     entryMode: 'simple',
     ownership,
   }

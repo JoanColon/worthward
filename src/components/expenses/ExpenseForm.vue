@@ -216,7 +216,10 @@
           </div>
         </div>
 
-        <div v-if="members.length > 1" class="financial-form-ownership">
+        <div
+          v-if="members.length > 1 && !expense?._inheritsOwnership"
+          class="financial-form-ownership"
+        >
           <h3 class="app-row-title">{{ t('expenses.ownership.label') }}</h3>
           <OwnershipEditor
             v-model="ownership"

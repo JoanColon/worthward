@@ -107,7 +107,7 @@
                       <span>{{
                         asset.isUnclassified
                           ? t('assets.breakdown.continue')
-                          : t('assets.breakdown.action')
+                          : t('breakdown.action')
                       }}</span>
                       <q-item-label v-if="breakdown.status(asset) !== 'ready'" caption>{{
                         breakdown.blockedText(asset)
@@ -140,7 +140,7 @@
             @click="breakdown.begin(simpleAsset)"
           >
             <q-icon name="call_split" />
-            <span>{{ t('assets.breakdown.action') }}</span>
+            <span>{{ t('breakdown.action') }}</span>
           </button>
           <button v-else-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" />
@@ -229,6 +229,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
@@ -243,17 +244,15 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import { getAssetCategory } from '@/config/asset-categories'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
   currentFinancialMonth,
   financialYearMonthCategoryValue,
+  financialYearMonthItemValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import {
@@ -262,12 +261,10 @@ import {
   resolveModelManagement,
 } from '../../functions/shared/billing/model-management.js'
 import {
-  moneyForOwnershipScope,
   createEqualMemberOwnership,
   createSingleMemberOwnership,
 } from '../../functions/shared/core/ownership.js'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
 import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
@@ -279,8 +276,6 @@ const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const liabilitiesStore = useLiabilitiesStore()
 const entitlementsStore = useEntitlementsStore()
 const preparing = ref(false)
@@ -296,15 +291,12 @@ let preparationId = 0
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const categoryId = computed(() => String(route.params.category))
 const assetsRoute = computed(() => ({ name: 'assets', params: { workspaceId: workspaceId.value } }))
 const category = computed(() => getAssetCategory(categoryId.value))
 const categoryConfig = computed(() => assetsStore.config?.categories?.[categoryId.value])
-const workspace = computed(
-  () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
-)
 const workspaceHasPro = computed(() =>
   resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
@@ -342,12 +334,6 @@ const resumeAssetDescription = computed(() => {
   }
   return t('modelManagement.resumeDescription')
 })
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const allCategoryAssets = computed(() => assetsStore.itemsForCategory(categoryId.value))
 const financialYear = computed(() => model.plan.value)
 const assetDefaults = computed(() => {
@@ -366,7 +352,7 @@ const assetDefaults = computed(() => {
     ownership,
   }
 })
-// An Unclassified or Remaining estimate with nothing left stays stored, ready to be reused, but is
+// An Unclassified with nothing left stays stored, ready to be reused, but is
 // not listed.
 const visibleAssets = computed(() =>
   allCategoryAssets.value.filter((asset) => !isEmptyResidual(asset, Number(asset.currentValue))),
@@ -387,9 +373,11 @@ const scopedAssets = computed(() =>
   visibleAssets.value
     .map((asset) => ({
       ...asset,
-      scopedValue: moneyForOwnershipScope(
-        asset.currentValue,
-        asset.ownership,
+      scopedValue: financialYearMonthItemValue(
+        financialYear.value,
+        currentMonth,
+        'assets',
+        asset.id,
         selectedMemberId.value,
       ),
     }))
@@ -445,14 +433,13 @@ async function preparePage(force = false) {
 }
 
 function assetDisplayName(asset) {
-  return breakdown.label(asset, asset?.itemName) || assetSubcategoryLabel(asset)
+  return asset?.itemName || assetSubcategoryLabel(asset)
 }
 
+// A residual is named Unclassified; its taxonomy subtype ("Other cash") never presents it.
 function assetSubcategoryLabel(asset) {
-  return breakdown.label(
-    asset,
-    asset?.subcategoryId ? t(`assets.subtypes.${asset.subcategoryId}`) : '',
-  )
+  if (asset?.isUnclassified) return asset.itemName
+  return asset?.subcategoryId ? t(`assets.subtypes.${asset.subcategoryId}`) : ''
 }
 
 function add() {

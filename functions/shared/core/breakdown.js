@@ -59,13 +59,25 @@ export function simpleCategoryItem(items) {
   return items.length === 1 && items[0].entryMode === 'simple' ? items[0] : null
 }
 
+/** Stored name of every residual, whatever its level; its identity is `isUnclassified`, never this name. */
+export const UNCLASSIFIED_NAME = 'Unclassified'
+
+/** The item as the residual of its category or subcategory: always detailed, always named so. */
+export const asResidual = (item, level) => ({
+  ...item,
+  entryMode: 'detailed',
+  itemName: UNCLASSIFIED_NAME,
+  isUnclassified: true,
+  unclassifiedLevel: level,
+})
+
 /** A residual with nothing left stays stored, ready to be reused, but is not listed. */
 export const isEmptyResidual = (item, amount) => item.isUnclassified === true && amount === 0
 
 /**
  * Structural rule of one residual, shared by every section. A residual is a detailed item flagged
  * `isUnclassified` that carries its level: `category` (Unclassified, what remains of the category
- * estimate) or `subcategory` (Remaining estimate, what remains of one item). An ordinary item never
+ * estimate) or `subcategory` (what remains of one subcategory). An ordinary item never
  * carries a level. A section whose category residual lives in a dedicated subcategory (Expenses)
  * passes it as `categoryResidualSubcategoryId`; sections with a flat second level pass none.
  * Returns a violation message, or null when the item is canonical.

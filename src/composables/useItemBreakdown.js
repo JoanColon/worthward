@@ -51,19 +51,9 @@ export function useItemBreakdown({
     return t('breakdown.specialized')
   }
 
-  /** Title of an item; the Unclassified of a category never takes the label of its taxonomy id. */
-  function label(item, subtypeLabel) {
-    return item.isUnclassified && item.unclassifiedLevel === 'category'
-      ? t('breakdown.unclassified')
-      : subtypeLabel
-  }
-
-  /** Item name, with the residual marker when the item is the Unclassified of an item. */
+  /** A residual is already named Unclassified; any other item shows its own name. */
   function caption(item) {
-    if (!item.isUnclassified) return item.itemName
-    return item.unclassifiedLevel === 'category'
-      ? ''
-      : `${item.itemName} · ${t('breakdown.unclassified')}`
+    return item.isUnclassified ? '' : item.itemName
   }
 
   function begin(item) {
@@ -97,5 +87,5 @@ export function useItemBreakdown({
     }
   }
 
-  return { open, source, saving, status, blockedText, label, caption, begin, submit }
+  return { open, source, saving, status, blockedText, caption, begin, submit }
 }

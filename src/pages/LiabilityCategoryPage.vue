@@ -98,7 +98,7 @@
                       <span>{{
                         liability.isUnclassified
                           ? t('liabilities.breakdown.continue')
-                          : t('liabilities.breakdown.action')
+                          : t('breakdown.action')
                       }}</span>
                       <q-item-label v-if="breakdown.status(liability) !== 'ready'" caption>{{
                         breakdown.blockedText(liability)
@@ -133,7 +133,7 @@
             class="financial-list__add"
             @click="breakdown.begin(simpleLiability)"
           >
-            <q-icon name="call_split" /><span>{{ t('liabilities.breakdown.action') }}</span>
+            <q-icon name="call_split" /><span>{{ t('breakdown.action') }}</span>
           </button>
           <button v-else-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" /><span>{{ t(category.addLabelKey) }}</span>
@@ -258,6 +258,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
@@ -272,16 +273,14 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import { getLiabilityCategory } from '@/config/liability-categories'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
   currentFinancialMonth,
   financialYearMonthCategoryValue,
+  financialYearMonthItemValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import {
@@ -290,12 +289,10 @@ import {
   resolveModelManagement,
 } from '../../functions/shared/billing/model-management.js'
 import {
-  moneyForOwnershipScope,
   createEqualMemberOwnership,
   createSingleMemberOwnership,
 } from '../../functions/shared/core/ownership.js'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
 import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
@@ -307,8 +304,6 @@ const route = useRoute()
 const router = useRouter()
 const liabilitiesStore = useLiabilitiesStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const entitlementsStore = useEntitlementsStore()
 const preparing = ref(false)
 const pageError = ref(null)
@@ -323,8 +318,8 @@ let preparationId = 0
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const categoryId = computed(() => String(route.params.category))
 const liabilitiesRoute = computed(() => ({
   name: 'liabilities',
@@ -332,9 +327,6 @@ const liabilitiesRoute = computed(() => ({
 }))
 const category = computed(() => getLiabilityCategory(categoryId.value))
 const categoryConfig = computed(() => liabilitiesStore.config?.categories?.[categoryId.value])
-const workspace = computed(
-  () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
-)
 const workspaceHasPro = computed(() =>
   resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
 )
@@ -363,12 +355,6 @@ const originalMortgageBalance = computed(() => {
     return t('modelManagement.valueUnavailable')
   }
 })
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const allCategoryLiabilities = computed(() => liabilitiesStore.itemsForCategory(categoryId.value))
 const financialYear = computed(() => model.plan.value)
 const liabilityDefaults = computed(() => {
@@ -386,7 +372,7 @@ const liabilityDefaults = computed(() => {
     ownership,
   }
 })
-// An Unclassified or Remaining estimate with nothing left stays stored, ready to be reused, but is
+// An Unclassified with nothing left stays stored, ready to be reused, but is
 // not listed.
 const visibleLiabilities = computed(() =>
   allCategoryLiabilities.value.filter(
@@ -409,9 +395,11 @@ const scopedLiabilities = computed(() =>
   visibleLiabilities.value
     .map((liability) => ({
       ...liability,
-      scopedValue: moneyForOwnershipScope(
-        liability.balance,
-        liability.ownership,
+      scopedValue: financialYearMonthItemValue(
+        financialYear.value,
+        currentMonth,
+        'liabilities',
+        liability.id,
         selectedMemberId.value,
       ),
     }))
@@ -429,7 +417,7 @@ const categoryTotal = computed(() =>
 const breakdownEntries = computed(() =>
   scopedLiabilities.value.map((liability) => ({
     id: liability.id,
-    name: breakdown.label(liability, liability.itemName) || liabilitySubcategoryLabel(liability),
+    name: liability.itemName || liabilitySubcategoryLabel(liability),
     value: Number(liability.scopedValue || 0),
   })),
 )
@@ -536,11 +524,10 @@ async function resumeMortgage(resumeMode) {
   }
 }
 
+// A residual is named Unclassified; its taxonomy subtype never presents it.
 function liabilitySubcategoryLabel(liability) {
-  return breakdown.label(
-    liability,
-    liability?.subcategoryId ? t(`liabilities.categories.${liability.subcategoryId}.name`) : '',
-  )
+  if (liability?.isUnclassified) return liability.itemName
+  return liability?.subcategoryId ? t(`liabilities.categories.${liability.subcategoryId}.name`) : ''
 }
 
 async function saveLiability(payload) {

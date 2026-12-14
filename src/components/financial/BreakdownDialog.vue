@@ -128,12 +128,7 @@ const confirmedIncrease = ref(false)
 let temporaryId = 0
 
 const isContinuation = computed(() => props.source?.isUnclassified === true)
-const sourceName = computed(() => {
-  if (!props.source) return ''
-  return props.source.isUnclassified && props.source.unclassifiedLevel === 'category'
-    ? t('breakdown.unclassified')
-    : props.source.itemName
-})
+const sourceName = computed(() => props.source?.itemName || '')
 const originalValue = computed(() => (props.source ? props.valueOf(props.source) : 0))
 const preview = computed(() =>
   props.source && drafts.value.length ? props.calculate(props.source, drafts.value) : null,

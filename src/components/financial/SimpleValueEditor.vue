@@ -1,65 +1,35 @@
 <template>
-  <span
+  <InlineValueEdit
     class="simple-value"
     :class="{ 'is-disabled': disabled || saving }"
-    role="button"
+    :value="value"
+    :disabled="disabled || saving"
     :aria-label="ariaLabel || t('assets.quickEdit.editLabel', { value: formattedValue })"
-    :aria-disabled="disabled || saving"
-    :tabindex="disabled || saving ? -1 : 0"
+    :label="inputLabel || t('assets.form.totalValue')"
+    :prefix="currencySymbol"
+    :suffix="inputSuffix"
+    :invalid-message="invalidMessage"
+    @save="emit('save', $event)"
   >
     <q-spinner v-if="saving" color="primary" size="1.1rem" />
     <template v-else>
       <span>{{ formattedValue }}</span>
       <q-icon v-if="!disabled" name="edit" class="edit-icon" aria-hidden="true" />
     </template>
-
-    <q-popup-edit
-      v-model="editorValue"
-      buttons
-      :disable="disabled || saving"
-      :title="title || t('assets.quickEdit.title')"
-      :label-set="t('common.save')"
-      :label-cancel="t('common.cancel')"
-      :validate="isValidValue"
-      anchor="bottom right"
-      self="top right"
-      @before-show="resetEditor"
-      @save="save"
-    >
-      <template #default="scope">
-        <q-input
-          v-model="scope.value"
-          autofocus
-          dense
-          outlined
-          type="number"
-          inputmode="decimal"
-          min="0"
-          step="0.01"
-          :prefix="currencySymbol"
-          :suffix="inputSuffix"
-          :label="inputLabel || t('assets.form.totalValue')"
-          :rules="[valueRule]"
-          @keyup.enter="scope.set"
-        />
-      </template>
-    </q-popup-edit>
-  </span>
+  </InlineValueEdit>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { normalizeNonNegativeMoneyOrNull } from '../../../functions/shared/core/money.js'
+import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import { currencySymbol } from '@/utils/formatters'
 
-const props = defineProps({
+defineProps({
   value: { type: Number, default: 0 },
   formattedValue: { type: String, required: true },
   saving: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   ariaLabel: { type: String, default: '' },
-  title: { type: String, default: '' },
   inputLabel: { type: String, default: '' },
   inputSuffix: { type: String, default: '' },
   invalidMessage: { type: String, default: '' },
@@ -67,42 +37,9 @@ const props = defineProps({
 
 const emit = defineEmits(['save'])
 const { t } = useI18n()
-const editorValue = ref(props.value)
-
-watch(
-  () => props.value,
-  (value) => {
-    editorValue.value = value
-  },
-)
-
-function isValidValue(value) {
-  return normalizeNonNegativeMoneyOrNull(value) !== null
-}
-
-function valueRule(value) {
-  return isValidValue(value) || props.invalidMessage || t('assets.form.valueInvalid')
-}
-
-function resetEditor() {
-  editorValue.value = props.value
-}
-
-function save(value) {
-  const normalizedValue = normalizeNonNegativeMoneyOrNull(value)
-  // An unchanged value is not a write: saving the untouched input must never replace the stored one.
-  if (
-    normalizedValue !== null &&
-    normalizedValue !== normalizeNonNegativeMoneyOrNull(props.value)
-  ) {
-    emit('save', normalizedValue)
-  }
-}
 </script>
 
 <style scoped lang="scss">
-@use '@/css/mixins' as *;
-
 .simple-value {
   position: relative;
   display: inline-flex;
@@ -120,7 +57,6 @@ function save(value) {
   font-size: 1.15rem;
   font-weight: 700;
   white-space: nowrap;
-  cursor: pointer;
   transition:
     background-color 150ms ease,
     color 150ms ease;
@@ -129,14 +65,6 @@ function save(value) {
 .simple-value:hover {
   background: var(--color-green-soft);
   color: var(--color-success-dark);
-}
-
-.simple-value:focus-visible {
-  @include focus-ring;
-}
-
-.simple-value.is-disabled {
-  cursor: default;
 }
 
 .simple-value.is-disabled:hover {

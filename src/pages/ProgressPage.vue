@@ -236,6 +236,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -259,20 +260,14 @@ import {
   filterAnnualFlowSeries,
   incompleteYearsOf,
 } from '@/domain/financial/history'
-import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useMilestonesStore } from '@/stores/milestones-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import AchievementsPanel from '@/components/milestones/AchievementsPanel.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const milestonesStore = useMilestonesStore()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const selectedPeriod = ref(isDemoWorkspaceId(String(route.params.workspaceId)) ? '5' : '1')
 
 const {
@@ -293,6 +288,7 @@ async function saveHistoricalCorrection(correction) {
   await milestonesStore.refreshHistory()
 }
 
+const { workspaceId, selectedMemberId } = useWorkspaceContext()
 const tabs = computed(() => [
   { id: 'evolution', icon: 'trending_up', label: t('progress.tabs.evolution') },
   { id: 'history', icon: 'history', label: t('progress.tabs.history') },
@@ -347,15 +343,6 @@ const perspectives = computed(() => [
   },
 ])
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const workspace = computed(
-  () => workspaceStore.workspaces.find(({ id }) => id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map(({ id }) => id))
-const selectedMemberId = computed(() =>
-  scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-)
 const homeRoute = computed(() => ({
   name: 'workspace-dashboard',
   params: { workspaceId: workspaceId.value },

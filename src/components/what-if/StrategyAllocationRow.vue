@@ -20,41 +20,22 @@
         <i :class="tone" :style="{ width: `${percent}%` }" />
       </span>
     </div>
-    <button
-      type="button"
+    <InlineValueEdit
       class="allocation-values"
+      :value="percent"
+      :label="title"
       :aria-label="t('whatIf.strategy.editAllocationFor', { title })"
+      :parse="parsePercent"
+      :min="0"
+      :max="100"
+      :step="5"
+      inputmode="numeric"
+      suffix="%"
+      @save="emit('change', $event)"
     >
       <strong class="app-row-value">{{ percent }}%</strong>
       <small class="app-caption">{{ formatCurrency(amount) }}{{ t('whatIf.perMonth') }}</small>
-      <q-popup-edit
-        :model-value="percent"
-        buttons
-        :title="t('whatIf.strategy.editAllocationFor', { title })"
-        :label-set="t('common.save')"
-        :label-cancel="t('common.cancel')"
-        anchor="bottom right"
-        self="top right"
-        @save="save"
-      >
-        <template #default="scope">
-          <q-input
-            v-model.number="scope.value"
-            autofocus
-            dense
-            outlined
-            type="number"
-            inputmode="numeric"
-            min="0"
-            max="100"
-            step="5"
-            suffix="%"
-            :label="title"
-            @keyup.enter="scope.set"
-          />
-        </template>
-      </q-popup-edit>
-    </button>
+    </InlineValueEdit>
     <div v-if="$slots.actions" class="allocation-actions">
       <slot name="actions" />
     </div>
@@ -66,6 +47,7 @@
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import { formatCurrency } from '@/utils/formatters'
 
 defineProps({
@@ -82,8 +64,10 @@ defineProps({
 const emit = defineEmits(['change', 'toggle'])
 const { t } = useI18n()
 
-function save(value) {
-  emit('change', Math.min(100, Math.max(0, Number(value) || 0)))
+// Out-of-range input is clamped, as before; only non-numeric input is rejected.
+function parsePercent(raw) {
+  if (raw === '' || raw === null || !Number.isFinite(Number(raw))) return null
+  return Math.min(100, Math.max(0, Number(raw)))
 }
 </script>
 
@@ -188,7 +172,6 @@ function save(value) {
   font: inherit;
   min-width: 7rem;
   justify-items: end;
-  cursor: pointer;
 }
 
 .allocation-values:hover,

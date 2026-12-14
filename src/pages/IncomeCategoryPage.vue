@@ -69,9 +69,7 @@
               <span class="financial-list__icon financial-list__icon--round"
                 ><q-icon :name="category.icon" /></span
               ><span class="financial-list__copy"
-                ><strong>{{
-                  breakdown.label(item, t(`income.subtypes.${item.subcategoryId}`))
-                }}</strong
+                ><strong>{{ incomeSubcategoryLabel(item) }}</strong
                 ><small>{{ breakdown.caption(item) }}</small></span
               >
             </div>
@@ -101,9 +99,7 @@
                     ><q-item-section avatar><q-icon name="call_split" /></q-item-section
                     ><q-item-section
                       ><span>{{
-                        item.isUnclassified
-                          ? t('income.breakdown.continue')
-                          : t('income.breakdown.action')
+                        item.isUnclassified ? t('income.breakdown.continue') : t('breakdown.action')
                       }}</span
                       ><q-item-label v-if="breakdown.status(item) !== 'ready'" caption>{{
                         breakdown.blockedText(item)
@@ -128,7 +124,7 @@
             class="financial-list__add"
             @click="breakdown.begin(simpleItem)"
           >
-            <q-icon name="call_split" /><span>{{ t('income.breakdown.action') }}</span>
+            <q-icon name="call_split" /><span>{{ t('breakdown.action') }}</span>
           </button>
           <button v-else-if="!readOnly" type="button" class="financial-list__add" @click="add">
             <q-icon name="add" /><span>{{ t(category.addLabelKey) }}</span>
@@ -185,6 +181,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
 import { useEditFromQuery } from '@/composables/useEditFromQuery'
 import { computed, ref, watch } from 'vue'
@@ -203,7 +200,6 @@ import { getIncomeCategory } from '@/config/income-categories'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
 import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
 import { calculateAnnualIncomeAmount } from '../../functions/shared/income/calculations.js'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
   financialYearFlowCategoryValue,
   financialYearIncomeModelItemValue,
@@ -213,13 +209,10 @@ import {
   createSingleMemberOwnership,
 } from '../../functions/shared/core/ownership.js'
 import { authUser } from '@/services/auth'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useIncomeStore } from '@/stores/income-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -228,8 +221,6 @@ const router = useRouter()
 const incomeStore = useIncomeStore()
 const assetsStore = useAssetsStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const preparing = ref(false)
 const pageError = ref(null)
 const incomeDialog = ref(false)
@@ -239,24 +230,15 @@ const confirmDelete = ref(false)
 const formSaving = ref(false)
 let preparationId = 0
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const amountHeading = computed(() =>
   isMonthly.value ? t('income.overview.monthlyAverage') : t('income.categoryDetail.annualAmount'),
 )
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
 const categoryId = computed(() => String(route.params.category))
 const incomeRoute = computed(() => ({ name: 'income', params: { workspaceId: workspaceId.value } }))
 const category = computed(() => getIncomeCategory(categoryId.value))
 const categoryConfig = computed(() => incomeStore.config?.categories?.[categoryId.value])
-const workspace = computed(
-  () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const allCategoryIncome = computed(() => incomeStore.itemsForCategory(categoryId.value))
 const financialYear = computed(() => model.plan.value)
 const incomeDefaults = computed(() => {
@@ -273,7 +255,7 @@ const incomeDefaults = computed(() => {
     ownership,
   }
 })
-// An Unclassified or Remaining estimate with nothing left stays stored, ready to be reused, but is
+// An Unclassified with nothing left stays stored, ready to be reused, but is
 // not listed.
 const visibleIncome = computed(() =>
   allCategoryIncome.value.filter(
@@ -348,10 +330,13 @@ async function preparePage(force = false) {
   }
 }
 function incomeDisplayName(item) {
-  return (
-    breakdown.label(item, item?.itemName?.trim()) ||
-    (item ? t(`income.subtypes.${item.subcategoryId}`) : '')
-  )
+  return item?.itemName?.trim() || incomeSubcategoryLabel(item)
+}
+
+// A residual is named Unclassified; its taxonomy subtype never presents it.
+function incomeSubcategoryLabel(item) {
+  if (!item) return ''
+  return item.isUnclassified ? item.itemName : t(`income.subtypes.${item.subcategoryId}`)
 }
 const breakdown = useItemBreakdown({
   section: 'income',

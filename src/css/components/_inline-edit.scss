@@ -1,0 +1,32 @@
+// Inline value editing (InlineValueEdit): the value turns into an input inside its own row,
+// with save/cancel beside it so both stay reachable while the keyboard is open.
+.inline-value-trigger {
+  cursor: pointer;
+
+  &.is-disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-primary-focus);
+    outline-offset: 2px;
+  }
+}
+
+.inline-value-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  // Inside a grid row (cards, sheets) the editor takes the full row instead of the narrow
+  // metric cell the idle value occupies, so the input is never clipped. Ignored elsewhere.
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.inline-value-edit__input {
+  flex: 1 1 9rem;
+  min-width: 7rem;
+  max-width: 11rem;
+}

@@ -52,37 +52,17 @@
             {{ formatCurrency(column.amounts[month] ?? 0) }}
           </td>
           <td class="monthly-amounts__cell">
-            <q-btn
+            <InlineValueEdit
               v-if="editable"
-              flat
-              dense
-              no-caps
               class="monthly-amounts__value"
-              :label="formatCurrency(amounts[month] ?? 0)"
+              :value="amounts[month] ?? 0"
+              :label="t('financialForm.amountForMonth', { month: monthName(month) })"
               :aria-label="t('financialForm.editMonth', { month: monthName(month) })"
+              :prefix="currencySymbol"
+              @save="emit('update:month', { month, value: $event })"
             >
-              <q-popup-edit
-                :model-value="amounts[month]"
-                buttons
-                :label-set="t('common.save')"
-                :label-cancel="t('common.cancel')"
-                @save="emit('update:month', { month, value: $event })"
-              >
-                <template #default="scope">
-                  <q-input
-                    v-model="scope.value"
-                    autofocus
-                    dense
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    :prefix="currencySymbol"
-                    :label="t('financialForm.amountForMonth', { month: monthName(month) })"
-                    @keyup.enter="scope.set"
-                  />
-                </template>
-              </q-popup-edit>
-            </q-btn>
+              {{ formatCurrency(amounts[month] ?? 0) }}
+            </InlineValueEdit>
             <span v-else class="monthly-amounts__readonly">{{
               formatCurrency(amounts[month] ?? 0)
             }}</span>
@@ -121,6 +101,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CALENDAR_MONTH_IDS } from '../../../functions/shared/core/calendar-months.js'
 import { sumMonthlyAmounts } from '../../../functions/shared/core/payment-schedule.js'
+import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 
 /**
@@ -208,13 +189,19 @@ const sum = (amounts) => sumMonthlyAmounts(amounts) ?? 0
 }
 
 .monthly-amounts__value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
   min-width: 6.5rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-button);
   color: var(--color-ink);
   font-weight: var(--font-weight-semibold);
 }
 
-.monthly-amounts__value :deep(.q-btn__content) {
-  justify-content: flex-end;
+.monthly-amounts__value:hover {
+  background: var(--color-surface-soft);
 }
 
 @media (max-width: bp.$xs-max) {

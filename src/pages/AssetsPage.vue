@@ -60,25 +60,19 @@
             <span>{{ t('assets.overview.currentValue') }}</span>
           </div>
           <div class="financial-list__rows">
-            <div
+            <FinancialCategoryRow
               v-for="category in enabledCategories"
               :key="category.id"
-              class="financial-list__row"
-              :style="{ '--financial-list-item-accent': categoryColor(category.id) }"
-              role="link"
-              tabindex="0"
-              @click="openCategoryOrItem(category.id)"
-              @keydown.enter.self="openCategoryOrItem(category.id)"
-              @keydown.space.self.prevent="openCategoryOrItem(category.id)"
+              :category="category"
+              :accent="categoryColor(category.id)"
+              :status="categoryStatus(category.id)"
+              :simple="Boolean(estimate.simpleItem(category.id))"
+              :breakdown-ready="breakdown.status(estimate.simpleItem(category.id)) === 'ready'"
+              :read-only="readOnly"
+              @open="openCategoryOrItem(category.id)"
+              @breakdown="beginBreakdown(category.id)"
+              @delete="requestCategoryDelete(category)"
             >
-              <div class="financial-list__main">
-                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
-                <span class="financial-list__copy">
-                  <strong>{{ t(category.nameKey) }}</strong>
-                  <small>{{ categoryStatus(category.id) }}</small>
-                </span>
-              </div>
-
               <SimpleValueEditor
                 :value="estimate.estimateValue(category.id)"
                 :formatted-value="categoryValue(category.id)"
@@ -87,55 +81,7 @@
                 @click="handleValueClick($event, category.id)"
                 @save="estimate.saveValue(category.id, $event)"
               />
-
-              <q-btn
-                flat
-                round
-                dense
-                icon="more_vert"
-                class="financial-list__menu"
-                :aria-label="t('assets.moreActions', { name: t(category.nameKey) })"
-                @click.stop
-              >
-                <q-menu anchor="bottom right" self="top right">
-                  <q-list dense class="category-menu">
-                    <q-item
-                      v-if="estimate.simpleItem(category.id) && !readOnly"
-                      clickable
-                      v-close-popup
-                      @click="openCategoryOrItem(category.id)"
-                    >
-                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                      <q-item-section>{{ t('assets.form.editTitle') }}</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="estimate.simpleItem(category.id)"
-                      clickable
-                      v-close-popup
-                      :disable="breakdown.status(estimate.simpleItem(category.id)) !== 'ready'"
-                      @click="beginBreakdown(category.id)"
-                    >
-                      <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                      <q-item-section>{{ t('assets.breakdown.action') }}</q-item-section>
-                    </q-item>
-                    <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
-                      <q-item-section avatar><q-icon name="visibility" /></q-item-section>
-                      <q-item-section>{{ t('assets.overview.viewDetails') }}</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="!readOnly"
-                      clickable
-                      v-close-popup
-                      class="text-negative"
-                      @click="requestCategoryDelete(category)"
-                    >
-                      <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-                      <q-item-section>{{ t('common.delete') }}</q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-menu>
-              </q-btn>
-            </div>
+            </FinancialCategoryRow>
           </div>
 
           <button
@@ -226,6 +172,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import AssetForm from '@/components/assets/AssetForm.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
@@ -234,11 +181,11 @@ import { useRoute, useRouter } from 'vue-router'
 import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDialog.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import PositionCategorySetup from '@/components/financial/PositionCategorySetup.vue'
+import FinancialCategoryRow from '@/components/financial/FinancialCategoryRow.vue'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { assetCategories } from '@/config/asset-categories'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialCategoryColor } from '@/config/chart-theme'
 import {
   currentFinancialMonth,
@@ -247,16 +194,13 @@ import {
   financialYearMonthValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import { calculateAssetOverviewMetrics } from '../../functions/shared/positions/overview-metrics.js'
-import { authUser } from '@/services/auth'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useItemBreakdown } from '@/composables/useItemBreakdown'
+import { usePositionCategoryActions } from '@/composables/usePositionCategoryActions'
 import { usePositionEstimate } from '@/composables/usePositionEstimate'
 import { positiveCompositionShares } from '@/utils/flow-period'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 
 const $q = useQuasar()
@@ -265,34 +209,35 @@ const route = useRoute()
 const router = useRouter()
 const assetsStore = useAssetsStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
-const saving = ref(false)
-const editingCategories = ref(false)
-const confirmDisable = ref(false)
-const confirmCategoryDelete = ref(false)
-const deletingCategory = ref(null)
-const pendingSelection = ref(null)
 const breakdownCategory = ref(null)
 const itemDialog = ref(false)
 const editingItem = ref(null)
 const routeWorkspaceId = String(route.params.workspaceId)
 const currentMonth = financialMonthForWorkspace(routeWorkspaceId, currentFinancialMonth())
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const workspaceHomeRoute = computed(() => ({
   name: 'workspace-dashboard',
   params: { workspaceId: workspaceId.value },
 }))
-const workspace = computed(
-  () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
+const {
+  saving,
+  persist,
+  editingCategories,
+  confirmDisable,
+  confirmCategoryDelete,
+  deletingCategory,
+  completeSetup,
+  requestCategorySave,
+  savePendingCategories,
+  requestCategoryDelete,
+  deleteCategory,
+} = usePositionCategoryActions({
+  store: assetsStore,
+  workspaceId,
+  errorMessage: () => t('assets.errors.save'),
+  categoryHasData,
 })
 const financialYear = computed(() => model.plan.value)
 const enabledCategories = computed(() =>
@@ -341,53 +286,6 @@ watch(workspaceId, (value) => loadAssets(value))
 
 async function loadAssets(activeWorkspaceId, force = false) {
   await model.ensureLoaded(activeWorkspaceId, { force })
-}
-
-async function completeSetup(selected) {
-  await persist(() => assetsStore.completeSetup(workspaceId.value, selected))
-}
-
-function requestCategorySave(selected) {
-  const removedWithData = assetsStore.enabledCategories.some(
-    (categoryId) => !selected.includes(categoryId) && categoryHasData(categoryId),
-  )
-
-  if (removedWithData) {
-    pendingSelection.value = selected
-    confirmDisable.value = true
-    return
-  }
-
-  saveCategorySelection(selected)
-}
-
-async function savePendingCategories() {
-  confirmDisable.value = false
-  await saveCategorySelection(pendingSelection.value)
-  pendingSelection.value = null
-}
-
-async function saveCategorySelection(selected) {
-  const saved = await persist(() => assetsStore.saveCategorySelection(workspaceId.value, selected))
-  if (saved) editingCategories.value = false
-}
-
-function requestCategoryDelete(category) {
-  deletingCategory.value = category
-  confirmCategoryDelete.value = true
-}
-
-async function deleteCategory() {
-  if (!deletingCategory.value || saving.value) return
-
-  const saved = await persist(() =>
-    assetsStore.deleteCategory(workspaceId.value, deletingCategory.value.id),
-  )
-
-  if (saved) {
-    confirmCategoryDelete.value = false
-    deletingCategory.value = null
-  }
 }
 
 function categoryHasData(categoryId) {
@@ -502,19 +400,6 @@ function deleteFromItemDialog() {
   editingItem.value = null
   requestCategoryDelete(category)
 }
-
-async function persist(action) {
-  saving.value = true
-  try {
-    await action()
-    return true
-  } catch {
-    $q.notify({ type: 'negative', message: t('assets.errors.save'), position: 'top' })
-    return false
-  } finally {
-    saving.value = false
-  }
-}
 </script>
 
 <style scoped lang="scss">
@@ -529,10 +414,6 @@ async function persist(action) {
 }
 
 @include financial-page-states;
-
-.category-menu {
-  min-width: 10rem;
-}
 
 .category-dialog {
   @include financial-category-dialog-card;

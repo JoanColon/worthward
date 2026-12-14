@@ -99,7 +99,6 @@
                     value: formatCurrency(categoryAnnualValue(category.id)),
                   })
                 "
-                :title="t('expenses.quickEdit.simpleTitle', { category: t(category.nameKey) })"
                 :input-label="t('expenses.quickEdit.inputLabel')"
                 :input-suffix="`/ ${t('dashboard.year')}`"
                 :invalid-message="t('expenses.quickEdit.invalid')"
@@ -239,6 +238,7 @@
 </template>
 
 <script setup>
+import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { calculateFinancialSharePercent } from '../../functions/shared/positions/overview-metrics.js'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import ExpenseCategoryDialog from '@/components/expenses/ExpenseCategoryDialog.vue'
@@ -266,14 +266,9 @@ import {
   updateMonthlyExpenseSchedule,
 } from '../../functions/shared/expenses/calculations.js'
 import { expenseCategories } from '@/config/expense-categories'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { CHART_COLORS, financialCategoryColor } from '@/config/chart-theme'
-import { authUser } from '@/services/auth'
 import { useExpensesStore } from '@/stores/expenses-store'
-import { useFinancialScopeStore } from '@/stores/financial-scope-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { formatCurrency } from '@/utils/formatters'
-import { getWorkspaceMembers } from '@/utils/workspace-members'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -281,8 +276,6 @@ const route = useRoute()
 const router = useRouter()
 const expensesStore = useExpensesStore()
 const model = useFinancialModel()
-const scopeStore = useFinancialScopeStore()
-const workspaceStore = useWorkspaceStore()
 const saving = ref(false)
 const loadingItems = ref(false)
 const savingCategoryIds = ref(new Set())
@@ -296,29 +289,20 @@ const editingExpense = ref(null)
 const deleteDialog = ref(false)
 const deletingCategory = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
+const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
+  useWorkspaceContext()
 const amountHeading = computed(() =>
   isMonthly.value ? t('expenses.overview.monthlyAmount') : t('expenses.overview.annualAmount'),
 )
 
-const workspaceId = computed(() => String(route.params.workspaceId))
-const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
 const workspaceHomeRoute = computed(() => ({
   name: 'workspace-dashboard',
   params: { workspaceId: workspaceId.value },
 }))
-const workspace = computed(
-  () => workspaceStore.workspaces.find((item) => item.id === workspaceId.value) || null,
-)
-const members = computed(() => getWorkspaceMembers(workspace.value))
-const memberIds = computed(() => members.value.map((member) => member.id))
 const editingCategory = computed(
   () =>
     expenseCategories.find((category) => category.id === editingExpense.value?.categoryId) || null,
 )
-const selectedMemberId = computed({
-  get: () => scopeStore.get(workspaceId.value, memberIds.value, authUser.value?.uid),
-  set: (memberId) => scopeStore.select(workspaceId.value, memberId),
-})
 const enabledCategories = computed(() =>
   expenseCategories
     .filter((category) => expensesStore.config?.categories?.[category.id]?.enabled)

@@ -204,6 +204,29 @@ el body asume el scroll y la altura sigue el viewport visual para que el teclado
 campos enfocados ni las acciones. Los diálogos específicos que no usen ese componente deben conservar
 la misma estructura y respetar `--app-visual-viewport-height`.
 
+### Edición de valores y teclado móvil
+
+- **Valores simples** (importe o porcentaje de una fila, mes de `MonthlyAmountsTable`, asignación y
+  rendimientos de Strategy) se editan inline con `InlineValueEdit`: el valor pasa a `q-input` en la
+  misma fila, con foco automático y botones guardar/cancelar junto al input, siempre visibles y
+  alcanzables con el teclado abierto. El estado de edición es independiente del foco: cerrar el
+  teclado, perder el foco, pulsar fuera o abrir otro editor conservan el valor provisional (varios
+  editores pueden estar abiertos a la vez). Solo guardan el botón de confirmación o Enter y solo
+  cancelan el botón de cancelación o Escape; no hay autoguardado. No se usa `q-popup-edit` ni overlays. `SimpleValueEditor` es
+  la variante monetaria. Guardar un valor sin cambios no emite escritura.
+- **Formularios complejos** siguen en `AppFormDialog` / bottom sheets; no se convierten en inline.
+- El teclado se adapta al dato: `inputmode="decimal"` para importes y porcentajes decimales,
+  `numeric` para enteros, texto por defecto.
+- La gestión del teclado es global y única (`src/boot/mobile-viewport.js` +
+  `src/utils/keyboard-viewport.js`): no se añaden handlers por página o input. Calcula el inset con
+  `visualViewport` y una altura base sin teclado, de modo que cubre tanto el modo overlay
+  (iOS/Chrome) como el redimensionado nativo de la WebView Android; en ese segundo caso
+  `--app-keyboard-inset` es 0 para no compensar dos veces. Mientras hay un campo editable enfocado
+  y el teclado abierto, `.app-keyboard-open` oculta `.mobile-footer`.
+- El campo activo debe quedar completamente visible: tras cada cambio de viewport y de foco se mide
+  con `getBoundingClientRect()` frente al área útil (contenedor desplazable ∩ `visualViewport` ∖
+  header/footer fijos), se desplaza solo el delta necesario y se vuelve a medir (máximo 4 pasos).
+
 Los formularios ALIE (AssetForm, LiabilityForm, IncomeForm, ExpenseForm) comparten patrón, con
 ExpenseForm como referencia: tabs Overview · Settings (Assets, Liabilities) u Overview · Monthly ·
 Settings (Income, Expenses); header con título y subtítulo categoría · subcategoría (el selector solo
@@ -243,7 +266,9 @@ al abrir el diálogo el estado de la categoría que el usuario revisa y el servi
 guardar; una confirmación de incremento se anula si el borrador cambia. `usePositionEstimate` implementa la edición rápida de la
 estimación simple de Assets y Liabilities. En L1 de A/L/I y Expenses, una categoría simple abre su
 formulario sobre L1 y una detallada abre L2; el ownership de un simple se edita en ese formulario.
-Un residual vacío no se lista.
+Un residual vacío no se lista. La fila de categoría de L1 de Assets,
+Liabilities e Income es `FinancialCategoryRow` (presentacional: el editor de valor entra por slot y la
+página decide navegación, permisos y acciones); Expenses mantiene la suya.
 
 ## Gráficos
 

@@ -219,6 +219,32 @@ describe('expense planning transaction', () => {
     expect(db.commits).toHaveLength(1)
   })
 
+  it('names every residual Unclassified and gives generated items the ownership of their source', async () => {
+    const db = fixture([item('original', 450, { ownership: shared })])
+    await db.mutate('breakdownExpense', { expected: db.expected(), items: [known(120, { ownership })] }, 'original')
+    expect(db.expenses().find(({ id }) => id === 'original')).toMatchObject({ itemName: 'Unclassified', ownership: shared })
+    expect(db.expenses().find(({ id }) => id !== 'original').ownership).toEqual(shared)
+
+    const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
+    const sub = fixture([
+      item('estimate', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', ownership: shared, ...yearly(1000) }),
+    ])
+    await sub.configure(
+      [...sub.expenses(), { ...known(0, { itemName: 'Delivery', ownership, ...yearly(400) }), clientId: 'delivery' }],
+      { subcategoryBreakdowns: [{ sourceId: 'estimate', clientIds: ['delivery'] }] },
+    )
+    expect(sub.expenses().find(({ itemName }) => itemName === 'Delivery').ownership).toEqual(shared)
+  })
+
+  it('only breaks down category estimates through breakdownExpense and keeps one Unclassified per subcategory', async () => {
+    const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
+    const residual = (id) => item(id, 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) })
+    const sub = fixture([residual('estimate')])
+    await expect(sub.mutate('breakdownExpense', { expected: sub.expected(), items: [known(10)] }, 'estimate')).rejects.toThrow('category estimate')
+    const twice = fixture([residual('a')])
+    await expect(twice.configure([...twice.expenses(), { ...residual('b'), id: undefined, clientId: 'b' }])).rejects.toThrow('more than one subcategory Unclassified')
+  })
+
   it('continues a category residual breakdown month by month', async () => {
     const partial = withResidual()
     await partial.breakdown([known(25)])
