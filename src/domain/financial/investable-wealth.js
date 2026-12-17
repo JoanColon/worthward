@@ -13,20 +13,23 @@ const INVESTABLE_REAL_ESTATE_SUBCATEGORY_IDS = Object.freeze([
   'real_estate_other',
 ])
 
-export function primaryHomeMortgageLiabilityIds(realEstateAssets = []) {
+/** Mortgages linked to a primary home in one month, as that month records them. */
+function primaryHomeMortgageLiabilityIds(monthSnapshot) {
+  const homes = monthSnapshot?.assets?.categories?.real_estate?.subcategories?.primary_home?.items
   return new Set(
-    realEstateAssets
-      .filter(({ subcategoryId }) => subcategoryId === 'primary_home')
+    Object.values(homes || {})
       .map(({ mortgageLiabilityId }) => mortgageLiabilityId)
       .filter(Boolean),
   )
 }
 
-export function investableWealthAt(
-  financialYear,
-  month,
-  { memberId = 'all', excludedLiabilityIds = new Set() } = {},
-) {
+/**
+ * Net investable wealth of one month. Classification, mortgage link and balances all come from that
+ * month, so a recorded month never depends on the current Financial Model and the model plan is
+ * valued with its own links.
+ */
+export function investableWealthAt(financialYear, month, { memberId = 'all' } = {}) {
+  const excludedLiabilityIds = primaryHomeMortgageLiabilityIds(financialYear?.months?.[month])
   const investableAssets =
     INVESTABLE_ASSET_CATEGORY_IDS.reduce(
       (total, categoryId) =>

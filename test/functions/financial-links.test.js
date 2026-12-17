@@ -43,8 +43,11 @@ describe('financial link states', () => {
     expect(
       dividendIncomeLinkState(dividends({ portfolioAssetId: 'ps', portfolioIncomeSync: false }), sheetPortfolio),
     ).toBe('linked')
-    // A document that predates the flag keeps syncing while the source can provide values.
-    expect(dividendIncomeLinkState(dividends({ portfolioAssetId: 'ps' }), sheetPortfolio)).toBe('automated')
+    // Automation needs the explicit decision: a link alone is never automated.
+    expect(dividendIncomeLinkState(dividends({ portfolioAssetId: 'ps' }), sheetPortfolio)).toBe('linked')
+    expect(
+      dividendIncomeLinkState(dividends({ portfolioAssetId: 'ps', portfolioIncomeSync: true }), sheetPortfolio),
+    ).toBe('automated')
     expect(
       dividendIncomeLinkState(dividends({ portfolioAssetId: 'ps', portfolioIncomeSync: true }), portfolio),
     ).toBe('linked')
@@ -52,7 +55,10 @@ describe('financial link states', () => {
 
   it('separates relationship from automation for mortgage payments', () => {
     expect(mortgagePaymentLinkState(payment({ liabilityId: 'm' }), mortgage)).toBe('linked')
-    expect(mortgagePaymentLinkState(payment({ liabilityId: 'mm' }), modeled)).toBe('automated')
+    expect(mortgagePaymentLinkState(payment({ liabilityId: 'mm' }), modeled)).toBe('linked')
+    expect(
+      mortgagePaymentLinkState(payment({ liabilityId: 'mm', mortgagePaymentSync: true }), modeled),
+    ).toBe('automated')
     expect(
       mortgagePaymentLinkState(payment({ liabilityId: 'mm', mortgagePaymentSync: false }), modeled),
     ).toBe('linked')
@@ -107,9 +113,9 @@ describe('financial link candidates', () => {
     expect(ids(linkCandidates('portfolio_dividends', 'assets', { ...portfolio, id: 'p2' }, model))).toEqual(['d2'])
     // Any real estate can have rental income; rentals are never restricted to one property.
     expect(ids(linkCandidates('property_rental', 'income', model.income[2], model))).toEqual(['h', 'r', 'l'])
-    // Only a home or rental property can carry a mortgage; a taken mortgage is hidden.
+    // Any real estate can carry a mortgage; a taken mortgage is hidden.
     expect(ids(linkCandidates('property_mortgage', 'assets', home, model))).toEqual(['m2'])
-    expect(ids(linkCandidates('property_mortgage', 'liabilities', mortgage, model))).toEqual(['h', 'r'])
+    expect(ids(linkCandidates('property_mortgage', 'liabilities', mortgage, model))).toEqual(['h', 'r', 'l'])
     expect(ids(linkCandidates('mortgage_payment', 'expenses', model.expenses[1], model))).toEqual(['m2'])
     expect(ids(linkCandidates('mortgage_payment', 'liabilities', mortgage, model))).toEqual(['e', 'e2'])
     expect(ids(linkCandidates('mortgage_payment', 'liabilities', { ...mortgage, id: 'm2' }, model))).toEqual(['e2'])
@@ -127,7 +133,7 @@ describe('effective automation', () => {
     expect(mortgageAutomationEffective(expense, modeled, lapsed)).toBe(false)
     expect(mortgageAutomationEffective(expense, modeled, null)).toBe(true)
     expect(mortgageAutomationEffective(payment({ liabilityId: 'mm', mortgagePaymentSync: false }), modeled, pro)).toBe(false)
-    const income = dividends({ portfolioAssetId: 'ps' })
+    const income = dividends({ portfolioAssetId: 'ps', portfolioIncomeSync: true })
     expect(dividendAutomationEffective(income, sheetPortfolio, pro)).toBe(true)
     expect(dividendAutomationEffective(income, sheetPortfolio, lapsed)).toBe(false)
   })

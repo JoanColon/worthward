@@ -8,7 +8,6 @@ import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import {
   isDividendIncome,
   isMortgageControllableExpense,
-  isMortgageEligibleProperty,
   isPortfolioAsset,
   isPropertyAsset,
   isRentalIncome,
@@ -16,10 +15,24 @@ import {
   mortgageSuppliesPayment,
   portfolioSuppliesDividends,
 } from '../../shared/financial-links/index.js'
+import {
+  isLoanCollateralAsset,
+  isLoanPaymentExpense,
+  supportsLoanModel,
+} from '../../shared/liabilities/categories.js'
 import { CALENDAR_MONTH_IDS } from '../../shared/core/calendar-months.js'
 import { documents, replaceDocument } from './documents.js'
 import { isOptionalCanonicalId } from './canonical.js'
 import { isPlainObject } from '../../shared/core/validation.js'
+
+/**
+ * Records a link change of another document, so the same transaction can update that item in the
+ * open month (`patches` of `applyModelToOpenMonth`).
+ */
+function recordLinkPatch(patches, section, id, fields) {
+  patches[section] ||= {}
+  patches[section][id] = { ...patches[section][id], ...fields }
+}
 
 /**
  * Validates unique portfolio income link and throws a descriptive error when its contract is not satisfied.
@@ -43,9 +56,13 @@ function assertLinkedMortgage(section, items, candidate, candidateId, liabilitie
   if (!['assets', 'expenses'].includes(section) || !candidate?.[linkField]) return
 
   const mortgage = liabilities.find(({ id }) => id === candidate[linkField])
-  if (!mortgage || mortgage.categoryId !== 'mortgage') {
-    throw new Error('The linked mortgage does not exist')
+  if (!mortgage || !supportsLoanModel(mortgage.categoryId)) {
+    throw new Error('The linked loan does not exist')
   }
+  const compatible = section === 'assets' ?
+    isLoanCollateralAsset(candidate, mortgage.categoryId) :
+    isLoanPaymentExpense(candidate, mortgage.categoryId)
+  if (!compatible) throw new Error('This item cannot be linked to this type of loan')
   if (items.some((item) => item.id !== candidateId && item[linkField] === candidate[linkField])) {
     throw new Error(
       section === 'assets' ?
@@ -61,10 +78,12 @@ function assertLinkedMortgage(section, items, candidate, candidateId, liabilitie
 function syncMortgageAssetRelation(
   transaction,
   snapshot,
+  mortgage,
   mortgageId,
   userId,
   relationProvided,
   selectedAssetId,
+  patches,
 ) {
   if (!relationProvided) return
   const linked = (snapshot?.docs || []).filter(
@@ -78,8 +97,8 @@ function syncMortgageAssetRelation(
   if (selectedAssetId && !selected) throw new Error('The linked property does not exist')
   if (selected) {
     const asset = selected.data()
-    if (!isMortgageEligibleProperty(asset)) {
-      throw new Error('Only a home or rental property can be linked to a mortgage')
+    if (!isLoanCollateralAsset(asset, mortgage.categoryId)) {
+      throw new Error('This asset cannot be linked to this type of loan')
     }
     if (asset.mortgageLiabilityId && asset.mortgageLiabilityId !== mortgageId) {
       throw new Error('This property is already linked to another mortgage')
@@ -88,6 +107,7 @@ function syncMortgageAssetRelation(
 
   for (const previous of linked) {
     if (previous.id === selected?.id) continue
+    recordLinkPatch(patches, 'assets', previous.id, { mortgageLiabilityId: null })
     transaction.update(previous.ref, {
       mortgageLiabilityId: null,
       updatedAt: FieldValue.serverTimestamp(),
@@ -95,6 +115,7 @@ function syncMortgageAssetRelation(
     })
   }
   if (selected && selected.data()?.mortgageLiabilityId !== mortgageId) {
+    recordLinkPatch(patches, 'assets', selected.id, { mortgageLiabilityId: mortgageId })
     transaction.update(selected.ref, {
       mortgageLiabilityId: mortgageId,
       updatedAt: FieldValue.serverTimestamp(),
@@ -116,7 +137,7 @@ function synchronizeExpenseCandidate(section, candidate, liabilities, previous, 
   if (candidate.mortgagePaymentSync === true) {
     // Saving a sync that was already on needs nothing; turning it on needs a source and Pro.
     const keptOn =
-      previous?.liabilityId === candidate.liabilityId && previous?.mortgagePaymentSync !== false
+      previous?.liabilityId === candidate.liabilityId && previous?.mortgagePaymentSync === true
     if (!keptOn) {
       if (!mortgageSuppliesPayment(mortgage)) {
         throw new Error('Mortgage payment sync requires an active mortgage model')
@@ -140,7 +161,7 @@ function applyMortgagePayment(candidate, mortgage) {
 
 /**
  * A new or changed link persists its sync decision explicitly, `false` unless the caller chose.
- * A link kept as it was keeps whatever it stored (an absent flag still reads as a legacy link).
+ * A link kept as it was keeps its stored decision.
  */
 function applyDefaultSyncOnLink(section, candidate, previous, rawItem = candidate) {
   const links = {
@@ -162,11 +183,11 @@ function applyDefaultSyncOnLink(section, candidate, previous, rawItem = candidat
   }
 }
 
-/** A sync that was already on (or legacy, without the flag) needs no new activation checks. */
+/** A sync that was already on needs no new activation checks. */
 function dividendSyncKeptOn(candidate, previous) {
   return (
     previous?.portfolioAssetId === candidate.portfolioAssetId &&
-    previous?.portfolioIncomeSync !== false
+    previous?.portfolioIncomeSync === true
   )
 }
 
@@ -242,9 +263,21 @@ function assertRelationsRequest(section, operation, relations) {
  * income; a replaced or removed income keeps its amount and distribution but loses its link and
  * its automation.
  */
-function applyAssetIncomeRelations(transaction, incomeSnapshot, asset, assetId, userId, relations) {
+function applyAssetIncomeRelations(
+  transaction,
+  incomeSnapshot,
+  asset,
+  assetId,
+  userId,
+  relations,
+  patches,
+) {
   const incomes = incomeSnapshot?.docs || []
   const audit = { updatedAt: FieldValue.serverTimestamp(), updatedBy: userId }
+  const relink = (document, fields) => {
+    recordLinkPatch(patches, 'income', document.id, fields)
+    transaction.update(document.ref, { ...fields, ...audit })
+  }
   if (Object.hasOwn(relations, 'dividendIncomeId')) {
     if (!isPortfolioAsset(asset)) throw new Error('Only an investment portfolio can link dividend income')
     const selected = relations.dividendIncomeId ?
@@ -259,10 +292,10 @@ function applyAssetIncomeRelations(transaction, incomeSnapshot, asset, assetId, 
     }
     for (const document of incomes) {
       if (document.data()?.portfolioAssetId !== assetId || document.id === selected?.id) continue
-      transaction.update(document.ref, { portfolioAssetId: null, portfolioIncomeSync: false, ...audit })
+      relink(document, { portfolioAssetId: null, portfolioIncomeSync: false })
     }
     if (selected && selected.data().portfolioAssetId !== assetId) {
-      transaction.update(selected.ref, { portfolioAssetId: assetId, portfolioIncomeSync: false, ...audit })
+      relink(selected, { portfolioAssetId: assetId, portfolioIncomeSync: false })
     }
   }
   if (Object.hasOwn(relations, 'rentalIncomeIds')) {
@@ -278,9 +311,9 @@ function applyAssetIncomeRelations(transaction, incomeSnapshot, asset, assetId, 
     for (const document of incomes) {
       const linkedHere = document.data()?.propertyAssetId === assetId
       if (linkedHere && !selectedIds.has(document.id)) {
-        transaction.update(document.ref, { propertyAssetId: null, ...audit })
+        relink(document, { propertyAssetId: null })
       } else if (!linkedHere && selectedIds.has(document.id)) {
-        transaction.update(document.ref, { propertyAssetId: assetId, ...audit })
+        relink(document, { propertyAssetId: assetId })
       }
     }
   }
@@ -313,8 +346,8 @@ function syncMortgageExpenseRelation(
   if (selected) {
     const expense = selected.data()
     assertMortgageExpenseEligibility(expense)
-    if (expense.categoryId !== 'housing' || expense.subcategoryId !== 'mortgage_rent') {
-      throw new Error('Only a mortgage expense can be linked to a mortgage')
+    if (!isLoanPaymentExpense(expense, mortgage.categoryId)) {
+      throw new Error('This expense cannot be the payment of this type of loan')
     }
     if (expense.liabilityId && expense.liabilityId !== mortgageId) {
       throw new Error('This expense is already linked to another mortgage')
@@ -351,7 +384,7 @@ function syncMortgageExpenseRelation(
  * Removes the links that point at deleted assets (portfolio and property) from income, keeping the
  * income, its amount and its distribution.
  */
-function unlinkAssetIncome(transaction, snapshot, assetIds, userId) {
+function unlinkAssetIncome(transaction, snapshot, assetIds, userId, patches) {
   for (const document of snapshot?.docs || []) {
     const income = document.data() || {}
     const changes = {}
@@ -361,6 +394,7 @@ function unlinkAssetIncome(transaction, snapshot, assetIds, userId) {
     }
     if (assetIds.has(income.propertyAssetId)) changes.propertyAssetId = null
     if (!Object.keys(changes).length) continue
+    recordLinkPatch(patches, 'income', document.id, changes)
     transaction.update(document.ref, {
       ...changes,
       updatedAt: FieldValue.serverTimestamp(),
@@ -372,9 +406,17 @@ function unlinkAssetIncome(transaction, snapshot, assetIds, userId) {
 /**
  * Removes links for mortgage relations while preserving related documents.
  */
-function unlinkMortgageRelations(transaction, assetsSnapshot, expensesSnapshot, mortgageIds, userId) {
+function unlinkMortgageRelations(
+  transaction,
+  assetsSnapshot,
+  expensesSnapshot,
+  mortgageIds,
+  userId,
+  patches,
+) {
   for (const document of assetsSnapshot?.docs || []) {
     if (!mortgageIds.has(document.data()?.mortgageLiabilityId)) continue
+    recordLinkPatch(patches, 'assets', document.id, { mortgageLiabilityId: null })
     transaction.update(document.ref, {
       mortgageLiabilityId: null,
       updatedAt: FieldValue.serverTimestamp(),

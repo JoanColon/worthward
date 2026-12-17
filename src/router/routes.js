@@ -78,7 +78,7 @@ const routes = [
         component: () => import('@/pages/LiabilitiesPage.vue'),
       },
       {
-        path: 'workspaces/:workspaceId/liabilities/mortgage/:liabilityId/model',
+        path: 'workspaces/:workspaceId/liabilities/loans/:liabilityId/model',
         name: 'mortgage-detail',
         meta: { requiresPro: true },
         component: () => import('@/pages/MortgageDetailPage.vue'),

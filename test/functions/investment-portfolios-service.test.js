@@ -74,6 +74,32 @@ describe('investment portfolio synchronization', () => {
     expect(monthValue(writes, 'assets')).toBe(27693.16)
   })
 
+  it.each([
+    ['the value changed', 1000],
+    ['only the observation day changed', 27693.16],
+  ])('records the valuation that was just imported when %s', async (_label, currentValue) => {
+    const now = Date.now()
+    const { firestore, writes } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue,
+    })
+
+    const result = await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a' },
+      sheetFetch({ portfolioValue: '27.693,16' }),
+      () => now,
+    )
+
+    expect(result.financialSections).toContain('assets')
+    const month = openMonthWrite(writes).data.months[madridToday().slice(5, 7)]
+    const recorded = month.assets.categories.investment.subcategories.stocks.items['investment-a']
+    expect(recorded).toMatchObject({
+      total: 27693.16,
+      valuation: { source: 'google_sheets', observedAt: now, status: 'current' },
+    })
+  })
+
   it('does not replace an existing connection when the new Sheet is invalid', async () => {
     const existing = canonicalPortfolio({ refreshAfter: 0 })
     const { firestore, writes } = createFirestore({ portfolio: existing, currentValue: 1000 })
@@ -144,6 +170,7 @@ describe('investment portfolio synchronization', () => {
           categoryId: 'investments',
           subcategoryId: 'dividends',
           portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
           calculation: { mode: 'recurring', amount: 90, frequency: 'yearly' },
         },
       ],
@@ -180,6 +207,7 @@ describe('investment portfolio synchronization', () => {
           categoryId: 'investments',
           subcategoryId: 'dividends',
           portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
           calculation: { mode: 'recurring', amount: 100, frequency: 'yearly' },
         },
       ],
@@ -292,6 +320,7 @@ describe('investment portfolio synchronization', () => {
           categoryId: 'investments',
           subcategoryId: 'dividends',
           portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
           calculation: { mode: 'recurring', amount: 100, frequency: 'yearly' },
         },
       ],
@@ -324,6 +353,7 @@ describe('investment portfolio synchronization', () => {
           categoryId: 'investments',
           subcategoryId: 'dividends',
           portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
           calculation: {
             mode: 'recurring',
             amount: 400,
@@ -466,6 +496,7 @@ describe('investment portfolio synchronization', () => {
           categoryId: 'investments',
           subcategoryId: 'dividends',
           portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
           calculation: { mode: 'recurring', amount: 90, frequency: 'yearly' },
         },
       ],
@@ -614,6 +645,7 @@ describe('investment portfolio synchronization', () => {
           categoryId: 'investments',
           subcategoryId: 'dividends',
           portfolioAssetId: 'investment-a',
+          portfolioIncomeSync: true,
           calculation: { mode: 'recurring', amount: 100, frequency: 'yearly' },
         },
       ],

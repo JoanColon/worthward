@@ -3,7 +3,7 @@
     <main class="mortgage-shell">
       <div v-if="pageLoading" class="app-page-state app-page-state--packed">
         <q-spinner color="primary" size="2rem" />
-        <span>{{ t('liabilities.mortgage.loading') }}</span>
+        <span>{{ loanText('loading') }}</span>
       </div>
 
       <section
@@ -32,15 +32,15 @@
       <template v-else-if="mortgage">
         <AppPageHeader
           :title="mortgage.itemName"
-          :back-label="t('liabilities.mortgage.backToMortgages')"
+          :back-label="t(category.nameKey)"
           :back-to="mortgagesRoute"
         />
 
         <section v-if="!configured" class="setup-card">
-          <span class="setup-icon"><q-icon name="account_balance" /></span>
+          <span class="setup-icon"><q-icon :name="category.icon" /></span>
           <div class="setup-copy">
-            <h2 class="app-section-title">{{ t('liabilities.mortgage.setupTitle') }}</h2>
-            <p class="app-body">{{ t('liabilities.mortgage.setupDescription') }}</p>
+            <h2 class="app-section-title">{{ loanText('setupTitle') }}</h2>
+            <p class="app-body">{{ loanText('setupDescription') }}</p>
           </div>
 
           <q-form ref="modelForm" class="mortgage-form" @submit.prevent="saveModel">
@@ -164,11 +164,9 @@
         <template v-else-if="projection">
           <section class="mortgage-overview">
             <div class="mortgage-summary">
-              <span class="summary-icon"><q-icon name="house_siding" /></span>
+              <span class="summary-icon"><q-icon :name="category.icon" /></span>
               <div>
-                <span class="app-kpi-label">{{
-                  t('liabilities.mortgage.remainingMortgageBalance')
-                }}</span>
+                <span class="app-kpi-label">{{ loanText('remainingMortgageBalance') }}</span>
                 <strong class="app-kpi-value">{{ formatCurrency(mortgage.balance) }}</strong>
                 <p class="app-kpi-supporting">
                   {{ formatRate(mortgageModel.annualInterestRate) }}
@@ -207,7 +205,7 @@
                   <strong>{{ formatCurrency(projection.nextPayment.principal) }}</strong>
                 </div>
               </div>
-              <p v-else class="paid-off">{{ t('liabilities.mortgage.paidOff') }}</p>
+              <p v-else class="paid-off">{{ loanText('paidOff') }}</p>
             </div>
           </section>
 
@@ -238,7 +236,7 @@
               :current-date="financialAsOfDate(workspaceId.value)"
               :current-balance="mortgage.balance"
               :current-label="t('liabilities.mortgage.currentMonth')"
-              :aria-label="t('liabilities.mortgage.balanceChartAria')"
+              :aria-label="loanText('balanceChartAria')"
             />
           </section>
 
@@ -449,6 +447,10 @@ import {
   roundMoneyOrZero,
 } from '../../functions/shared/core/money.js'
 import { isCanonicalDate } from '../../functions/shared/core/dates.js'
+import {
+  getLiabilityCategory,
+  supportsLoanModel,
+} from '../../functions/shared/liabilities/categories.js'
 import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
 import { useFinancialLinkDraft } from '@/composables/useFinancialLinkDraft'
 import { linkedItemLocation } from '@/utils/financial-link-routes'
@@ -484,13 +486,24 @@ let preparationId = 0
 const workspaceId = computed(() => String(route.params.workspaceId))
 const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
 const liabilityId = computed(() => String(route.params.liabilityId))
-const mortgagesRoute = computed(() => ({
-  name: 'liability-category',
-  params: { workspaceId: workspaceId.value, category: 'mortgage' },
-}))
+// Any loan: a mortgage, or a liability of another category that amortizes the same way.
 const mortgage = computed(() =>
-  liabilitiesStore.itemsForCategory('mortgage').find(({ id }) => id === liabilityId.value),
+  liabilitiesStore.allItems.find(
+    ({ id, categoryId }) => id === liabilityId.value && supportsLoanModel(categoryId),
+  ),
 )
+const category = computed(() => getLiabilityCategory(mortgage.value?.categoryId))
+const mortgagesRoute = computed(() =>
+  category.value
+    ? {
+        name: 'liability-category',
+        params: { workspaceId: workspaceId.value, category: category.value.id },
+      }
+    : { name: 'liabilities', params: { workspaceId: workspaceId.value } },
+)
+function loanText(key) {
+  return t(`liabilities.${category.value?.id === 'mortgage' ? 'mortgage' : 'loan'}.${key}`)
+}
 // Property and payment links are edited as a draft and saved with the model, as in Settings.
 const links = useFinancialLinkDraft({
   section: 'liabilities',
@@ -595,7 +608,7 @@ async function prepare(force = false) {
     if (currentPreparation !== preparationId) return
     if (
       !liabilitiesStore.setupCompleted ||
-      !liabilitiesStore.config?.categories?.mortgage?.enabled
+      (category.value && !liabilitiesStore.config?.categories?.[category.value.id]?.enabled)
     ) {
       await router.replace({ name: 'liabilities', params: { workspaceId: workspaceId.value } })
       return
@@ -700,7 +713,7 @@ async function saveModel() {
     )
     // The listeners deliver the related asset and expense; the form already holds the saved values.
     editing.value = false
-    $q.notify({ type: 'positive', message: t('liabilities.mortgage.saved'), position: 'top' })
+    $q.notify({ type: 'positive', message: loanText('saved'), position: 'top' })
   } catch {
     $q.notify({ type: 'negative', message: t('liabilities.errors.save'), position: 'top' })
   } finally {

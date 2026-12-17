@@ -88,8 +88,13 @@ export function resolveMonth(document, requested, currentPeriod) {
 function nodeOf(month, section, path) {
   let node = month?.[section]
   if (path.length > 0) node = node?.categories?.[path[0]]
+  // An item is followed by its ID: each month may record it under a different subcategory.
+  if (path.length > 2) {
+    return Object.values(node?.subcategories || {}).find(
+      (subcategory) => subcategory?.items?.[path[2]],
+    )?.items[path[2]]
+  }
   if (path.length > 1) node = node?.subcategories?.[path[1]]
-  if (path.length > 2) node = node?.items?.[path[2]]
   return node
 }
 

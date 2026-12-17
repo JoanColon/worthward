@@ -69,7 +69,9 @@ function mortgageHistorySchedule(mortgage, asOfDate) {
 export function highestInterestModeledDebt(liabilities = []) {
   return (
     liabilities
-      .filter((liability) => mortgageDetailFromLiability(liability))
+      .filter(
+        (liability) => Number(liability.balance ?? 1) > 0 && mortgageDetailFromLiability(liability),
+      )
       .sort(
         (left, right) =>
           Number(right.detail.mortgage.annualInterestRate) -

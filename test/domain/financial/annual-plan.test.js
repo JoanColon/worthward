@@ -220,6 +220,7 @@ function currentEngine(source, entitlement, trackingMonths = {}) {
       sections: ASSET_SECTIONS,
       positionObservedMonth: source.asOfDate.slice(5, 7),
       workspaceEntitlement: entitlement,
+      asOfDate: source.asOfDate,
     },
   )
 }
@@ -328,7 +329,9 @@ describe('buildAnnualPlan', () => {
     })
 
     expect(result.months['07'].assets).toEqual(
-      buildPositionMonth(source.config.assets.categories, positions.assets, 'currentValue'),
+      buildPositionMonth(source.config.assets.categories, positions.assets, 'currentValue', {
+        asOfDate: source.asOfDate,
+      }),
     )
     expect(result.months['07'].income).toEqual(
       buildIncomeMonth(source.config.income.categories, source.income, 6),

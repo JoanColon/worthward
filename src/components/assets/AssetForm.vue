@@ -187,9 +187,12 @@ function cancel() {
   emit('cancel')
 }
 
-// The subcategory is only chosen when creating and nothing in the context determines it.
+// A new asset or an existing detailed one can be classified within its category. A Simple total
+// and an Unclassified estimate only change structure through a breakdown.
 const showsSubcategorySelect = computed(
-  () => !props.asset && props.category.subcategories.length > 1,
+  () =>
+    props.category.subcategories.length > 1 &&
+    (!props.asset || (props.asset.entryMode === 'detailed' && !props.asset.isUnclassified)),
 )
 const contextSubtitle = computed(() =>
   [t(props.category.nameKey), subcategoryId.value && t(`assets.subtypes.${subcategoryId.value}`)]

@@ -102,7 +102,8 @@ separado porque comparten emulador.
 entregan los listeners (caché vacía y servidor vacío, caché parcial). `monthly-rollover.emulator.test.js`
 cubre también el cierre con valoración determinista.
 `test/integration/history-transition.emulator.test.js` cubre el script de transición de datos
-(dry-run, aplicación, segunda ejecución, bloqueos, conflictos y restauración selectiva).
+(dry-run, aplicación, segunda ejecución, bloqueos, conflictos y restauración selectiva) y
+`snapshot-contract-migration.emulator.test.js`, la migración al contrato de snapshots.
 `test/integration/category-configuration.emulator.test.js` cubre la configuración de categorías de A/L/I
 (solo `enabled`), la estimación simple como documento y el breakdown de posiciones (residual,
 borrado sin recuperar, total creciente, estado obsoleto, bloqueos por modelo y por vínculo recibido).

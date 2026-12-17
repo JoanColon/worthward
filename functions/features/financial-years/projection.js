@@ -2,6 +2,7 @@
  * Pure builders for the materialized financial-year document. They apply the model to the open month and Tracker corrections to a month snapshot, preserving every other month and the position metadata.
  */
 import { CALENDAR_MONTH_IDS } from '../../shared/core/calendar-months.js'
+import { financialModuleSetupStatus } from '../../shared/core/module-status.js'
 import { roundMoneyOrZero as moneyOrZero } from '../../shared/core/money.js'
 import { reconcileExpenseItems } from '../../shared/expenses/reconciliation.js'
 import {
@@ -24,6 +25,11 @@ const SECTIONS = ['assets', 'liabilities', 'income', 'expenses']
  * decisions survive. A month already closed by the calendar close is never written
  * (`status: 'closed'`), even if the clock still reports it as current.
  *
+ * `patches` (`{ [section]: { [itemId]: fields } }`) updates recorded fields of items in sections that
+ * are not rebuilt, for a mutation that changes only a link or provenance stored on another
+ * section's document; a field set to `undefined` is removed. `moduleStatus` records the
+ * availability of each module and follows the sections that are rebuilt.
+ *
  * `assets` and `liabilities` must already be effective positions at `today`.
  */
 function applyModelToOpenMonth(
@@ -40,6 +46,7 @@ function applyModelToOpenMonth(
     expenses = [],
     trackingMonth,
     workspaceEntitlement,
+    patches = {},
   },
 ) {
   assertYear(year)
@@ -63,10 +70,14 @@ function applyModelToOpenMonth(
       { positionAsOf: today } :
       previous?.positionAsOf ? { positionAsOf: previous.positionAsOf } : {}),
     assets: affected.has('assets') ?
-      buildPositionMonth(config.assets?.categories || {}, assets, 'currentValue') :
+      buildPositionMonth(config.assets?.categories || {}, assets, 'currentValue', {
+          asOfDate: today,
+        }) :
       canonicalSection(previous?.assets),
     liabilities: affected.has('liabilities') ?
-      buildPositionMonth(config.liabilities?.categories || {}, liabilities, 'balance') :
+      buildPositionMonth(config.liabilities?.categories || {}, liabilities, 'balance', {
+          asOfDate: today,
+        }) :
       canonicalSection(previous?.liabilities),
     income: affected.has('income') ?
       buildIncomeMonth(config.income?.categories || {}, income, monthIndex) :
@@ -83,6 +94,13 @@ function applyModelToOpenMonth(
           workspaceEntitlement,
         ) :
       canonicalSection(previous?.expenses),
+  }
+  next.moduleStatus = { ...previous?.moduleStatus }
+  for (const section of affected) {
+    next.moduleStatus[section] = sectionStatus(config[section], next[section])
+  }
+  for (const [section, items] of Object.entries(patches)) {
+    if (!affected.has(section)) next[section] = patchedSection(next[section], items)
   }
 
   return {
@@ -164,6 +182,44 @@ function applyTrackingMonth(financialYear, monthKey, trackingMonth, affectedItem
   const month = { ...previous, expenses }
   const months = { ...financialYear.months, [monthKey]: month }
   return { ...financialYear, months }
+}
+
+function sectionStatus(sectionConfig, section) {
+  const categories = sectionConfig?.categories || {}
+  return financialModuleSetupStatus({
+    setupCompleted: sectionConfig?.setupCompleted,
+    enabledCategories: Object.keys(categories).filter((id) => categories[id]?.enabled),
+    total: 0,
+    hasInformation: Object.values(section.categories).some((category) =>
+      Object.values(category.subcategories).some(
+        (subcategory) => Object.keys(subcategory?.items || {}).length > 0,
+      ),
+    ),
+  })
+}
+
+function patchedSection(section, patches) {
+  const categories = { ...section.categories }
+  for (const [categoryId, category] of Object.entries(section.categories)) {
+    for (const [subcategoryId, subcategory] of Object.entries(category.subcategories)) {
+      const ids = Object.keys(subcategory?.items || {}).filter((id) => Object.hasOwn(patches, id))
+      if (!ids.length) continue
+      const items = { ...subcategory.items }
+      for (const id of ids) {
+        items[id] = Object.fromEntries(
+          Object.entries({ ...items[id], ...patches[id] }).filter(([, value]) => value !== undefined),
+        )
+      }
+      categories[categoryId] = {
+        ...categories[categoryId],
+        subcategories: {
+          ...categories[categoryId].subcategories,
+          [subcategoryId]: { ...subcategory, items },
+        },
+      }
+    }
+  }
+  return { categories }
 }
 
 function sumItemValues(items, field) {

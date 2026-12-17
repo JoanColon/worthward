@@ -459,7 +459,7 @@ const modeledDebts = computed(() =>
   workspaceHasPro.value
     ? modeledLiabilitiesForPositions(
         liabilities.value,
-        liabilitiesStore.itemsForCategory('mortgage'),
+        liabilitiesStore.allItems,
         selectedMemberId.value,
       )
     : [],

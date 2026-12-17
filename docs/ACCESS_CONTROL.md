@@ -39,7 +39,7 @@ Las consultas de workspaces usan `memberIds array-contains`. Una entrada en `mem
 | Plan y What If                               | Sí                        | Sí                        |
 | Elementos del modelo por workspace           | Hasta 100 en total        | Sin límite                |
 | Strategy                                     | No                        | Sí                        |
-| Modelos Cash, inmueble, hipoteca y portfolio | No                        | Sí                        |
+| Modelos Cash, inmueble, préstamo y portfolio | No                        | Sí                        |
 | Invitar miembros                             | No                        | Owner, máximo 5 miembros  |
 | Miembro invitado                             | Hereda tier del workspace | Hereda tier del workspace |
 

@@ -350,6 +350,17 @@ no sustituyen este registro.
   inflación estocástica y fase de retiradas quedan fuera de alcance. Ver
   [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#monte-carlo).
 
+### Snapshots mensuales autosuficientes
+
+- **Decisión (2026-12-17):** cada mes de `financialYears` registra vínculos, ownership, capital
+  original de hipotecas y estado por módulo; ninguna lectura histórica consulta el modelo vigente.
+  Contrato en [`DATA_MODEL.md`](DATA_MODEL.md#financialyearsyyyy).
+- **Motivo:** vincular, desvincular o reclasificar hoy cambiaba el Financial Freedom de meses
+  cerrados.
+- **Consecuencia:** sin compatibilidad de lectura. Los datos anteriores se migran una vez con un
+  mapeo revisado por el usuario
+  ([procedimiento](operations/SNAPSHOT_CONTRACT_MIGRATION.md)). No se persisten indicadores derivados.
+
 ## Decisiones pendientes
 
 ### D-013 — Owner permanente y retirada de miembros con ownership al owner

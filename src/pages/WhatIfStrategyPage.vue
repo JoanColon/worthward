@@ -43,127 +43,127 @@
         </q-banner>
 
         <div class="strategy-overview">
-          <SavingsCapacityKpi
-            class="overview-available-panel"
-            :label="annualSavings >= 0 ? t('plan.savingsCapacity') : t('plan.shortfall')"
-            :primary-value="formatCurrency(displayedSavings)"
-            :primary-period="displayedPeriod"
-            :description="t('plan.capacityDescription')"
-            :negative="annualSavings < 0"
-            :chart-title="t('plan.capacityChartTitle')"
-            :income-label="t('plan.availableIncome')"
-            :cost-of-life-label="t('plan.costOfLife')"
-            :income-value="displayedCapacityIncome"
-            :cost-of-life-value="displayedCapacityCostOfLife"
-            :savings-value="displayedSavings"
-            :metrics="strategyCapacityMetrics"
-          >
-            <template #period>
+          <AppCard>
+            <div class="overview-section-heading">
+              <h2 class="app-card-title">{{ t('whatIf.strategy.settings') }}</h2>
               <AppPeriodSwitch
                 v-model="capacityPeriod"
-                variant="light"
-                size="large"
+                size="responsive"
                 :aria-label="t('plan.periodSelector')"
                 :options="capacityPeriodOptions"
               />
-            </template>
-          </SavingsCapacityKpi>
-
-          <AppCard class="overview-allocation-panel">
-            <div class="overview-section-heading">
-              <div>
-                <h2 class="app-card-title">{{ t('whatIf.strategy.settings') }}</h2>
-                <p class="app-card-subtitle">
-                  {{
-                    t('whatIf.strategy.settingsDescription', {
-                      amount: formatCurrency(monthlySavings),
-                    })
-                  }}
-                </p>
-              </div>
-              <button type="button" class="text-link overview-heading-link" @click="openSettings">
-                <q-icon name="edit" /> {{ t('whatIf.strategy.editSplit') }}
-              </button>
             </div>
 
-            <div class="overview-allocation-content">
-              <StrategyAllocationBar
-                :allocation="allocation"
-                :debt-available="Boolean(selectedDebt)"
-                :labels="allocationLabels"
-                :aria-label="t('whatIf.strategy.allocation')"
-                :show-shares="false"
-              />
+            <div class="overview-settings-content">
+              <section :aria-label="t('whatIf.strategy.savingsAllocation')">
+                <div class="allocation-overview-heading">
+                  <h3 class="app-section-label">{{ t('whatIf.strategy.savingsAllocation') }}</h3>
+                  <p>
+                    <small v-if="annualSavings < 0" class="app-caption">{{
+                      t('plan.shortfall')
+                    }}</small>
+                    <strong
+                      :class="[
+                        'app-kpi-value-secondary',
+                        { 'app-tone-negative': annualSavings < 0 },
+                      ]"
+                      >{{
+                        formatCurrency(
+                          (annualSavings < 0 ? annualSavings / 12 : monthlySavings) * periodMonths,
+                        )
+                      }}</strong
+                    >
+                    <span class="app-caption">{{
+                      capacityPeriod === 'annual' ? t('plan.perYear') : t('whatIf.perMonth')
+                    }}</span>
+                  </p>
+                </div>
 
-              <div class="allocation-overview-metrics">
-                <article class="cash">
-                  <span class="financial-list__icon"><q-icon name="health_and_safety" /></span>
-                  <small class="app-caption">{{ t('whatIf.cash.title') }}</small>
-                  <strong class="app-kpi-value-secondary">{{ allocation.cash }}%</strong>
-                  <span class="app-caption"
-                    >{{ formatCurrency(monthlyFor(allocation.cash))
-                    }}{{ t('whatIf.perMonthShort') }}</span
-                  >
-                </article>
-                <article class="invest">
-                  <span class="financial-list__icon"><q-icon name="trending_up" /></span>
-                  <small class="app-caption">{{ t('whatIf.strategy.investments') }}</small>
-                  <strong class="app-kpi-value-secondary">{{ allocation.invest }}%</strong>
-                  <span class="app-caption"
-                    >{{ formatCurrency(monthlyFor(allocation.invest))
-                    }}{{ t('whatIf.perMonthShort') }}</span
-                  >
-                </article>
-                <article v-if="selectedDebt" class="debt">
-                  <span class="financial-list__icon"><q-icon name="home" /></span>
-                  <small class="app-caption">{{ t('whatIf.debt.title') }}</small>
-                  <strong class="app-kpi-value-secondary">{{ allocation.debt }}%</strong>
-                  <span class="app-caption"
-                    >{{ formatCurrency(monthlyFor(allocation.debt))
-                    }}{{ t('whatIf.perMonthShort') }}</span
-                  >
-                </article>
-              </div>
+                <StrategyAllocationBar
+                  :allocation="allocation"
+                  :debt-available="Boolean(selectedDebt)"
+                  :labels="allocationLabels"
+                  :aria-label="t('whatIf.strategy.allocation')"
+                  :show-shares="false"
+                />
+
+                <div class="allocation-overview-metrics">
+                  <article class="cash">
+                    <span class="financial-list__icon"><q-icon name="health_and_safety" /></span>
+                    <small class="app-caption">{{ t('whatIf.cash.title') }}</small>
+                    <strong class="app-row-value">{{ allocation.cash }}%</strong>
+                    <span class="app-caption"
+                      >{{ formatCurrency(monthlyFor(allocation.cash) * periodMonths)
+                      }}{{ periodShortLabel }}</span
+                    >
+                  </article>
+                  <article class="invest">
+                    <span class="financial-list__icon"><q-icon name="trending_up" /></span>
+                    <small class="app-caption">{{ t('whatIf.strategy.investments') }}</small>
+                    <strong class="app-row-value">{{ allocation.invest }}%</strong>
+                    <span class="app-caption"
+                      >{{ formatCurrency(monthlyFor(allocation.invest) * periodMonths)
+                      }}{{ periodShortLabel }}</span
+                    >
+                  </article>
+                  <article v-if="selectedDebt" class="debt">
+                    <span class="financial-list__icon"><q-icon name="home" /></span>
+                    <small class="app-caption">{{ t('whatIf.debt.title') }}</small>
+                    <strong class="app-row-value">{{ allocation.debt }}%</strong>
+                    <span class="app-caption"
+                      >{{ formatCurrency(monthlyFor(allocation.debt) * periodMonths)
+                      }}{{ periodShortLabel }}</span
+                    >
+                  </article>
+                </div>
+              </section>
 
               <section
                 class="settings-summary"
                 :aria-label="t('whatIf.strategy.financialParameters')"
               >
-                <h3 class="app-section-label">{{ t('whatIf.strategy.financialParameters') }}</h3>
-                <dl>
-                  <div>
-                    <dt class="app-body">{{ t('whatIf.strategy.inflation') }}</dt>
-                    <dd class="app-row-title">
-                      {{ Number(activeScenario.inflationAnnualPercent).toFixed(1) }}%
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="app-body">{{ t('whatIf.strategy.cashReturn') }}</dt>
-                    <dd class="app-row-title">
-                      {{ Number(effectiveCashAnnualReturnPercent).toFixed(1) }}%
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="app-body">{{ t('whatIf.strategy.investmentReturnsLabel') }}</dt>
-                    <dd class="app-row-title">{{ t('whatIf.strategy.byAssetType') }}</dd>
-                  </div>
-                </dl>
+                <div class="settings-summary__content">
+                  <h3 class="app-section-label">{{ t('whatIf.strategy.financialParameters') }}</h3>
+                  <dl>
+                    <div>
+                      <dt class="app-body">{{ t('whatIf.strategy.inflation') }}</dt>
+                      <dd class="app-row-title">
+                        {{ Number(activeScenario.inflationAnnualPercent).toFixed(1) }}%
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-body">{{ t('whatIf.strategy.cashReturn') }}</dt>
+                      <dd class="app-row-title">
+                        {{ Number(effectiveCashAnnualReturnPercent).toFixed(1) }}%
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-body">{{ t('whatIf.strategy.investmentReturnsLabel') }}</dt>
+                      <dd class="app-row-title">{{ t('whatIf.strategy.byAssetType') }}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <div class="overview-settings-actions">
+                  <button
+                    type="button"
+                    class="text-link overview-heading-link"
+                    @click="openSettings"
+                  >
+                    <q-icon name="edit" /> {{ t('whatIf.strategy.editSplit') }}
+                  </button>
+                </div>
               </section>
             </div>
           </AppCard>
 
-          <AppCard class="overview-outcomes-panel">
+          <AppCard>
             <div class="overview-section-heading">
-              <div>
-                <h2 class="app-card-title">{{ t('whatIf.strategy.projectedOutcomes') }}</h2>
-                <p class="app-card-subtitle">
-                  {{
-                    t('whatIf.strategy.projectedOutcomesDescription', {
-                      years: activeScenario.horizonYears,
-                    })
-                  }}
-                </p>
-              </div>
+              <h2 class="app-card-title">{{ t('whatIf.strategy.projectedOutcomes') }}</h2>
+              <span class="app-caption">{{
+                t('whatIf.strategy.projectedOutcomesHorizon', {
+                  years: activeScenario.horizonYears,
+                })
+              }}</span>
             </div>
 
             <div class="overview-outcome-list">
@@ -178,18 +178,18 @@
                 "
                 @click="openOutcomeDetail(outcome)"
               >
-                <span class="financial-list__icon">
-                  <q-icon :name="outcome.icon" />
-                </span>
-                <span class="outcome-copy">
+                <span class="outcome-heading">
+                  <span class="financial-list__icon">
+                    <q-icon :name="outcome.icon" />
+                  </span>
                   <strong class="app-row-title">{{ outcome.title }}</strong>
-                  <span class="app-row-value">{{ outcome.overviewValue }}</span>
-                  <small class="app-caption">{{ outcome.overviewLabel }}</small>
+                  <q-icon name="chevron_right" class="outcome-arrow" />
                 </span>
-                <span :class="['outcome-status', 'app-row-title', outcome.status]">
+                <span class="app-row-value">{{ outcome.overviewValue }}</span>
+                <small class="app-caption">{{ outcome.overviewLabel }}</small>
+                <span :class="['outcome-status', 'app-caption', outcome.status]">
                   <q-icon :name="STATUS_ICONS[outcome.status]" />{{ outcome.result }}
                 </span>
-                <q-icon name="chevron_right" class="outcome-arrow" />
               </button>
             </div>
           </AppCard>
@@ -1152,7 +1152,6 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import { useScenarioDraft } from '@/composables/useScenarioDraft'
 import * as settingsEdit from '@/domain/financial/strategy-settings'
 import StrategyAllocationBar from '@/components/what-if/StrategyAllocationBar.vue'
-import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import MortgageComparisonChart from '@/components/liabilities/MortgageComparisonChart.vue'
@@ -1165,17 +1164,15 @@ import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChar
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
 import { liabilityCategoryName } from '@/config/liability-categories'
-import {
-  buildStrategyCalculationContext,
-  modeledLiabilitiesForPositions,
-} from '@/domain/financial/calculation-context'
+import { buildStrategyCalculationContext } from '@/domain/financial/calculation-context'
+import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
 import { calculateDebtPayoffImpact } from '@/domain/financial/debt-payoff'
 import {
   financialYearAvailableIncomeValue,
   financialYearExpenseNecessityValue,
   financialYearFlowValue,
+  currentFinancialMonth,
 } from '../../functions/shared/positions/annual-projection.js'
-import { primaryHomeMortgageLiabilityIds } from '@/domain/financial/investable-wealth'
 import {
   calculateInflationAdjustedCoverage,
   calculateInflationFactorAtMonth,
@@ -1202,7 +1199,7 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
-import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { financialMonthForWorkspace, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 const StrategyMonteCarloDialog = defineAsyncComponent(
@@ -1251,6 +1248,10 @@ const capacityPeriodOptions = computed(() => [
   { value: 'annual', label: t('dashboard.costOfLife.annual') },
   { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
 ])
+const periodMonths = computed(() => (capacityPeriod.value === 'annual' ? 12 : 1))
+const periodShortLabel = computed(() =>
+  t(capacityPeriod.value === 'annual' ? 'whatIf.perYearShort' : 'whatIf.perMonthShort'),
+)
 const config = computed(() => whatIfStore.config)
 const financialYear = computed(() => model.plan.value)
 const loading = computed(
@@ -1269,7 +1270,12 @@ const activeScenario = computed(
     config.value.scenarios.find(({ id }) => id === config.value.activeScenarioId) ||
     config.value.scenarios[0],
 )
-const positionMonth = computed(() => findLatestObservedPositionMonth(financialYear.value))
+const positionMonth = computed(() =>
+  findLatestObservedPositionMonth(
+    financialYear.value,
+    financialMonthForWorkspace(workspaceId.value, currentFinancialMonth()),
+  ),
+)
 const calculationContext = computed(() =>
   buildStrategyCalculationContext({
     financialYear: financialYear.value,
@@ -1277,12 +1283,24 @@ const calculationContext = computed(() =>
     memberId: selectedMemberId.value,
     cashAssets: assetsStore.itemsForCategory('cash'),
     realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-    mortgageLiabilities: liabilitiesStore.itemsForCategory('mortgage'),
+    liabilityModels: liabilitiesStore.allItems,
   }),
 )
 const startingPosition = computed(() => calculationContext.value.startingPosition)
+const strategySimulation = computed(() =>
+  buildStrategySimulation({
+    financialYear: financialYear.value,
+    month: positionMonth.value,
+    memberId: selectedMemberId.value,
+    scenario: activeScenario.value,
+    cashAssets: assetsStore.itemsForCategory('cash'),
+    liabilityModels: liabilitiesStore.allItems,
+    resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
+    asOfDate: financialAsOfDate(workspaceId.value),
+  }),
+)
 const suggestedCashAnnualReturnPercent = computed(
-  () => calculationContext.value.suggestedCashAnnualReturnPercent,
+  () => strategySimulation.value.suggestedCashAnnualReturnPercent,
 )
 const sheetCashReturnOverridden = computed(() =>
   Object.hasOwn(sheetScenario.value, 'cashAnnualReturnPercent'),
@@ -1290,8 +1308,8 @@ const sheetCashReturnOverridden = computed(() =>
 const sheetCashAnnualReturnPercent = computed(() =>
   resolveCashAnnualReturnPercent(sheetScenario.value, suggestedCashAnnualReturnPercent.value),
 )
-const effectiveCashAnnualReturnPercent = computed(() =>
-  resolveCashAnnualReturnPercent(activeScenario.value, suggestedCashAnnualReturnPercent.value),
+const effectiveCashAnnualReturnPercent = computed(
+  () => strategySimulation.value.input.scenario.cashAnnualReturnPercent,
 )
 const sheetCashReturnSourceLabel = computed(() =>
   sheetCashReturnOverridden.value
@@ -1320,54 +1338,10 @@ const annualCostOfLife = computed(() =>
 )
 const annualSavings = computed(() => annualIncome.value - annualCostOfLife.value)
 const monthlySavings = computed(() => Math.max(0, simulation.value.currentSavingsCapacity))
-const displayedSavings = computed(() =>
-  capacityPeriod.value === 'annual' ? annualSavings.value : annualSavings.value / 12,
-)
-const displayedPeriod = computed(() =>
-  capacityPeriod.value === 'annual' ? t('plan.perYear') : t('whatIf.perMonth'),
-)
-const displayedCapacityIncome = computed(() =>
-  capacityPeriod.value === 'annual' ? annualIncome.value : annualIncome.value / 12,
-)
-const displayedCapacityCostOfLife = computed(() =>
-  capacityPeriod.value === 'annual' ? annualCostOfLife.value : annualCostOfLife.value / 12,
-)
-const strategyCapacityMetrics = computed(() => [
-  {
-    label: t('plan.availableIncome'),
-    value: formatCurrency(displayedCapacityIncome.value),
-  },
-  {
-    label: t('plan.costOfLife'),
-    value: `−${formatCurrency(displayedCapacityCostOfLife.value)}`,
-  },
-])
-const liabilities = computed(() =>
-  calculationContext.value.liabilities.map((liability) => ({
-    ...liability,
-    name: liability.name || liabilityCategoryName(liability.categoryId, t),
-  })),
-)
-const modeledDebts = computed(() =>
-  modeledLiabilitiesForPositions(
-    liabilities.value,
-    liabilitiesStore.itemsForCategory('mortgage'),
-    selectedMemberId.value,
-  ),
-)
-const selectedDebt = computed(
-  () =>
-    modeledDebts.value.find(({ id }) => id === activeScenario.value.selectedLiabilityId) ||
-    modeledDebts.value[0] ||
-    null,
-)
+const strategyDebts = computed(() => strategySimulation.value.debts)
+const selectedDebt = computed(() => strategySimulation.value.debt)
 const selectedDebtModel = computed(() => selectedDebt.value)
-const allocation = computed(() =>
-  normalizeStrategyForOptions(activeScenario.value.allocation, {
-    cash: true,
-    debt: Boolean(selectedDebt.value),
-  }),
-)
+const allocation = computed(() => strategySimulation.value.allocation)
 // The Settings sheet reads and edits the draft; the rest of the page keeps the persisted scenario.
 const sheetAllocation = computed(() =>
   normalizeStrategyForOptions(sheetScenario.value.allocation, {
@@ -1376,17 +1350,7 @@ const sheetAllocation = computed(() =>
   }),
 )
 // Shared by the deterministic projection and Monte Carlo, so both run from the same inputs.
-const strategySimulationInput = computed(() => ({
-  startingPosition: startingPosition.value,
-  scenario: {
-    ...activeScenario.value,
-    allocation: allocation.value,
-    cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-  },
-  simulatedMonthlySavings: monthlySavings.value,
-  simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
-  debtAvailable: Boolean(selectedDebt.value),
-}))
+const strategySimulationInput = computed(() => strategySimulation.value.input)
 const projection = computed(() => simulateAllocationStrategy(strategySimulationInput.value))
 const baselineProjection = computed(() =>
   simulateAllocationStrategy({ ...strategySimulationInput.value, simulatedMonthlySavings: 0 }),
@@ -1427,7 +1391,7 @@ const scenarioOptions = computed(() =>
   config.value.scenarios.map(({ id, name }) => ({ value: id, label: name })),
 )
 const liabilityOptions = computed(() =>
-  modeledDebts.value.map(({ id, name }) => ({ value: id, label: name })),
+  strategyDebts.value.map(({ id, name }) => ({ value: id, label: name })),
 )
 const cashTargetOptions = computed(() =>
   [3, 6, 12].map((months) => ({
@@ -1483,13 +1447,11 @@ const sheetMixOptions = computed(() =>
       icon: mixMeta[id].icon,
     })),
 )
+// Freedom starts from the current Financial Model: `financialYear` is the in-memory model plan,
+// which carries the current classification and mortgage links. Recorded history is never read.
 const currentMilestones = computed(() =>
   calculateMilestoneProgress({
     financialYear: financialYear.value,
-    liabilities: liabilitiesStore.itemsForCategory('mortgage'),
-    excludedLiabilityIds: primaryHomeMortgageLiabilityIds(
-      assetsStore.itemsForCategory('real_estate'),
-    ),
     month: positionMonth.value,
     memberId: selectedMemberId.value,
   }),
@@ -1595,6 +1557,7 @@ const monthlyNetWorthProjection = computed(() =>
       points: projection.value.strategy.monthlyPoints,
     },
     monthlyDebtContribution: monthlyFor(allocation.value.debt),
+    debtBalance: selectedDebt.value?.balance || 0,
     selectedDebtId: selectedDebt.value?.id,
     realEstateAssets: modeledRealEstateAssets.value,
     mortgages: modeledMortgages.value,
@@ -1912,6 +1875,8 @@ const strategyOutcomes = computed(() => {
         (payoffMonth <= horizonMonths ? 0 : selectedDebtModel.value.balance))
       : selectedDebt.value.balance
     const debtReached = Number(selectedDebtModel.value.balance) <= 0
+    // Without a repayment model there is no payoff date or projected balance: show the allocation.
+    const needsModel = !debtPayoff.value && !debtReached
     const debtProgressPercent = debtPayoff.value
       ? displayProgressPercent(debtPayoff.value.progress, debtReached)
       : milestoneProgressPercent(currentMilestones.value.find((milestone) => milestone.id === id))
@@ -1928,23 +1893,31 @@ const strategyOutcomes = computed(() => {
       achievementLabel: t('whatIf.strategy.milestoneAchievement'),
       progressPercent: debtProgressPercent,
       todayValue: `${debtProgressPercent}%`,
-      todayQualifier: t('whatIf.strategy.mortgageRepaid'),
-      goalReachedValue: goalReachedValue(debtReached ? 0 : payoffMonth),
+      todayQualifier: t(
+        selectedDebtModel.value?.categoryId === 'mortgage'
+          ? 'whatIf.strategy.mortgageRepaid'
+          : 'whatIf.strategy.debtRepaid',
+      ),
+      goalReachedValue: needsModel ? '—' : goalReachedValue(debtReached ? 0 : payoffMonth),
       goalReachedQualifier: debtReached
         ? t('whatIf.strategy.remainingBalance', { value: formatCurrency(0) })
         : debtPayoff.value
           ? formatMonthYear(debtPayoff.value.accelerated.payoffDate)
-          : t('whatIf.debt.modelUnavailable'),
+          : t('whatIf.strategy.repaymentModelRequired'),
       goalReachedIcon: debtReached ? 'check_circle_outline' : '',
       projectedLabel: t('whatIf.strategy.timeSaved'),
       projectedValue: debtPayoff.value
         ? formatDuration(debtPayoff.value.accelerated.monthsEarlier, t)
         : '—',
       projectedQualifier: t('whatIf.strategy.earlierThanPlanned'),
-      resultValue: formatCurrency(projectedBalance),
-      resultQualifier: t('whatIf.strategy.projectedBalanceQualifier'),
-      overviewValue: formatCurrency(projectedBalance),
-      overviewLabel: t('whatIf.strategy.projectedBalanceQualifier'),
+      resultValue: formatCurrency(needsModel ? monthlyDebtContribution : projectedBalance),
+      resultQualifier: needsModel
+        ? t('whatIf.strategy.allocatedToDebtMonthly')
+        : t('whatIf.strategy.projectedBalanceQualifier'),
+      overviewValue: formatCurrency(needsModel ? monthlyDebtContribution : projectedBalance),
+      overviewLabel: needsModel
+        ? t('whatIf.strategy.allocatedToDebtMonthly')
+        : t('whatIf.strategy.projectedBalanceQualifier'),
       summary: t('whatIf.strategy.projectedDebtSummary', {
         value: formatCurrency(projectedBalance),
       }),
@@ -1959,11 +1932,11 @@ const strategyOutcomes = computed(() => {
             ? t('whatIf.strategy.modeledDebtResult', {
                 date: formatMonthYear(debtPayoff.value.accelerated.payoffDate),
               })
-            : t('whatIf.debt.modelUnavailable'),
+            : t('whatIf.strategy.addRepaymentModel'),
       status:
-        monthlyDebtContribution <= 0 || !debtPayoff.value
+        monthlyDebtContribution <= 0
           ? 'negative'
-          : payoffMonth <= horizonMonths
+          : debtPayoff.value && payoffMonth <= horizonMonths
             ? 'positive'
             : 'progress',
     })
@@ -2285,30 +2258,32 @@ function formatNumber(value) {
 }
 .strategy-overview {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  grid-template-areas:
-    'available available'
-    'allocation outcomes';
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  align-items: stretch;
   margin-top: 0.75rem;
 }
-.overview-available-panel {
-  grid-area: available;
-  margin-top: 0;
-}
-.overview-allocation-panel {
-  display: flex;
-  flex-direction: column;
-  grid-area: allocation;
-}
-.overview-allocation-content {
+.overview-settings-content {
   display: grid;
-  align-content: center;
-  flex: 1;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  margin-top: var(--space-4);
 }
-.overview-outcomes-panel {
-  grid-area: outcomes;
+.allocation-overview-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.allocation-overview-heading h3,
+.allocation-overview-heading p {
+  margin: 0;
+}
+.allocation-overview-heading p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
 }
 .overview-section-heading {
   display: flex;
@@ -2316,12 +2291,13 @@ function formatNumber(value) {
   justify-content: space-between;
   gap: 1rem;
 }
-.overview-section-heading h2,
-.overview-section-heading p {
+.overview-section-heading h2 {
   margin: 0;
 }
-.overview-section-heading p {
-  margin-top: 0.25rem;
+.overview-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
 }
 .text-link {
   display: inline-flex;
@@ -2370,9 +2346,13 @@ function formatNumber(value) {
   --financial-list-item-accent: var(--color-chart-lifestyle);
 }
 .settings-summary {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--color-line);
+}
+.settings-summary__content {
+  margin-block: auto;
 }
 .settings-summary h3 {
   margin: 0 0 var(--space-2);
@@ -2394,53 +2374,57 @@ function formatNumber(value) {
 }
 .overview-outcome-list {
   display: grid;
-  // Rows pad their own sides so the selected background has room around the content; the negative
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+  // Items pad their own sides so the selected background has room around the content; the negative
   // margin keeps unselected content aligned with the card heading.
-  margin: var(--space-3) calc(var(--space-4) * -1) 0;
+  margin: var(--space-2) calc(var(--space-2) * -1) 0;
 }
 .overview-outcome {
-  --financial-list-icon-size: var(--icon-size-card);
+  --financial-list-icon-size: 1.75rem;
   --financial-list-item-accent: var(--milestone-accent);
 
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(7rem, auto) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
   border: 0;
-  border-bottom: 1px solid var(--color-line);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-// Dividers fade out beside the selected row so they never cut into its background.
-.overview-outcome:last-child,
-.overview-outcome:has(+ .overview-outcome[aria-pressed='true']) {
-  border-bottom-color: transparent;
-}
 .overview-outcome:focus-visible {
   @include focus-ring;
 }
 .overview-outcome[aria-pressed='true'] {
-  border-bottom-color: transparent;
-  border-radius: var(--radius-md);
   background: var(--milestone-accent-soft);
 }
-.overview-outcome .outcome-copy {
-  display: grid;
+.outcome-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
-  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+.outcome-heading > strong {
+  flex: 1;
+  min-width: 0;
+}
+.overview-outcome > .app-row-value {
+  overflow-wrap: anywhere;
 }
 .overview-outcome .outcome-status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
+  display: flex;
+  align-items: baseline;
   gap: var(--space-1);
-  max-width: 13rem;
-  text-align: right;
+}
+.outcome-status > .q-icon {
+  align-self: center;
 }
 .outcome-arrow {
   color: var(--color-copy);
@@ -3047,45 +3031,28 @@ function formatNumber(value) {
   }
 }
 
+@media (max-width: bp.$md-max) {
+  .overview-settings-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .settings-summary {
+    padding: var(--space-4) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .overview-outcome-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+  }
+}
+
 @media (max-width: bp.$content-compact-max) {
   .strategy-overview {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'available'
-      'allocation'
-      'outcomes';
     gap: 0.8rem;
-  }
-  .overview-section-heading {
-    align-items: baseline;
-  }
-  .overview-section-heading p {
-    max-width: 15rem;
   }
   .allocation-overview-metrics article {
     padding: 0 var(--space-1);
-  }
-  .overview-outcome {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      'icon copy arrow'
-      'icon status arrow';
-    gap: 0.2rem 0.65rem;
-  }
-  .overview-outcome > .financial-list__icon {
-    grid-area: icon;
-  }
-  .overview-outcome .outcome-copy {
-    grid-area: copy;
-  }
-  .overview-outcome .outcome-status {
-    grid-area: status;
-    justify-content: flex-start;
-    max-width: none;
-    text-align: left;
-  }
-  .overview-outcome .outcome-arrow {
-    grid-area: arrow;
   }
   .strategy-sheet-heading {
     padding: 0.8rem 1rem 0.7rem;

@@ -476,6 +476,9 @@ export function buildDemoFixture() {
       entryMode: 'detailed',
       ownership: definition.owner,
       disposablePercentage: definition.disposablePercentage ?? 100,
+      propertyAssetId: definition.propertyAssetId ?? null,
+      portfolioAssetId: definition.portfolioAssetId ?? null,
+      portfolioIncomeSync: Boolean(definition.portfolioAssetId),
     }))
     const incomeMonth = buildIncomeMonth(INCOME_CATEGORIES, incomeDocuments, month - 1)
 
@@ -571,7 +574,10 @@ export function buildDemoFixture() {
 
     // --- Positions at the month's date -------------------------------------------------------
     const assetDocuments = ASSETS.filter(({ from }) => !from || period >= from).map((definition) =>
-      assetDocument(definition, balances[definition.id] ?? 0, period, asOfDate),
+      ({
+        ...assetDocument(definition, balances[definition.id] ?? 0, period, asOfDate),
+        ...(definition.id === HOME_ID ? { mortgageLiabilityId: MORTGAGE_ID } : {}),
+      }),
     )
     const positions = calculatePositionsAt({
       assets: assetDocuments,
@@ -587,8 +593,11 @@ export function buildDemoFixture() {
         positionClosure: 'scheduled',
         positionClosedAt: ts(`${nextPeriodStart(year, month)}T04:00:00.000Z`),
       }),
-      assets: buildPositionMonth(ASSET_CATEGORIES, positions.assets, 'currentValue'),
-      liabilities: buildPositionMonth(LIABILITY_CATEGORIES, positions.liabilities, 'balance'),
+      moduleStatus: { assets: 'ready', liabilities: 'ready', income: 'ready', expenses: 'ready' },
+      assets: buildPositionMonth(ASSET_CATEGORIES, positions.assets, 'currentValue', { asOfDate }),
+      liabilities: buildPositionMonth(LIABILITY_CATEGORIES, positions.liabilities, 'balance', {
+        asOfDate,
+      }),
       income: incomeMonth,
       expenses: expenseMonth,
     }

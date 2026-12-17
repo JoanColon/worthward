@@ -115,12 +115,20 @@ export function resolveStrategyPathInputs({
   simulatedMonthlySavings = 0,
   simulatedMonthlyCost = 0,
   debtAvailable = true,
+  debt = null,
+  asOfDate = new Date(),
 } = {}) {
+  const allocation = normalizeStrategyForOptions(scenario?.allocation, {
+    cash: true,
+    debt: debtAvailable,
+  })
   return {
     startingPosition,
-    allocation: normalizeStrategyForOptions(scenario?.allocation, {
-      cash: true,
-      debt: debtAvailable,
+    allocation,
+    debtPayoff: resolveStrategyDebtPayoff({
+      debt,
+      monthlyExtraPayment: (Math.max(0, Number(simulatedMonthlySavings) || 0) * allocation.debt) / 100,
+      asOfDate,
     }),
     investmentMix: scenario?.investmentMix || {},
     investmentReturns: scenario?.investmentReturns || {},
@@ -131,6 +139,47 @@ export function resolveStrategyPathInputs({
     monthlySavings: simulatedMonthlySavings,
     monthlyCost: simulatedMonthlyCost,
   }
+}
+
+/**
+ * Resolves when the debt share of a strategy stops being needed. The share is paid on top of the
+ * regular installment (already part of Cost of Life), so it all goes to principal: an amortizable
+ * `model` gives the payoff month, and without one the extra payments alone repay the balance.
+ * Returns the number of months with a debt contribution and the contribution of the last one, or
+ * null when no payoff applies.
+ */
+export function resolveStrategyDebtPayoff({
+  debt = null,
+  monthlyExtraPayment = 0,
+  asOfDate = new Date(),
+} = {}) {
+  if (!debt) return null
+  const balance = money(Math.max(0, Number(debt.balance) || 0))
+  if (!balance) return { months: 0, finalContribution: 0 }
+  const extra = Math.max(0, Number(monthlyExtraPayment) || 0)
+  if (!(extra > 0)) return null
+
+  if (debt.model) {
+    try {
+      const schedule = buildFrenchMortgageScheduleFromBalance({
+        currentBalance: balance,
+        annualInterestRate: debt.model.annualInterestRate,
+        monthlyPayment: debt.model.monthlyPayment,
+        extraMonthlyPayment: extra,
+        asOfDate,
+      })
+      const usedExtra = schedule.at(-1).payment - money(debt.model.monthlyPayment)
+      return {
+        months: schedule.length,
+        finalContribution: money(Math.min(extra, Math.max(0, usedExtra))),
+      }
+    } catch {
+      // An unusable model is treated like a missing one.
+    }
+  }
+
+  const months = Math.ceil(balance / extra)
+  return { months, finalContribution: money(balance - extra * (months - 1)) }
 }
 
 /** Runs the selected allocation strategy from a normalized starting position. */
@@ -155,6 +204,7 @@ export function calculateStrategyNetWorthProjection({
   selectedDebtId = null,
   realEstateAssets = [],
   mortgages = [],
+  debtBalance = 0,
   asOfDate = new Date(),
 } = {}) {
   const warnings = []
@@ -164,10 +214,15 @@ export function calculateStrategyNetWorthProjection({
     return {
       warnings,
       points: (strategy?.points || []).map((point) => {
+        const month = Number(point.month || 0)
         const assetChange = (Number(point.value) || 0) - startingValue
         return {
-          month: Number(point.month || 0),
-          value: money(Number(currentNetWorth || 0) + assetChange),
+          month,
+          value: money(
+            Number(currentNetWorth || 0) +
+              assetChange +
+              extraPrincipalAtMonth(debtBalance, monthlyDebt, month),
+          ),
         }
       }),
     }
@@ -190,6 +245,11 @@ export function calculateStrategyNetWorthProjection({
     if (result.warning) warnings.push(result.warning)
     return { ...mortgage, schedule: result.schedule }
   })
+  // A selected debt without a usable schedule is repaid by the extra payments alone.
+  const amortized = mortgageSchedules.some(
+    ({ id, schedule }) => id === selectedDebtId && schedule.length,
+  )
+  const unmodeledBalance = amortized ? 0 : debtBalance
   const projectionPoints = points.map((point) => {
     const month = Number(point.month || 0)
     const cash = Number(point.cash) || 0
@@ -209,7 +269,12 @@ export function calculateStrategyNetWorthProjection({
       (sum, mortgage) => sum + mortgageReductionAtMonth(mortgage, month),
       0,
     )
-    const liabilities = Math.max(0, Number(currentLiabilities || 0) - modeledDebtReduction)
+    const liabilities = Math.max(
+      0,
+      Number(currentLiabilities || 0) -
+        modeledDebtReduction -
+        extraPrincipalAtMonth(unmodeledBalance, monthlyDebt, month),
+    )
     const otherAssets = frozenOtherAssets
     const value = cash + investments + realEstate + otherAssets - liabilities
     return {
@@ -225,6 +290,13 @@ export function calculateStrategyNetWorthProjection({
     }
   })
   return { points: projectionPoints, warnings }
+}
+
+/**
+ * Returns the principal repaid by constant extra payments up to a projection month.
+ */
+function extraPrincipalAtMonth(balance, monthlyPayment, month) {
+  return Math.min(Math.max(0, Number(balance) || 0), monthlyPayment * month)
 }
 
 /** Returns the deterministic monthly growth factor of one investment type. */
@@ -245,12 +317,14 @@ export function sumFreedomInvestableBalances(balances) {
  * and differ only in `growthFactorsForMonth`, which returns the growth factor of each investment
  * type for a month (deterministic when omitted). Balances grow before the month's contributions
  * are added. `onMonth` observes unrounded state from month 0; the balance objects are mutated in
- * place between calls.
+ * place between calls. Once `debtPayoff` is reached, the debt share is split between Cash and
+ * investments in their own ratio; without `debtPayoff` it is withheld for the whole horizon.
  */
 export function walkStrategyAssetPath(
   {
     startingPosition = {},
     allocation = { cash: 0, invest: 100, debt: 0 },
+    debtPayoff = null,
     investmentMix = {},
     investmentReturns = {},
     cashAnnualReturnPercent = 0,
@@ -269,6 +343,8 @@ export function walkStrategyAssetPath(
   let cashGrowth = 0
   let investmentContributions = 0
   let debtContributions = 0
+  const assetShare = allocation.cash + allocation.invest
+  const freedCashRatio = assetShare > 0 ? allocation.cash / assetShare : 1
   const constantFactors = growthFactorsForMonth ?
     null :
     Object.fromEntries(
@@ -294,9 +370,15 @@ export function walkStrategyAssetPath(
       contributionBalances[type] *= factors[type]
     }
 
-    const cashContribution = (savings * allocation.cash) / 100
-    const investmentContribution = (savings * allocation.invest) / 100
-    const debtContribution = (savings * allocation.debt) / 100
+    const debtShare = (savings * allocation.debt) / 100
+    let debtContribution = debtShare
+    if (debtPayoff && month >= debtPayoff.months) {
+      debtContribution =
+        month === debtPayoff.months ? Math.min(debtShare, debtPayoff.finalContribution) : 0
+    }
+    const freed = debtShare - debtContribution
+    const cashContribution = (savings * allocation.cash) / 100 + freed * freedCashRatio
+    const investmentContribution = (savings * allocation.invest) / 100 + freed * (1 - freedCashRatio)
     cash += cashContribution
     distributeInvestmentContribution(balances, investmentMix, investmentContribution)
     distributeInvestmentContribution(contributionBalances, investmentMix, investmentContribution)

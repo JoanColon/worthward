@@ -151,7 +151,7 @@ export function buildNetWorthBreakdownSeries(
 
 export function buildProgressSeries(
   historyDocuments = [],
-  { throughPeriod = null, memberId = 'all', excludedLiabilityIds = new Set() } = {},
+  { throughPeriod = null, memberId = 'all' } = {},
 ) {
   return positionPeriods(historyDocuments, throughPeriod).map(({ history, month, period }) => {
     const year = Number(history.year || history.id)
@@ -167,10 +167,7 @@ export function buildProgressSeries(
     const income = annualFinancialYear
       ? financialYearAvailableIncomeValue(annualFinancialYear, memberId)
       : null
-    const investableWealth = investableWealthAt(history, month, {
-      memberId,
-      excludedLiabilityIds,
-    })
+    const investableWealth = investableWealthAt(history, month, { memberId })
 
     return {
       period,

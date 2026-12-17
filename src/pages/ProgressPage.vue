@@ -274,7 +274,6 @@ const {
   currentMonth,
   currentYear,
   error,
-  excludedLiabilityIds,
   financialYear,
   historyError,
   historyLoading,
@@ -362,7 +361,6 @@ const activePerspectiveConfig = computed(
 const historyOptions = computed(() => ({
   throughPeriod: `${currentYear.value}-${currentMonth.value}`,
   memberId: selectedMemberId.value,
-  excludedLiabilityIds: excludedLiabilityIds.value,
 }))
 const progressPoints = computed(() =>
   buildProgressSeries(progressDocuments.value, historyOptions.value),

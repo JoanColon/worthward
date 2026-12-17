@@ -1,3 +1,4 @@
+import { supportsLoanModel } from '../../../functions/shared/liabilities/categories.js'
 import { getLiabilityCategory } from '@/config/liability-categories'
 import {
   breakdownFinancialModelItem,
@@ -93,7 +94,7 @@ function canonicalLiability(liability) {
     ownership: cloneOwnershipAllocation(liability.ownership),
     ...(liability.entryMode ? { entryMode: liability.entryMode } : {}),
   }
-  if (category.id === 'mortgage' && liability.detail?.mortgage) {
+  if (supportsLoanModel(category.id) && liability.detail?.mortgage) {
     canonical.detail = { mortgage: canonicalMortgageDetail(liability.detail.mortgage) }
   }
   canonical.valueSource = canonicalModelValueSource({

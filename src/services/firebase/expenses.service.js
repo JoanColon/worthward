@@ -1,3 +1,4 @@
+import { isLoanPaymentExpense } from '../../../functions/shared/liabilities/categories.js'
 import { getExpenseCategory, getExpenseSubcategory } from '@/config/expense-categories'
 import {
   EXPENSE_ENTRY_MODES,
@@ -61,8 +62,9 @@ function normalizeExpenseItem(expense) {
     monthlyAmounts,
     ...attributes,
     ownership: cloneOwnershipAllocation(expense.ownership),
-    liabilityId:
-      subcategoryId === 'mortgage_rent' ? normalizeOptionalId(expense.liabilityId) : null,
+    liabilityId: isLoanPaymentExpense({ categoryId: category.id, subcategoryId })
+      ? normalizeOptionalId(expense.liabilityId)
+      : null,
   }
 
   // The flag travels with a link, or as an explicit `false` that switches a former link off.

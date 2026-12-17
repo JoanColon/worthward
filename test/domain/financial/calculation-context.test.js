@@ -98,7 +98,7 @@ describe('financial calculation context', () => {
           },
         },
       ],
-      mortgageLiabilities: [mortgageModel],
+      liabilityModels: [mortgageModel],
     })
 
     expect(context.modeledRealEstateAssets[0]).toMatchObject({

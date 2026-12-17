@@ -5,6 +5,7 @@ import {
   calculateMortgageBalanceFromAnchor,
   isMortgagePaymentDueInCalendarMonth,
 } from '../liabilities/mortgage.js'
+import { supportsLoanModel } from '../liabilities/categories.js'
 import { calculateAnniversaryRealEstateValuation } from '../assets/real-estate.js'
 import {
   MODEL_MANAGEMENT_STATES,
@@ -66,7 +67,7 @@ function calculatePositionsAt({
  */
 function effectiveLiabilityBalance(liability, asOfDate, workspaceEntitlement) {
   const mortgage = liability?.detail?.mortgage
-  if (liability?.categoryId !== 'mortgage' || !mortgage) {
+  if (!supportsLoanModel(liability?.categoryId) || !mortgage) {
     return Number(liability?.balance || 0)
   }
   if (mortgage.schemaVersion !== 2) throw new Error('Unsupported mortgage model version')
@@ -102,7 +103,7 @@ function isLiabilityPaymentDueInMonth(
   workspaceEntitlement,
 ) {
   const mortgage = liability?.detail?.mortgage
-  if (liability?.categoryId !== 'mortgage' || !mortgage) return null
+  if (!supportsLoanModel(liability?.categoryId) || !mortgage) return null
   if (mortgage.schemaVersion !== 2) throw new Error('Unsupported mortgage model version')
   if (
     workspaceEntitlement != null &&
@@ -144,7 +145,7 @@ function calculateManagedValuesAt({ assets = [], liabilities = [], asOfDate, wor
   }
   for (const liability of liabilities) {
     const hasModel =
-      liability?.categoryId === 'mortgage' && liability?.detail?.mortgage?.schemaVersion === 2
+      supportsLoanModel(liability?.categoryId) && liability?.detail?.mortgage?.schemaVersion === 2
     if (!active(liability, hasModel)) continue
     values.liabilities[liability.id] = effectiveLiabilityBalance(
       liability,

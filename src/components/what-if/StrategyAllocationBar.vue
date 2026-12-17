@@ -7,7 +7,7 @@
     </div>
     <dl v-if="showShares" class="strategy-allocation__shares">
       <div v-for="item in shares" :key="item.id" :class="item.id">
-        <dd class="app-kpi-value-secondary">{{ item.value }}%</dd>
+        <dd class="app-row-value">{{ item.value }}%</dd>
         <dt class="app-caption">{{ item.label }}</dt>
       </div>
     </dl>

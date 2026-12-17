@@ -14,6 +14,10 @@ export const liabilityCategories = [
     subcategories: ['mortgage'],
     // Name stored on the Simple total of the category.
     simpleItemName: 'Mortgage',
+    loan: {
+      payment: { categoryId: 'housing', subcategoryId: 'mortgage_rent' },
+      collateral: { categoryId: 'real_estate' },
+    },
   },
   {
     id: 'car_loan',
@@ -26,6 +30,10 @@ export const liabilityCategories = [
     subcategories: ['car_loan'],
     // Name stored on the Simple total of the category.
     simpleItemName: 'Car loan',
+    loan: {
+      payment: { categoryId: 'transportation', subcategoryId: 'vehicle_payment' },
+      collateral: { categoryId: 'vehicle_valuable', subcategoryId: 'vehicle' },
+    },
   },
   {
     id: 'student_loan',
@@ -38,6 +46,7 @@ export const liabilityCategories = [
     subcategories: ['student_loan'],
     // Name stored on the Simple total of the category.
     simpleItemName: 'Student loan',
+    loan: { payment: { categoryId: 'debt', subcategoryId: 'student_loan' } },
   },
   {
     id: 'personal_loan',
@@ -50,6 +59,7 @@ export const liabilityCategories = [
     subcategories: ['personal_loan'],
     // Name stored on the Simple total of the category.
     simpleItemName: 'Personal loan',
+    loan: { payment: { categoryId: 'debt', subcategoryId: 'personal_loan' } },
   },
   {
     id: 'credit_card_debt',
@@ -74,6 +84,7 @@ export const liabilityCategories = [
     subcategories: ['other_debt'],
     // Name stored on the Simple total of the category.
     simpleItemName: 'Other debt',
+    loan: { payment: { categoryId: 'debt', subcategoryId: 'other_debt' } },
   },
 ]
 
@@ -81,4 +92,43 @@ export const liabilityCategoryIds = liabilityCategories.map((category) => catego
 
 export function getLiabilityCategory(categoryId) {
   return liabilityCategories.find((category) => category.id === categoryId) || null
+}
+
+/**
+ * A loan category amortizes a principal over a term and can carry the loan model
+ * (`detail.mortgage`, the persisted key shared by all of them). `loan` declares the only things
+ * that differ between them: the expense that can be its installment and the asset it can finance.
+ * Credit card debt is revolving and has no loan model.
+ */
+export function supportsLoanModel(categoryId) {
+  return Boolean(getLiabilityCategory(categoryId)?.loan)
+}
+
+function matchesLoanRole(item, role) {
+  return Boolean(
+    role &&
+      item?.categoryId === role.categoryId &&
+      (!role.subcategoryId || item?.subcategoryId === role.subcategoryId),
+  )
+}
+
+/** Whether an Expense can be the installment of a loan of this category (of any loan if omitted). */
+export function isLoanPaymentExpense(expense, liabilityCategoryId = null) {
+  return liabilityCategories.some(
+    ({ id, loan }) =>
+      (!liabilityCategoryId || id === liabilityCategoryId) && matchesLoanRole(expense, loan?.payment),
+  )
+}
+
+export function supportsLoanCollateral(categoryId) {
+  return Boolean(getLiabilityCategory(categoryId)?.loan?.collateral)
+}
+
+/** Whether an Asset can be financed by a loan of this category (by any loan if omitted). */
+export function isLoanCollateralAsset(asset, liabilityCategoryId = null) {
+  return liabilityCategories.some(
+    ({ id, loan }) =>
+      (!liabilityCategoryId || id === liabilityCategoryId) &&
+      matchesLoanRole(asset, loan?.collateral),
+  )
 }

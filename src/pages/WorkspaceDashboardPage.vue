@@ -59,6 +59,10 @@
 </template>
 
 <script setup>
+import {
+  getLiabilityCategory,
+  supportsLoanModel,
+} from '../../functions/shared/liabilities/categories.js'
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -82,10 +86,7 @@ import {
   isDemoWorkspaceId,
 } from '@/domain/access/demo-workspace'
 import { liabilityCategories } from '@/config/liability-categories'
-import {
-  extractPositionLiabilities,
-  modeledLiabilitiesForPositions,
-} from '@/domain/financial/calculation-context'
+import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
 import { calculateDebtPayoffImpact } from '@/domain/financial/debt-payoff'
 import {
   buildMonthlyFlowSeries,
@@ -110,7 +111,6 @@ import { roundMoneyOrZero } from '../../functions/shared/core/money.js'
 import {
   findLatestObservedPositionMonth,
   simulateAllocationStrategy,
-  buildStrategyStartingPosition,
 } from '../../functions/shared/plan/strategy-simulation.js'
 import {
   listDiscretionaryExpenses,
@@ -119,7 +119,6 @@ import {
 import {
   calculateSavingsCapacityScenario,
   defaultStrategyScenario,
-  normalizeStrategyForOptions,
 } from '../../functions/shared/plan/what-if.js'
 import { authUser } from '@/services/auth'
 import { useAssetsStore } from '@/stores/assets-store'
@@ -166,7 +165,6 @@ const setupLoading = ref(true)
 const {
   currentMonth,
   currentYear,
-  excludedLiabilityIds,
   financialYear,
   historyDocuments,
   progressDocuments,
@@ -207,7 +205,6 @@ const historyPoints = computed(() =>
 const progressHistoryOptions = computed(() => ({
   throughPeriod: `${currentYear.value}-${currentMonth.value}`,
   memberId: selectedMemberId.value,
-  excludedLiabilityIds: excludedLiabilityIds.value,
 }))
 const progressPoints = computed(() =>
   buildProgressSeries(progressDocuments.value, progressHistoryOptions.value),
@@ -383,51 +380,33 @@ const planData = computed(() => {
     }
   }
 
-  const positionMonth = findLatestObservedPositionMonth(financialYear.value, currentMonth.value)
-  const liabilities = extractPositionLiabilities(
-    financialYear.value,
-    positionMonth,
-    selectedMemberId.value,
-    (categoryId) => liabilityCategoryName(categoryId, t),
-  )
-  const selectedDebt =
-    liabilities.find(({ id }) => id === activeScenario.value.selectedLiabilityId) ||
-    liabilities.find(({ categoryId }) => categoryId === 'mortgage') ||
-    liabilities[0] ||
-    null
-  const selectedDebtModel = selectedDebt
-    ? modeledLiabilitiesForPositions(
-        [selectedDebt],
-        liabilitiesStore.itemsForCategory('mortgage'),
-        selectedMemberId.value,
-      )[0] || selectedDebt
-    : null
-  const debtAvailable = Boolean(selectedDebt)
-  const allocation = normalizeStrategyForOptions(activeScenario.value.allocation, {
-    cash: true,
-    debt: debtAvailable,
+  const {
+    debt: selectedDebt,
+    allocation,
+    monthlySavings,
+    input,
+  } = buildStrategySimulation({
+    financialYear: financialYear.value,
+    month: findLatestObservedPositionMonth(financialYear.value, currentMonth.value),
+    memberId: selectedMemberId.value,
+    scenario: activeScenario.value,
+    cashAssets: assetsStore.itemsForCategory('cash'),
+    liabilityModels: liabilitiesStore.allItems,
+    resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
+    asOfDate: financialAsOfDate(workspaceId.value),
   })
-  const projection = simulateAllocationStrategy({
-    startingPosition: buildStrategyStartingPosition(
-      financialYear.value,
-      positionMonth,
-      selectedMemberId.value,
-    ),
-    scenario: { ...activeScenario.value, allocation },
-    simulatedMonthlySavings: Math.max(0, simulation.currentSavingsCapacity),
-    simulatedMonthlyCost: simulation.monthlyCostOfLife,
-    debtAvailable,
-  })
+  const projection = simulateAllocationStrategy(input)
+  const monthlyDebtPayment = (monthlySavings * allocation.debt) / 100
   const debtPayoff = calculateDebtPayoffImpact({
-    liability: selectedDebtModel,
-    extraMonthlyPayment: (Math.max(0, simulation.currentSavingsCapacity) * allocation.debt) / 100,
+    liability: selectedDebt,
+    extraMonthlyPayment: monthlyDebtPayment,
     asOfDate: financialAsOfDate(workspaceId.value),
   })
 
   return {
     state: 'strategy',
     name: activeScenario.value.name,
-    monthlyAmount: Math.max(0, simulation.currentSavingsCapacity),
+    monthlyAmount: monthlySavings,
     outcomes: [
       {
         id: 'cash',
@@ -450,7 +429,7 @@ const planData = computed(() => {
         label: t('whatIf.debt.title'),
         result:
           allocation.debt > 0
-            ? debtOutcome(debtPayoff, debtAvailable, selectedDebt?.name)
+            ? debtOutcome(debtPayoff, selectedDebt.name, monthlyDebtPayment)
             : t('plan.outcomes.notIncluded'),
       },
     ],
@@ -728,7 +707,15 @@ function investmentPortfolioQuickLinks() {
 }
 
 function mortgageQuickLinks() {
-  return liabilitiesStore.itemsForCategory('mortgage').map((liability) => {
+  // Mortgages always offer their model page; other loans, once they have a model.
+  const loans = liabilitiesStore.allItems.filter(
+    (liability) =>
+      supportsLoanModel(liability.categoryId) &&
+      (liability.categoryId === 'mortgage' || liability.detail?.mortgage),
+  )
+  return loans.map((liability) => {
+    const isMortgage = liability.categoryId === 'mortgage'
+    const category = getLiabilityCategory(liability.categoryId)
     const name = itemName(
       liability,
       'liabilities.categories',
@@ -737,13 +724,17 @@ function mortgageQuickLinks() {
     return {
       id: `mortgage-detail:${liability.id}`,
       label: name,
-      treeLabel: t('dashboard.quickLinks.destinations.mortgageDetails'),
-      icon: 'house_siding',
+      treeLabel: t(
+        `dashboard.quickLinks.destinations.${isMortgage ? 'mortgageDetails' : 'loanDetails'}`,
+      ),
+      icon: category.icon,
       path: [
         financialModelGroup(),
         moduleGroup('liabilities'),
-        categoryNestedGroup('liability-category', 'mortgage'),
-        { label: name, icon: 'house' },
+        isMortgage
+          ? categoryNestedGroup('liability-category', 'mortgage')
+          : { label: t(category.nameKey), icon: category.icon },
+        { label: name, icon: isMortgage ? 'house' : category.icon },
       ],
       to: {
         name: 'mortgage-detail',
@@ -833,9 +824,10 @@ function strategyCashOutcome(strategy, horizonYears) {
   })
 }
 
-function debtOutcome(payoff, hasDebt, debtName) {
-  if (!hasDebt) return t('plan.outcomes.noDebt')
-  if (!payoff?.accelerated?.payoffDate) return t('plan.outcomes.modelUnavailable')
+function debtOutcome(payoff, debtName, monthlyPayment) {
+  if (!payoff?.accelerated?.payoffDate) {
+    return t('plan.outcomes.allocatedToDebt', { amount: formatCurrency(monthlyPayment) })
+  }
   return t('plan.outcomes.paidOffNamed', {
     name: debtName || t('whatIf.debt.title'),
     date: formatMonthYear(payoff.accelerated.payoffDate),

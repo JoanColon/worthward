@@ -7,9 +7,11 @@ import { roundMoneyOrNull } from '../../shared/core/money.js'
 import { linkedDividendCalculation } from '../../shared/income/calculations.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import { resolveModelValueSource } from '../../shared/billing/model-management.js'
+import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
 import { applyModelToOpenMonth } from '../financial-years/projection.js'
 import { madridToday, readOpenMonthSources } from '../financial-years/service.js'
+import { writeOpenMonth } from '../financial-model/open-month.js'
 import {
   PORTFOLIO_SCHEMA,
   normalizeDividends,
@@ -201,6 +203,15 @@ async function synchronizeInvestmentPortfolio(
       existingPortfolio?.cache?.dividends,
       normalized.dividends,
     )
+    // The open month records when its valuation was observed: a first observation on a new day
+    // refreshes it even if the value did not move.
+    const previousObservedAt =
+      existingPortfolio?.cache?.valuationObservedAt ?? existingPortfolio?.cache?.lastCheckedAt
+    const valuationDayChanged =
+      importedPortfolioValueIsValid &&
+      (!Number.isFinite(previousObservedAt) ||
+        dateInFinancialTimeZone(new Date(previousObservedAt)) !==
+          dateInFinancialTimeZone(new Date(now)))
     let sections = []
     const contentChanged = summaryChanged || holdingsChanged || dividendsChanged
     const importedPortfolio = {
@@ -274,7 +285,7 @@ async function synchronizeInvestmentPortfolio(
         []
       sections = [
         ...new Set([
-          ...(assetValueChanged ? ['assets'] : []),
+          ...(assetValueChanged || valuationDayChanged ? ['assets'] : []),
           ...(incomeDocumentsToUpdate.length ? ['income'] : []),
         ]),
       ]
@@ -301,11 +312,14 @@ async function synchronizeInvestmentPortfolio(
           today,
           workspaceEntitlement: currentContext.workspace.entitlement,
           overrides: {
-            assets: assetValueChanged ?
+            assets: sections.includes('assets') ?
               {
                 [assetId]: {
-                  currentValue: normalized.summary.totalPortfolioValue,
+                  ...(assetValueChanged ?
+                    { currentValue: normalized.summary.totalPortfolioValue } :
+                    {}),
                   valueSource: 'model',
+                  detail: { ...currentContext.asset.detail, portfolio: nextPortfolio },
                 },
               } :
               {},
@@ -397,11 +411,19 @@ async function disconnectInvestmentPortfolio(firestore, { workspaceId, userId, a
   // The links are read inside the transaction, so an income linked concurrently is switched off
   // too and can never resume syncing implicitly when a Sheet is connected again.
   await firestore.runTransaction(async (transaction) => {
-    const [workspaceSnapshot, assetSnapshot, linkedIncomeSnapshot] = await Promise.all([
-      transaction.get(context.workspaceReference),
-      transaction.get(context.assetReference),
-      transaction.get(linkedIncomeQuery),
-    ])
+    const today = madridToday()
+    const year = Number(today.slice(0, 4))
+    const month = today.slice(5, 7)
+    const financialYearReference = context.workspaceReference
+      .collection('financialYears')
+      .doc(String(year))
+    const [workspaceSnapshot, assetSnapshot, linkedIncomeSnapshot, financialYearSnapshot] =
+      await Promise.all([
+        transaction.get(context.workspaceReference),
+        transaction.get(context.assetReference),
+        transaction.get(linkedIncomeQuery),
+        transaction.get(financialYearReference),
+      ])
     if (!workspaceSnapshot.exists || !assetSnapshot.exists) throw new Error('Investment not found')
     if (
       workspaceSnapshot.data()?.deletionPendingAt ||
@@ -422,6 +444,29 @@ async function disconnectInvestmentPortfolio(firestore, { workspaceId, userId, a
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: userId,
       })
+    }
+    // The open month stops recording the Sheet's provenance and the automation; a month that does
+    // not exist yet will be created from the model as it is now.
+    const latest = financialYearSnapshot.exists ? financialYearSnapshot.data() : null
+    if (latest?.months?.[month]) {
+      const open = applyModelToOpenMonth(latest, {
+        year,
+        month,
+        today,
+        sections: [],
+        patches: {
+          assets: { [assetId]: { valuation: undefined } },
+          income: Object.fromEntries(
+            (linkedIncomeSnapshot.docs || []).map((document) => [
+              document.id,
+              { portfolioIncomeSync: false },
+            ]),
+          ),
+        },
+      })
+      if (open.status !== 'closed') {
+        writeOpenMonth(transaction, financialYearReference, open, latest, month)
+      }
     }
   })
   return { portfolio: null }
@@ -516,7 +561,7 @@ function eligibleLinkedIncomeDocuments(snapshot) {
     return (
       income?.categoryId === 'investments' &&
       income?.subcategoryId === 'dividends' &&
-      income?.portfolioIncomeSync !== false
+      income?.portfolioIncomeSync === true
     )
   })
 }

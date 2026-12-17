@@ -6,13 +6,16 @@ import { roundMoneyOrZero as moneyOrZero } from '../core/money.js'
 import { calculateExpenseAmountForMonth } from '../expenses/calculations.js'
 import { reconcileExpenseItems } from '../expenses/reconciliation.js'
 import { calculateIncomeAmountForMonth } from '../income/calculations.js'
-import { mortgageControlsExpense } from '../financial-links/index.js'
+import { mortgageControlsExpense, snapshotLinkFields } from '../financial-links/index.js'
+import { supportsLoanModel } from '../liabilities/categories.js'
+import { cloneOwnershipAllocation } from '../core/ownership.js'
 import { isLiabilityPaymentDueInMonth } from './position-calculations.js'
 
 /**
  * Builds one position month grouped by category, subcategory, item, and ownership.
  */
 function buildPositionMonth(categoryConfig, items, valueField, { asOfDate = null } = {}) {
+  const section = valueField === 'balance' ? 'liabilities' : 'assets'
   const grouped = groupBy(items, 'categoryId')
   const categories = {}
   for (const [categoryId, category] of Object.entries(categoryConfig)) {
@@ -36,6 +39,12 @@ function buildPositionMonth(categoryConfig, items, valueField, { asOfDate = null
                 notes: item.notes || '',
                 total,
                 memberValues: allocate(total, item.ownership),
+                ownership: snapshotOwnership(item.ownership),
+                ...snapshotLinkFields(section, item),
+                // A mortgage always records its principal; other loans, once they have a model.
+                ...(categoryId === 'mortgage' || item.detail?.mortgage ?
+                  { originalPrincipal: item.detail?.mortgage?.originalPrincipal ?? null } :
+                  {}),
                 ...(valuation ? { valuation } : {}),
               },
             ]
@@ -130,6 +139,9 @@ function buildExpenseMonth(
             estimated,
             necessity: expense.necessity ?? null,
             estimatedMemberValues: allocate(estimated, expense.ownership),
+            // Ownership of the budgeted item; each Tracker record keeps its own.
+            ownership: snapshotOwnership(expense.ownership),
+            ...snapshotLinkFields('expenses', expense),
           }
         }),
         entries: trackingEntries.filter(({ itemId }) => itemIds.has(itemId)),
@@ -170,7 +182,7 @@ function effectiveExpenseMonth(
   const liability = liabilities.find(({ id }) => id === expense.liabilityId)
   // A link alone changes nothing: only an expense whose sync is configured and whose mortgage
   // model is active follows the mortgage calendar. Entitlement is checked by the due-date rule.
-  if (liability?.categoryId !== 'mortgage' || !mortgageControlsExpense(expense, liability)) {
+  if (!supportsLoanModel(liability?.categoryId) || !mortgageControlsExpense(expense, liability)) {
     return estimated
   }
 
@@ -212,6 +224,8 @@ function buildIncomeMonth(categoryConfig, income, monthIndex) {
                 total,
                 disposablePercentage: disposablePercentage(item.disposablePercentage),
                 memberValues: allocate(total, item.ownership),
+                ownership: snapshotOwnership(item.ownership),
+                ...snapshotLinkFields('income', item),
               },
             ]
           }),
@@ -268,6 +282,13 @@ function assertTrackingReferences(entries, reconciliation, itemIds) {
 function allocate(value, ownership) {
   if (!Array.isArray(ownership?.shares)) return {}
   return allocateMoneyByOwnership(value, ownership)
+}
+
+/**
+ * The ownership a snapshot records next to the member amounts it produced. `null` means unknown.
+ */
+function snapshotOwnership(ownership) {
+  return ownership?.shares?.length ? cloneOwnershipAllocation(ownership) : null
 }
 
 /**

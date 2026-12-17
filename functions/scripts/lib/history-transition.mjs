@@ -25,7 +25,7 @@ const isPlainObject = (value) =>
   !isReference(value)
 
 /** Lossless JSON form of a Firestore value (timestamps, references, bytes and special numbers). */
-function encodeValue(value) {
+export function encodeValue(value) {
   if (value instanceof Timestamp) {
     return { __type: 'timestamp', seconds: value.seconds, nanoseconds: value.nanoseconds }
   }
@@ -46,7 +46,7 @@ function encodeValue(value) {
   return value
 }
 
-function decodeValue(value, firestore) {
+export function decodeValue(value, firestore) {
   if (Array.isArray(value)) return value.map((child) => decodeValue(child, firestore))
   if (value && typeof value === 'object') {
     switch (value.__type) {

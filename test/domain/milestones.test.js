@@ -53,6 +53,9 @@ describe('milestones', () => {
       annualCost: 12_000,
     })
     for (const month of Object.values(current.months)) {
+      month.assets.categories.real_estate.subcategories.primary_home.items = {
+        home: { total: 500_000, mortgageLiabilityId: 'primary-mortgage' },
+      }
       month.liabilities.categories.mortgage = {
         subcategories: {
           mortgage: {
@@ -64,7 +67,6 @@ describe('milestones', () => {
     }
     const progress = calculateMilestoneProgress({
       financialYear: current,
-      excludedLiabilityIds: new Set(['primary-mortgage']),
       month: '10',
     })
 
@@ -224,7 +226,7 @@ describe('milestones', () => {
     })
   })
 
-  it('uses each liability model initial value before falling back to its snapshot maximum', () => {
+  it('uses each recorded original principal before falling back to the snapshot maximum', () => {
     const current = liabilityYear(2026, '10', {
       modeled: 60_000,
       unmodeled: 20_000,
@@ -238,14 +240,7 @@ describe('milestones', () => {
     const result = calculateLiabilityProgress({
       categoryIds: ['mortgage'],
       financialYear: current,
-      history: [historical, current],
-      liabilities: [
-        {
-          id: 'modeled',
-          categoryId: 'mortgage',
-          detail: { mortgage: { originalPrincipal: 100_000 } },
-        },
-      ],
+      history: [current, withPrincipal(historical, '12', 'modeled', 100_000)],
       month: '10',
     })
 
@@ -377,6 +372,13 @@ function financialYear({
 
 function positionCategory(id, value) {
   return { subcategories: { [id]: { total: value } } }
+}
+
+function withPrincipal(financialYear, month, id, originalPrincipal, ownership = null) {
+  const item =
+    financialYear.months[month].liabilities.categories.mortgage.subcategories.mortgage.items[id]
+  Object.assign(item, { originalPrincipal, ownership })
+  return financialYear
 }
 
 function liabilityYear(year, month, balances) {

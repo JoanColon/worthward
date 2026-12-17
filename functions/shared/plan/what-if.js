@@ -327,7 +327,10 @@ export function calculateDebtScenario(monthlyAmount = 0) {
   return { monthly, annual: money(monthly * 12) }
 }
 
-/** Reallocates unavailable cash or debt percentages to investments. */
+/**
+ * Reallocates unavailable percentages: Cash goes to investments, and a debt share with no debt to
+ * repay is split between Cash and investments in their own ratio, like after a payoff.
+ */
 export function normalizeStrategyForOptions(strategy, { cash = true, debt = true } = {}) {
   const normalized = normalizeStrategy(strategy) || { ...defaultStrategyScenario.allocation }
   const result = {
@@ -335,8 +338,13 @@ export function normalizeStrategyForOptions(strategy, { cash = true, debt = true
     invest: normalized.invest,
     debt: debt ? normalized.debt : 0,
   }
-  const unavailable = 100 - result.cash - result.invest - result.debt
-  result.invest = money(result.invest + unavailable)
+  const kept = result.cash + result.invest
+  if (!debt && normalized.debt > 0) {
+    result.cash = kept > 0 ? money((result.cash * 100) / kept) : (cash ? 100 : 0)
+    result.invest = money(100 - result.cash)
+    return result
+  }
+  result.invest = money(result.invest + 100 - kept - result.debt)
   return result
 }
 

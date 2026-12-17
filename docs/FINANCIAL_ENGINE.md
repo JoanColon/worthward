@@ -251,7 +251,16 @@ operativo; la simulación rechaza otras versiones con un warning). Equity es
 valor efectivo del inmueble menos principal hipotecario relacionado. Evita restar dos veces una
 hipoteca: ya forma parte de liabilities para net worth.
 
-## Hipoteca
+## Préstamos
+
+Hipoteca, préstamo de coche, personal, de estudios y otras deudas comparten un único modelo
+(`detail.mortgage`, nombre histórico de la clave persistida), su validación, motor, cierre de mes,
+página de detalle y gestión modelo/manual. Lo que varía por categoría se declara en
+`functions/shared/liabilities/categories.js` (`loan`): qué gasto puede ser su cuota y qué activo puede
+financiar. La deuda de tarjeta es revolving: saldo manual, sin modelo ni links. Donde esta
+documentación dice «hipoteca» hablando del modelo, el saldo gestionado o la cuota, aplica a todos los
+préstamos; patrimonio invertible y equity inmobiliario siguen siendo específicos de hipotecas
+vinculadas a inmuebles.
 
 Implementación: `functions/shared/liabilities/mortgage.js` y
 `src/domain/financial/mortgage-liability-adapter.js`.
@@ -264,14 +273,16 @@ Los tests canónicos viven en `mortgage-amortization.test.js`, `shared-mortgage-
 `mortgage-domain.test.js` y tests de servicios financieros.
 
 Vínculo y automatización son capas distintas (`functions/shared/financial-links/`): relación
-(`liabilityId`), sync configurado (`mortgagePaymentSync`; ausente = legado) y automatización efectiva
+(`liabilityId`), sync configurado (`mortgagePaymentSync === true`) y automatización efectiva
 (modelo v2 con `valueSource: 'model'` **y** entitlement activo, `mortgageAutomationEffective`). Solo
 la automatización efectiva reescribe el importe de la cuota o aplica el calendario de pagos
 (`effectiveExpenseMonth`); un gasto vinculado de forma manual conserva sus importes y su distribución
 aunque la hipoteca tenga modelo, y una automatización pausada por pérdida de Pro no sobrescribe nada.
 La exclusión de la hipoteca de la vivienda habitual del patrimonio invertible depende únicamente de
-`mortgageLiabilityId` en un `primary_home` (no de modelo, sync ni entitlement); la hipoteca de un
-inmueble de inversión sí resta.
+`mortgageLiabilityId` en un `primary_home` (no de modelo, sync ni entitlement); la hipoteca de
+cualquier otro inmueble sí resta. `investableWealthAt` lee clasificación, vínculo y saldo del propio
+mes: el histórico usa lo registrado en cada mes y Your Strategy, el plan en memoria del modelo
+vigente.
 
 Con fuente pausada, el saldo se calcula como máximo a la fecha de corte y el gasto vinculado conserva
 su último importe recurrente persistido. Con fuente manual, el saldo y gasto son editables sin
@@ -340,6 +351,25 @@ Implementación: `functions/shared/plan/strategy-simulation.js` y `debt-payoff.j
 Strategy distribuye capacidad de ahorro entre Cash, inversión y amortización de deuda según pesos,
 colchón objetivo, rentabilidades, inflación, horizonte y deuda seleccionada. Conserva una distinción
 entre aportaciones, crecimiento, deuda amortizada y valor inmobiliario.
+
+El porcentaje asignado a deuda es un pago adicional a la cuota, que ya forma parte de Cost of Life,
+por lo que se aplica íntegro a principal:
+
+- Con modelo de amortización, el mes de liquidación lo da la tabla francesa con ese pago extra.
+- Sin modelo, los pagos extra reducen el saldo euro a euro hasta cero; no se estima la cuota, la fecha
+  de fin ni los intereses ahorrados, y la UI muestra la cantidad asignada.
+- En el mes de liquidación se paga solo lo pendiente. El sobrante y, desde entonces, toda la parte de
+  deuda se reparten entre Cash e inversión en la proporción que ambas tienen en el escenario (todo a
+  Cash si ninguna tiene peso). Sin ninguna deuda se aplica el mismo reparto desde el primer mes.
+- La cuota que se libera tras liquidar no se modela: Cost of Life no cambia.
+- Amortizar principal no cuenta como patrimonio invertible para Freedom.
+
+Una deuda tiene modelo de amortización si es un préstamo con `detail.mortgage` (ver «Préstamos»); la
+categoría no cambia el cálculo.
+
+Your Strategy, Plan y Home construyen la simulación con `buildStrategySimulation`, por lo que un mismo
+escenario da los mismos resultados en las tres pantallas; con Monte Carlo comparten la regla de deuda
+(`resolveStrategyDebtPayoff`) y la selección de la deuda (`selectStrategyDebt`).
 
 El momento en que se alcanza una milestone se obtiene del primer punto que cumple el umbral; no es
 equivalente al resultado final de la simulación. Strategy requiere Pro y solo persiste configuración.

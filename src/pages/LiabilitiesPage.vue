@@ -263,7 +263,7 @@ const overviewMetrics = computed(() => {
     selectedMemberId.value,
   )
   const modeledMonthlyPayments = calculateModeledMonthlyLiabilityPayments(
-    liabilitiesStore.itemsForCategory('mortgage'),
+    liabilitiesStore.allItems,
     selectedMemberId.value,
   )
   return [

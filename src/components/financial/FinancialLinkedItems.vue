@@ -180,7 +180,7 @@ function syncHint(row) {
 }
 
 function roleOf(type) {
-  return counterpartRole(type, props.draft.section)
+  return counterpartRole(type, props.draft.section, props.draft.item?.())
 }
 
 /** ALIE entity (assets, liabilities, income, expenses) of the linked counterpart. */

@@ -194,12 +194,10 @@ describe('financial link draft: dividend sync', () => {
     expect(draft.syncEnabled('portfolio_dividends')).toBe(false)
   })
 
-  it('keeps an untouched link as stored, including a legacy link without the flag', () => {
-    const legacy = { ...dividends, portfolioAssetId: 'pf' }
-    setModel({ assets: [sheetPortfolio], income: [legacy] })
-    const draft = dividendDraft(legacy)
-    expect(draft.changes().fields).toEqual({ portfolioAssetId: 'pf' })
-    expect(draft.syncEnabled('portfolio_dividends')).toBe(true)
+  it('keeps an untouched link as stored', () => {
+    const synced = { ...dividends, portfolioAssetId: 'pf', portfolioIncomeSync: true }
+    setModel({ assets: [sheetPortfolio], income: [synced] })
+    expect(dividendDraft(synced).syncEnabled('portfolio_dividends')).toBe(true)
     const manual = { ...dividends, portfolioAssetId: 'pf', portfolioIncomeSync: false }
     setModel({ assets: [sheetPortfolio], income: [manual] })
     expect(dividendDraft(manual).changes().fields).toEqual({
@@ -293,18 +291,14 @@ describe('financial link draft: mortgage payment sync', () => {
     )
   })
 
-  it('keeps a stored sync untouched and a legacy link without the flag as it was', () => {
+  it('keeps a stored sync untouched', () => {
     const synced = { ...payment, liabilityId: 'mortgage-m', mortgagePaymentSync: true }
     setModel({ liabilities: [modeledMortgage], expenses: [synced] })
     expect(paymentDraft(synced).changes().fields).toEqual({
       liabilityId: 'mortgage-m',
       mortgagePaymentSync: true,
     })
-    const legacy = { ...payment, liabilityId: 'mortgage-m' }
-    setModel({ liabilities: [modeledMortgage], expenses: [legacy] })
-    const draft = paymentDraft(legacy)
-    expect(draft.syncEnabled('mortgage_payment')).toBe(true)
-    expect(draft.changes().fields).toEqual({ liabilityId: 'mortgage-m' })
+    expect(paymentDraft(synced).syncEnabled('mortgage_payment')).toBe(true)
   })
 
   it('keeps the sync choice while a lapsed plan pauses it, without showing it as automated', () => {

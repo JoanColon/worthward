@@ -172,8 +172,6 @@ describe('generated demo fixture', () => {
     const progress = calculateMilestoneProgress({
       financialYear: { ...referenceYear, year: 2026 },
       financialHistory: list.filter(({ id }) => id !== '2026'),
-      liabilities: collect('modelLiabilities').filter(({ categoryId }) => categoryId === 'mortgage'),
-      excludedLiabilityIds: new Set(['demo-mortgage']),
       achievements: achievements.map((achievement) => ({ ...achievement, qualifiedAt: null })),
       month: '12',
     })

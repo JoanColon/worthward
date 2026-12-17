@@ -699,7 +699,7 @@ export default {
       'The original property model will regain control. Its current calculated value is {value}.',
     portfolioResumeDescription:
       'Google Sheets will regain control of the valuation and linked dividends only after a successful sync.',
-    mortgageResumeTitle: 'Resume mortgage model',
+    mortgageResumeTitle: 'Resume loan model',
     mortgageResumeDescription:
       'Use your latest manual balance as a new model anchor, or resume the original model and its existing anchor.',
     useLatestBalance: 'Use latest balance',
@@ -948,6 +948,7 @@ export default {
         portfolio: 'Portfolio',
         mortgage: 'Mortgage',
         mortgageDetails: 'Mortgage details',
+        loanDetails: 'Loan details',
       },
     },
     planSummary: {
@@ -1033,8 +1034,9 @@ export default {
     error: 'We could not load your plan.',
     savingsCapacity: 'Your savings capacity',
     shortfall: 'Current shortfall',
-    capacityDescription: 'Income left after Cost of Life.',
-    capacityChartTitle: 'Income allocation',
+    monthlySavingsCapacity: 'Monthly savings capacity',
+    monthlyShortfall: 'Monthly shortfall',
+    savingsRate: 'Savings rate',
     availableIncome: 'Available income',
     costOfLife: 'Cost of Life',
     outcomes: {
@@ -1044,7 +1046,8 @@ export default {
       paidOffNamed: '{name} paid off {date}',
       notIncluded: 'Not included in this strategy',
       noDebt: 'No debt to repay',
-      modelUnavailable: 'Add mortgage details to calculate',
+      modelUnavailable: 'Add loan details to calculate',
+      allocatedToDebt: '{amount} / month to debt',
     },
     perYear: '/ year',
     actionsTitle: 'What would you like to do?',
@@ -1059,17 +1062,26 @@ export default {
     },
     whatIf: {
       eyebrow: 'What if',
-      title: 'What if you saved more?',
+      title: 'What If',
       tagline: 'Explore the impact of extra savings.',
       description: 'See the impact of saving a bit more each month.',
       action: 'Explore scenarios',
+      cashMilestone: 'Cash milestone',
+      additionalInvestments: 'Additional investments in {years} years',
+      debtFreeSooner: 'Debt-free sooner',
     },
     strategy: {
       eyebrow: 'Your strategy',
       title: 'Your Strategy',
       tagline: 'Plan your complete financial path.',
       description: 'Plan your finances from your current situation.',
-      action: 'Build your strategy',
+      action: 'Manage your strategy',
+      projectedNetWorth: 'Projected net worth in {years} years',
+      projectedCash: 'Projected cash',
+      freedom: 'Financial Freedom',
+      debtFreeDate: 'Debt-free by',
+      allocatedToDebt: 'Allocated to debt',
+      namedDebtFreeDate: '{name} paid off by',
     },
     current: {
       title: 'Your current plan',
@@ -1269,6 +1281,7 @@ export default {
     loading: 'Building your current path…',
     perMonth: ' / month',
     perMonthShort: ' / m',
+    perYearShort: ' / y',
     years: 'years',
     discretionary: {
       title: 'Discretionary spending',
@@ -1331,9 +1344,6 @@ export default {
     debt: {
       title: 'Pay debt faster',
       incrementalDescription: 'Reduce interest costs and become debt-free sooner',
-      monthsEarlier: '{months} months earlier',
-      yearsEarlier: '{years} years earlier',
-      durationEarlier: '{years} years and {months} months earlier',
       noEarlier: 'Same payoff date',
       interestSaved: '{amount} saved in interest',
       newPayoff: 'New payoff: {date}',
@@ -1343,9 +1353,9 @@ export default {
       infoDescription:
         'We automatically direct the simulated savings capacity to the modeled debt with the highest annual interest rate.',
       modeledInfo:
-        'The payoff date and interest saving use the fixed-rate French amortization model saved with this mortgage.',
+        'The payoff date and interest saving use the fixed-rate French amortization model saved with this loan.',
       fallbackInfo:
-        'Without debt details, the projected balance stays unchanged because interest and contractual repayments cannot be calculated reliably.',
+        'Without a loan model, the projected balance stays unchanged because interest and contractual repayments cannot be calculated reliably.',
     },
     strategy: {
       title: 'Your Strategy',
@@ -1355,7 +1365,7 @@ export default {
       combinedResults: 'Combined results',
       loading: 'Building your strategy…',
       projectionIncomplete:
-        'Part of this projection could not be calculated. Review the linked mortgage or property model before relying on the result.',
+        'Part of this projection could not be calculated. Review the loan or property model before relying on the result.',
       scenario: 'Saved scenario',
       newScenario: 'New scenario',
       scenarioName: 'Scenario name',
@@ -1367,9 +1377,9 @@ export default {
       reset: 'Reset to default',
       delete: 'Delete scenario',
       allocation: 'Allocation',
+      savingsAllocation: 'Savings allocation',
       allocationDescription: 'Split your {amount}/month between cash, investments and debt.',
       settings: 'Settings',
-      settingsDescription: 'Adjust your allocation and the assumptions behind your projections.',
       allocationTab: 'Allocation',
       financialParameters: 'Financial parameters',
       financialParametersDescription:
@@ -1386,7 +1396,7 @@ export default {
       editAllocationDescription:
         'Allocate your {amount}/month and adjust the assumptions behind your projections.',
       projectedOutcomes: 'Projected outcomes',
-      projectedOutcomesDescription: 'Based on your current strategy and a {years}-year horizon.',
+      projectedOutcomesHorizon: '{years}-year horizon',
       horizonSelector: 'Projection horizon',
       projectionViewSelector: 'Projection view',
       viewDetails: 'View details',
@@ -1395,7 +1405,7 @@ export default {
       projectionDetails: 'Projection details',
       cashDetails: 'Emergency fund projection',
       investmentDetails: 'Investment projection',
-      debtDetails: 'Mortgage payoff projection',
+      debtDetails: 'Debt payoff projection',
       netWorthDetails: 'Net worth projection',
       strategyVsCurrent: 'Your strategy vs. your current path.',
       projectedNetWorthLabel: 'Projected net worth',
@@ -1467,18 +1477,21 @@ export default {
       debtInfoAction: 'About extra debt repayments',
       debtInfoTitle: 'About extra debt repayments',
       debtDisclaimer:
-        'The balance stays unchanged until loan details are added; payoff dates require a debt model.',
+        'Your extra payments go toward the balance. Add a repayment model to see your payoff date and interest savings.',
+      addRepaymentModel: 'Add a repayment model to see your payoff date and interest savings.',
+      repaymentModelRequired: 'Repayment model required',
+      allocatedToDebtMonthly: 'Allocated to debt / month',
       modeledDebtDisclaimer:
         'Extra repayments reduce the term while the regular payment stays unchanged.',
       finishEarlier: 'Finish earlier',
       interestSaved: 'Interest saved',
       modeledDebtResult: 'Paid off by {date}',
       debtProjection: {
-        title: 'Mortgage payoff comparison',
+        title: 'Debt payoff comparison',
         normalPayment: 'Regular payment',
         withExtraPayment: 'Regular + extra payment',
         chartAria:
-          'Comparison of the remaining mortgage balance with regular payments and with the strategy extra payment.',
+          'Comparison of the remaining debt balance with regular payments and with the strategy extra payment.',
         normalPayoff: 'Regular payoff',
         strategyPayoff: 'Strategy payoff',
       },
@@ -1522,6 +1535,7 @@ export default {
       percentOfGoal: '{percentage}% of your goal',
       expensesFunded: 'Of expenses funded',
       mortgageRepaid: 'Mortgage repaid',
+      debtRepaid: 'Debt repaid',
       timeSaved: 'Time saved',
       earlierThanPlanned: 'Earlier than planned',
       targetMet: 'Target met',
@@ -1821,22 +1835,22 @@ export default {
           'The annual amount {from} will be replaced by {to} from {name}. Your payment distribution and reinvestment setup are kept.',
       },
       mortgage_payment: {
-        label: 'Sync mortgage payment',
-        on: 'The payment follows the mortgage model. Turn off to edit it manually.',
+        label: 'Sync loan payment',
+        on: 'The payment follows the loan model. Turn off to edit it manually.',
         off: 'The payment is managed manually.',
-        no_source: 'Turn on the mortgage model to sync its payment.',
-        no_pro: 'Syncing the mortgage payment requires Worthward Pro.',
-        confirmTitle: 'Sync mortgage payment?',
+        no_source: 'Turn on the loan model to sync its payment.',
+        no_pro: 'Syncing the loan payment requires Worthward Pro.',
+        confirmTitle: 'Sync loan payment?',
         confirmMessage:
           'The annual amount {from} will be replaced by {to} from {name}. The payment becomes monthly, fixed and recurring.',
       },
     },
     state: {
       syncsIncome: 'Syncing dividend income',
-      syncsPayment: 'Syncing mortgage payment',
+      syncsPayment: 'Syncing loan payment',
       linked: 'Manually estimated',
       synced: 'Synced from {name}',
-      mortgageModel: 'Managed by mortgage model',
+      mortgageModel: 'Managed by loan model',
     },
     entity: {
       assets: 'Asset',
@@ -1851,6 +1865,9 @@ export default {
       rental: 'Rental income',
       mortgage: 'Mortgage',
       mortgagePayment: 'Mortgage payment',
+      loan: 'Loan',
+      loanPayment: 'Loan payment',
+      vehicle: 'Vehicle',
     },
     link: {
       portfolio: 'Link portfolio',
@@ -1859,6 +1876,9 @@ export default {
       rental: 'Link rental income',
       mortgage: 'Link mortgage',
       mortgagePayment: 'Link mortgage payment',
+      loan: 'Link loan',
+      loanPayment: 'Link loan payment',
+      vehicle: 'Link vehicle',
     },
   },
   financialForm: {
@@ -2235,7 +2255,7 @@ export default {
       breakdownEmpty: 'Add liability balances to see your category breakdown.',
       modeledMonthlyPayments: 'Modeled monthly payments',
       modeledMonthlyPaymentsHelp:
-        'Includes contractual payments from modeled mortgages. Simple debt balances have no payment schedule and are not included.',
+        'Includes contractual payments from modeled loans. Simple debt balances have no payment schedule and are not included.',
       debtToAssets: 'Debt-to-assets ratio',
       debtToAssetsUnavailable: 'Add asset values before calculating this ratio.',
       categoriesTitle: 'Liability categories',
@@ -2286,6 +2306,17 @@ export default {
       totalBalance: 'Total outstanding balance',
       nameRequired: 'Enter a name',
       balanceInvalid: 'Enter a valid balance of zero or more',
+    },
+    // Copy of the loan detail page that differs for loans other than a mortgage.
+    loan: {
+      loading: 'Loading loan model…',
+      setupTitle: 'Set up loan model',
+      setupDescription:
+        'Add the fixed-rate loan terms to calculate the remaining schedule locally.',
+      remainingMortgageBalance: 'Remaining loan balance',
+      paidOff: 'This loan is paid off.',
+      balanceChartAria: 'Loan balance from its start to payoff with the current month marked',
+      saved: 'Loan model updated.',
     },
     mortgage: {
       title: 'Mortgage',
@@ -2855,8 +2886,8 @@ export default {
       },
       linkedMortgage: 'Linked mortgage',
       noMortgage: 'No mortgage',
-      managedByMortgage: 'Managed by mortgage model',
-      linkedMortgageUnavailable: 'The linked mortgage is no longer available.',
+      managedByMortgage: 'Managed by loan model',
+      linkedMortgageUnavailable: 'The linked loan is no longer available.',
     },
     empty: {
       title: 'Add your first expense',

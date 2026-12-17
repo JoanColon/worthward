@@ -2,6 +2,11 @@
  * Canonical shapes of the financial-model documents: what every section accepts to persist, and the
  * validators shared by the mutations of the model and of Expenses planning.
  */
+import {
+  isLoanCollateralAsset,
+  isLoanPaymentExpense,
+  supportsLoanModel,
+} from '../../shared/liabilities/categories.js'
 import { itemStructureViolation } from '../../shared/core/breakdown.js'
 import { expenseStructureViolation } from '../../shared/expenses/contract.js'
 import { classifiedExpense, getExpenseSubcategory } from '../../shared/expenses/categories.js'
@@ -18,7 +23,7 @@ import { normalizeAnnualReturnPercent } from '../../shared/core/rates.js'
 import { roundMoneyOrZero } from '../../shared/core/money.js'
 import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mortgage.js'
 import { dateInFinancialTimeZone, isCanonicalDate } from '../../shared/core/dates.js'
-import { isMortgageEligibleProperty } from '../../shared/financial-links/index.js'
+import { getAssetCategory } from '../../shared/assets/categories.js'
 import {
   canonicalModelValueSource,
   financialItemHasControllingModel,
@@ -37,6 +42,9 @@ function validatedCanonicalItem(section, item = {}) {
 
   if (section === 'assets') {
     assertCanonicalText(item.subcategoryId, 'A valid asset subcategory is required')
+    if (!getAssetCategory(category)?.subcategories.includes(item.subcategoryId)) {
+      throw new Error('A valid asset subcategory is required')
+    }
     assertCanonicalText(item.itemName, 'An asset name is required')
     assertCanonicalTextField(item.notes, 'Canonical asset notes are required')
     assertNonNegativeMoney(item.currentValue, 'A non-negative numeric value is required')
@@ -44,8 +52,8 @@ function validatedCanonicalItem(section, item = {}) {
     if (!isPlainObject(item.detail)) throw new Error('A canonical asset is required')
     if (item.mortgageLiabilityId != null) {
       assertCanonicalText(item.mortgageLiabilityId, 'A valid linked mortgage is required')
-      if (!isMortgageEligibleProperty(item)) {
-        throw new Error('Only a home or rental property can link a mortgage')
+      if (!isLoanCollateralAsset(item)) {
+        throw new Error('This asset cannot link a loan')
       }
     }
     if (item.detail.realEstate != null) {
@@ -78,7 +86,10 @@ function validatedCanonicalItem(section, item = {}) {
     assertCanonicalTextField(item.notes, 'Canonical liability notes are required')
     assertNonNegativeMoney(item.balance, 'A non-negative balance is required')
     assertCanonicalStructure(item, 'liability')
-    if (item.categoryId === 'mortgage' && item.detail != null) {
+    if (item.detail != null) {
+      if (!supportsLoanModel(item.categoryId)) {
+        throw new Error('This liability category does not support a loan model')
+      }
       if (!isPlainObject(item.detail) || Object.keys(item.detail).some((key) => key !== 'mortgage')) {
         throw new Error('A canonical mortgage detail is required')
       }
@@ -119,6 +130,8 @@ function validatedCanonicalItem(section, item = {}) {
       if (category !== 'rental') throw new Error('Only rental income can link to a property')
       assertCanonicalText(item.propertyAssetId, 'A valid linked property is required')
     }
+    // A link always carries its sync decision; one that was never chosen is a manual link.
+    if (item.portfolioAssetId != null) item.portfolioIncomeSync ??= false
     if (item.portfolioIncomeSync != null) {
       if (typeof item.portfolioIncomeSync !== 'boolean' || (item.portfolioIncomeSync && !item.portfolioAssetId)) {
         throw new Error('A valid dividend sync setting is required')
@@ -286,10 +299,12 @@ function canonicalExpense(item, category) {
   if (structureViolation) throw new Error(`Invalid expense structure: ${structureViolation}`)
   if (item.liabilityId != null) {
     assertCanonicalText(item.liabilityId, 'A valid linked mortgage is required')
-    if (item.subcategoryId !== 'mortgage_rent') {
-      throw new Error('Only a mortgage expense can link a mortgage')
+    if (!isLoanPaymentExpense({ categoryId: category, subcategoryId: item.subcategoryId })) {
+      throw new Error('Only a loan payment expense can link a loan')
     }
   }
+  // A link always carries its sync decision; one that was never chosen is a manual link.
+  if (item.liabilityId != null) item.mortgagePaymentSync ??= false
   if (item.mortgagePaymentSync != null) {
     if (typeof item.mortgagePaymentSync !== 'boolean' || (item.mortgagePaymentSync && !item.liabilityId)) {
       throw new Error('A valid mortgage payment sync setting is required')

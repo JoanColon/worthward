@@ -37,11 +37,14 @@ export function buildAnnualPlan({
     CALENDAR_MONTH_IDS.map((monthName, monthIndex) => [
       String(monthIndex + 1).padStart(2, '0'),
       {
-        assets: buildPositionMonth(config.assets?.categories || {}, positions.assets, 'currentValue'),
+        assets: buildPositionMonth(config.assets?.categories || {}, positions.assets, 'currentValue', {
+          asOfDate,
+        }),
         liabilities: buildPositionMonth(
           config.liabilities?.categories || {},
           positions.liabilities,
           'balance',
+          { asOfDate },
         ),
         income: buildIncomeMonth(config.income?.categories || {}, income, monthIndex),
         expenses: buildExpenseMonth(

@@ -1,3 +1,4 @@
+import { isLoanCollateralAsset } from '../../../functions/shared/liabilities/categories.js'
 import { getAssetCategory } from '@/config/asset-categories'
 import {
   breakdownFinancialModelItem,
@@ -95,11 +96,8 @@ function canonicalAsset(asset, includeDefaultDetail = false) {
     ownership: cloneOwnershipAllocation(asset.ownership),
     ...(asset.entryMode ? { entryMode: asset.entryMode } : {}),
   }
-  const mortgageEligible =
-    category.id === 'real_estate' &&
-    ['primary_home', 'rental_property'].includes(asset.subcategoryId)
   const realEstateModelEligible = category.id === 'real_estate'
-  if (mortgageEligible) {
+  if (isLoanCollateralAsset(canonical)) {
     canonical.mortgageLiabilityId = normalizeOptionalId(asset.mortgageLiabilityId)
   }
   if (includeDefaultDetail || Object.hasOwn(asset, 'detail')) {

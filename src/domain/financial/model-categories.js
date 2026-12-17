@@ -9,17 +9,7 @@ export function buildModelCategories(categoryIds, selectedCategoryIds) {
   )
 }
 
-/** Distinguishes untouched setup, selected-but-empty modules, populated modules, and explicit none. */
-export function financialModuleSetupStatus({
-  setupCompleted,
-  enabledCategories,
-  total,
-  hasInformation = false,
-}) {
-  if (!setupCompleted) return 'not-configured'
-  if (!enabledCategories?.length) return 'not-applicable'
-  return hasInformation || Number(total) !== 0 ? 'ready' : 'empty'
-}
+export { financialModuleSetupStatus } from '../../../functions/shared/core/module-status.js'
 
 export function canonicalCategories(categories = {}) {
   return Object.fromEntries(

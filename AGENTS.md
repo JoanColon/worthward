@@ -30,7 +30,9 @@ fuente normativa.
 - Reutiliza componentes, stores, servicios y funciones de dominio; evita lógica duplicada.
 - Mantén el cambio dentro del alcance solicitado y no refactorices áreas ajenas.
 - No añadas dependencias ni abstracciones sin una responsabilidad repetida y clara.
-- Conserva compatibilidad con datos persistidos, IDs estables y versiones de esquema.
+- MVP: un único contrato persistido canónico. No añadas lectores duales, fallbacks ni compatibilidad
+  con esquemas anteriores; si el contrato cambia, migra los datos existentes (dry-run, backup y
+  autorización antes de tocar producción). Conserva los IDs estables.
 - No modifiques `references/`, cambios del usuario, producción ni datos reales sin autorización.
 - No hagas commits, pushes o despliegues salvo petición explícita.
 - Usa Vue I18n para texto visible y no introduzcas secretos en código o documentación.

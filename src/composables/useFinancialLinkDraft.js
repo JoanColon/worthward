@@ -86,16 +86,7 @@ export function useFinancialLinkDraft({
     const choice = {}
     for (const type of syncTypes) {
       const field = FINANCIAL_LINKS[type].syncField
-      const source = next[type]?.[0]
-        ? findItem(counterpartSection(type, section), next[type][0])
-        : null
-      // A stored choice is shown as it is; a legacy link without the flag syncs while its source can.
-      choice[type] =
-        typeof item?.[field] === 'boolean'
-          ? item[field]
-          : Boolean(next[type]?.length) &&
-            syncRequested(item, field) &&
-            syncSourceSupplies(type, source)
+      choice[type] = syncRequested(item, field)
     }
     syncChoice.value = choice
     syncTouched.value = {}
@@ -229,6 +220,7 @@ export function useFinancialLinkDraft({
 
   return {
     section,
+    item: getDraftItem,
     ready,
     types,
     rows,

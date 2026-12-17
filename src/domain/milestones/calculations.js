@@ -23,8 +23,6 @@ export function calculateMilestoneProgress({
   financialYear,
   financialHistory = [],
   achievements = [],
-  liabilities = [],
-  excludedLiabilityIds = new Set(),
   month = currentFinancialMonth(),
   memberId = 'all',
 } = {}) {
@@ -47,10 +45,7 @@ export function calculateMilestoneProgress({
   )
   const annualCostOfLife = financialYearFlowValue(financialYear, 'expenses', memberId)
   const cash = financialYearMonthCategoryValue(financialYear, month, 'assets', 'cash', memberId)
-  const freedomAssets = investableWealthAt(financialYear, month, {
-    memberId,
-    excludedLiabilityIds,
-  })
+  const freedomAssets = investableWealthAt(financialYear, month, { memberId })
   const netWorth = financialYearMonthValue(financialYear, month, 'netWorth', memberId)
   const safetyMonths = calculateSafetyCoverageMonths(cash, annualCostOfLife)
   const fundedYears = calculateFundedYears(freedomAssets, annualCostOfLife)
@@ -61,7 +56,6 @@ export function calculateMilestoneProgress({
       financialYear,
       fundedYears,
       history,
-      liabilities,
       memberId,
       month,
       netWorth,
@@ -107,7 +101,6 @@ function calculateDefinition(definition, context) {
     categoryIds: definition.liabilityCategoryIds,
     financialYear: context.financialYear,
     history: context.history,
-    liabilities: context.liabilities,
     memberId: context.memberId,
     month: context.month,
   })
@@ -117,13 +110,12 @@ export function calculateLiabilityProgress({
   categoryIds = [],
   financialYear,
   history = [],
-  liabilities = [],
   memberId = 'all',
   month,
 } = {}) {
   const currentBalances = liabilityBalancesById(financialYear, month, categoryIds, memberId)
   const historicalMaximums = historicalLiabilityMaximums(history, categoryIds, memberId)
-  const modeledInitialValues = modeledLiabilityInitialValues(liabilities, categoryIds, memberId)
+  const modeledInitialValues = recordedOriginalPrincipals(history, categoryIds, memberId)
   const liabilityIds = new Set([
     ...currentBalances.keys(),
     ...historicalMaximums.keys(),
@@ -166,21 +158,41 @@ function historicalLiabilityMaximums(financialHistory, categoryIds, memberId) {
   return maximums
 }
 
-function modeledLiabilityInitialValues(liabilities, categoryIds, memberId) {
-  const allowedCategories = new Set(categoryIds)
-  return new Map(
-    liabilities
-      .filter(({ id, categoryId }) => id && allowedCategories.has(categoryId))
-      .map((liability) => {
-        const originalPrincipal = Number(liability.detail?.mortgage?.originalPrincipal)
-        if (!(originalPrincipal > 0)) return null
-        return [
-          liability.id,
-          moneyForOwnershipScope(originalPrincipal, liability.ownership, memberId),
-        ]
-      })
-      .filter(Boolean),
-  )
+/**
+ * Original principal of each liability, from the latest month that records it, so it survives the
+ * removal of the model or of the liability. A member's part uses the latest recorded ownership;
+ * without one the liability keeps the historical-maximum rule.
+ */
+function recordedOriginalPrincipals(history, categoryIds, memberId) {
+  const principals = new Map()
+  const ownerships = new Map()
+  const months = history
+    .flatMap((financialYear) =>
+      Object.entries(financialYear?.months || {}).map(([key, value]) => ({
+        period: `${financialYear.year || financialYear.id}-${key}`,
+        value,
+      })),
+    )
+    .sort((first, second) => first.period.localeCompare(second.period))
+  for (const { value } of months) {
+    for (const categoryId of categoryIds) {
+      const subcategories = value?.liabilities?.categories?.[categoryId]?.subcategories || {}
+      for (const subcategory of Object.values(subcategories)) {
+        for (const [id, item] of Object.entries(subcategory?.items || {})) {
+          if (item.originalPrincipal > 0) principals.set(id, item.originalPrincipal)
+          if (item.ownership) ownerships.set(id, item.ownership)
+        }
+      }
+    }
+  }
+  const initialValues = new Map()
+  for (const [id, principal] of principals) {
+    if (memberId === 'all') initialValues.set(id, principal)
+    else if (ownerships.has(id)) {
+      initialValues.set(id, moneyForOwnershipScope(principal, ownerships.get(id), memberId))
+    }
+  }
+  return initialValues
 }
 
 function liabilityBalancesById(financialYear, month, categoryIds, memberId) {

@@ -1654,7 +1654,7 @@ describe('atomic financial model mutations', () => {
       expect(write(writes, '/modelExpenses/payment-a').estimate).toEqual({ amount: 600, frequency: 'monthly' })
     })
 
-    it('treats a legacy link without the sync flag as automated while the model controls it', async () => {
+    it('never automates a link without a sync decision and stores it as a manual link', async () => {
       const modeled = mortgage({
         valueSource: 'model',
         detail: { mortgage: { schemaVersion: 2, monthlyPayment: 725 } },
@@ -1668,8 +1668,8 @@ describe('atomic financial model mutations', () => {
         item: { ...payment(), liabilityId: 'mortgage-a' },
       })
       const saved = write(writes, '/modelExpenses/payment-a')
-      expect(saved.estimate).toEqual({ amount: 725, frequency: 'monthly' })
-      expect(saved).not.toHaveProperty('mortgagePaymentSync', false)
+      expect(saved.estimate).toEqual({ amount: 600, frequency: 'monthly' })
+      expect(saved.mortgagePaymentSync).toBe(false)
     })
 
     const fullModel = (extra = {}) => ({
@@ -1683,21 +1683,6 @@ describe('atomic financial model mutations', () => {
       ...extra,
     })
     const lapsedPro = { tier: 'free', expiresAt: null, lastProEndedAt: new Date('2026-01-01T00:00:00Z') }
-
-    it('keeps a legacy automated payment untouched while Pro is lapsed', async () => {
-      const { firestore, writes } = createFirestore({
-        section: 'expenses', collection: 'modelExpenses', category: 'housing',
-        items: [payment({ liabilityId: 'mortgage-a' })], linkedLiabilities: [fullModel()],
-        entitlement: lapsedPro,
-      })
-      await mutateFinancialModel(firestore, {
-        ...base, section: 'expenses', operation: 'update', itemId: 'payment-a',
-        item: { ...payment({ notes: 'edited' }), liabilityId: 'mortgage-a' },
-      })
-      const saved = write(writes, '/modelExpenses/payment-a')
-      expect(saved.estimate).toEqual({ amount: 600, frequency: 'monthly' })
-      expect(saved.liabilityId).toBe('mortgage-a')
-    })
 
     it('keeps a manual edit of an explicitly synced payment while Pro is lapsed', async () => {
       const { firestore, writes } = createFirestore({
@@ -2006,19 +1991,6 @@ describe('atomic financial model mutations', () => {
         portfolioIncomeSync: true, disposablePercentage: 60,
         calculation: { mode: 'recurring', amount: 1_800, frequency: 'yearly', distribution: 'june' },
       })
-    })
-
-    it('keeps a legacy dividend link without the flag untouched on a plain edit', async () => {
-      const { firestore, writes } = createFirestore({
-        section: 'income', collection: 'modelIncome', category: 'investments',
-        items: [dividends({ portfolioAssetId: 'portfolio-a' })], linkedAssets: [portfolio()],
-        configCategory: { enabled: true },
-      })
-      await mutateFinancialModel(firestore, {
-        ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
-        item: { ...dividends({ notes: 'edited' }), portfolioAssetId: 'portfolio-a' },
-      })
-      expect(write(writes, '/modelIncome/dividends-a')).not.toHaveProperty('portfolioIncomeSync')
     })
 
     it('links several rental incomes to one property and at most one property to each', async () => {

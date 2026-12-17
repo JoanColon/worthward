@@ -1,7 +1,8 @@
 /**
  * Pure explicit correction of one economic value of a closed historical month. It depends only on
- * the month snapshot and the value entered by the user: ownership is the historical proportion of
- * the item's own `memberValues`, never the current model. Identity, names, categories and every
+ * the month snapshot and the value entered by the user: the split uses the ownership the item
+ * recorded, or the proportion of its `memberValues` when that ownership is unknown (`null`), and
+ * never the current model. Identity, names, categories and every
  * other item are preserved; only the item and its subcategory aggregates are recalculated.
  */
 import { allocateMoneyByOwnership } from '../core/ownership.js'
@@ -95,7 +96,7 @@ function correctedValue(item, amount) {
   // A manual correction is no longer the external observation the valuation describes.
   const rest = { ...item }
   delete rest.valuation
-  return { ...rest, total: amount, memberValues: reallocate(amount, item.memberValues) }
+  return { ...rest, total: amount, memberValues: reallocate(amount, item.memberValues, item.ownership) }
 }
 
 function correctedExpense(item, amount) {
@@ -106,7 +107,7 @@ function correctedExpense(item, amount) {
     )
   }
   const basis = item.estimatedMemberValues || item.memberValues
-  const memberValues = reallocate(amount, basis)
+  const memberValues = reallocate(amount, basis, item.ownership)
   return {
     ...item,
     estimated: amount,
@@ -130,8 +131,8 @@ function expenseAggregate(items) {
   }
 }
 
-// Historical ownership is the proportion of the item's recorded member values.
-function reallocate(amount, memberValues = {}) {
+function reallocate(amount, memberValues = {}, ownership = null) {
+  if (ownership) return allocateMoneyByOwnership(amount, ownership)
   const members = Object.keys(memberValues || {})
   const total = roundMoneyOrZero(members.reduce((acc, id) => acc + (Number(memberValues[id]) || 0), 0))
   let shares

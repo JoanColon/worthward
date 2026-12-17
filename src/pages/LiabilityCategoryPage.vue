@@ -71,7 +71,7 @@
               <strong>{{ formatCurrency(liability.scopedValue) }}</strong>
             </span>
             <q-btn
-              v-if="!readOnly || categoryId === 'mortgage'"
+              v-if="!readOnly || liabilityRowIsInteractive(liability)"
               flat
               round
               dense
@@ -106,7 +106,11 @@
                     </q-item-section>
                   </q-item>
                   <q-item
-                    v-if="categoryId === 'mortgage' && liability.entryMode !== 'simple'"
+                    v-if="
+                      isLoanCategory &&
+                      liability.entryMode !== 'simple' &&
+                      !liability.isUnclassified
+                    "
                     clickable
                     v-close-popup
                     @click="openModel(liability)"
@@ -273,6 +277,7 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import { getLiabilityCategory } from '@/config/liability-categories'
+import { supportsLoanModel } from '../../functions/shared/liabilities/categories.js'
 import {
   currentFinancialMonth,
   financialYearMonthCategoryValue,
@@ -326,6 +331,7 @@ const liabilitiesRoute = computed(() => ({
   params: { workspaceId: workspaceId.value },
 }))
 const category = computed(() => getLiabilityCategory(categoryId.value))
+const isLoanCategory = computed(() => supportsLoanModel(categoryId.value))
 const categoryConfig = computed(() => liabilitiesStore.config?.categories?.[categoryId.value])
 const workspaceHasPro = computed(() =>
   resolveWorkspaceHasPro(workspace.value, { now: entitlementsStore.now }),
@@ -458,8 +464,12 @@ function edit(liability) {
   editingLiability.value = liability
   liabilityDialog.value = true
 }
-function liabilityRowIsInteractive() {
-  return !readOnly.value || categoryId.value === 'mortgage'
+function liabilityRowIsInteractive(liability) {
+  if (!readOnly.value) return true
+  // Read-only rows open the model page, which needs a model to show (mortgages always have the page).
+  return (
+    isLoanCategory.value && (categoryId.value === 'mortgage' || Boolean(liability.detail?.mortgage))
+  )
 }
 function activateLiabilityRow(liability) {
   if (!liabilityRowIsInteractive(liability)) return

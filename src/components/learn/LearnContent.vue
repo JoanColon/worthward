@@ -101,9 +101,9 @@ const liabilitiesStore = useLiabilitiesStore()
 
 const mortgageModelData = computed(() => {
   if (route.name !== 'mortgage-detail') return null
-  const liability = liabilitiesStore
-    .itemsForCategory('mortgage')
-    .find(({ id }) => id === String(route.params.liabilityId))
+  const liability = liabilitiesStore.allItems.find(
+    ({ id }) => id === String(route.params.liabilityId),
+  )
   const model = mortgageDetailFromLiability(liability)
   if (!model) return null
 

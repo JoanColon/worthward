@@ -493,6 +493,7 @@ function linkedMortgageProjection(liabilityOverrides = {}, expenseOverrides = {}
             ].map((month) => [month, 500]),
           ),
           liabilityId: 'mortgage-a',
+          mortgagePaymentSync: true,
           ownership,
           ...expenseOverrides,
         },

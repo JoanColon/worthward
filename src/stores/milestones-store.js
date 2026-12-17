@@ -6,7 +6,6 @@ import {
   currentFinancialYear,
 } from '../../functions/shared/positions/annual-projection.js'
 import { withCurrentPosition } from '@/domain/financial/history'
-import { primaryHomeMortgageLiabilityIds } from '@/domain/financial/investable-wealth'
 import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import {
   activateMilestoneTracking as activateMilestoneTrackingDocuments,
@@ -15,10 +14,8 @@ import {
   syncMilestoneAchievements,
 } from '@/services/firebase/achievements.service'
 import { getFinancialHistory } from '@/services/firebase/history.service'
-import { useAssetsStore } from '@/stores/assets-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
-import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import {
   financialMonthForWorkspace,
@@ -27,10 +24,8 @@ import {
 } from '@/domain/access/demo-workspace'
 
 export const useMilestonesStore = defineStore('milestones', () => {
-  const assetsStore = useAssetsStore()
   const model = useFinancialModel()
   const financialYearsStore = useFinancialYearsStore()
-  const liabilitiesStore = useLiabilitiesStore()
   const workspaceStore = useWorkspaceStore()
   const workspaceId = ref(null)
   const loadedKey = ref(null)
@@ -94,38 +89,24 @@ export const useMilestonesStore = defineStore('milestones', () => {
     () => workspaceStore.workspaces.find((candidate) => candidate.id === workspaceId.value) || null,
   )
   const trackingActive = computed(() => workspace.value?.milestoneTracking?.status === 'active')
-  const liabilities = computed(() => liabilitiesStore.itemsForCategory('mortgage'))
-  const realEstateAssets = computed(() => assetsStore.itemsForCategory('real_estate'))
-  const excludedLiabilityIds = computed(() =>
-    primaryHomeMortgageLiabilityIds(realEstateAssets.value),
-  )
   const progress = computed(() => {
     if (!financialYear.value || !achievementsReady.value) return []
     return calculateMilestoneProgress({
       financialYear: financialYear.value,
       financialHistory: historyDocuments.value,
-      liabilities: liabilities.value,
-      excludedLiabilityIds: excludedLiabilityIds.value,
       achievements: trackingActive.value ? achievements.value : [],
       month: currentMonth.value,
     })
   })
   const loading = computed(
-    () =>
-      model.isPending.value ||
-      assetsStore.loading ||
-      liabilitiesStore.loading ||
-      historyLoading.value ||
-      achievementsLoading.value,
+    () => model.isPending.value || historyLoading.value || achievementsLoading.value,
   )
   const error = computed(
     () =>
       (model.hasError.value && model.error.value) || historyError.value || achievementsError.value,
   )
 
-  watch([financialYear, liabilities, excludedLiabilityIds, trackingActive], () =>
-    syncAchievements(progress.value),
-  )
+  watch([financialYear, trackingActive], () => syncAchievements(progress.value))
 
   async function load(id, force = false) {
     if (!id) return
@@ -305,9 +286,6 @@ export const useMilestonesStore = defineStore('milestones', () => {
     historyError,
     historyLoading,
     refreshHistory,
-    liabilities,
-    realEstateAssets,
-    excludedLiabilityIds,
     load,
     loading,
     progress,

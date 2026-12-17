@@ -62,7 +62,7 @@ export function buildStrategyCalculationContext({
   memberId = 'all',
   realEstateAssets = [],
   cashAssets = [],
-  mortgageLiabilities = [],
+  liabilityModels = [],
 } = {}) {
   const assetPositions = new Map(
     extractPositionItems(financialYear, month, 'assets', {
@@ -110,21 +110,24 @@ export function buildStrategyCalculationContext({
         }
       })
       .filter(({ currentValue }) => currentValue > 0),
-    modeledMortgages: mortgageLiabilities
+    // Every debt with an amortization model: mortgages and other loans share `detail.mortgage`.
+    modeledMortgages: liabilityModels
       .filter(
         ({ id, detail }) =>
           id && detail?.mortgage?.amortizationType === 'french' && liabilityPositions.has(id),
       )
-      .map((liability) => ({
-        id: liability.id,
-        currentBalance: liabilityPositions.get(liability.id),
-        annualInterestRate: liability.detail.mortgage.annualInterestRate,
-        monthlyPayment: moneyForOwnershipScope(
-          liability.detail.mortgage.monthlyPayment,
-          liability.ownership,
-          memberId,
-        ),
-      }))
+      .map((liability) => {
+        return {
+          id: liability.id,
+          currentBalance: liabilityPositions.get(liability.id),
+          annualInterestRate: liability.detail.mortgage.annualInterestRate,
+          monthlyPayment: moneyForOwnershipScope(
+            liability.detail.mortgage.monthlyPayment,
+            liability.ownership,
+            memberId,
+          ),
+        }
+      })
       .filter(({ currentBalance, monthlyPayment }) => currentBalance > 0 && monthlyPayment > 0),
   }
 }
@@ -185,6 +188,47 @@ export function modeledLiabilitiesForPositions(
       },
     ]
   })
+}
+
+/**
+ * Debts a Your Strategy scenario can repay: every position liability, with its amortization model
+ * attached when it has one. Modeled debts come first.
+ */
+export function strategyDebtsForPositions(
+  positionLiabilities = [],
+  modelLiabilities = [],
+  memberId = 'all',
+) {
+  const modeled = modeledLiabilitiesForPositions(positionLiabilities, modelLiabilities, memberId)
+  const modeledIds = new Set(modeled.map(({ id }) => id))
+  return [...modeled, ...positionLiabilities.filter(({ id }) => !modeledIds.has(id))]
+}
+
+/** The debt of a scenario. Shared by Your Strategy, Plan and Home so they project the same one. */
+export function selectStrategyDebt(debts = [], selectedLiabilityId = null) {
+  return (
+    debts.find(({ id }) => id === selectedLiabilityId) ||
+    debts.find(({ detail }) => detail?.mortgage) ||
+    debts.find(({ categoryId }) => categoryId === 'mortgage') ||
+    debts[0] ||
+    null
+  )
+}
+
+/** The part of a debt the strategy simulation needs: its balance and, if any, how it amortizes. */
+export function strategyDebtInput(debt) {
+  if (!debt) return null
+  const mortgage = debt.detail?.mortgage
+  return {
+    balance: debt.balance,
+    model:
+      mortgage?.amortizationType === 'french'
+        ? {
+            annualInterestRate: mortgage.annualInterestRate,
+            monthlyPayment: mortgage.monthlyPayment,
+          }
+        : null,
+  }
 }
 
 function scopedPositionValue(item, memberId) {

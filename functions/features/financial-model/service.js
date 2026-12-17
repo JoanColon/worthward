@@ -1,6 +1,7 @@
 /**
  * Owns atomic mutations of editable financial-model documents. It validates canonical shapes and relationships, updates Firestore transactionally, and keeps the current financial-year projection consistent.
  */
+import { supportsLoanModel } from '../../shared/liabilities/categories.js'
 import { FieldValue } from 'firebase-admin/firestore'
 import {
   asResidual,
@@ -253,6 +254,8 @@ async function mutateFinancialModel(
     let syncedExpenses = null
     let pendingItemData = null
     let response
+    // Links stored on documents of other sections that this mutation changes.
+    const linkPatches = {}
 
     if (operation === 'create') {
       const categoryItems = existingItems.filter((candidate) => candidate.categoryId === requestedItem.categoryId)
@@ -299,13 +302,14 @@ async function mutateFinancialModel(
       if (!config.categories?.[previousCategoryId]) {
         throw new Error(`${capitalize(definition.result)} category not found`)
       }
+      const subcategoryId = updatedSubcategoryId(section, previous, item)
       // The sync decision follows the link before the item is validated: an unlinked item cannot
       // keep a previous `true`, whatever subset of fields the client sent.
       const merged = {
         ...previous,
         ...item,
         categoryId: previousCategoryId,
-        subcategoryId: previous.subcategoryId,
+        subcategoryId,
       }
       applyDefaultSyncOnLink(section, merged, previous, item)
       const validated = validatedCanonicalItem(section, merged)
@@ -323,7 +327,7 @@ async function mutateFinancialModel(
       assertAdvancedModelAccess(workspace, { previous, item: updated })
       if (
         section === 'liabilities' &&
-        previous.categoryId === 'mortgage' &&
+        supportsLoanModel(previous.categoryId) &&
         resolveModelValueSource({
           hasModel: financialItemHasControllingModel('liabilities', previous),
           valueSource: previous.valueSource,
@@ -386,16 +390,18 @@ async function mutateFinancialModel(
       const savedId = itemReference.id
       if (
         section === 'liabilities' &&
-        pendingItemData.categoryId === 'mortgage' &&
+        supportsLoanModel(pendingItemData.categoryId) &&
         (operation === 'update' || relationsRequested)
       ) {
         syncMortgageAssetRelation(
           transaction,
           linkedAssetsSnapshot,
+          pendingItemData,
           savedId,
           userId,
           mortgageAssetRelationProvided,
           relations?.mortgageAssetId ?? null,
+          linkPatches,
         )
         syncedExpenses = syncMortgageExpenseRelation(
           transaction,
@@ -413,7 +419,15 @@ async function mutateFinancialModel(
         )
       }
       if (section === 'assets' && relationsRequested) {
-        applyAssetIncomeRelations(transaction, linkedIncomeSnapshot, pendingItemData, savedId, userId, relations)
+        applyAssetIncomeRelations(
+          transaction,
+          linkedIncomeSnapshot,
+          pendingItemData,
+          savedId,
+          userId,
+          relations,
+          linkPatches,
+        )
       }
     }
 
@@ -494,13 +508,20 @@ async function mutateFinancialModel(
       const deletedItem = existingItem
       nextItems = existingItems.filter((candidate) => candidate.id !== itemReference.id)
       transaction.delete(itemReference)
-      unlinkAssetIncome(transaction, linkedIncomeSnapshot, new Set([itemReference.id]), userId)
+      unlinkAssetIncome(
+        transaction,
+        linkedIncomeSnapshot,
+        new Set([itemReference.id]),
+        userId,
+        linkPatches,
+      )
       const unlinkedExpenses = unlinkMortgageRelations(
         transaction,
         linkedAssetsSnapshot,
         linkedExpensesSnapshot,
         new Set([itemReference.id]),
         userId,
+        linkPatches,
       )
       if (section === 'liabilities' && unlinkedExpenses) syncedExpenses = unlinkedExpenses
       response = { categoryId: deletedItem.categoryId }
@@ -533,6 +554,7 @@ async function mutateFinancialModel(
         linkedIncomeSnapshot,
         categoryItemIds,
         userId,
+        linkPatches,
       )
       const unlinkedExpenses = unlinkMortgageRelations(
         transaction,
@@ -540,6 +562,7 @@ async function mutateFinancialModel(
         linkedExpensesSnapshot,
         categoryItemIds,
         userId,
+        linkPatches,
       )
       if (section === 'liabilities' && unlinkedExpenses) syncedExpenses = unlinkedExpenses
       if (section === 'expenses') {
@@ -577,6 +600,7 @@ async function mutateFinancialModel(
         nextItems = [...nextItems, { id: reference.id, ...data }]
       }
       config.categories = nextCategories
+      config.setupCompleted = true
       writeCategoryConfiguration(transaction, configReference, configSnapshot, nextCategories, userId)
       response = { categories: nextCategories }
     }
@@ -626,6 +650,7 @@ async function mutateFinancialModel(
       sections: syncedExpenses ? [section, 'expenses'] : [section],
       ...(section === 'expenses' || syncedExpenses ? { trackingMonth } : {}),
       workspaceEntitlement: workspace.entitlement,
+      patches: linkPatches,
     })
     // A month the calendar close already froze is never rewritten by an ordinary mutation.
     if (open.status !== 'closed') writeOpenMonth(transaction, financialYearReference, open, openMonthBase, month)
@@ -692,6 +717,24 @@ function breakdownKnownItems(section, source, breakdown, { config, existingItems
     ...remainder,
   }, source.isUnclassified ? source.unclassifiedLevel : 'category'))
   return { source: updated, items, preview }
+}
+
+/**
+ * Subcategory an update persists. Only a detailed Asset can be reclassified, inside its category
+ * (the taxonomy is checked by the canonical validation); every other update keeps the stored one.
+ */
+function updatedSubcategoryId(section, previous, item) {
+  if (section !== 'assets') return previous.subcategoryId
+  if (item?.categoryId != null && item.categoryId !== previous.categoryId) {
+    throw new Error('An asset cannot change its category')
+  }
+  if (item?.subcategoryId == null || item.subcategoryId === previous.subcategoryId) {
+    return previous.subcategoryId
+  }
+  if (previous.entryMode !== 'detailed' || previous.isUnclassified === true) {
+    throw new Error('Only a detailed asset can change its subcategory')
+  }
+  return item.subcategoryId
 }
 
 /**

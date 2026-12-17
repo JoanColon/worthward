@@ -145,12 +145,23 @@ resuelve leyendo ese campo; `functions/shared/financial-links/`):
 | Mortgage · Mortgage payment | `modelExpenses.liabilityId`       | 1:1          |
 
 La automatización del importe es una decisión aparte: `portfolioIncomeSync` (Income) y
-`mortgagePaymentSync` (Expense). Una relación nueva guarda el flag explícito (`false` por defecto);
-la **ausencia** solo identifica documentos anteriores al refactor y equivale a «sincroniza mientras la
-fuente pueda». Vincular, consultar y desvincular no cambian importes, distribución ni ownership.
-Eliminar un extremo limpia la referencia (y apaga el sync) sin borrar el otro ítem. Desconectar
-Google Sheets conserva la relación, el último importe, la distribución y la reinversión, y fija
-`portfolioIncomeSync: false`.
+`mortgagePaymentSync` (Expense). Todo ítem vinculado guarda el flag explícito (`false` por defecto) y
+solo `true` pide automatización. Cualquier subcategoría de `real_estate` puede vincular una hipoteca.
+
+Las dos relaciones de hipoteca se aplican a todos los préstamos con los mismos campos. La pareja
+válida la declara la categoría de la Liability:
+
+| Liability                                                                                       | Activo financiado          | Gasto de la cuota                |
+| ----------------------------------------------------------------------------------------------- | -------------------------- | -------------------------------- |
+| `mortgage`                                                                                      | `real_estate`              | `housing/mortgage_rent`          |
+| `car_loan`                                                                                      | `vehicle_valuable/vehicle` | `transportation/vehicle_payment` |
+| `personal_loan`                                                                                 | —                          | `debt/personal_loan`             |
+| `student_loan`                                                                                  | —                          | `debt/student_loan`              |
+| `other_debt`                                                                                    | —                          | `debt/other_debt`                |
+| Vincular, consultar y desvincular no cambian importes, distribución ni ownership.               |
+| Eliminar un extremo limpia la referencia (y apaga el sync) sin borrar el otro ítem. Desconectar |
+| Google Sheets conserva la relación, el último importe, la distribución y la reinversión, y fija |
+| `portfolioIncomeSync: false`.                                                                   |
 
 En UI, las relaciones se editan en el borrador del formulario (Settings > Linked items) y se persisten
 con el ítem. El toggle «Sync dividend income» pertenece a Income: se ofrece solo con un portfolio con
@@ -256,9 +267,34 @@ Historial de solo lectura para clientes (meses registrados y mes abierto), actua
 - hasta doce meses: los registrados y el abierto, nunca meses futuros;
 - secciones de assets, liabilities, income y expenses;
 - desgloses por categoría, ítem y miembro;
-- estados de posición observada/cerrada.
+- estados de posición observada/cerrada;
+- `moduleStatus` por mes: `{ assets, liabilities, income, expenses }` con `not-configured`,
+  `not-applicable`, `empty` o `ready` (`functions/shared/core/module-status.js`); `null` solo en meses
+  anteriores a este contrato cuyo estado no se conoce;
 - para portfolios, fuente, instante real de observación (`valuationObservedAt`, con fallback
   compatible a `lastCheckedAt`) y estado vigente/desactualizado de la valoración usada en el cierre.
+
+Cada ítem del snapshot registra, además de sus importes, los hechos del modelo que no pueden
+reconstruirse después. Un mes se interpreta solo con lo que registra, nunca con el modelo vigente:
+
+| Sección     | Ítems                   | Campos                                    |
+| ----------- | ----------------------- | ----------------------------------------- |
+| las cuatro  | todos                   | `ownership` (`{ mode, shares }` o `null`) |
+| assets      | `real_estate`           | `mortgageLiabilityId` (o `null`)          |
+| liabilities | `mortgage`              | `originalPrincipal` (o `null`)            |
+| income      | `rental`                | `propertyAssetId` (o `null`)              |
+| income      | dividendos              | `portfolioAssetId`, `portfolioIncomeSync` |
+| expenses    | cuota (`mortgage_rent`) | `liabilityId`, `mortgagePaymentSync`      |
+
+Los préstamos que no son hipoteca registran `originalPrincipal` cuando tienen modelo, y el vehículo y
+sus cuotas registran su referencia cuando el documento ya lleva el campo. Su ausencia en un mes es
+válida.
+
+`ownership` en un ítem de Expenses es el del gasto presupuestado; cada registro del Tracker conserva
+el suyo. `null` significa desconocido (meses migrados) o sin asignación. Cambiar un vínculo, borrar
+un extremo, reclasificar o desconectar un portfolio actualiza estos campos en el mes abierto dentro
+de la misma transacción. Cambiar la subcategoría de un activo detallado (dentro de su categoría)
+conserva su ID y solo afecta al mes abierto.
 
 El mes abierto se crea bajo demanda (workspace nuevo, año nuevo, fallo del schedule o primera
 mutación/registro del Tracker) completo desde el modelo, y se actualiza al cambiar las fuentes. Las
@@ -280,11 +316,11 @@ escribe ni se lee: se descarta en la siguiente escritura del año.
 La corrección histórica explícita (`correctFinancialHistoryValue`, transacción) solo sustituye
 `months.{MM}.{sección}` de un mes `closed` anterior al calendario: cambia el importe de un ítem
 existente (`total`, o `estimated`/`effective` en un gasto no reconciliado), reparte `memberValues`
-según la proporción histórica de los valores por miembro del propio ítem (nunca el ownership
-vigente), recalcula los agregados de su subcategoría y retira `valuation` (procedencia externa que
+según el `ownership` registrado en el ítem de ese mes o, si es `null`, según la proporción de sus
+valores por miembro (nunca el ownership vigente), recalcula los agregados de su subcategoría y retira `valuation` (procedencia externa que
 ya no describe el valor). No cambia `positionStatus`, `positionClosure` ni `positionClosedAt`; la
 traza es el `updatedAt` del año. Un ítem con entradas o decisión `tracked`/`combined` en el
-Tracker del mes se rechaza. Si el ítem se registró en cero con varios miembros, el reparto no puede
+Tracker del mes se rechaza. Si el ítem se registró en cero con varios miembros y sin ownership, el reparto no puede
 inferirse y se rechaza.
 
 El mes abierto lleva `positionStatus: 'current'` y `positionAsOf` (fecha de la última aplicación del
@@ -339,7 +375,9 @@ continúan mutándose mediante callable.
 - `detail.cash`: versión de schema y rentabilidad anual; no reemplaza el saldo observado.
 - `detail.realEstate`: `schemaVersion: 2` es el único contrato (precio y fecha de compra y apreciación
   anual); deriva valoración y equity. Versiones distintas se rechazan al escribir.
-- `detail.mortgage`: principal, tipo, plazo, fecha, cuota y relación opcional con inmueble/gasto.
+- `detail.mortgage`: modelo de préstamo (principal, tipo, plazo, fecha, cuota y `balanceAnchor`) de
+  cualquier categoría con `loan` en la taxonomía de Liabilities, no solo `mortgage`. Las categorías sin
+  `loan` (tarjeta) no admiten `detail`.
 - portfolio de inversión: configuración Google Sheets, summary, cache v3, holdings, dividendos,
   warnings y tiempos de refresco.
 
@@ -357,7 +395,7 @@ controlada. `deletionPendingAt` impide nuevas escrituras mientras se completa el
 Antes de cambiar un campo persistido:
 
 1. localiza lectores, escritores, normalizadores, Rules y tests;
-2. preserva lectura de datos existentes o define una migración;
-3. incrementa schema version solo cuando exista estrategia de compatibilidad;
+2. define la migración de los datos existentes; no añadas lectores duales ni fallbacks (MVP);
+3. una migración no toca `updatedAt` de los documentos `model*`: el cierre mensual lo interpreta;
 4. no reutilices un ID con un significado financiero diferente;
 5. valida documentos fuente y `financialYears`.

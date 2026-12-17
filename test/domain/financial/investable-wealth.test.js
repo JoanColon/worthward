@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  investableWealthAt,
-  primaryHomeMortgageLiabilityIds,
-} from '../../../src/domain/financial/investable-wealth.js'
+import { investableWealthAt } from '../../../src/domain/financial/investable-wealth.js'
 import { buildFinancialYearFixture } from '../../support/financial-year-fixture.js'
 
 const ownership = { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] }
@@ -48,34 +45,32 @@ describe('investable wealth and mortgage links', () => {
   const rental = asset('rental', 'rental_property', 200_000, { mortgageLiabilityId: 'm-rental' })
 
   it('excludes only the mortgage linked to the primary home', () => {
-    expect([...primaryHomeMortgageLiabilityIds([home, rental])]).toEqual(['m-home'])
-    const excludedLiabilityIds = primaryHomeMortgageLiabilityIds([home, rental])
     const year = yearWith(
       [home, rental],
       [mortgage('m-home', 250_000), mortgage('m-rental', 120_000)],
     )
     // The home is not investable; its mortgage is excluded; the rental's mortgage reduces wealth.
-    expect(investableWealthAt(year, '01', { excludedLiabilityIds })).toBe(80_000)
+    expect(investableWealthAt(year, '01')).toBe(80_000)
   })
 
-  it('depends on the link alone, not on a model, sync flag or entitlement', () => {
+  it('depends on the recorded link alone, not on a model, sync flag or entitlement', () => {
     const modeled = mortgage('m-home', 250_000, {
       valueSource: 'model',
       detail: { mortgage: { schemaVersion: 2 } },
     })
     const manual = mortgage('m-home', 250_000, { valueSource: 'manual' })
     for (const liability of [modeled, manual, mortgage('m-home', 250_000)]) {
-      expect([...primaryHomeMortgageLiabilityIds([home])]).toEqual([liability.id])
+      expect(investableWealthAt(yearWith([home], [liability]), '01')).toBe(0)
     }
   })
 
-  it('does not exclude an unlinked mortgage or an unlinked home', () => {
-    expect(primaryHomeMortgageLiabilityIds([asset('home', 'primary_home', 1)]).size).toBe(0)
-    const year = yearWith([rental], [mortgage('m-home', 250_000)])
-    expect(
-      investableWealthAt(year, '01', {
-        excludedLiabilityIds: primaryHomeMortgageLiabilityIds([rental]),
-      }),
-    ).toBe(200_000 - 250_000)
+  it('does not exclude an unlinked mortgage or the mortgage of an unlinked home', () => {
+    const unlinked = asset('home', 'primary_home', 300_000)
+    expect(investableWealthAt(yearWith([unlinked], [mortgage('m-home', 250_000)]), '01')).toBe(
+      -250_000,
+    )
+    expect(investableWealthAt(yearWith([rental], [mortgage('m-home', 250_000)]), '01')).toBe(
+      200_000 - 250_000,
+    )
   })
 })

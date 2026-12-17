@@ -35,61 +35,59 @@
               @click="infoOpen = true"
             />
           </template>
-        </AppPageHeader>
-
-        <SavingsCapacityKpi
-          :label="annualSavings >= 0 ? t('plan.savingsCapacity') : t('plan.shortfall')"
-          :primary-value="formatCurrency(displayedSavings)"
-          :primary-period="displayedPeriod"
-          :description="t('plan.capacityDescription')"
-          :negative="annualSavings < 0"
-          :chart-title="t('plan.capacityChartTitle')"
-          :income-label="t('plan.availableIncome')"
-          :cost-of-life-label="t('plan.costOfLife')"
-          :income-value="displayedIncome"
-          :cost-of-life-value="displayedCostOfLife"
-          :savings-value="displayedSavings"
-          :metrics="[
-            { label: t('plan.availableIncome'), value: formatCurrency(displayedIncome) },
-            { label: t('plan.costOfLife'), value: `−${formatCurrency(displayedCostOfLife)}` },
-          ]"
-        >
-          <template #period>
-            <AppPeriodSwitch
-              v-model="period"
-              variant="light"
-              size="large"
-              :aria-label="t('plan.periodSelector')"
-              :options="periodOptions"
-            />
+          <template #actions>
+            <div class="plan-capacity">
+              <span class="app-caption">{{
+                monthlySavings < 0 ? t('plan.monthlyShortfall') : t('plan.monthlySavingsCapacity')
+              }}</span>
+              <p>
+                <strong
+                  :class="[
+                    'app-kpi-value-secondary',
+                    monthlySavings < 0 ? 'app-tone-negative' : 'plan-capacity__value',
+                  ]"
+                  >{{ formatCurrency(monthlySavings) }}</strong
+                >
+                <span
+                  v-if="savingsRate !== null"
+                  class="app-row-title"
+                  :title="t('plan.savingsRate')"
+                  ><span :class="savingsRate < 0 ? 'app-tone-negative' : 'app-tone-positive'"
+                    >{{ savingsRate }}%</span
+                  ></span
+                >
+              </p>
+            </div>
           </template>
-        </SavingsCapacityKpi>
+        </AppPageHeader>
 
         <section class="plan-actions" :aria-label="t('plan.actionsTitle')">
           <router-link :to="{ name: 'what-if', params: { workspaceId } }" class="plan-action">
             <header class="plan-action__header">
               <span class="plan-action__icon" aria-hidden="true"><q-icon name="tune" /></span>
               <div class="plan-action__copy">
-                <h2 class="app-section-title">{{ t('plan.whatIf.title') }}</h2>
+                <h2 class="app-card-title">{{ t('plan.whatIf.title') }}</h2>
                 <p class="app-card-subtitle">{{ t('plan.whatIf.tagline') }}</p>
               </div>
             </header>
             <div class="plan-action__result">
-              <span class="app-kpi-supporting">{{ t('whatIf.result.label') }}</span>
-              <strong class="app-kpi-value app-tone-positive">
-                +{{ formatCurrency(displayedExtraSavings) }}
-                <small class="app-kpi-supporting">{{ displayedPeriod }}</small>
-              </strong>
-              <span class="app-caption">{{ t('whatIf.result.baseline') }}</span>
-            </div>
-            <ul class="plan-action__outcomes" :aria-label="t('plan.outcomes.label')">
-              <li v-for="item in whatIfOutcomes" :key="item.id" :class="item.id">
-                <span class="app-row-title"
-                  ><q-icon :name="item.icon" aria-hidden="true" />{{ item.label }}</span
+              <span class="app-caption">{{ t('whatIf.result.label') }}</span>
+              <p>
+                <strong class="app-kpi-value-secondary app-tone-positive"
+                  >+{{ formatCurrency(simulation.extraSavings) }}</strong
                 >
-                <strong class="app-row-title">{{ item.result }}</strong>
-              </li>
-            </ul>
+                <span class="app-caption">{{ t('whatIf.perMonth') }}</span>
+              </p>
+            </div>
+            <div class="plan-action__details">
+              <ul class="plan-action__outcomes">
+                <li v-for="item in whatIfOutcomes" :key="item.id" :class="item.id">
+                  <q-icon :name="item.icon" aria-hidden="true" />
+                  <span class="app-caption">{{ item.label }}</span>
+                  <strong class="app-row-title">{{ item.result }}</strong>
+                </li>
+              </ul>
+            </div>
             <span class="plan-action__cta">
               {{ t('plan.whatIf.action') }} <q-icon name="arrow_forward" />
             </span>
@@ -102,33 +100,34 @@
             <header class="plan-action__header">
               <span class="plan-action__icon" aria-hidden="true"><q-icon name="route" /></span>
               <div class="plan-action__copy">
-                <h2 class="app-section-title">{{ t('plan.strategy.title') }}</h2>
+                <h2 class="app-card-title">{{ t('plan.strategy.title') }}</h2>
                 <p class="app-card-subtitle">{{ t('plan.strategy.tagline') }}</p>
               </div>
             </header>
             <template v-if="workspaceHasPro">
               <div class="plan-action__result">
-                <span class="app-kpi-supporting">{{ activeScenario.name }}</span>
-                <StrategyAllocationBar
-                  :allocation="allocation"
-                  :debt-available="debtAvailable"
-                  :labels="allocationLabels"
-                  :aria-label="t('whatIf.strategy.allocation')"
-                />
+                <span class="app-caption">{{
+                  t('plan.strategy.projectedNetWorth', { years: activeScenario.horizonYears })
+                }}</span>
+                <p>
+                  <strong class="app-kpi-value-secondary">{{
+                    formatCurrency(strategySummary.netWorth)
+                  }}</strong>
+                </p>
               </div>
-              <ul class="plan-action__outcomes" :aria-label="t('plan.outcomes.label')">
-                <li v-for="item in strategyOutcomes" :key="item.id" :class="item.id">
-                  <span class="app-row-title"
-                    ><q-icon :name="item.icon" aria-hidden="true" />{{ item.label }}</span
-                  >
-                  <strong class="app-row-title">{{ item.result }}</strong>
-                </li>
-              </ul>
+              <div class="plan-action__details">
+                <ul class="plan-action__outcomes">
+                  <li v-for="item in strategyOutcomes" :key="item.id" :class="item.id">
+                    <q-icon :name="item.icon" aria-hidden="true" />
+                    <span class="app-caption">{{ item.label }}</span>
+                    <strong class="app-row-title">{{ item.result }}</strong>
+                    <small v-if="item.hint" class="app-caption">{{ item.hint }}</small>
+                  </li>
+                </ul>
+              </div>
             </template>
             <div v-else class="plan-action__locked">
-              <span class="plan-action__icon plan-action__icon--plain" aria-hidden="true"
-                ><q-icon name="lock"
-              /></span>
+              <span class="plan-action__icon" aria-hidden="true"><q-icon name="lock" /></span>
               <div class="plan-action__copy">
                 <strong class="app-row-title">{{ t('pro.gate.title') }}</strong>
                 <p class="app-card-subtitle">{{ t('pro.gate.description') }}</p>
@@ -161,15 +160,14 @@ import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
-import SavingsCapacityKpi from '@/components/financial/SavingsCapacityKpi.vue'
-import StrategyAllocationBar from '@/components/what-if/StrategyAllocationBar.vue'
-import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import { liabilityCategoryName } from '@/config/liability-categories'
 import {
+  buildStrategyCalculationContext,
   calculateScopedCashAnnualReturn,
   extractPositionLiabilities,
   modeledLiabilitiesForPositions,
 } from '@/domain/financial/calculation-context'
+import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
 import {
   calculateDebtPayoffImpact,
   highestInterestModeledDebt,
@@ -181,10 +179,14 @@ import {
   financialYearFlowValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import {
+  calculateInflationAdjustedCoverage,
+  calculateProjectedNetInvestableWealth,
   findLatestObservedPositionMonth,
   simulateAllocationStrategy,
   buildStrategyStartingPosition,
+  calculateStrategyNetWorthProjection,
 } from '../../functions/shared/plan/strategy-simulation.js'
+import { calculateSavingsRatePercent } from '../../functions/shared/positions/metrics.js'
 import {
   listDiscretionaryExpenses,
   resolveWhatIfSavingsInputs,
@@ -193,21 +195,25 @@ import {
   calculateInvestmentContributionScenario,
   calculateSafetyCoverageScenario,
   calculateSavingsCapacityScenario,
-  normalizeStrategyForOptions,
-  resolveCashAnnualReturnPercent,
 } from '../../functions/shared/plan/what-if.js'
+import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
-import { formatCurrency, formatMonthYear } from '@/utils/formatters'
+import { formatCurrency, formatDuration, formatMonthYear } from '@/utils/formatters'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 // Same semantic icons as Your Strategy's allocation summary.
-const OUTCOME_ICONS = { cash: 'health_and_safety', invest: 'trending_up', debt: 'home' }
+const OUTCOME_ICONS = {
+  cash: 'health_and_safety',
+  invest: 'trending_up',
+  debt: 'home',
+  freedom: 'flight_takeoff',
+}
 
 const { t } = useI18n()
 const model = useFinancialModel()
@@ -215,12 +221,7 @@ const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
 const entitlementsStore = useEntitlementsStore()
-const period = ref('monthly')
 const { workspaceId, workspace, selectedMemberId } = useWorkspaceContext()
-const periodOptions = computed(() => [
-  { value: 'annual', label: t('dashboard.costOfLife.annual') },
-  { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
-])
 const infoOpen = ref(false)
 const pageError = ref(null)
 
@@ -248,17 +249,8 @@ const annualCostOfLife = computed(() =>
 )
 const annualSavings = computed(() => annualIncome.value - annualCostOfLife.value)
 const monthlySavings = computed(() => annualSavings.value / 12)
-const displayedIncome = computed(() =>
-  period.value === 'annual' ? annualIncome.value : annualIncome.value / 12,
-)
-const displayedCostOfLife = computed(() =>
-  period.value === 'annual' ? annualCostOfLife.value : annualCostOfLife.value / 12,
-)
-const displayedSavings = computed(() =>
-  period.value === 'annual' ? annualSavings.value : monthlySavings.value,
-)
-const displayedPeriod = computed(() =>
-  period.value === 'annual' ? t('plan.perYear') : t('whatIf.perMonth'),
+const savingsRate = computed(() =>
+  calculateSavingsRatePercent(annualSavings.value, annualIncome.value),
 )
 const activeScenario = computed(
   () =>
@@ -282,9 +274,6 @@ const suggestedCashAnnualReturnPercent = computed(() =>
     cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
   }),
 )
-const effectiveCashAnnualReturnPercent = computed(() =>
-  resolveCashAnnualReturnPercent(activeScenario.value, suggestedCashAnnualReturnPercent.value),
-)
 const liabilities = computed(() =>
   extractPositionLiabilities(
     financialYear.value,
@@ -293,27 +282,27 @@ const liabilities = computed(() =>
     (categoryId) => liabilityCategoryName(categoryId, t),
   ),
 )
-const selectedDebt = computed(
-  () =>
-    (workspaceHasPro.value
-      ? liabilities.value.find(({ id }) => id === activeScenario.value.selectedLiabilityId)
-      : null) ||
-    liabilities.value.find(({ categoryId }) => categoryId === 'mortgage') ||
-    liabilities.value[0] ||
-    null,
-)
 const modeledDebts = computed(() => {
   if (!workspaceHasPro.value) return []
   return modeledLiabilitiesForPositions(
     liabilities.value,
-    liabilitiesStore.itemsForCategory('mortgage'),
+    liabilitiesStore.allItems,
     selectedMemberId.value,
   )
 })
-const selectedDebtModel = computed(() => {
-  if (!selectedDebt.value) return null
-  return modeledDebts.value.find(({ id }) => id === selectedDebt.value.id) || selectedDebt.value
-})
+const strategySimulation = computed(() =>
+  buildStrategySimulation({
+    financialYear: financialYear.value,
+    month: positionMonth.value,
+    memberId: selectedMemberId.value,
+    scenario: activeScenario.value,
+    cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
+    liabilityModels: workspaceHasPro.value ? liabilitiesStore.allItems : [],
+    resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
+    asOfDate: financialAsOfDate(workspaceId.value),
+  }),
+)
+const selectedDebt = computed(() => strategySimulation.value.debt)
 // What If never follows the debt chosen in Your Strategy: it repays the highest-interest modeled
 // debt and otherwise falls back to the first mortgage or liability, like the What If page.
 const whatIfDebtModel = computed(
@@ -324,12 +313,7 @@ const whatIfDebtModel = computed(
     null,
 )
 const debtAvailable = computed(() => Boolean(selectedDebt.value))
-const allocation = computed(() =>
-  normalizeStrategyForOptions(activeScenario.value.allocation, {
-    cash: true,
-    debt: debtAvailable.value,
-  }),
-)
+const allocation = computed(() => strategySimulation.value.allocation)
 const whatIfSavingsInputs = computed(() => {
   const { reductionPercent, extraMonthlySavings } = resolveWhatIfSavingsInputs(
     whatIfStore.config,
@@ -349,25 +333,58 @@ const simulation = computed(() =>
     ...whatIfSavingsInputs.value,
   }),
 )
-const strategyMonthlyAmount = computed(() => Math.max(0, simulation.value.currentSavingsCapacity))
-const displayedExtraSavings = computed(() =>
-  period.value === 'annual' ? simulation.value.extraSavings * 12 : simulation.value.extraSavings,
-)
 const projection = computed(() =>
-  workspaceHasPro.value
-    ? simulateAllocationStrategy({
-        startingPosition: startingPosition.value,
-        scenario: {
-          ...activeScenario.value,
-          allocation: allocation.value,
-          cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-        },
-        simulatedMonthlySavings: strategyMonthlyAmount.value,
-        simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
-        debtAvailable: debtAvailable.value,
-      })
-    : null,
+  workspaceHasPro.value ? simulateAllocationStrategy(strategySimulation.value.input) : null,
 )
+// Same inputs as Your Strategy, so both pages show the same projected net worth and funded years.
+const strategySummary = computed(() => {
+  if (!projection.value) return { netWorth: 0, fundedYears: null }
+  const context = buildStrategyCalculationContext({
+    financialYear: financialYear.value,
+    month: positionMonth.value,
+    memberId: selectedMemberId.value,
+    cashAssets: assetsStore.itemsForCategory('cash'),
+    realEstateAssets: assetsStore.itemsForCategory('real_estate'),
+    liabilityModels: liabilitiesStore.allItems,
+  })
+  const { strategy } = projection.value
+  const { points } = calculateStrategyNetWorthProjection({
+    currentNetWorth: context.currentNetWorth,
+    currentAssets: context.currentAssets,
+    currentLiabilities: context.currentLiabilities,
+    currentRealEstate: context.currentRealEstate,
+    strategy,
+    monthlyDebtContribution: monthlyFor(allocation.value.debt),
+    debtBalance: selectedDebt.value?.balance || 0,
+    selectedDebtId: selectedDebt.value?.id,
+    realEstateAssets: context.modeledRealEstateAssets,
+    mortgages: context.modeledMortgages,
+    asOfDate: financialAsOfDate(workspaceId.value),
+  })
+  const freedomMilestones = calculateMilestoneProgress({
+    financialYear: financialYear.value,
+    month: positionMonth.value,
+    memberId: selectedMemberId.value,
+  }).filter(({ family, relevant }) => family === 'freedom' && relevant)
+  const freedom = freedomMilestones.find(({ reached }) => !reached) || freedomMilestones.at(-1)
+  let fundedYears = null
+  if (freedom) {
+    const annualCost = simulation.value.monthlyCostOfLife * 12
+    const initialPoint = strategy.monthlyPoints[0]
+    const finalPoint = strategy.points.at(-1)
+    fundedYears = calculateInflationAdjustedCoverage({
+      projectedValue: calculateProjectedNetInvestableWealth({
+        currentNetInvestableWealth: freedom.currentValue * annualCost,
+        currentGrossInvestableWealth: initialPoint.cash + initialPoint.investableValue,
+        projectedGrossInvestableWealth: finalPoint.cash + finalPoint.investableValue,
+      }),
+      currentPeriodCost: annualCost,
+      annualInflationPercent: activeScenario.value.inflationAnnualPercent,
+      month: activeScenario.value.horizonYears * 12,
+    })
+  }
+  return { netWorth: points.at(-1)?.value || 0, fundedYears }
+})
 const safetyImpact = computed(() =>
   calculateSafetyCoverageScenario({
     cash: startingPosition.value.cash,
@@ -394,72 +411,78 @@ const whatIfDebtPayoff = computed(() =>
 )
 const strategyDebtPayoff = computed(() =>
   calculateDebtPayoffImpact({
-    liability: selectedDebtModel.value,
+    liability: selectedDebt.value,
     extraMonthlyPayment: monthlyFor(allocation.value.debt),
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
-const allocationLabels = computed(() => ({
-  cash: t('whatIf.cash.title'),
-  invest: t('whatIf.strategy.investments'),
-  debt: t('whatIf.debt.title'),
-}))
 const whatIfOutcomes = computed(() => [
   {
     id: 'cash',
     icon: OUTCOME_ICONS.cash,
-    label: t('whatIf.cash.title'),
+    label: t('plan.whatIf.cashMilestone'),
     result: safetyOutcome(safetyImpact.value),
   },
   {
     id: 'invest',
     icon: OUTCOME_ICONS.invest,
-    label: t('whatIf.strategy.investments'),
+    label: featuredInvestment.value
+      ? t('plan.whatIf.additionalInvestments', { years: featuredInvestment.value.years })
+      : t('whatIf.strategy.investments'),
     result: featuredInvestment.value
-      ? t('plan.outcomes.inYears', {
-          amount: `+${formatCurrency(featuredInvestment.value.difference)}`,
-          years: featuredInvestment.value.years,
-        })
+      ? `+${formatCurrency(featuredInvestment.value.difference)}`
       : '—',
   },
   {
     id: 'debt',
     icon: OUTCOME_ICONS.debt,
-    label: t('whatIf.debt.title'),
-    result: debtOutcome(
-      whatIfDebtPayoff.value,
-      Boolean(whatIfDebtModel.value),
-      whatIfDebtModel.value?.name,
-      true,
-    ),
+    label: t('plan.whatIf.debtFreeSooner'),
+    result: debtOutcome(whatIfDebtPayoff.value, Boolean(whatIfDebtModel.value)),
   },
 ])
-const strategyOutcomes = computed(() => [
-  {
-    id: 'cash',
-    icon: OUTCOME_ICONS.cash,
-    label: t('whatIf.cash.title'),
-    result: strategyCashOutcome(),
-  },
-  {
-    id: 'invest',
-    icon: OUTCOME_ICONS.invest,
-    label: t('whatIf.strategy.investments'),
-    result: t('plan.outcomes.inYears', {
-      amount: formatCurrency(projection.value?.strategy.investmentValue || 0),
-      years: activeScenario.value.horizonYears,
-    }),
-  },
-  {
-    id: 'debt',
-    icon: OUTCOME_ICONS.debt,
-    label: t('whatIf.debt.title'),
-    result:
-      allocation.value.debt > 0
-        ? debtOutcome(strategyDebtPayoff.value, debtAvailable.value, selectedDebt.value?.name)
-        : t('plan.outcomes.notIncluded'),
-  },
-])
+const strategyOutcomes = computed(() => {
+  const payoffDate = strategyDebtPayoff.value?.accelerated?.payoffDate
+  const hasPayoffDate = allocation.value.debt > 0 && debtAvailable.value && payoffDate
+  const needsModel = allocation.value.debt > 0 && debtAvailable.value && !payoffDate
+  return [
+    {
+      id: 'cash',
+      icon: OUTCOME_ICONS.cash,
+      label: t('plan.strategy.projectedCash'),
+      result: projection.value ? formatCurrency(projection.value.strategy.cash) : '—',
+    },
+    {
+      id: 'freedom',
+      icon: OUTCOME_ICONS.freedom,
+      label: t('plan.strategy.freedom'),
+      result:
+        strategySummary.value.fundedYears == null
+          ? '—'
+          : t('whatIf.strategy.yearsValue', {
+              years: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(
+                strategySummary.value.fundedYears,
+              ),
+            }),
+    },
+    {
+      id: 'debt',
+      icon: OUTCOME_ICONS.debt,
+      label: needsModel
+        ? t('plan.strategy.allocatedToDebt')
+        : hasPayoffDate && liabilities.value.length > 1 && selectedDebt.value.name
+          ? t('plan.strategy.namedDebtFreeDate', { name: selectedDebt.value.name })
+          : t('plan.strategy.debtFreeDate'),
+      result: hasPayoffDate
+        ? formatMonthYear(payoffDate)
+        : needsModel
+          ? `${formatCurrency(monthlyFor(allocation.value.debt))}${t('whatIf.perMonth')}`
+          : debtAvailable.value
+            ? t('plan.outcomes.notIncluded')
+            : t('plan.outcomes.noDebt'),
+      hint: needsModel ? t('whatIf.strategy.addRepaymentModel') : null,
+    },
+  ]
+})
 const homeRoute = computed(() => ({
   name: 'workspace-dashboard',
   params: { workspaceId: workspaceId.value },
@@ -489,7 +512,7 @@ async function load(force = false) {
 }
 
 function monthlyFor(percent) {
-  return (strategyMonthlyAmount.value * percent) / 100
+  return (strategySimulation.value.monthlySavings * percent) / 100
 }
 
 function safetyOutcome(impact) {
@@ -500,31 +523,10 @@ function safetyOutcome(impact) {
   )} months of safety`
 }
 
-function strategyCashOutcome() {
-  const strategy = projection.value?.strategy
-  if (!strategy) return '—'
-  return t('plan.outcomes.inYears', {
-    amount: formatCurrency(strategy.cash),
-    years: activeScenario.value.horizonYears,
-  })
-}
-
-function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
+function debtOutcome(payoff, hasDebt) {
   if (!hasDebt) return t('plan.outcomes.noDebt')
   if (!payoff?.accelerated?.payoffDate) return t('plan.outcomes.modelUnavailable')
-  if (incremental) {
-    const months = payoff.accelerated.monthsEarlier || 0
-    if (months < 12) return t('whatIf.debt.monthsEarlier', { months })
-    const years = Math.floor(months / 12)
-    const remainder = months % 12
-    return remainder
-      ? t('whatIf.debt.durationEarlier', { years, months: remainder })
-      : t('whatIf.debt.yearsEarlier', { years })
-  }
-  return t('plan.outcomes.paidOffNamed', {
-    name: debtName || t('whatIf.debt.title'),
-    date: formatMonthYear(payoff.accelerated.payoffDate),
-  })
+  return formatDuration(payoff.accelerated.monthsEarlier, t)
 }
 </script>
 
@@ -541,13 +543,27 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
 .state {
   color: var(--color-copy);
 }
+.plan-capacity {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
+.plan-capacity p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+.plan-capacity__value {
+  color: var(--color-primary-dark);
+}
 .plan-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--page-section-gap);
   margin-top: var(--page-section-gap);
 }
-// Both cards share four row tracks (header, result, outcomes, CTA) so their
+// Both cards share four row tracks (header, result, details, CTA) so their
 // sections align even when a tagline or an outcome wraps.
 .plan-action {
   @include dashboard-card;
@@ -580,28 +596,28 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
   gap: var(--card-title-subtitle-gap);
   min-width: 0;
 }
-.plan-action__copy p {
+.plan-action__copy :is(h2, p) {
   margin: 0;
 }
 .plan-action__icon {
   display: grid;
   place-items: center;
-  flex: 0 0 calc(var(--icon-size-card) * 1.2);
-  width: calc(var(--icon-size-card) * 1.2);
-  height: calc(var(--icon-size-card) * 1.2);
+  flex: 0 0 var(--icon-size-card);
+  width: var(--icon-size-card);
+  height: var(--icon-size-card);
   border-radius: var(--radius-button);
   background: var(--color-blue-soft);
   color: var(--color-primary);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
 }
-.plan-action--strategy .plan-action__icon:not(.plan-action__icon--plain) {
+.plan-action--strategy .plan-action__header .plan-action__icon {
   background: var(--color-purple-soft);
   color: var(--color-purple);
 }
 .plan-action__result,
-.plan-action__outcomes,
+.plan-action__details,
 .plan-action__locked {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 .plan-action__locked {
   grid-row: span 2;
@@ -610,39 +626,41 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
 .plan-action__result {
   display: grid;
   align-content: start;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
-.plan-action__result strong {
+.plan-action__result p {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: var(--space-2);
-  font-size: clamp(2.5rem, 2.2rem + 0.9vw, 2.875rem);
+  column-gap: var(--space-1);
+  margin: 0;
+}
+.plan-action__details {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
 }
 .plan-action__outcomes {
   display: grid;
-  align-content: start;
-  gap: var(--space-1);
-  margin-inline: 0;
-  padding-inline: 0;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 .plan-action__outcomes li {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-block: var(--space-2);
+  column-gap: var(--space-3);
 }
-.plan-action__outcomes li > span {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--color-copy);
+.plan-action__outcomes :is(strong, small) {
+  grid-column: 2;
+  overflow-wrap: anywhere;
 }
 .plan-action__outcomes .q-icon {
-  flex: 0 0 auto;
+  grid-row: span 2;
   font-size: 1.25rem;
 }
 .plan-action__outcomes .cash .q-icon {
@@ -651,12 +669,11 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
 .plan-action__outcomes .invest .q-icon {
   color: var(--color-chart-investments);
 }
+.plan-action__outcomes .freedom .q-icon {
+  color: var(--color-purple);
+}
 .plan-action__outcomes .debt .q-icon {
   color: var(--color-chart-lifestyle);
-}
-.plan-action__outcomes strong {
-  text-align: right;
-  overflow-wrap: anywhere;
 }
 .plan-action__cta {
   display: flex;
@@ -665,7 +682,7 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
   gap: var(--space-2);
   min-height: 2.75rem;
   margin-top: var(--space-4);
-  padding-top: var(--space-4);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--color-line);
   color: var(--color-primary-dark);
   font-size: var(--font-size-row-title);
@@ -696,6 +713,12 @@ function debtOutcome(payoff, hasDebt, debtName, incremental = false) {
   place-items: center;
   min-height: 20rem;
   gap: 0.75rem;
+}
+
+@media (max-width: bp.$xs-max) {
+  .plan-capacity {
+    justify-items: start;
+  }
 }
 
 @media (max-width: 850px) {

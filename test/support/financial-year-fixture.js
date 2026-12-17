@@ -21,6 +21,7 @@ export function buildFinancialYearFixture(
     trackingMonths = {},
     sections = [],
     workspaceEntitlement,
+    asOfDate = null,
   },
 ) {
   const affected = new Set(sections)
@@ -40,11 +41,15 @@ export function buildFinancialYearFixture(
           ),
           assets:
             affected.has('assets') && !closed
-              ? buildPositionMonth(config.assets?.categories || {}, assets, 'currentValue')
+              ? buildPositionMonth(config.assets?.categories || {}, assets, 'currentValue', {
+                  asOfDate,
+                })
               : keep('assets'),
           liabilities:
             affected.has('liabilities') && !closed
-              ? buildPositionMonth(config.liabilities?.categories || {}, liabilities, 'balance')
+              ? buildPositionMonth(config.liabilities?.categories || {}, liabilities, 'balance', {
+                  asOfDate,
+                })
               : keep('liabilities'),
           income:
             affected.has('income') && !closed

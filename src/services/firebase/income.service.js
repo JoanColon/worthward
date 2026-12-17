@@ -78,7 +78,7 @@ function normalizeIncomeItem(income) {
   if (
     allocation &&
     allocation.status !== 'complete' &&
-    !(normalizeOptionalId(income.portfolioAssetId) && income.portfolioIncomeSync !== false)
+    !(normalizeOptionalId(income.portfolioAssetId) && income.portfolioIncomeSync === true)
   ) {
     throw new Error('The monthly allocation must add up to the annual income')
   }
@@ -98,7 +98,7 @@ function normalizeIncomeItem(income) {
     portfolioAssetId: isDividendIncome ? normalizeOptionalId(income.portfolioAssetId) : null,
     propertyAssetId: category.id === 'rental' ? normalizeOptionalId(income.propertyAssetId) : null,
   }
-  // Absent keeps the persisted choice; the server stores `false` for every new link.
+  // Omitted keeps the persisted choice; the server stores `false` for every new link.
   if (isDividendIncome && typeof income.portfolioIncomeSync === 'boolean') {
     normalized.portfolioIncomeSync = income.portfolioIncomeSync
   }

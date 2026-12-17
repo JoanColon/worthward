@@ -4,6 +4,7 @@ import {
   workspaceEntitlementIsPro,
 } from '../../shared/billing/entitlements.js'
 import { domainError } from '../callable-errors.js'
+import { supportsLoanModel } from '../../shared/liabilities/categories.js'
 import {
   financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
@@ -34,7 +35,7 @@ function assertAdvancedModelAccess(workspace, { previous = null, item }) {
     if (!hasAdvancedDetail) return
     throw new Error('Your plan does not allow this workspace operation')
   }
-  const previousSection = previous?.categoryId === 'mortgage' ? 'liabilities' : 'assets'
+  const previousSection = supportsLoanModel(previous?.categoryId) ? 'liabilities' : 'assets'
   const previousHasModel = financialItemHasControllingModel(previousSection, previous)
   const preservesAdvancedDetail = previous && sameJson(previous.detail, item?.detail)
   const previousSource = resolveModelValueSource({

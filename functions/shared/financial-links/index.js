@@ -12,9 +12,19 @@
  * | property_rental     | Income.propertyAssetId               | 1:N         |
  * | property_mortgage   | Asset.mortgageLiabilityId            | 1:1         |
  * | mortgage_payment    | Expense.liabilityId                  | 1:1         |
+ *
+ * The last two apply to every loan category (see `supportsLoanModel`), not only to mortgages: the
+ * taxonomy declares which asset and which expense fit each one. Type, field and role names keep
+ * their original "mortgage" wording because they are part of the persisted contract.
  */
 
 import { workspaceEntitlementIsPro } from '../billing/entitlements.js'
+import {
+  isLoanCollateralAsset,
+  isLoanPaymentExpense,
+  supportsLoanCollateral,
+  supportsLoanModel,
+} from '../liabilities/categories.js'
 import {
   MODEL_MANAGEMENT_STATES,
   resolveModelManagement,
@@ -32,6 +42,7 @@ const FINANCIAL_LINK_ROLES = Object.freeze({
   PORTFOLIO: 'portfolio',
   DIVIDENDS: 'dividends',
   PROPERTY: 'property',
+  COLLATERAL: 'collateral',
   RENTAL: 'rental',
   MORTGAGE: 'mortgage',
   MORTGAGE_PAYMENT: 'mortgagePayment',
@@ -42,8 +53,6 @@ export const FINANCIAL_LINK_STATES = Object.freeze({
   LINKED: 'linked',
   AUTOMATED: 'automated',
 })
-
-const MORTGAGE_ELIGIBLE_PROPERTY_SUBCATEGORIES = Object.freeze(['primary_home', 'rental_property'])
 
 /**
  * One definition per link. `owner` is the side that stores the reference (`field`); `counterpart`
@@ -65,7 +74,7 @@ export const FINANCIAL_LINKS = Object.freeze({
     counterpartLimit: Infinity,
   },
   [FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE]: {
-    owner: { section: 'assets', role: FINANCIAL_LINK_ROLES.PROPERTY, field: 'mortgageLiabilityId' },
+    owner: { section: 'assets', role: FINANCIAL_LINK_ROLES.COLLATERAL, field: 'mortgageLiabilityId' },
     counterpart: { section: 'liabilities', role: FINANCIAL_LINK_ROLES.MORTGAGE, relationKey: 'mortgageAssetId' },
     syncField: null,
     ownerLimit: 1,
@@ -90,16 +99,9 @@ export function isPropertyAsset(asset) {
   return asset?.categoryId === 'real_estate'
 }
 
-/** Reports whether an Asset is a property that can carry a mortgage. */
-export function isMortgageEligibleProperty(asset) {
-  return (
-    isPropertyAsset(asset) && MORTGAGE_ELIGIBLE_PROPERTY_SUBCATEGORIES.includes(asset?.subcategoryId)
-  )
-}
-
-/** Reports whether a Liability is a mortgage. */
-function isMortgageLiability(liability) {
-  return liability?.categoryId === 'mortgage'
+/** Reports whether a Liability is a loan, mortgages included. */
+function isLoanLiability(liability) {
+  return supportsLoanModel(liability?.categoryId)
 }
 
 /** Reports whether an Income item is dividend income. */
@@ -110,11 +112,6 @@ export function isDividendIncome(income) {
 /** Reports whether an Income item is rental income. */
 export function isRentalIncome(income) {
   return income?.categoryId === 'rental'
-}
-
-/** Reports whether an Expense has the role of a mortgage payment (by subcategory). */
-function isMortgagePaymentExpense(expense) {
-  return expense?.categoryId === 'housing' && expense?.subcategoryId === 'mortgage_rent'
 }
 
 /**
@@ -129,9 +126,10 @@ const ROLE_GUARDS = Object.freeze({
   [FINANCIAL_LINK_ROLES.PORTFOLIO]: isPortfolioAsset,
   [FINANCIAL_LINK_ROLES.DIVIDENDS]: isDividendIncome,
   [FINANCIAL_LINK_ROLES.PROPERTY]: isPropertyAsset,
+  [FINANCIAL_LINK_ROLES.COLLATERAL]: (asset) => isLoanCollateralAsset(asset),
   [FINANCIAL_LINK_ROLES.RENTAL]: isRentalIncome,
-  [FINANCIAL_LINK_ROLES.MORTGAGE]: isMortgageLiability,
-  [FINANCIAL_LINK_ROLES.MORTGAGE_PAYMENT]: isMortgagePaymentExpense,
+  [FINANCIAL_LINK_ROLES.MORTGAGE]: isLoanLiability,
+  [FINANCIAL_LINK_ROLES.MORTGAGE_PAYMENT]: (expense) => isLoanPaymentExpense(expense),
 })
 
 /** Returns the link roles an item can play. A property also qualifies as a mortgage property. */
@@ -155,12 +153,31 @@ export function mortgageSuppliesPayment(mortgage) {
   )
 }
 
-/**
- * Whether the item asks for automation. An absent flag belongs to a document that predates the
- * separation: it asked for automation whenever the source could provide it.
- */
+/** Whether the item asks for automation. A stored link always carries its explicit decision. */
 export function syncRequested(item, syncField) {
-  return item?.[syncField] !== false
+  return item?.[syncField] === true
+}
+
+/**
+ * The link fields a `financialYears` snapshot of this item records: every reference the item owns
+ * in its role (`null` when there is none) and, next to it, its configured sync decision.
+ */
+export function snapshotLinkFields(section, item) {
+  const fields = {}
+  for (const { owner, syncField } of Object.values(FINANCIAL_LINKS)) {
+    if (owner.section !== section || !ROLE_GUARDS[owner.role](item)) continue
+    // Real estate and the mortgage payment always record their reference. The assets and expenses
+    // of other loans record it once the item carries the field, so months saved before those links
+    // existed remain complete.
+    const alwaysRecorded =
+      owner.field === 'mortgageLiabilityId' ? isPropertyAsset(item) :
+      owner.field === 'liabilityId' ? isLoanPaymentExpense(item, 'mortgage') :
+      true
+    if (!alwaysRecorded && item[owner.field] === undefined) continue
+    fields[owner.field] = item[owner.field] ?? null
+    if (syncField) fields[syncField] = syncRequested(item, syncField)
+  }
+  return fields
 }
 
 /** Independent, Linked (manual amount) or Linked & automated (amount controlled by the source). */
@@ -245,7 +262,7 @@ export function resolveItemLinks(section, item, { assets = [], liabilities = [],
       })
     }
   }
-  if (section === 'assets' && item.mortgageLiabilityId) {
+  if (section === 'assets' && roles.includes(FINANCIAL_LINK_ROLES.COLLATERAL) && item.mortgageLiabilityId) {
     const mortgage = byId(liabilities, item.mortgageLiabilityId)
     if (mortgage) {
       links.push({
@@ -347,13 +364,14 @@ export function linkCandidates(type, section, item, model = {}) {
     if (owns) {
       return liabilities.filter(
         (mortgage) =>
-          isMortgageLiability(mortgage) &&
+          isLoanLiability(mortgage) &&
+          isLoanCollateralAsset(item, mortgage.categoryId) &&
           !assets.some((other) => other.id !== itemId && other.mortgageLiabilityId === mortgage.id),
       )
     }
     return assets.filter(
       (property) =>
-        isMortgageEligibleProperty(property) &&
+        isLoanCollateralAsset(property, item?.categoryId) &&
         (!property.mortgageLiabilityId || property.mortgageLiabilityId === itemId),
     )
   }
@@ -361,13 +379,14 @@ export function linkCandidates(type, section, item, model = {}) {
     if (owns) {
       return liabilities.filter(
         (mortgage) =>
-          isMortgageLiability(mortgage) &&
+          isLoanLiability(mortgage) &&
+          isLoanPaymentExpense(item, mortgage.categoryId) &&
           !expenses.some((other) => other.id !== itemId && other.liabilityId === mortgage.id),
       )
     }
     return expenses.filter(
       (expense) =>
-        isMortgagePaymentExpense(expense) &&
+        isLoanPaymentExpense(expense, item?.categoryId) &&
         isMortgageControllableExpense(expense) &&
         (!expense.liabilityId || expense.liabilityId === itemId),
     )
@@ -382,17 +401,17 @@ export function financialLinkTypesForItem(section, item) {
   if (section === 'assets') {
     if (isPortfolioAsset(item)) return [FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS]
     if (isPropertyAsset(item)) {
-      return [
-        ...(isMortgageEligibleProperty(item) ? [FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE] : []),
-        FINANCIAL_LINK_TYPES.PROPERTY_RENTAL,
-      ]
+      return [FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE, FINANCIAL_LINK_TYPES.PROPERTY_RENTAL]
     }
+    if (isLoanCollateralAsset(item)) return [FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE]
     return []
   }
   if (section === 'liabilities') {
-    return isMortgageLiability(item) ?
+    if (!isLoanLiability(item)) return []
+    // Only the loans that finance an asset offer that link.
+    return supportsLoanCollateral(item.categoryId) ?
       [FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE, FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT] :
-      []
+      [FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT]
   }
   if (section === 'income') {
     if (isRentalIncome(item)) return [FINANCIAL_LINK_TYPES.PROPERTY_RENTAL]
@@ -400,7 +419,7 @@ export function financialLinkTypesForItem(section, item) {
     return []
   }
   if (section === 'expenses') {
-    return isMortgagePaymentExpense(item) ? [FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT] : []
+    return isLoanPaymentExpense(item) ? [FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT] : []
   }
   return []
 }
@@ -441,10 +460,22 @@ export function financialLinkChanges(section, types, selected, persisted) {
   return { fields, relations }
 }
 
-/** The role of the counterpart item for a link type seen from `section`. */
-export function counterpartRole(type, section) {
+/**
+ * How the counterpart of a link is named, seen from `item` in `section`: a mortgage pairs with a
+ * property and a mortgage payment, any other loan with a vehicle and a loan payment.
+ */
+export function counterpartRole(type, section, item = null) {
   const definition = FINANCIAL_LINKS[type]
-  return section === definition.owner.section ? definition.counterpart.role : definition.owner.role
+  const owns = section === definition.owner.section
+  if (type === FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE) {
+    if (owns) return !item || isPropertyAsset(item) ? 'mortgage' : 'loan'
+    return !item || item.categoryId === 'mortgage' ? 'property' : 'vehicle'
+  }
+  if (type === FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT) {
+    if (owns) return !item || isLoanPaymentExpense(item, 'mortgage') ? 'mortgage' : 'loan'
+    return !item || item.categoryId === 'mortgage' ? 'mortgagePayment' : 'loanPayment'
+  }
+  return owns ? definition.counterpart.role : definition.owner.role
 }
 
 /**

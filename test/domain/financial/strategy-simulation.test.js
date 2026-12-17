@@ -267,7 +267,7 @@ describe('strategy simulation', () => {
     expect(result.points.at(-1).cash).toBe(2_384.65)
   })
 
-  it('keeps unmodeled debt frozen in net worth projections', () => {
+  it('reduces unmodeled debt by the extra payments, up to its balance', () => {
     const points = calculateStrategyNetWorthProjection({
       currentNetWorth: 5_000,
       strategy: {
@@ -284,8 +284,8 @@ describe('strategy simulation', () => {
 
     expect(points).toEqual([
       { month: 0, value: 5_000 },
-      { month: 12, value: 18_000 },
-      { month: 24, value: 33_000 },
+      { month: 12, value: 24_000 },
+      { month: 24, value: 41_000 },
     ])
   })
 
