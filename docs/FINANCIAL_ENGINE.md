@@ -360,6 +360,55 @@ resultado de What If usa esos defaults y la proyección de Your Strategy
 (`simulateAllocationStrategy`) usa todos los parámetros del escenario activo. La capacidad de ahorro
 simulada de What If sí alimenta a Strategy; el sentido inverso no existe.
 
+### Monte Carlo
+
+Implementación: `functions/shared/plan/monte-carlo.js`.
+
+**Relación con la proyección determinista.** No es un segundo motor. Cada trayectoria ejecuta
+`walkStrategyAssetPath`, la misma recurrencia mensual que `projectStrategyAssetPath` (crecimiento del
+saldo y después aportación del mes, sin rebalanceo), y sustituye únicamente los factores de
+crecimiento de las inversiones. Con todas las volatilidades a cero el resultado coincide con el
+determinista.
+
+**Parámetros.** Por tipo de inversión, `investmentReturns` es la media de la rentabilidad anual
+simple e `investmentVolatilities` su desviación estándar. Los defaults de volatilidad
+(`defaultInvestmentVolatilities`, derivados de `investmentTypeDefinitions`) son hipótesis ilustrativas
+y editables. La volatilidad es independiente de `investmentMix`.
+
+**Modelo.** Lognormal multiperiodo. Con `r` rentabilidad y `σ` volatilidad anuales en tanto por uno:
+
+```text
+v          = ln(1 + (σ / (1 + r))²)        varianza log anual
+μ_mes      = (ln(1 + r) − v / 2) / 12
+σ_mes      = √(v / 12)
+factor_mes = exp(μ_mes + σ_mes · Z),   Z ~ N(0, 1)
+```
+
+Doce meses componen un factor anual con esperanza `1 + r` y desviación `σ`. El factor es siempre
+positivo (ninguna rentabilidad baja de −100 %). Con `σ = 0` se usa el factor determinista. La mediana
+es `(1 + r) · exp(−v / 2)` por año, inferior a la media: por eso el P50 suele quedar por debajo de la
+proyección determinista.
+
+**Resultados.** 10.000 trayectorias con PRNG con semilla (mismos inputs y semilla, mismo resultado).
+P5, P10, P25, P50, P75, P90, P95 y media se calculan por año sobre el valor total de inversiones de
+cada trayectoria, nunca sumando percentiles por activo; una serie de percentiles no es una
+trayectoria. Los valores reales dividen por el factor de inflación determinista del mes. El riesgo de
+pérdida compara, en nominal, el valor final con saldo inicial de inversiones más aportaciones.
+
+**Freedom.** Por trayectoria se aplican `calculateProjectedNetInvestableWealth`,
+`calculateInflationAdjustedCoverage` y `findCoverageTargetMonth` con el mismo contexto que el outcome
+determinista, incluidos Cash y `FREEDOM_INVESTMENT_TYPES` (Business equity no cuenta). Se distinguen
+la probabilidad de alcanzar el objetivo en algún mes del horizonte y la de cumplirlo en el mes final.
+Sin milestone aplicable o sin Cost of Life positivo se omiten estas métricas. No se modifica ninguna
+milestone.
+
+**Hipótesis y limitaciones.** Shocks independientes entre tipos de activo y entre meses; inflación,
+rentabilidad de Cash y aportaciones deterministas. No hay correlaciones entre activos, lo que puede
+infraestimar la dispersión de una cartera diversificada en una caída general; el muestreo está
+preparado para transformar los shocks en el futuro. El modelo lognormal infraestima colas gruesas y
+cambios de régimen. No se modelan fiscalidad, comisiones, inflación estocástica, cambios salariales,
+ventas ni retiradas, por lo que las probabilidades no son de éxito de un plan de jubilación.
+
 ## Progress y milestones
 
 Implementación: `functions/shared/progress/metrics.js`, `functions/shared/milestones/definitions.js`,

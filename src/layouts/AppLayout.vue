@@ -248,6 +248,17 @@
       </p>
       <p>{{ t('pro.trial.dataPreservedDescription') }}</p>
     </AppConfirmDialog>
+
+    <AppConfirmDialog
+      v-model="modelItemLimitReached"
+      :title="t('pro.modelLimit.title')"
+      :message="t('pro.modelLimit.description', { limit: FREE_MODEL_ITEM_LIMIT })"
+      :cancel-label="t('pro.modelLimit.close')"
+      :confirm-label="t('pro.gate.action')"
+      confirm-icon="workspace_premium"
+      width="34rem"
+      @confirm="upgradeFromModelLimit"
+    />
   </q-layout>
 </template>
 
@@ -269,11 +280,13 @@ import {
   currentFinancialDate,
   currentFinancialYear,
 } from '../../functions/shared/positions/annual-projection.js'
+import { FREE_MODEL_ITEM_LIMIT } from '../../functions/shared/billing/entitlements.js'
 import { authUser, signOut } from '@/services/auth'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { hideNativeSplashWhenReady } from '@/services/splash-screen'
 import { restoreAnnualSubscription } from '@/services/google-play-subscriptions'
 import { claimProTrialEndNotice } from '@/services/firebase/trial.service'
+import { modelItemLimitReached } from '@/services/firebase/financial-model-mutations.service'
 import { syncWorkspaceInvestmentPortfolios } from '@/services/firebase/investment-portfolios.service'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useExpensesStore } from '@/stores/expenses-store'
@@ -685,6 +698,11 @@ async function maybeShowTrialEnded() {
 
 async function continueWithPro() {
   trialEndedDialog.value = false
+  await router.push({ name: 'pro' })
+}
+
+async function upgradeFromModelLimit() {
+  modelItemLimitReached.value = false
   await router.push({ name: 'pro' })
 }
 

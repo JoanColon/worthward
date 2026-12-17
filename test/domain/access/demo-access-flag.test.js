@@ -6,9 +6,9 @@ import {
   isDemoWorkspaceId,
 } from '@/domain/access/demo-workspace'
 
-describe('temporary demo access switch', () => {
-  it('keeps the demo hidden while the infrastructure stays active', () => {
-    expect(DEMO_ACCESS_ENABLED).toBe(false)
+describe('demo access switch', () => {
+  it('offers the demo while its read-only protection stays active', () => {
+    expect(DEMO_ACCESS_ENABLED).toBe(true)
     expect(isDemoWorkspaceId(DEMO_WORKSPACE_ID)).toBe(true)
     expect(() => assertMutableWorkspaceId(DEMO_WORKSPACE_ID)).toThrow('read-only')
   })

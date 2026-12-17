@@ -313,13 +313,18 @@ no sustituyen este registro.
   obsoletos. Retirados tras borrar el demo antiguo (2026-12-07): `legacyMix` y la lectura de
   `valueSource` ausente; véase [`plans/completed/post-refactor-cleanup.md`](plans/completed/post-refactor-cleanup.md).
 
-### Demo — Retirada de la instancia, conservación de la infraestructura
+### Demo — Retirada de la instancia, conservación de la infraestructura y nuevo demo
 
-- **Estado:** acceso desactivado y instancia borrada de producción (2026-12-07).
-- **Decisión:** se retira la instancia actual de `worthward_demo`, no el concepto. No se mantienen
+- **Estado:** instancia antigua borrada de producción (2026-12-07). El 2026-12-15 se regenera el
+  demo desde cero y `DEMO_ACCESS_ENABLED` pasa a `true`; el seed en producción queda pendiente de
+  autorización explícita.
+- **Decisión:** se retira la instancia anterior de `worthward_demo`, no el concepto. No se mantienen
   retrocompatibilidades para el demo antiguo ni se parchean fixtures: el seeder solo acepta
   fixtures canónicos. La infraestructura (ID reservado, guards, Rules, Functions, seeder,
   validadores, onboarding y traducciones) se conserva.
+- **Nuevo demo:** workspace compartido de una pareja con cinco años completos (2022–2026), generado
+  de forma determinista con los builders y validadores canónicos (`functions/scripts/lib/demo-fixture.mjs`)
+  y con la fecha de referencia `2026-12-15`.
 - **Consecuencia:** `DEMO_ACCESS_ENABLED` (en `src/domain/access/demo-workspace.js`) es el único
   interruptor de la oferta del demo; véase [`operations/DEMO.md`](operations/DEMO.md).
 
@@ -332,6 +337,18 @@ no sustituyen este registro.
   y automatizar conserva Pro; desconectar Sheets conserva la relación.
 - **Contrato:** [`DATA_MODEL.md`](DATA_MODEL.md#vínculos-financieros),
   [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#hipoteca).
+
+### Your Strategy — Monte Carlo sobre el motor determinista
+
+- **Decisión:** la simulación Monte Carlo reutiliza la recurrencia mensual y los criterios Freedom de
+  Your Strategy y solo aleatoriza el crecimiento de las inversiones (lognormal independiente por tipo
+  de activo y mes). Se calcula bajo demanda en el cliente y solo se persisten las volatilidades del
+  escenario.
+- **Motivo:** evitar un segundo motor financiero que diverja del determinista.
+- **Consecuencia:** un cambio en la recurrencia o en Freedom afecta a ambas vistas; la equivalencia
+  con volatilidad cero está fijada en `test/domain/financial/monte-carlo.test.js`. Correlaciones,
+  inflación estocástica y fase de retiradas quedan fuera de alcance. Ver
+  [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#monte-carlo).
 
 ## Decisiones pendientes
 
@@ -346,6 +363,13 @@ no sustituyen este registro.
 - **Consecuencia:** una única operación (`removeWorkspaceMember`); sin previsualización, estados
   intermedios ni ownership pendiente. Eliminar la cuenta elimina los workspaces propios, también los
   compartidos.
+
+### D-014 — Límite de elementos del modelo en Free
+
+- **Decisión (2026-12-15):** un workspace Free admite hasta 100 elementos entre activos, pasivos,
+  ingresos y gastos; Pro no tiene límite. Perder Pro no borra ni bloquea la edición de lo que exceda.
+- **Motivo:** cada elemento es un documento que se lee al abrir la app; el límite acota el uso
+  desproporcionado y diferencia Pro. Ver [ACCESS_CONTROL.md](ACCESS_CONTROL.md).
 
 ### P-001 — Solo lectura de workspaces adicionales o compartidos
 

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "lint": "ESLINT_USE_FLAT_CONFIG=false eslint .",
+    "build:demo-fixture": "node scripts/build-demo-fixture.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
     "serve": "firebase emulators:start --only functions",
     "shell": "firebase functions:shell",

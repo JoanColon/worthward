@@ -358,7 +358,7 @@ describe('useFinancialModel', () => {
     const loaded = demo.ensureLoaded('worthward_demo')
     deliver('worthward_demo', emptyDocuments())
     await loaded
-    expect(demo.asOfDate.value).toBe('2026-11-26')
+    expect(demo.asOfDate.value).toBe('2026-12-15')
     expect(demo.year.value).toBe(2026)
   })
 

@@ -120,6 +120,39 @@ describe('useScenarioDraft', () => {
     expect(Object.hasOwn(draft.scenario.value, 'cashAnnualReturnPercent')).toBe(false)
   })
 
+  it('saves an edited volatility, including zero, and discards it on cancel', async () => {
+    const { persisted, draft, save } = setup()
+    const edited = { ...persisted.value.investmentVolatilities, stockMarket: 0 }
+    draft.begin()
+    draft.apply({ investmentVolatilities: edited })
+    draft.discard()
+    expect(draft.scenario.value.investmentVolatilities.stockMarket).toBe(18)
+    expect(save).not.toHaveBeenCalled()
+
+    draft.begin()
+    draft.apply({ investmentVolatilities: edited })
+    expect(persisted.value.investmentVolatilities.stockMarket).toBe(18)
+    expect(await draft.commit()).toBe(true)
+    expect(save.mock.calls[0][0].investmentVolatilities).toEqual(edited)
+  })
+
+  it('preserves volatilities when a scenario is copied and restores defaults on reset', () => {
+    const source = normalizeStrategyScenario({
+      id: 'base',
+      name: 'Base',
+      investmentVolatilities: { stockMarket: 25, crypto: 90 },
+    })
+    // Same expressions as addScenario and resetScenario in WhatIfStrategyPage.
+    const copy = normalizeStrategyScenario({ ...source, id: 'copy', name: 'Copy' })
+    expect(copy.investmentVolatilities).toEqual(source.investmentVolatilities)
+    const reset = normalizeStrategyScenario({
+      ...defaultStrategyScenario,
+      id: source.id,
+      name: source.name,
+    })
+    expect(reset.investmentVolatilities).toMatchObject({ stockMarket: 18, crypto: 60 })
+  })
+
   it('does nothing without an open draft', async () => {
     const { persisted, draft, save } = setup()
     draft.apply({ inflationAnnualPercent: 9 })

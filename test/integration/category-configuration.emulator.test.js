@@ -70,6 +70,18 @@ describe.skipIf(!hasEmulator)('category configuration against the Firestore emul
   // Enabling a category creates its Simple total; this returns it.
   const enabledCash = async () => (await enableCash(), (await itemsOf('modelAssets'))[0].id)
 
+  it('stops a full Free workspace from adding items in any section', async () => {
+    const batch = firestore.batch()
+    for (let index = 0; index < 100; index += 1) {
+      batch.set(firestore.doc(`workspaces/${workspaceId}/modelExpenses/expense-${index}`), {})
+    }
+    await batch.commit()
+
+    await expect(enableCash()).rejects.toMatchObject({ details: { reason: 'model-item-limit' } })
+    expect(await itemsOf('modelAssets')).toEqual([])
+    expect((await configRef('assets').get()).exists).toBe(false)
+  })
+
   it('stores only the enabled flag and creates the Simple total at zero', async () => {
     await enableCash()
     expect((await configRef('assets').get()).data().categories.cash).toEqual({ enabled: true })

@@ -1,8 +1,8 @@
-// Interruptor único del acceso al demo. Mientras no exista una instancia demo
-// publicada se mantiene en false: el onboarding no la ofrece y el workspace no
-// se carga. La infraestructura (guards, solo lectura, reglas) permanece activa.
-// Procedimiento de reactivación: docs/operations/DEMO.md.
-export const DEMO_ACCESS_ENABLED = false
+// Interruptor único del acceso al demo. En true el onboarding ofrece la tarjeta
+// y el workspace compartido `worthward_demo` se lista junto a los reales de cualquier
+// usuario autenticado. En false no se ofrece ni se lee (la protección permanece).
+// Instancia, regeneración y procedimiento: docs/operations/DEMO.md.
+export const DEMO_ACCESS_ENABLED = true
 
 export {
   DEMO_REFERENCE_DATE,

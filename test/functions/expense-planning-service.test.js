@@ -605,6 +605,28 @@ describe('expense planning reads', () => {
     ownership: { mode: 'single', shares: [{ memberId: 'member-a', percentage: 100 }] },
   }
 
+  it('counts the other sections only when an operation adds expenses', async () => {
+    const adding = fixture([restaurant])
+    await adding.mutate('addExpenseCategory', { categoryIds: ['housing'] })
+    expect(adding.reads.filter((path) => path.startsWith('count'))).toEqual([
+      'count modelAssets',
+      'count modelLiabilities',
+      'count modelIncome',
+    ])
+
+    const editing = fixture([restaurant])
+    await editing.mutate('archiveExpense', null, 'dining')
+    expect(editing.reads.filter((path) => path.startsWith('count'))).toEqual([])
+  })
+
+  it('does not add expenses to a full Free workspace', async () => {
+    const db = fixture([restaurant], { counts: { modelAssets: 99 } })
+    await expect(
+      db.mutate('addExpenseCategory', { categoryIds: ['housing'] }),
+    ).rejects.toMatchObject({ details: { reason: 'model-item-limit' } })
+    expect(db.commits).toEqual([])
+  })
+
   it('switches tracking without reading the year, the Tracker or the liabilities', async () => {
     const db = fixture([restaurant])
     const planning = { subcategoryId: 'restaurants_takeaway', enabled: true }
@@ -635,7 +657,7 @@ describe('expense planning reads', () => {
   })
 })
 
-function fixture(initialItems, { setup = true } = {}) {
+function fixture(initialItems, { setup = true, counts = {} } = {}) {
   const root = 'workspaces/workspace-a'
   const records = new Map()
   const commits = []
@@ -646,11 +668,15 @@ function fixture(initialItems, { setup = true } = {}) {
   records.set(`${root}/modelConfig/expenses`, config)
   initialItems.forEach(({ id, ...data }) => records.set(`${root}/modelExpenses/${id}`, data))
   records.set(`${root}/financialYears/2026`, buildFinancialYearFixture({}, { year: 2026, config: { expenses: config }, expenses: initialItems, sections: ['expenses'] }))
-  function ref(path, collection = false) { return { path, id: path.split('/').at(-1), collection: (name) => ref(`${path}/${name}`, true), doc: (id = `generated-${++generated}`) => ref(`${path}/${id}`), where() { return this }, isCollection: collection } }
+  function ref(path, collection = false) { return { path, id: path.split('/').at(-1), collection: (name) => ref(`${path}/${name}`, true), doc: (id = `generated-${++generated}`) => ref(`${path}/${id}`), where() { return this }, count() { return { path, isCount: true } }, isCollection: collection } }
   const firestore = { collection: (name) => ref(name, true), async runTransaction(callback) {
     const pending = []
     const result = await callback({
       async get(reference) {
+        if (reference.isCount) {
+          reads.push(`count ${reference.path.slice(root.length + 1)}`)
+          return { data: () => ({ count: counts[reference.path.slice(root.length + 1)] || 0 }) }
+        }
         reads.push(reference.path.slice(root.length + 1) || 'workspace')
         if (reference.isCollection) return { docs: [...records].filter(([path]) => path.startsWith(reference.path + '/') && !path.slice(reference.path.length + 1).includes('/')).map(([path, data]) => ({ id: path.split('/').at(-1), ref: ref(path), data: () => data })) }
         return { exists: records.has(reference.path), data: () => records.get(reference.path) }

@@ -1,3 +1,5 @@
+import { maxInvestmentVolatilityPercent } from '../../../functions/shared/plan/what-if.js'
+
 // Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
 // investment mix; persistence and normalisation stay with the scenario draft and the what-if store.
 
@@ -97,6 +99,10 @@ export function clampInflation(value) {
 
 export function clampInvestmentReturn(value) {
   return clampPercent(value)
+}
+
+export function clampInvestmentVolatility(value) {
+  return Math.min(maxInvestmentVolatilityPercent, Math.max(0, Number(value) || 0))
 }
 
 export function clampCashReturn(value) {

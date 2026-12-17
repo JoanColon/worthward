@@ -37,12 +37,20 @@ Las consultas de workspaces usan `memberIds array-contains`. Una entrada en `mem
 | Workspaces adicionales                       | No                        | Sí                        |
 | Escritura financiera ordinaria               | Sí                        | Sí                        |
 | Plan y What If                               | Sí                        | Sí                        |
+| Elementos del modelo por workspace           | Hasta 100 en total        | Sin límite                |
 | Strategy                                     | No                        | Sí                        |
 | Modelos Cash, inmueble, hipoteca y portfolio | No                        | Sí                        |
 | Invitar miembros                             | No                        | Owner, máximo 5 miembros  |
 | Miembro invitado                             | Hereda tier del workspace | Hereda tier del workspace |
 
 Los miembros invitados no adquieren Pro para su cuenta ni para otros workspaces.
+
+El límite de elementos suma activos, pasivos, ingresos y gastos, incluidas las estimaciones por
+categoría y los restos de un desglose (`FREE_MODEL_ITEM_LIMIT`). Lo aplican `mutateFinancialModel` y
+la planificación de gastos, dentro de la transacción y solo cuando la operación añade elementos: por
+encima del límite se sigue pudiendo editar y borrar. El rechazo es `resource-exhausted` con
+`details.reason: model-item-limit`, y el cliente muestra el paso a Pro. Dos altas simultáneas en
+secciones distintas pueden superarlo en unos pocos elementos.
 
 ## Cuenta, workspace y entitlement
 
@@ -194,9 +202,10 @@ workspace activo y demo de las operaciones transaccionales del modelo. No añade
 - triggers, schedules y mantenimiento automático lo omiten;
 - What If y Strategy se pueden explorar en memoria, sin persistencia.
 
-La oferta del demo en la UI depende de `DEMO_ACCESS_ENABLED`; desactivada, la instancia no se carga
-ni se ofrece, pero toda la protección anterior permanece. El procedimiento operativo y el estado de la
-instancia están en [operations/DEMO.md](operations/DEMO.md).
+La oferta del demo en la UI depende de `DEMO_ACCESS_ENABLED` (activo): el workspace se lista junto a
+los reales de cualquier usuario autenticado. Desactivada, la instancia no se carga ni se ofrece, pero
+toda la protección anterior permanece. El procedimiento operativo y el estado de la instancia están en
+[operations/DEMO.md](operations/DEMO.md).
 
 ## Revisión de seguridad
 

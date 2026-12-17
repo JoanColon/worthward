@@ -55,6 +55,7 @@ npm run emulators:start
 Terminal 2, opcionalmente carga un fixture canónico de demo (véase `operations/DEMO.md`):
 
 ```bash
+npm --prefix functions run build:demo-fixture -- --output /ruta/al/fixture.json
 npm run emulators:seed-demo -- --input /ruta/al/fixture.json
 ```
 

@@ -27,7 +27,7 @@ describe('demo workspace contract', () => {
   it('uses a single reserved identifier and frozen reporting period', () => {
     expect(isDemoWorkspaceId(DEMO_WORKSPACE_ID)).toBe(true)
     expect(isDemoWorkspaceId('workspace-a')).toBe(false)
-    expect(DEMO_REFERENCE_DATE).toBe('2026-11-26')
+    expect(DEMO_REFERENCE_DATE).toBe('2026-12-15')
     expect(financialYearForWorkspace(DEMO_WORKSPACE_ID, 2040)).toBe(DEMO_FINANCIAL_YEAR)
     expect(financialMonthForWorkspace(DEMO_WORKSPACE_ID, '03')).toBe(DEMO_OBSERVED_MONTH)
   })

@@ -64,8 +64,10 @@ referencia temporal de la última pérdida efectiva de Pro; no concede acceso ni
 evaluación de `tier` y `expiresAt` contra el reloj.
 
 `worthward_demo` es un ID reservado. Se descubre fuera de la consulta ordinaria de membership y no
-se guarda como workspace activo del usuario. Mientras `DEMO_ACCESS_ENABLED` sea `false` el cliente
-no lo descubre.
+se guarda como workspace activo del usuario. Con `DEMO_ACCESS_ENABLED` en `false` el cliente no lo
+descubre; en `true` (estado actual) se lista junto a los workspaces reales. Su contenido es el fixture
+generado descrito en [`operations/DEMO.md`](operations/DEMO.md): `type: shared`, dos miembros y su
+`entitlement` es solo informativo (el cliente proyecta Pro para el demo).
 
 ## Configuración y modelo fuente
 
@@ -73,6 +75,10 @@ no lo descubre.
 
 Configuración por dominio, incluyendo selecciones de categorías, `whatIf` y `whatIfStrategies`.
 What If y Strategy son documentos separados: guardar Strategy no elimina la configuración Free.
+Cada escenario de `whatIfStrategies` guarda `investmentReturns` e `investmentVolatilities` (porcentaje
+anual por tipo de inversión; volatilidad en 0–200, cero válido). `investmentVolatilities` es aditivo
+dentro de `schemaVersion: 2`: `normalizeStrategyScenario` completa con defaults los escenarios sin el
+campo, sin migración. Los resultados y trayectorias de Monte Carlo nunca se persisten.
 `expenses`, `assets`, `liabilities` e `income` son server-owned: se escriben mediante
 `mutateFinancialModel` con validación canónica y en la misma transacción que el mes abierto. La
 configuración de categorías de Assets, Liabilities e Income solo guarda `enabled`

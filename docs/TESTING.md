@@ -83,7 +83,9 @@ cambian Rules. La suite completa (14 tests) pasa; el fixture del test de prefere
 precarga gastos elegibles en Planning, porque Tracker solo conmuta preferencias y nunca crea
 Planning. Si el puerto 8080 está ocupado por otro emulador, usa una configuración temporal con otro
 puerto en lugar de detenerlo. `test/functions/seed-demo.test.js` cubre el seeder con un fixture mínimo
-y `test/domain/access/demo-access-flag.test.js` el interruptor de acceso al demo.
+y `test/domain/access/demo-access-flag.test.js` el interruptor de acceso al demo;
+`test/functions/demo-fixture.test.js` genera el fixture del demo y comprueba validadores, cinco años, pareja,
+mes abierto reproducible con el backend y achievements coherentes con el cálculo del cliente.
 
 `test/integration/model-realtime.emulator.test.js` ejecuta stores, `useFinancialModel` y el motor
 compartido contra Firestore real del emulador (tiempo real entre miembros, cambio de workspace,

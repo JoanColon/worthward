@@ -255,12 +255,23 @@
                 <div>
                   <h2 class="app-card-title">{{ t('whatIf.strategy.investmentDetails') }}</h2>
                 </div>
-                <div class="desktop-projection-controls">
+                <div class="desktop-projection-controls desktop-projection-controls--wrap">
                   <StrategyHorizonSwitch
                     :model-value="activeScenario.horizonYears"
                     @update:model-value="updateScenario({ horizonYears: $event })"
                   />
                   <StrategyProjectionViewSwitch v-model="projectionChartMode" />
+                  <q-btn
+                    outline
+                    dense
+                    no-caps
+                    no-wrap
+                    color="primary"
+                    icon="insights"
+                    class="monte-carlo-action"
+                    :label="t('whatIf.strategy.monteCarlo.action')"
+                    @click="openMonteCarlo"
+                  />
                 </div>
               </div>
 
@@ -660,38 +671,41 @@
                   </p>
                 </div>
                 <div class="mix-list sheet-mix-list">
-                  <article
+                  <q-expansion-item
                     v-for="entry in sheetReturnEntries"
                     :key="entry.id"
-                    class="investment-mix-card investment-return-card"
+                    group="strategy-investment-assumptions"
+                    expand-icon="expand_more"
+                    header-class="investment-return-header"
                   >
-                    <span :class="['mix-card-icon', entry.tone]">
-                      <q-icon :name="entry.icon" />
-                    </span>
-                    <div class="mix-card-identity">
-                      <strong class="app-row-title">{{ entry.label }}</strong>
-                      <small class="app-caption">{{ entry.description }}</small>
-                    </div>
-                    <InlineValueEdit
-                      class="mix-card-metric editable-metric return-metric"
-                      :value="Number(entry.annualReturnPercent)"
-                      :label="`${entry.label} · ${t('whatIf.strategy.expectedAnnualReturn')}`"
-                      :aria-label="`${entry.label} · ${t('whatIf.strategy.expectedAnnualReturn')}`"
-                      :parse="parseDecimalPercent"
-                      :min="0"
-                      :max="100"
-                      :step="0.1"
-                      suffix="%"
-                      @save="setReturn(entry.id, $event)"
-                    >
-                      <strong class="app-row-value"
-                        >{{ Number(entry.annualReturnPercent).toFixed(1) }}%</strong
-                      >
-                      <small class="app-caption">{{
-                        t('whatIf.strategy.expectedReturnShort')
-                      }}</small>
-                    </InlineValueEdit>
-                  </article>
+                    <template #header>
+                      <span class="investment-mix-card investment-return-card">
+                        <span :class="['mix-card-icon', entry.tone]">
+                          <q-icon :name="entry.icon" />
+                        </span>
+                        <span class="mix-card-identity">
+                          <strong class="app-row-title">{{ entry.label }}</strong>
+                          <small class="app-caption">{{ entry.description }}</small>
+                        </span>
+                        <span class="mix-card-metric return-metric">
+                          <strong class="app-row-value"
+                            >{{ Number(entry.annualReturnPercent).toFixed(1) }}%</strong
+                          >
+                          <small class="app-caption">{{
+                            t('whatIf.strategy.expectedReturnShort')
+                          }}</small>
+                        </span>
+                      </span>
+                    </template>
+                    <StrategyAssetAssumptions
+                      :type="entry.id"
+                      :label="entry.label"
+                      :annual-return="Number(entry.annualReturnPercent)"
+                      :volatility="entry.annualVolatilityPercent"
+                      @update:annual-return="setReturn(entry.id, $event)"
+                      @update:volatility="setVolatility(entry.id, $event)"
+                    />
+                  </q-expansion-item>
                 </div>
               </section>
             </q-tab-panel>
@@ -717,6 +731,15 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <StrategyMonteCarloDialog
+      v-if="monteCarloMounted"
+      v-model="monteCarloOpen"
+      :inputs="monteCarloInputs"
+      :scenario-name="activeScenario.name"
+      :freedom-title="monteCarloFreedomTitle"
+      :deterministic-points="projection.strategy.points"
+    />
 
     <q-dialog v-model="detailSheetOpen" :position="$q.screen.lt.md ? 'bottom' : undefined">
       <q-card class="strategy-sheet projection-detail-sheet">
@@ -1121,7 +1144,7 @@
 
 <script setup>
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -1135,6 +1158,7 @@ import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import MortgageComparisonChart from '@/components/liabilities/MortgageComparisonChart.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import StrategyAllocationRow from '@/components/what-if/StrategyAllocationRow.vue'
+import StrategyAssetAssumptions from '@/components/what-if/StrategyAssetAssumptions.vue'
 import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vue'
 import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vue'
 import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChart.vue'
@@ -1180,6 +1204,10 @@ import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
+
+const StrategyMonteCarloDialog = defineAsyncComponent(
+  () => import('@/components/what-if/StrategyMonteCarloDialog.vue'),
+)
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -1347,31 +1375,21 @@ const sheetAllocation = computed(() =>
     debt: Boolean(selectedDebt.value),
   }),
 )
-const projection = computed(() =>
-  simulateAllocationStrategy({
-    startingPosition: startingPosition.value,
-    scenario: {
-      ...activeScenario.value,
-      allocation: allocation.value,
-      cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-    },
-    simulatedMonthlySavings: monthlySavings.value,
-    simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
-    debtAvailable: Boolean(selectedDebt.value),
-  }),
-)
+// Shared by the deterministic projection and Monte Carlo, so both run from the same inputs.
+const strategySimulationInput = computed(() => ({
+  startingPosition: startingPosition.value,
+  scenario: {
+    ...activeScenario.value,
+    allocation: allocation.value,
+    cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
+  },
+  simulatedMonthlySavings: monthlySavings.value,
+  simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
+  debtAvailable: Boolean(selectedDebt.value),
+}))
+const projection = computed(() => simulateAllocationStrategy(strategySimulationInput.value))
 const baselineProjection = computed(() =>
-  simulateAllocationStrategy({
-    startingPosition: startingPosition.value,
-    scenario: {
-      ...activeScenario.value,
-      allocation: allocation.value,
-      cashAnnualReturnPercent: effectiveCashAnnualReturnPercent.value,
-    },
-    simulatedMonthlySavings: 0,
-    simulatedMonthlyCost: simulation.value.monthlyCostOfLife,
-    debtAvailable: Boolean(selectedDebt.value),
-  }),
+  simulateAllocationStrategy({ ...strategySimulationInput.value, simulatedMonthlySavings: 0 }),
 )
 const debtPayoff = computed(() =>
   calculateDebtPayoffImpact({
@@ -1447,12 +1465,13 @@ const sheetMix = computed(() =>
   })),
 )
 const sheetReturnEntries = computed(() =>
-  investmentTypeDefinitions.map(({ id, returnPercent }) => ({
+  investmentTypeDefinitions.map(({ id, returnPercent, volatilityPercent }) => ({
     id,
     ...mixMeta[id],
     label: t(mixMeta[id].labelKey),
     description: t(`whatIf.strategy.investmentTypes.${id}`),
     annualReturnPercent: sheetScenario.value.investmentReturns?.[id] ?? returnPercent,
+    annualVolatilityPercent: sheetScenario.value.investmentVolatilities?.[id] ?? volatilityPercent,
   })),
 )
 const sheetMixOptions = computed(() =>
@@ -1475,6 +1494,58 @@ const currentMilestones = computed(() =>
     memberId: selectedMemberId.value,
   }),
 )
+const freedomMilestone = computed(() => {
+  const relevant = currentMilestones.value.filter(
+    ({ family, relevant: applies }) => family === 'freedom' && applies,
+  )
+  return relevant.find(({ reached }) => !reached) || relevant.at(-1) || null
+})
+// Shared by the deterministic Freedom outcome and Monte Carlo.
+const freedomContext = computed(() => {
+  if (!freedomMilestone.value) return null
+  const annualCost = simulation.value.monthlyCostOfLife * 12
+  return {
+    currentNetInvestableWealth: freedomMilestone.value.currentValue * annualCost,
+    currentPeriodCost: annualCost,
+    target: freedomMilestone.value.target,
+  }
+})
+const monteCarloOpen = ref(false)
+const monteCarloMounted = ref(false)
+const monteCarloInputs = computed(() => {
+  const { scenario, ...input } = strategySimulationInput.value
+  return {
+    workspaceId: workspaceId.value,
+    memberId: selectedMemberId.value,
+    simulation: {
+      ...input,
+      // Only what the simulation reads: renaming a scenario must not invalidate a result.
+      scenario: {
+        id: scenario.id,
+        allocation: scenario.allocation,
+        investmentMix: scenario.investmentMix,
+        investmentReturns: scenario.investmentReturns,
+        investmentVolatilities: scenario.investmentVolatilities,
+        cashAnnualReturnPercent: scenario.cashAnnualReturnPercent,
+        inflationAnnualPercent: scenario.inflationAnnualPercent,
+        horizonYears: scenario.horizonYears,
+      },
+      freedomContext: freedomContext.value,
+    },
+  }
+})
+const monteCarloFreedomTitle = computed(() =>
+  freedomMilestone.value
+    ? t('whatIf.strategy.freedomMilestoneTitle', { years: freedomMilestone.value.target })
+    : '',
+)
+function openMonteCarlo() {
+  monteCarloMounted.value = true
+  monteCarloOpen.value = true
+}
+watch(workspaceId, () => {
+  monteCarloOpen.value = false
+})
 const currentAssets = computed(() => calculationContext.value.currentAssets)
 const currentLiabilities = computed(() => calculationContext.value.currentLiabilities)
 const currentRealEstate = computed(() => calculationContext.value.currentRealEstate)
@@ -1660,13 +1731,9 @@ const strategyOutcomes = computed(() => {
   })
   outcomes.at(-1).badgeResult = outcomes.at(-1).result
 
-  const relevantFreedom = currentMilestones.value.filter(
-    ({ family, relevant }) => family === 'freedom' && relevant,
-  )
-  const freedom = relevantFreedom.find(({ reached }) => !reached) || relevantFreedom.at(-1)
+  const freedom = freedomMilestone.value
   if (freedom) {
-    const annualCost = simulation.value.monthlyCostOfLife * 12
-    const currentNetInvestableWealth = freedom.currentValue * annualCost
+    const { currentNetInvestableWealth, currentPeriodCost: annualCost } = freedomContext.value
     const initialProjectionPoint = projection.value.strategy.monthlyPoints[0]
     const currentGrossInvestableWealth =
       initialProjectionPoint.cash + initialProjectionPoint.investableValue
@@ -2101,6 +2168,15 @@ function setReturn(id, value) {
   })
 }
 
+function setVolatility(id, value) {
+  settingsDraft.apply({
+    investmentVolatilities: {
+      ...sheetScenario.value.investmentVolatilities,
+      [id]: settingsEdit.clampInvestmentVolatility(value),
+    },
+  })
+}
+
 function setCashReturn(value) {
   settingsDraft.apply({ cashAnnualReturnPercent: settingsEdit.clampCashReturn(value) })
 }
@@ -2383,6 +2459,13 @@ function formatNumber(value) {
   align-items: center;
   gap: 0.75rem;
 }
+.desktop-projection-controls--wrap {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.monte-carlo-action {
+  padding: 0 var(--space-3);
+}
 .desktop-strategy-chart,
 .desktop-mortgage-chart {
   margin-top: 0.25rem;
@@ -2601,14 +2684,23 @@ function formatNumber(value) {
   min-width: 0;
   padding: var(--space-3) 0;
 }
-.sheet-mix-list > .investment-mix-card + .investment-mix-card {
+.sheet-mix-list {
+  gap: 0;
+}
+.sheet-mix-list > .q-expansion-item + .q-expansion-item {
   border-top: 1px solid var(--color-line);
+}
+.sheet-mix-list :deep(.investment-return-header) {
+  padding: 0;
+}
+.investment-return-header .investment-mix-card {
+  flex: 1;
 }
 .cash-return-card {
   grid-template-columns: 2.5rem minmax(5.5rem, 1fr) 5.1rem;
 }
 .investment-return-card {
-  grid-template-columns: 2.5rem minmax(5.5rem, 1fr) 5.1rem;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
 }
 .mix-card-icon {
   display: grid;

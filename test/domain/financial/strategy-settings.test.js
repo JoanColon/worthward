@@ -45,3 +45,18 @@ describe('Your Strategy settings edits', () => {
     expect(removeInvestmentType(mix, 'stockMarket')).toBeNull()
   })
 })
+
+describe('clampInvestmentVolatility', () => {
+  it.each([
+    [-3, 0],
+    [0, 0],
+    [18.5, 18.5],
+    [200, 200],
+    [260, 200],
+    [NaN, 0],
+  ])('clamps %s to %s', async (value, expected) => {
+    const { clampInvestmentVolatility } =
+      await import('../../../src/domain/financial/strategy-settings.js')
+    expect(clampInvestmentVolatility(value)).toBe(expected)
+  })
+})

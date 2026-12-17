@@ -52,6 +52,8 @@ import { clientItem, documents, withAuditFields } from './documents.js'
 import {
   assertAdvancedModelAccess,
   assertAdvancedModelDeletionAccess,
+  assertModelItemLimit,
+  countOtherModelItems,
   assertCategoryEnabled,
   assertWorkspaceAccess,
   capitalize,
@@ -201,6 +203,7 @@ async function mutateFinancialModel(
       linkedAssetsSnapshot,
       linkedExpensesSnapshot,
       expensesConfigSnapshot,
+      otherModelItems,
     ] = await Promise.all([
       transaction.get(itemsReference),
       section === 'expenses' || liabilityLinkOperation ?
@@ -230,6 +233,9 @@ async function mutateFinancialModel(
         null,
       liabilityLinkOperation ?
         transaction.get(expensesConfigReference) :
+        null,
+      ['create', 'breakdownItem', ...CATEGORY_OPERATIONS].includes(operation) ?
+        countOtherModelItems(transaction, workspaceReference, workspace, definition.collection) :
         null,
     ])
     const existingItems = documents(itemsSnapshot)
@@ -574,6 +580,9 @@ async function mutateFinancialModel(
       writeCategoryConfiguration(transaction, configReference, configSnapshot, nextCategories, userId)
       response = { categories: nextCategories }
     }
+
+    // Throwing aborts the transaction, so nothing staged above is written.
+    assertModelItemLimit(otherModelItems, existingItems.length, nextItems.length)
 
     if (section === 'assets' || section === 'liabilities') {
       const positions = calculatePositionsAt({

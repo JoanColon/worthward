@@ -35,7 +35,12 @@ import {
   synchronizeExpenseCandidate,
 } from './relations.js'
 import { clientItem, documents, withAuditFields } from './documents.js'
-import { assertCategoryEnabled, assertWorkspaceAccess } from './access.js'
+import {
+  assertCategoryEnabled,
+  assertModelItemLimit,
+  assertWorkspaceAccess,
+  countOtherModelItems,
+} from './access.js'
 import { openFinancialMonth, writeOpenMonth } from './open-month.js'
 
 /**
@@ -90,6 +95,14 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
     ])
     const workspace = assertWorkspaceAccess(workspaceSnapshot, userId)
     const config = { ...(configSnapshot.data() || {}), categories: { ...(configSnapshot.data()?.categories || {}) } }
+    const otherModelItems = [
+      'setupExpenses',
+      'addExpenseCategory',
+      'saveExpenseCategoryConfiguration',
+      'breakdownExpense',
+    ].includes(operation) ?
+      await countOtherModelItems(transaction, workspaceRef, workspace, 'modelExpenses') :
+      null
     const items = documents(itemsSnapshot)
     const liabilities = documents(liabilitiesSnapshot)
     const openMonthBase = await openFinancialMonth(transaction, workspaceRef, {
@@ -381,6 +394,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
       writes.push({ ref: itemsRef.doc(itemId), data })
     }
+    assertModelItemLimit(otherModelItems, items.length, nextItems.length)
     const open = applyModelToOpenMonth(openMonthBase, {
       year, month, today, config: { expenses: config }, expenses: nextItems, liabilities,
       sections: ['expenses'],

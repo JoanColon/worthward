@@ -105,36 +105,40 @@ export function buildStrategyStartingPosition(
   }
 }
 
-/** Runs the selected allocation strategy from a normalized starting position. */
-export function simulateAllocationStrategy({
+/**
+ * Resolves the inputs of the monthly asset path from a scenario. Shared by the deterministic
+ * projection and the Monte Carlo simulation so both always run from the same assumptions.
+ */
+export function resolveStrategyPathInputs({
   startingPosition,
   scenario,
   simulatedMonthlySavings = 0,
   simulatedMonthlyCost = 0,
   debtAvailable = true,
 } = {}) {
-  const allocation = normalizeStrategyForOptions(scenario?.allocation, {
-    cash: true,
-    debt: debtAvailable,
-  })
-  const shared = {
+  return {
     startingPosition,
-    allocation,
+    allocation: normalizeStrategyForOptions(scenario?.allocation, {
+      cash: true,
+      debt: debtAvailable,
+    }),
     investmentMix: scenario?.investmentMix || {},
     investmentReturns: scenario?.investmentReturns || {},
     cashAnnualReturnPercent: scenario?.cashAnnualReturnPercent || 0,
     inflationAnnualPercent: scenario?.inflationAnnualPercent ?? 2,
     horizonYears: scenario?.horizonYears || 20,
     cashTargetMonths: scenario?.cashTargetMonths || 12,
-  }
-  const strategy = projectStrategyAssetPath({
-    ...shared,
     monthlySavings: simulatedMonthlySavings,
     monthlyCost: simulatedMonthlyCost,
-  })
+  }
+}
+
+/** Runs the selected allocation strategy from a normalized starting position. */
+export function simulateAllocationStrategy(options = {}) {
+  const inputs = resolveStrategyPathInputs(options)
   return {
-    strategy,
-    allocation,
+    strategy: projectStrategyAssetPath(inputs),
+    allocation: inputs.allocation,
   }
 }
 
@@ -223,40 +227,57 @@ export function calculateStrategyNetWorthProjection({
   return { points: projectionPoints, warnings }
 }
 
-/** Projects cash and investment balances for each month of a strategy horizon. */
-export function projectStrategyAssetPath({
-  startingPosition = {},
-  allocation = { cash: 0, invest: 100, debt: 0 },
-  investmentMix = {},
-  investmentReturns = {},
-  cashAnnualReturnPercent = 0,
-  inflationAnnualPercent = 0,
-  horizonYears = 20,
-  cashTargetMonths = 12,
-  monthlySavings = 0,
-  monthlyCost = 0,
-} = {}) {
+/** Returns the deterministic monthly growth factor of one investment type. */
+export function deterministicInvestmentGrowthFactor(type, investmentReturns = {}) {
+  const defaultReturn =
+    investmentTypeDefinitions.find((definition) => definition.id === type)?.returnPercent || 0
+  return 1 + effectiveMonthlyRateFromAnnualPercent(Number(investmentReturns[type] ?? defaultReturn))
+}
+
+/** Sums the balances of the investment types that count towards Freedom. */
+export function sumFreedomInvestableBalances(balances) {
+  return FREEDOM_INVESTMENT_TYPES.reduce((sum, type) => sum + (balances[type] || 0), 0)
+}
+
+/**
+ * Runs the monthly cash and investment recurrence of a strategy. This is the only implementation
+ * of that recurrence: the deterministic projection and every Monte Carlo trajectory go through it
+ * and differ only in `growthFactorsForMonth`, which returns the growth factor of each investment
+ * type for a month (deterministic when omitted). Balances grow before the month's contributions
+ * are added. `onMonth` observes unrounded state from month 0; the balance objects are mutated in
+ * place between calls.
+ */
+export function walkStrategyAssetPath(
+  {
+    startingPosition = {},
+    allocation = { cash: 0, invest: 100, debt: 0 },
+    investmentMix = {},
+    investmentReturns = {},
+    cashAnnualReturnPercent = 0,
+    horizonYears = 20,
+    monthlySavings = 0,
+  } = {},
+  { growthFactorsForMonth = null, onMonth = () => {} } = {},
+) {
   const months = Math.max(1, Math.round(Number(horizonYears) * 12))
   const savings = Math.max(0, Number(monthlySavings) || 0)
-  const nominalMonthlyCost = Math.max(0, Number(monthlyCost) || 0)
-  const initialCashTarget = money(nominalMonthlyCost * cashTargetMonths)
   let cash = Math.max(0, Number(startingPosition.cash) || 0)
   const balances = normalizedStartingBalances(startingPosition.investmentBalances)
-  const investmentContributionBalances = normalizedStartingBalances()
-  const startingValue = money(cash + Object.values(balances).reduce((sum, value) => sum + value, 0))
+  const contributionBalances = normalizedStartingBalances()
+  const startingCash = cash
   let cashContributions = 0
   let cashGrowth = 0
   let investmentContributions = 0
   let debtContributions = 0
-  let cashTargetMonth = initialCashTarget > 0 && cash >= initialCashTarget ? 0 : null
-  const points = [
-    projectionPoint(0, cash, balances, investmentContributionBalances, {
-      inflationFactor: 1,
-      monthlyCost: nominalMonthlyCost,
-      cashTarget: initialCashTarget,
-    }),
-  ]
-  const monthlyPoints = [...points]
+  const constantFactors = growthFactorsForMonth ?
+    null :
+    Object.fromEntries(
+        [...new Set([...Object.keys(balances), ...Object.keys(investmentMix)])].map((type) => [
+          type,
+          deterministicInvestmentGrowthFactor(type, investmentReturns),
+        ]),
+      )
+  onMonth(0, cash, balances, contributionBalances)
 
   for (let month = 1; month <= months; month += 1) {
     const cashBeforeGrowth = cash
@@ -267,60 +288,97 @@ export function projectStrategyAssetPath({
     })
     cashGrowth += cash - cashBeforeGrowth
 
-    for (const [type, balance] of Object.entries(balances)) {
-      const defaultReturn =
-        investmentTypeDefinitions.find((definition) => definition.id === type)?.returnPercent || 0
-      const annualReturn = Number(investmentReturns[type] ?? defaultReturn)
-      const monthlyReturn = effectiveMonthlyRateFromAnnualPercent(annualReturn)
-      balances[type] = balance * (1 + monthlyReturn)
-      investmentContributionBalances[type] *= 1 + monthlyReturn
+    const factors = constantFactors || growthFactorsForMonth(month)
+    for (const type of Object.keys(balances)) {
+      balances[type] *= factors[type]
+      contributionBalances[type] *= factors[type]
     }
 
     const cashContribution = (savings * allocation.cash) / 100
     const investmentContribution = (savings * allocation.invest) / 100
     const debtContribution = (savings * allocation.debt) / 100
-    const inflationFactor = calculateInflationFactorAtMonth(inflationAnnualPercent, month)
-    const cashTarget = nominalMonthlyCost * inflationFactor * cashTargetMonths
     cash += cashContribution
     distributeInvestmentContribution(balances, investmentMix, investmentContribution)
-    distributeInvestmentContribution(
-      investmentContributionBalances,
-      investmentMix,
-      investmentContribution,
-    )
+    distributeInvestmentContribution(contributionBalances, investmentMix, investmentContribution)
     cashContributions += cashContribution
     investmentContributions += investmentContribution
     debtContributions += debtContribution
 
-    if (cashTargetMonth == null && cashTarget > 0 && cash >= cashTarget) cashTargetMonth = month
-    const point = projectionPoint(month, cash, balances, investmentContributionBalances, {
-      inflationFactor,
-      monthlyCost: nominalMonthlyCost,
-      cashTarget,
-    })
-    monthlyPoints.push(point)
-    if (month % 12 === 0 || month === months) points.push(point)
+    onMonth(month, cash, balances, contributionBalances)
   }
 
+  return {
+    months,
+    savings,
+    startingCash,
+    cash,
+    balances,
+    cashContributions,
+    cashGrowth,
+    investmentContributions,
+    debtContributions,
+  }
+}
+
+/** Projects cash and investment balances for each month of a strategy horizon. */
+export function projectStrategyAssetPath(inputs = {}) {
+  const {
+    allocation = { cash: 0, invest: 100, debt: 0 },
+    inflationAnnualPercent = 0,
+    cashTargetMonths = 12,
+  } = inputs
+  const nominalMonthlyCost = Math.max(0, Number(inputs.monthlyCost) || 0)
+  const initialCashTarget = money(nominalMonthlyCost * cashTargetMonths)
+  const horizonMonths = Math.max(1, Math.round(Number(inputs.horizonYears ?? 20) * 12))
+  let cashTargetMonth = null
+  let startingValue = 0
+  const points = []
+  const monthlyPoints = []
+
+  const path = walkStrategyAssetPath(inputs, {
+    onMonth(month, cash, balances, contributionBalances) {
+      const inflationFactor = month ?
+        calculateInflationFactorAtMonth(inflationAnnualPercent, month) :
+        1
+      const cashTarget = month ?
+        nominalMonthlyCost * inflationFactor * cashTargetMonths :
+        initialCashTarget
+      if (!month) {
+        startingValue = money(
+          cash + Object.values(balances).reduce((sum, value) => sum + value, 0),
+        )
+      }
+      if (cashTargetMonth == null && cashTarget > 0 && cash >= cashTarget) cashTargetMonth = month
+      const point = projectionPoint(month, cash, balances, contributionBalances, {
+        inflationFactor,
+        monthlyCost: nominalMonthlyCost,
+        cashTarget,
+      })
+      monthlyPoints.push(point)
+      if (month % 12 === 0 || month === horizonMonths) points.push(point)
+    },
+  })
+
+  const { cash, balances } = path
   const investmentValue = money(Object.values(balances).reduce((sum, value) => sum + value, 0))
   const finalValue = money(cash + investmentValue)
-  const assetContributions = money(cashContributions + investmentContributions)
+  const assetContributions = money(path.cashContributions + path.investmentContributions)
   return {
     startingValue,
     finalValue,
     cash: money(cash),
     investmentValue,
-    cashContributions: money(cashContributions),
-    cashGrowth: money(cashGrowth),
-    investmentContributions: money(investmentContributions),
+    cashContributions: money(path.cashContributions),
+    cashGrowth: money(path.cashGrowth),
+    investmentContributions: money(path.investmentContributions),
     contributions: assetContributions,
     growth: money(finalValue - startingValue - assetContributions),
-    debtContributions: money(debtContributions),
-    annualDebtContribution: money((savings * allocation.debt * 12) / 100),
+    debtContributions: money(path.debtContributions),
+    annualDebtContribution: money((path.savings * allocation.debt * 12) / 100),
     initialCashTarget,
     cashTarget: money(
       nominalMonthlyCost *
-        calculateInflationFactorAtMonth(inflationAnnualPercent, months) *
+        calculateInflationFactorAtMonth(inflationAnnualPercent, path.months) *
         cashTargetMonths,
     ),
     cashTargetMonth,
@@ -343,10 +401,7 @@ function projectionPoint(
   { inflationFactor, monthlyCost, cashTarget },
 ) {
   const investmentValue = Object.values(balances).reduce((sum, value) => sum + value, 0)
-  const investableValue = FREEDOM_INVESTMENT_TYPES.reduce(
-    (sum, type) => sum + (balances[type] || 0),
-    0,
-  )
+  const investableValue = sumFreedomInvestableBalances(balances)
   return {
     month,
     value: money(cash + investmentValue),

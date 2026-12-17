@@ -626,6 +626,12 @@ export default {
       continuePro: 'Continue with Pro',
       continueFree: 'Continue with Free',
     },
+    modelLimit: {
+      title: 'Free plan limit reached',
+      description:
+        'Free workspaces hold up to {limit} assets, liabilities, income and expense items in total. You can still edit and delete them; the workspace owner can upgrade to Pro to add more.',
+      close: 'Not now',
+    },
     gate: {
       title: 'This is a Pro feature',
       description: 'You need the Pro plan to access this functionality.',
@@ -1552,6 +1558,90 @@ export default {
       projectedCashLabel: 'Projected cash',
       fundedYearsLabel: 'Inflation-adjusted years funded',
       investmentReturnsLabel: 'Investment returns',
+      monteCarlo: {
+        action: 'Monte Carlo',
+        title: 'Monte Carlo simulation',
+        subtitle: '{scenario} · {years} years · {count} simulations',
+        basisSelector: 'Value basis',
+        nominal: 'Nominal',
+        real: "Today's money",
+        kpiDescription:
+          'Simulated value of your investments in {years} years. Percentiles describe the range of outcomes and are not guaranteed.',
+        kpis: {
+          conservative: 'Conservative · P10',
+          median: 'Median · P50',
+          optimistic: 'Optimistic · P90',
+        },
+        outerBand: 'P10–P90 (80% of outcomes)',
+        innerBand: 'P25–P75 (50% of outcomes)',
+        medianLine: 'Median (P50)',
+        deterministicLine: 'Deterministic projection',
+        tooltip: {
+          p90: 'P90',
+          p75: 'P75',
+          p50: 'Median (P50)',
+          p25: 'P25',
+          p10: 'P10',
+          deterministic: 'Deterministic',
+        },
+        chartAria:
+          'Range of simulated investment values by year, with the median and the deterministic projection',
+        chartNote:
+          'Each percentile is calculated year by year and is not the path of a single simulation. With volatility, the median is usually below the deterministic projection, which compounds the expected return.',
+        freedom: {
+          title: 'Freedom analysis',
+          metAtEnd: 'Chance of meeting it at the end of {years} years',
+          medianCoverage: 'Median Cost of Life coverage',
+          coverageRange: 'Coverage range (P10–P90)',
+          coverageRangeValue: '{low} – {high} years',
+          reached: 'Chance of reaching it at any point within {years} years',
+          disclaimer:
+            'Uses the same Freedom criteria as Your Strategy. This is not the probability that a retirement plan succeeds: withdrawals are not simulated.',
+          unavailable:
+            'Freedom probabilities need an applicable Freedom milestone and a Cost of Life above zero.',
+        },
+        details: {
+          title: 'Detailed results',
+          outcome: 'Outcome',
+          mean: 'Mean',
+          startingCapital: 'Starting investments',
+          totalContributions: 'Total new contributions',
+          belowCapital: 'Chance of ending below starting investments plus contributions',
+          belowCapitalNote:
+            'Starting investments, contributions and this comparison are nominal. The mean can be well above the median when volatility is high, because a few very good simulations pull it up.',
+        },
+        assumptions: {
+          title: 'Simulation assumptions',
+          assetType: 'Asset type',
+          startingInvestments: 'Starting investments',
+          startingCash: 'Starting cash',
+          monthlyContribution: 'Monthly investment contribution',
+          horizon: 'Time horizon',
+          inflation: 'Inflation (fixed)',
+          cashReturn: 'Cash return (fixed)',
+          distribution: 'Return model',
+          distributionValue: 'Lognormal, monthly',
+          simulations: 'Simulations',
+          independence:
+            'Returns are drawn independently for each asset type and each month. Correlations between assets are not modeled, so the range for a diversified portfolio can look narrower than it would be in a market-wide downturn.',
+          excluded:
+            'Taxes, fees, variable inflation, salary changes, asset sales and retirement withdrawals are not included. Business equity is simulated but does not count towards Freedom.',
+          limitations:
+            'Monte Carlo only explores the uncertainty implied by the returns and volatilities you enter. Real markets have crashes, fat tails and regime changes that a lognormal model understates.',
+        },
+        volatility: {
+          label: 'Annual volatility',
+          description:
+            'How much the yearly return typically varies around the expected return (standard deviation). Used by the Monte Carlo simulation; 0% means a fixed return. Defaults are illustrative.',
+          restore: 'Restore default ({value}%)',
+        },
+        belowOnePercent: '<1%',
+        aboveNinetyNine: '>99%',
+        running: 'Running {count} simulations…',
+        stale: 'Your strategy or data changed. Run the simulation again to see updated results.',
+        error: 'The simulation could not be completed. Try running it again.',
+        runAgain: 'Run again',
+      },
       byAssetType: 'By asset type',
       projectedCashSummary: '{value} projected cash',
       fundedYearsSummary: '{years} inflation-adjusted years funded',

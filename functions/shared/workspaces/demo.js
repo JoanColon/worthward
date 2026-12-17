@@ -1,7 +1,7 @@
 export const DEMO_WORKSPACE_ID = 'worthward_demo'
-export const DEMO_REFERENCE_DATE = '2026-11-26'
+export const DEMO_REFERENCE_DATE = '2026-12-15'
 export const DEMO_FINANCIAL_YEAR = 2026
-export const DEMO_OBSERVED_MONTH = '11'
+export const DEMO_OBSERVED_MONTH = '12'
 
 export function isDemoWorkspaceId(workspaceId) {
   return String(workspaceId || '') === DEMO_WORKSPACE_ID

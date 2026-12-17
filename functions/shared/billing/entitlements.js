@@ -8,6 +8,9 @@ export const GOOGLE_PLAY_SUBSCRIPTION = Object.freeze({
   basePlanIds: Object.freeze({ annual: 'annual' }),
 })
 
+/** Model items (assets, liabilities, income and expenses together) a Free workspace can hold. */
+export const FREE_MODEL_ITEM_LIMIT = 100
+
 export const SUBSCRIPTION_PLANS = Object.freeze({
   FREE: 'free',
   PRO: 'pro',

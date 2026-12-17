@@ -41,6 +41,31 @@ describe('What If store', () => {
     saveWhatIfStrategy.mockReset().mockImplementation(async (_workspaceId, value) => value)
   })
 
+  it('keeps volatility edits in the demo workspace in memory without persisting them', async () => {
+    const store = useWhatIfStore()
+    await store.load('worthward_demo')
+    await store.saveStrategy('worthward_demo', {
+      scenarios: [{ ...config.scenarios[0], investmentVolatilities: { stockMarket: 42 } }],
+    })
+
+    expect(store.config.scenarios[0].investmentVolatilities.stockMarket).toBe(42)
+    expect(saveWhatIfStrategy).not.toHaveBeenCalled()
+  })
+
+  it('does not carry volatility assumptions from one workspace into another', async () => {
+    getWhatIfConfig.mockResolvedValueOnce({
+      ...config,
+      scenarios: [{ ...config.scenarios[0], investmentVolatilities: { stockMarket: 42 } }],
+    })
+    const store = useWhatIfStore()
+    await store.load('workspace-a')
+    expect(store.config.scenarios[0].investmentVolatilities.stockMarket).toBe(42)
+
+    getWhatIfConfig.mockRejectedValueOnce(new Error('offline'))
+    await expect(store.load('workspace-b')).rejects.toThrow('offline')
+    expect(store.config.scenarios[0].investmentVolatilities.stockMarket).toBe(18)
+  })
+
   it('caches the requested configuration per workspace', async () => {
     const store = useWhatIfStore()
     await store.load('workspace-a')

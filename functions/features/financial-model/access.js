@@ -1,5 +1,9 @@
 /** Workspace membership, entitlement and category-enabled checks of the model mutations. */
-import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
+import {
+  FREE_MODEL_ITEM_LIMIT,
+  workspaceEntitlementIsPro,
+} from '../../shared/billing/entitlements.js'
+import { domainError } from '../callable-errors.js'
 import {
   financialItemHasAdvancedDetail,
   financialItemHasControllingModel,
@@ -63,6 +67,33 @@ function sameJson(left, right) {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 }
 
+const MODEL_COLLECTIONS = ['modelAssets', 'modelLiabilities', 'modelIncome', 'modelExpenses']
+
+/**
+ * Reads how many model items a Free workspace holds outside `ownCollection`, which the caller
+ * already reads whole. Null for Pro, which has no limit. Must run before the transaction writes.
+ */
+async function countOtherModelItems(transaction, workspaceReference, workspace, ownCollection) {
+  if (workspaceEntitlementIsPro(workspace.entitlement)) return null
+  const counts = await Promise.all(
+    MODEL_COLLECTIONS.filter((name) => name !== ownCollection).map((name) =>
+      transaction.get(workspaceReference.collection(name).count()),
+    ),
+  )
+  return counts.reduce((total, snapshot) => total + snapshot.data().count, 0)
+}
+
+/** Only adding is limited: a workspace above the limit keeps editing and deleting what it has. */
+function assertModelItemLimit(otherItems, before, after) {
+  if (otherItems === null || after <= before || otherItems + after <= FREE_MODEL_ITEM_LIMIT) return
+  const error = domainError(
+    'resource-exhausted',
+    `The Free plan allows up to ${FREE_MODEL_ITEM_LIMIT} items in the financial model`,
+  )
+  error.details = { reason: 'model-item-limit' }
+  throw error
+}
+
 /**
  * Validates category enabled and throws a descriptive error when its contract is not satisfied.
  */
@@ -79,4 +110,12 @@ function capitalize(value) {
   return `${value[0]?.toUpperCase() || ''}${value.slice(1)}`
 }
 
-export { assertAdvancedModelAccess, assertAdvancedModelDeletionAccess, assertCategoryEnabled, assertWorkspaceAccess, capitalize }
+export {
+  assertAdvancedModelAccess,
+  assertAdvancedModelDeletionAccess,
+  assertCategoryEnabled,
+  assertModelItemLimit,
+  assertWorkspaceAccess,
+  capitalize,
+  countOtherModelItems,
+}

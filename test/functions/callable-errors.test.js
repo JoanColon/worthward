@@ -22,6 +22,12 @@ describe('toCallableError', () => {
     expect(error.message).toBe(FINANCIAL_YEAR_SIZE_MESSAGE)
   })
 
+  it('keeps the details the client needs to tell one typed failure from another', () => {
+    const failure = domainError('resource-exhausted', 'Full')
+    failure.details = { reason: 'model-item-limit' }
+    expect(toCallableError(failure).details).toEqual({ reason: 'model-item-limit' })
+  })
+
   it('maps Firestore size, contention and infrastructure failures without leaking raw messages', () => {
     expect(
       toCallableError(Object.assign(new Error('3 INVALID_ARGUMENT: Document exceeds the maximum allowed size'), { code: 3 })),

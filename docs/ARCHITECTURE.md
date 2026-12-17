@@ -141,6 +141,16 @@ conserva el borrador; un conflicto real (`stale-review-preview`) avisa y ofrece 
 perder las selecciones, sin versiones persistidas. Los
 registros se corrigen en la vista Record, no en una segunda vía de escritura.
 
+### Simulación Monte Carlo de Your Strategy
+
+Se ejecuta íntegramente en el cliente, en un Web Worker (`src/workers/monte-carlo.worker.js`), sin
+Cloud Functions ni APIs externas. El cálculo es `functions/shared/plan/monte-carlo.js`, que reutiliza
+la recurrencia mensual `walkStrategyAssetPath` y las funciones de Freedom de
+`strategy-simulation.js`. `WhatIfStrategyPage` construye un único input para la proyección
+determinista y para Monte Carlo; `useMonteCarloSimulation` gestiona ejecución bajo demanda,
+cancelación y reutilización en memoria, con workspace y miembro dentro de la clave de invalidación.
+La UI vive en `StrategyMonteCarloDialog` y `StrategyMonteCarloChart`, cargados de forma diferida.
+
 ### Escrituras directas controladas por Rules
 
 - `modelConfig/whatIf`: miembros, incluido Free;

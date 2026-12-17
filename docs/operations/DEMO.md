@@ -4,30 +4,66 @@ El contrato de seguridad del demo está en [`../ACCESS_CONTROL.md`](../ACCESS_CO
 documento cubre validación y seed. La evidencia de la carga de 2026-11-27 está archivada en
 [`../archive/demo-firestore-validation-2026-11-27.md`](../archive/demo-firestore-validation-2026-11-27.md).
 
-## Estado actual: instancia retirada
+## Estado actual: demo activo (fixture generado)
 
-La instancia `worthward_demo` se retira (fase 4/5 de la limpieza post-refactor); la funcionalidad de
-demo y su infraestructura se conservan:
+`worthward_demo` es un workspace compartido de una pareja (Alex, owner, y Sam, member) con cinco
+años completos (2022-01 … 2026-12): cuatro años cerrados, 2026 con once meses cerrados y el mes
+abierto `current` en la fecha de referencia (`DEMO_REFERENCE_DATE`, `2026-12-15`). El historial
+anterior de la instancia retirada (2026-12-07) no se reutiliza: el fixture se genera desde cero con
+el contrato vigente.
 
+- **Interruptor:** `DEMO_ACCESS_ENABLED` en `src/domain/access/demo-workspace.js` (único). En `true`,
+  el onboarding ofrece la tarjeta de demo y `getUserWorkspaces` lista el workspace junto a los reales
+  de cualquier usuario autenticado. En `false` no se ofrece ni se lee, y la protección permanece.
 - **Se conserva:** ID reservado y helpers (`functions/shared/workspaces/demo.js`), guards de solo
   lectura en cliente, Rules y Functions, fecha de referencia, integración en onboarding
   (`WelcomeEntry`), `AppLayout`, `ProSection`, traducciones `welcome.demo.*` y `workspace.demo.*`, el
   seeder y los validadores de fixtures.
-- **Acceso desactivado:** `DEMO_ACCESS_ENABLED` en `src/domain/access/demo-workspace.js` (único
-  interruptor). En `false`, el onboarding no ofrece la tarjeta de demo (la de crear workspace ocupa
-  la fila) y `getUserWorkspaces` no lee el documento del demo; un enlace directo a
-  `/workspaces/worthward_demo` resuelve como workspace desconocido y redirige a Home.
-- **Producción:** los 53 documentos de `workspaces/worthward_demo` se borraron el 2026-12-07 con
-  backup local fuera del repo. `legacyMix` y la lectura de `valueSource` ausente se retiraron (véase
-  [`../plans/completed/post-refactor-cleanup.md`](../plans/completed/post-refactor-cleanup.md)).
+- **Producción:** el seed en producción es una operación aparte con autorización explícita (véase
+  [Producción](#producción)). Mientras no se haya ejecutado, `DEMO_ACCESS_ENABLED = true` ofrece una
+  tarjeta cuyo workspace aún no existe: no cargar la SPA en producción sin sembrarlo.
 
-### Activar un nuevo demo
+### Qué contiene
 
-1. Preparar un fixture canónico (contrato de abajo) y validarlo con `seed:demo --dry-run`.
-2. Sembrarlo en un emulador vacío y verificar Dashboard, Progress, Plan, Strategy y Expenses/Tracker.
-3. Con autorización explícita y backup, ejecutar el seed create-only en producción (ver
-   [Producción](#producción)).
-4. Poner `DEMO_ACCESS_ENABLED = true`, ejecutar `npm test` y desplegar.
+| Área            | Contenido                                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Miembros        | `demo-alex` (owner) y `demo-sam` (member); ownership individual y compartido (50/50, 60/40)                                                                                         |
+| Assets          | Hogar y piso en alquiler (inmueble v2, `valueSource: model`), portfolio conectado con cache v4, bonos, pensión, crypto, cuentas (Cash con modelo en el fondo de emergencia) y coche |
+| Liabilities     | Hipoteca v2 del hogar (modelada), préstamo de coche, estudios y tarjeta (los tres liquidados)                                                                                       |
+| Income          | Nóminas, bonus anual, freelance irregular desde 2023-06, alquiler (`propertyAssetId`) y dividendos (`portfolioAssetId`, sync, 60 % disponible)                                      |
+| Expenses        | 41 ítems en 10 categorías: hipoteca sincronizada (`liabilityId`), alquiler anterior archivado, ítems irregulares, Unclassified de categoría y un total simple                       |
+| Tracker         | Siete subcategorías activas desde 2024-07 con registros y decisiones `tracked`, `combined` y `model`; el mes abierto, parcial hasta el día 15                                       |
+| Plan y Strategy | `whatIf` y tres escenarios de Strategy (`whatIfStrategies`)                                                                                                                         |
+| Milestones      | `milestoneTracking.status: active` y achievements `achieved` que el cálculo del cliente confirma                                                                                    |
+
+El historial de cada mes se construye con los mismos builders compartidos que usa el backend
+(`buildPositionMonth`, `buildIncomeMonth`, `buildExpenseMonth`, `calculatePositionsAt`) y los ítems se
+validan con `validatedCanonicalItem`; el generador solo inventa el hogar. El mes abierto reproduce
+exactamente `applyModelToOpenMonth` sobre el modelo almacenado (lo comprueba
+`test/functions/demo-fixture.test.js`). El generador es determinista (PRNG con semilla fija): una
+regeneración sin cambios produce el mismo JSON.
+
+### Regenerar el fixture
+
+```bash
+npm --prefix functions run build:demo-fixture -- --output /ruta/al/fixture.json
+npm --prefix functions run seed:demo -- --input /ruta/al/fixture.json --dry-run
+```
+
+El generador está en `functions/scripts/lib/demo-fixture.mjs`. Cualquier cambio de contrato en
+Assets, Liabilities, Income, Expenses, Tracker o `financialYears` debe reflejarse allí y en
+`test/functions/demo-fixture.test.js`, que falla si el fixture incumple un validador o el cálculo
+canónico. Cambiar la fecha de referencia exige regenerar el fixture y revisar
+`DEMO_REFERENCE_DATE`, `DEMO_OBSERVED_MONTH` y `DEMO_FINANCIAL_YEAR`.
+
+### Sustituir una instancia sembrada
+
+1. Generar y validar el fixture (`--dry-run`).
+2. Sembrarlo en un emulador vacío y verificar Dashboard, Progress, Plan, Strategy, Expenses/Tracker y
+   Milestones.
+3. Con autorización explícita y backup, ejecutar el seed en producción (ver [Producción](#producción)).
+   Reemplazar una instancia existente exige además `--allow-overwrite`: el seed no borra documentos
+   que el fixture nuevo ya no incluya, así que un cambio de IDs requiere borrar antes el subárbol.
 
 ## Fixture canónico
 

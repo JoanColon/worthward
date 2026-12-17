@@ -2123,6 +2123,55 @@ describe('atomic financial model mutations', () => {
   })
 })
 
+describe('Free model item limit', () => {
+  const free = { tier: 'free', expiresAt: null }
+  const account = (id) => ({
+    id, categoryId: 'cash', subcategoryId: 'current_account', itemName: id, notes: '',
+    currentValue: 10, detail: {}, ownership,
+  })
+  // `elsewhere` items in the other sections plus the two accounts of this one.
+  const run = (operation, { elsewhere, entitlement = free, ...input }) => {
+    const database = createFirestore({
+      section: 'assets',
+      collection: 'modelAssets',
+      category: 'cash',
+      items: [account('first'), account('second')],
+      counts: { modelExpenses: elsewhere },
+      entitlement,
+    })
+    const result = mutateFinancialModel(database.firestore, {
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'assets', operation, ...input,
+    })
+    return { result, writes: database.writes }
+  }
+  const create = (options) => run('create', { item: account('third'), ...options })
+
+  it('accepts the hundredth item and rejects the next one without writing', async () => {
+    await expect(create({ elsewhere: 97 }).result).resolves.toBeDefined()
+
+    const full = create({ elsewhere: 98 })
+    await expect(full.result).rejects.toMatchObject({
+      code: 'resource-exhausted',
+      details: { reason: 'model-item-limit' },
+    })
+    expect(full.writes).toEqual([])
+  })
+
+  it('does not limit Pro', async () => {
+    await expect(
+      create({ elsewhere: 500, entitlement: { tier: 'pro', expiresAt: new Date(Date.now() + 86_400_000) } })
+        .result,
+    ).resolves.toBeDefined()
+  })
+
+  it('keeps editing and deleting available above the limit', async () => {
+    const edit = run('update', { elsewhere: 500, itemId: 'first', item: account('first') })
+    await expect(edit.result).resolves.toBeDefined()
+    const removal = run('delete', { elsewhere: 500, itemId: 'first' })
+    await expect(removal.result).resolves.toBeDefined()
+  })
+})
+
 function createFirestore({
   section,
   collection,
@@ -2134,6 +2183,7 @@ function createFirestore({
   linkedAssets = [],
   linkedLiabilities = [],
   linkedExpenses = [],
+  counts = {},
   financialYear: initialFinancialYear = null,
   withoutFinancialYear = false,
   entitlement = { tier: 'pro', expiresAt: new Date(Date.now() + 86_400_000) },
@@ -2165,11 +2215,17 @@ function createFirestore({
         value.kind = 'query'
         return value
       },
+      count() {
+        return { path, id: value.id, kind: 'count' }
+      },
     }
     return value
   }
 
   function snapshotFor(target) {
+    if (target.kind === 'count') {
+      return { data: () => ({ count: counts[target.id] || 0 }) }
+    }
     if (target.path === 'workspaces/workspace-a') {
       return documentSnapshot({ memberIds, entitlement })
     }

@@ -32,7 +32,11 @@ export function domainError(code, message) {
 export function toCallableError(error, context = {}) {
   if (error instanceof HttpsError) return error
   if (typeof error?.code === 'string' && PASS_THROUGH_CODES.has(error.code)) {
-    return new HttpsError(error.code, error.message || 'The operation could not be completed')
+    return new HttpsError(
+      error.code,
+      error.message || 'The operation could not be completed',
+      error.details,
+    )
   }
   if (DOCUMENT_TOO_LARGE_PATTERN.test(String(error?.message || ''))) {
     logger.error('Financial record size limit reached', { ...context, error: error.message })

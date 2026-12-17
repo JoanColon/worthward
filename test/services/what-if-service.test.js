@@ -101,6 +101,45 @@ describe('What If persistence', () => {
     )
   })
 
+  it('persists only the volatility assumptions with each scenario, without simulation output', async () => {
+    await saveWhatIfStrategy('workspace-a', {
+      activeScenarioId: 'risky',
+      scenarios: [
+        {
+          id: 'risky',
+          name: 'Risky',
+          investmentVolatilities: { stockMarket: 0, crypto: 120, other: 999 },
+          monteCarloResult: { years: [] },
+        },
+      ],
+    })
+
+    const [, document] = mocks.setDoc.mock.calls[0]
+    expect(document.schemaVersion).toBe(2)
+    expect(document.scenarios[0].investmentVolatilities).toEqual({
+      stockMarket: 0,
+      realEstate: 15,
+      fixedIncome: 6,
+      crypto: 120,
+      businessEquity: 25,
+      other: 15,
+    })
+    expect(document.scenarios[0]).not.toHaveProperty('monteCarloResult')
+  })
+
+  it('reads scenarios stored before volatilities existed with the default assumptions', async () => {
+    mocks.getModelConfig.mockResolvedValueOnce({})
+    mocks.getModelConfig.mockResolvedValueOnce({
+      activeScenarioId: 'old',
+      scenarios: [{ id: 'old', name: 'Old', investmentReturns: { stockMarket: 9 } }],
+    })
+
+    const config = await getWhatIfConfig('workspace-a')
+
+    expect(config.scenarios[0].investmentVolatilities.stockMarket).toBe(18)
+    expect(config.scenarios[0].investmentReturns.stockMarket).toBe(9)
+  })
+
   it('writes strategy changes to the Rules-protected Pro document', async () => {
     await saveWhatIfStrategy('workspace-a', {
       activeScenarioId: 'default',

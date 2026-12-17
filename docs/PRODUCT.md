@@ -71,7 +71,11 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Expenses:** modelo de gastos y clasificaciones financieras.
 - **Expense Tracker:** registro mensual y Monthly Summary.
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
-- **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro.
+- **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro. Incluye una
+  simulación Monte Carlo (acceso desde Investment projection, solo desktop) que complementa la
+  proyección determinista con la distribución del valor futuro de las inversiones y la probabilidad
+  de cumplir la milestone Freedom. No simula retiradas, no se presenta como probabilidad de éxito de
+  una jubilación y no cambia milestones, Progress, What If ni el Financial Model.
 - **Progress:** historia financiera, métricas y milestones.
 - **Worthward Learn:** contenido contextual en Cash, inversiones e hipotecas; no es una academia
   independiente ni aparece en todas las rutas.
@@ -166,10 +170,10 @@ procede del snapshot del mes. El selector de mes no ofrece meses futuros. Véase
 
 ## Free y Pro
 
-Free permite un primer workspace, gestión financiera manual, Plan y What If. Pro habilita
-workspaces adicionales, colaboración mediante invitaciones, Strategy, modelos avanzados,
-sincronizaciones externas y actualización automática de valores. Los miembros heredan las
-capacidades Pro del workspace, pero solo el owner puede invitar.
+Free permite un primer workspace con hasta 100 elementos en el modelo, gestión financiera manual,
+Plan y What If. Pro habilita workspaces adicionales, colaboración mediante invitaciones, Strategy,
+modelos avanzados, sincronizaciones externas y actualización automática de valores. Los miembros
+heredan las capacidades Pro del workspace, pero solo el owner puede invitar.
 
 Una suscripción cancelada conserva Pro hasta el final del periodo pagado. Cuando termina el trial o
 el entitlement efectivo, las páginas avanzadas y automatizaciones se suspenden, pero no se eliminan

@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '@/firebase/firebase'
 import { assertMutableWorkspaceId } from '@/domain/access/demo-workspace'
@@ -44,10 +45,18 @@ export async function saveFinancialModelCategories(workspaceId, section, categor
   return call({ workspaceId, section, operation: 'setPositionCategories', categories })
 }
 
+/** Set when the backend rejects an addition because the Free plan is full; the layout shows it. */
+export const modelItemLimitReached = ref(false)
+
 async function call(payload) {
   assertMutableWorkspaceId(payload.workspaceId)
-  const result = await mutateFinancialModel(payload)
-  return result.data
+  try {
+    const result = await mutateFinancialModel(payload)
+    return result.data
+  } catch (error) {
+    if (error?.details?.reason === 'model-item-limit') modelItemLimitReached.value = true
+    throw error
+  }
 }
 
 export function mutateExpensePlanning(workspaceId, operation, planning, itemId) {

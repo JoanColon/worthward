@@ -15,12 +15,12 @@ import { normalizeDiscretionaryExpenseIds } from './discretionary-expenses.js'
 const investmentHorizons = Object.freeze([10, 20, 30])
 
 export const investmentTypeDefinitions = Object.freeze([
-  { id: 'stockMarket', returnPercent: 7 },
-  { id: 'realEstate', returnPercent: 5 },
-  { id: 'fixedIncome', returnPercent: 3 },
-  { id: 'crypto', returnPercent: 8 },
-  { id: 'businessEquity', returnPercent: 6 },
-  { id: 'other', returnPercent: 4 },
+  { id: 'stockMarket', returnPercent: 7, volatilityPercent: 18 },
+  { id: 'realEstate', returnPercent: 5, volatilityPercent: 15 },
+  { id: 'fixedIncome', returnPercent: 3, volatilityPercent: 6 },
+  { id: 'crypto', returnPercent: 8, volatilityPercent: 60 },
+  { id: 'businessEquity', returnPercent: 6, volatilityPercent: 25 },
+  { id: 'other', returnPercent: 4, volatilityPercent: 15 },
 ])
 
 /**
@@ -30,6 +30,19 @@ export const investmentTypeDefinitions = Object.freeze([
 export const defaultInvestmentReturns = Object.freeze(
   Object.fromEntries(investmentTypeDefinitions.map(({ id, returnPercent }) => [id, returnPercent])),
 )
+
+/**
+ * Default annual volatility (standard deviation of the simple annual return) per investment type.
+ * Illustrative, editable starting assumptions for the Your Strategy Monte Carlo simulation; they
+ * are not market estimates.
+ */
+export const defaultInvestmentVolatilities = Object.freeze(
+  Object.fromEntries(
+    investmentTypeDefinitions.map(({ id, volatilityPercent }) => [id, volatilityPercent]),
+  ),
+)
+
+export const maxInvestmentVolatilityPercent = 200
 
 /** Default annual inflation used by What If and by new Your Strategy scenarios. */
 export const defaultInflationAnnualPercent = 2
@@ -42,6 +55,7 @@ export const defaultStrategyScenario = Object.freeze({
     stockMarket: Object.freeze({ allocation: 100 }),
   }),
   investmentReturns: defaultInvestmentReturns,
+  investmentVolatilities: defaultInvestmentVolatilities,
   inflationAnnualPercent: defaultInflationAnnualPercent,
   horizonYears: 20,
   cashTargetMonths: 12,
@@ -84,6 +98,7 @@ export function normalizeStrategyScenario(scenario = {}) {
   const allocation = normalizeStrategy(scenario.allocation)
   const investmentMix = normalizeInvestmentMix(scenario.investmentMix)
   const investmentReturns = normalizeInvestmentReturns(scenario.investmentReturns)
+  const investmentVolatilities = normalizeInvestmentVolatilities(scenario.investmentVolatilities)
   const horizon = Number(scenario.horizonYears)
   const cashTarget = Number(scenario.cashTargetMonths)
   return {
@@ -95,6 +110,7 @@ export function normalizeStrategyScenario(scenario = {}) {
     allocation: allocation || { ...defaultStrategyScenario.allocation },
     investmentMix,
     investmentReturns,
+    investmentVolatilities,
     ...normalizedCashReturnOverride(scenario),
     inflationAnnualPercent:
       normalizeReturn(scenario.inflationAnnualPercent) ?? defaultInflationAnnualPercent,
@@ -114,6 +130,23 @@ export function normalizeInvestmentReturns(returns = {}) {
       id,
       normalizeReturn(returns?.[id]) ?? returnPercent,
     ]),
+  )
+}
+
+/**
+ * Fills every investment type with a finite annual volatility in the 0-200 percent range. Zero is
+ * a valid assumption; a missing, non-numeric or out-of-range value falls back to the default.
+ */
+export function normalizeInvestmentVolatilities(volatilities = {}) {
+  return Object.fromEntries(
+    investmentTypeDefinitions.map(({ id, volatilityPercent }) => {
+      const value = volatilities?.[id]
+      const number = typeof value === 'number' || typeof value === 'string' ? value : NaN
+      const parsed = number === '' ? NaN : Number(number)
+      const valid =
+        Number.isFinite(parsed) && parsed >= 0 && parsed <= maxInvestmentVolatilityPercent
+      return [id, valid ? parsed : volatilityPercent]
+    }),
   )
 }
 
