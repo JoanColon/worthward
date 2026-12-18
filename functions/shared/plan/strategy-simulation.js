@@ -302,6 +302,21 @@ export function calculateStrategyNetWorthProjection({
   return { points: projectionPoints, warnings }
 }
 
+/**
+ * Monte Carlo helper for Net Worth. Of the Net Worth of `calculateStrategyNetWorthProjection`
+ * (detailed path, with `currentAssets`) only the investments outside Real estate depend on the
+ * random growth: cash, modeled real estate, other assets and liabilities are deterministic. Returns,
+ * per month of `strategyPoints`, the Net Worth minus that investment value, so a trajectory's Net
+ * Worth is `fixedValues[month] + (investments - real estate balance)`.
+ */
+export function calculateStrategyNetWorthFixedValues({ netWorthPoints, strategyPoints }) {
+  return strategyPoints.map((point, index) => {
+    const investments =
+      (Number(point.investmentValue) || 0) - (Number(point.investmentBalances?.realEstate) || 0)
+    return Number(netWorthPoints[index]?.value || 0) - investments
+  })
+}
+
 /** Returns the deterministic monthly growth factor of one investment type. */
 export function deterministicInvestmentGrowthFactor(type, investmentReturns = {}) {
   const defaultReturn =

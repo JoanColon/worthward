@@ -73,7 +73,8 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
 - **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro. Incluye una
   simulación Monte Carlo (acceso desde Investment projection, solo desktop) que complementa la
-  proyección determinista con la distribución del valor futuro de las inversiones y la probabilidad
+  proyección determinista con la distribución del valor futuro de las inversiones o del Net Worth
+  (selector en el diálogo) y la probabilidad
   de cumplir la milestone Freedom. No simula retiradas, no se presenta como probabilidad de éxito de
   una jubilación y no cambia milestones, Progress, What If ni el Financial Model.
   La parte asignada a deuda amortiza todas las deudas con modelo de amortización (salvo tarjetas de

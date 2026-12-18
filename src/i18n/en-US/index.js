@@ -1601,8 +1601,14 @@ export default {
         basisSelector: 'Value basis',
         nominal: 'Nominal',
         real: "Today's money",
-        kpiDescription:
-          'Simulated value of your investments in {years} years. Percentiles describe the range of outcomes and are not guaranteed.',
+        measureSelector: 'Simulated measure',
+        measures: { investments: 'Investments', netWorth: 'Net worth' },
+        kpiDescription: {
+          investments:
+            'Simulated value of your investments in {years} years. Percentiles describe the range of outcomes and are not guaranteed.',
+          netWorth:
+            'Simulated net worth in {years} years. Only investment returns are random; real estate, other assets and debts follow the deterministic projection. Percentiles are not guaranteed.',
+        },
         kpis: {
           conservative: 'Conservative · P10',
           median: 'Median · P50',
@@ -1620,8 +1626,12 @@ export default {
           p10: 'P10',
           deterministic: 'Deterministic',
         },
-        chartAria:
-          'Range of simulated investment values by year, with the median and the deterministic projection',
+        chartAria: {
+          investments:
+            'Range of simulated investment values by year, with the median and the deterministic projection',
+          netWorth:
+            'Range of simulated net worth by year, with the median and the deterministic projection',
+        },
         chartNote:
           'Each percentile is calculated year by year and is not the path of a single simulation. With volatility, the median is usually below the deterministic projection, which compounds the expected return.',
         freedom: {
@@ -1641,6 +1651,7 @@ export default {
           outcome: 'Outcome',
           mean: 'Mean',
           startingCapital: 'Starting investments',
+          startingNetWorth: 'Starting net worth',
           totalContributions: 'Total new contributions',
           belowCapital: 'Chance of ending below starting investments plus contributions',
           belowCapitalNote:

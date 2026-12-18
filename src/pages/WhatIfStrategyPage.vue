@@ -274,7 +274,7 @@
                     icon="insights"
                     class="monte-carlo-action"
                     :label="t('whatIf.strategy.monteCarlo.action')"
-                    @click="openMonteCarlo"
+                    @click="openMonteCarlo('investments')"
                   />
                 </div>
               </div>
@@ -333,6 +333,17 @@
                     @update:model-value="updateScenario({ horizonYears: $event })"
                   />
                   <StrategyProjectionViewSwitch v-model="netWorthChartMode" />
+                  <q-btn
+                    outline
+                    dense
+                    no-caps
+                    no-wrap
+                    color="primary"
+                    icon="insights"
+                    class="monte-carlo-action"
+                    :label="t('whatIf.strategy.monteCarlo.action')"
+                    @click="openMonteCarlo('netWorth')"
+                  />
                 </div>
               </div>
               <StrategyProjectionChart
@@ -767,10 +778,12 @@
     <StrategyMonteCarloDialog
       v-if="monteCarloMounted"
       v-model="monteCarloOpen"
+      :initial-measure="monteCarloMeasure"
       :inputs="monteCarloInputs"
       :scenario-name="activeScenario.name"
       :freedom-title="monteCarloFreedomTitle"
       :deterministic-points="projection.strategy.points"
+      :deterministic-net-worth-points="netWorthPoints"
     />
 
     <q-dialog v-model="detailSheetOpen" :position="$q.screen.lt.md ? 'bottom' : undefined">
@@ -1210,6 +1223,7 @@ import {
   findLatestObservedPositionMonth,
   calculatePresentValue,
   simulateAllocationStrategy,
+  calculateStrategyNetWorthFixedValues,
   calculateStrategyNetWorthProjection,
 } from '../../functions/shared/plan/strategy-simulation.js'
 import {
@@ -1538,37 +1552,14 @@ const freedomContext = computed(() => {
 const freedomUnmodeledLiabilities = computed(() =>
   freedomMilestone.value ? freedomProjection.value.unmodeledLiabilities : [],
 )
-const monteCarloOpen = ref(false)
-const monteCarloMounted = ref(false)
-const monteCarloInputs = computed(() => {
-  const { scenario, ...input } = strategySimulationInput.value
-  return {
-    workspaceId: workspaceId.value,
-    memberId: selectedMemberId.value,
-    simulation: {
-      ...input,
-      // Only what the simulation reads: renaming a scenario must not invalidate a result.
-      scenario: {
-        id: scenario.id,
-        allocation: scenario.allocation,
-        investmentMix: scenario.investmentMix,
-        investmentReturns: scenario.investmentReturns,
-        investmentVolatilities: scenario.investmentVolatilities,
-        cashAnnualReturnPercent: scenario.cashAnnualReturnPercent,
-        inflationAnnualPercent: scenario.inflationAnnualPercent,
-        horizonYears: scenario.horizonYears,
-        freedDebtPayments: scenario.freedDebtPayments,
-      },
-      freedomContext: freedomContext.value,
-    },
-  }
-})
 const monteCarloFreedomTitle = computed(() =>
   freedomMilestone.value
     ? t('whatIf.strategy.freedomMilestoneTitle', { years: freedomMilestone.value.target })
     : '',
 )
-function openMonteCarlo() {
+const monteCarloMeasure = ref('investments')
+function openMonteCarlo(measure) {
+  monteCarloMeasure.value = measure
   monteCarloMounted.value = true
   monteCarloOpen.value = true
 }
@@ -1622,6 +1613,38 @@ const monthlyNetWorthProjection = computed(() =>
   }),
 )
 const monthlyNetWorthPoints = computed(() => monthlyNetWorthProjection.value.points)
+const monteCarloOpen = ref(false)
+const monteCarloMounted = ref(false)
+const netWorthContext = computed(() => ({
+  fixedValues: calculateStrategyNetWorthFixedValues({
+    netWorthPoints: monthlyNetWorthPoints.value,
+    strategyPoints: projection.value.strategy.monthlyPoints,
+  }),
+}))
+const monteCarloInputs = computed(() => {
+  const { scenario, ...input } = strategySimulationInput.value
+  return {
+    workspaceId: workspaceId.value,
+    memberId: selectedMemberId.value,
+    simulation: {
+      ...input,
+      // Only what the simulation reads: renaming a scenario must not invalidate a result.
+      scenario: {
+        id: scenario.id,
+        allocation: scenario.allocation,
+        investmentMix: scenario.investmentMix,
+        investmentReturns: scenario.investmentReturns,
+        investmentVolatilities: scenario.investmentVolatilities,
+        cashAnnualReturnPercent: scenario.cashAnnualReturnPercent,
+        inflationAnnualPercent: scenario.inflationAnnualPercent,
+        horizonYears: scenario.horizonYears,
+        freedDebtPayments: scenario.freedDebtPayments,
+      },
+      freedomContext: freedomContext.value,
+      netWorthContext: netWorthContext.value,
+    },
+  }
+})
 const projectionWarnings = computed(() => [
   ...netWorthProjection.value.warnings,
   ...baselineNetWorthProjection.value.warnings,

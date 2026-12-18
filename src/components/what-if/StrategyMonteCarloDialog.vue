@@ -15,8 +15,15 @@
       <div v-if="status === 'ready' && result" class="monte-carlo">
         <div class="monte-carlo__basis">
           <p class="app-caption">
-            {{ t('whatIf.strategy.monteCarlo.kpiDescription', { years: horizonYears }) }}
+            {{ t(`whatIf.strategy.monteCarlo.kpiDescription.${measure}`, { years: horizonYears }) }}
           </p>
+          <AppPeriodSwitch
+            v-if="result.netWorth"
+            v-model="measure"
+            variant="compact"
+            :options="measureOptions"
+            :aria-label="t('whatIf.strategy.monteCarlo.measureSelector')"
+          />
           <AppPeriodSwitch
             v-model="basis"
             variant="compact"
@@ -37,7 +44,7 @@
         <StrategyMonteCarloChart
           :points="chartPoints"
           :deterministic-values="deterministicValues"
-          :aria-label="t('whatIf.strategy.monteCarlo.chartAria')"
+          :aria-label="t(`whatIf.strategy.monteCarlo.chartAria.${measure}`)"
         />
         <p class="app-caption monte-carlo__note">
           {{ t('whatIf.strategy.monteCarlo.chartNote') }}
@@ -129,7 +136,15 @@
               </tr>
             </tbody>
           </table>
-          <dl class="monte-carlo__rows">
+          <dl v-if="measure === 'netWorth'" class="monte-carlo__rows">
+            <div>
+              <dt class="app-body">
+                {{ t('whatIf.strategy.monteCarlo.details.startingNetWorth') }}
+              </dt>
+              <dd class="app-row-title">{{ formatCurrency(result.netWorth.startingValue) }}</dd>
+            </div>
+          </dl>
+          <dl v-else class="monte-carlo__rows">
             <div>
               <dt class="app-body">
                 {{ t('whatIf.strategy.monteCarlo.details.startingCapital') }}
@@ -147,7 +162,7 @@
               <dd class="app-row-title">{{ formatProbability(result.belowCapitalProbability) }}</dd>
             </div>
           </dl>
-          <p class="app-caption monte-carlo__note">
+          <p v-if="measure === 'investments'" class="app-caption monte-carlo__note">
             {{ t('whatIf.strategy.monteCarlo.details.belowCapitalNote') }}
           </p>
         </q-expansion-item>
@@ -248,28 +263,42 @@ import {
   DEFAULT_MONTE_CARLO_SIMULATIONS,
   MONTE_CARLO_PERCENTILES,
 } from '../../../functions/shared/plan/monte-carlo.js'
+import {
+  calculateInflationFactorAtMonth,
+  calculatePresentValue,
+} from '../../../functions/shared/plan/strategy-simulation.js'
 import { investmentTypeDefinitions } from '../../../functions/shared/plan/what-if.js'
 
 const props = defineProps({
   modelValue: Boolean,
+  // 'investments' | 'netWorth': the measure shown each time the dialog opens.
+  initialMeasure: { type: String, default: 'investments' },
   // { workspaceId, memberId, simulation }: see useMonteCarloSimulation.
   inputs: { type: Object, required: true },
   scenarioName: { type: String, required: true },
   freedomTitle: { type: String, default: '' },
   // Annual points of the deterministic projection for the same inputs.
   deterministicPoints: { type: Array, required: true },
+  // Annual Net Worth points ({ month, value }) of the same projection.
+  deterministicNetWorthPoints: { type: Array, required: true },
 })
 
 const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 const basis = ref('nominal')
+const measure = ref(props.initialMeasure)
 const { status, result, open, runAgain, close } = useMonteCarloSimulation({
   inputs: () => props.inputs,
 })
 
 watch(
   () => props.modelValue,
-  (visible) => (visible ? open() : close()),
+  (visible) => {
+    if (visible) {
+      measure.value = props.initialMeasure
+      open()
+    } else close()
+  },
   { immediate: true },
 )
 
@@ -287,19 +316,37 @@ const basisOptions = computed(() => [
   { value: 'nominal', label: t('whatIf.strategy.monteCarlo.nominal') },
   { value: 'real', label: t('whatIf.strategy.monteCarlo.real') },
 ])
+const measureOptions = computed(() => [
+  { value: 'investments', label: t('whatIf.strategy.monteCarlo.measures.investments') },
+  { value: 'netWorth', label: t('whatIf.strategy.monteCarlo.measures.netWorth') },
+])
 const basisLabel = computed(
   () => basisOptions.value.find(({ value }) => value === basis.value).label,
 )
 
 // Both money bases come in the same result: switching never re-runs the simulation.
-const chartPoints = computed(
-  () => result.value?.years.map((year) => ({ month: year.month, ...year[basis.value] })) || [],
+const years = computed(() => {
+  if (measure.value === 'netWorth' && result.value?.netWorth) return result.value.netWorth.years
+  return result.value?.years || []
+})
+const chartPoints = computed(() =>
+  years.value.map((year) => ({ month: year.month, ...year[basis.value] })),
 )
-const deterministicValues = computed(() =>
-  props.deterministicPoints.map((point) =>
+const deterministicValues = computed(() => {
+  if (measure.value === 'netWorth') {
+    return props.deterministicNetWorthPoints.map((point) =>
+      basis.value === 'real'
+        ? calculatePresentValue(
+            point.value,
+            calculateInflationFactorAtMonth(scenario.value.inflationAnnualPercent, point.month),
+          )
+        : point.value,
+    )
+  }
+  return props.deterministicPoints.map((point) =>
     basis.value === 'real' ? point.realInvestmentValue : point.investmentValue,
-  ),
-)
+  )
+})
 const final = computed(() => chartPoints.value.at(-1))
 const kpis = computed(() =>
   [

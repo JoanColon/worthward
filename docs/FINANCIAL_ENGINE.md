@@ -451,6 +451,14 @@ cada trayectoria, nunca sumando percentiles por activo; una serie de percentiles
 trayectoria. Los valores reales dividen por el factor de inflación determinista del mes. El riesgo de
 pérdida compara, en nominal, el valor final con saldo inicial de inversiones más aportaciones.
 
+**Net Worth.** Con `netWorthContext.fixedValues` (`calculateStrategyNetWorthFixedValues` sobre los
+puntos mensuales de la proyección determinista) cada trayectoria calcula
+`Net Worth = fixedValues[mes] + inversiones − saldo Real estate de la estrategia`. Solo las
+inversiones fuera de Real estate son aleatorias; Cash, inmuebles modelados, otros activos y deuda
+siguen el plan determinista (mismos `calculateStrategyNetWorthProjection` y `debtPlan`). Se agregan
+percentiles y media por año, nominal y real, igual que las inversiones. Con volatilidad cero coincide
+con el Net Worth determinista (±1 céntimo por redondeo de componentes).
+
 **Freedom.** Por trayectoria (con `liabilityReductions` en `freedomContext`, calculadas una vez porque la deuda es determinista) se aplican `calculateProjectedNetInvestableWealth`,
 `calculateInflationAdjustedCoverage` y `findCoverageTargetMonth` con el mismo contexto que el outcome
 determinista, incluidos Cash y `FREEDOM_INVESTMENT_TYPES` (Business equity no cuenta). Se distinguen

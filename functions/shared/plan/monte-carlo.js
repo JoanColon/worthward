@@ -128,6 +128,31 @@ function sumBalances(balances) {
   return total
 }
 
+/** Nominal and present-value statistics of the sampled values of every year, one entry per year. */
+function aggregateYears(valuesBySample, sampledMonths, inflationAnnualPercent) {
+  return sampledMonths.map((month, index) => {
+    const sorted = valuesBySample[index].sort()
+    const inflationFactor = calculateInflationFactorAtMonth(inflationAnnualPercent, month)
+    let sum = 0
+    for (const value of sorted) sum += value
+    const mean = sum / sorted.length
+    // Present values are taken before rounding, as in the deterministic projection points.
+    return {
+      month,
+      nominal: { mean: money(mean), ...percentileMap(sorted, MONTE_CARLO_PERCENTILES) },
+      real: {
+        mean: calculatePresentValue(mean, inflationFactor),
+        ...Object.fromEntries(
+          MONTE_CARLO_PERCENTILES.map((percentile) => [
+            `p${percentile}`,
+            calculatePresentValue(percentileOfSorted(sorted, percentile), inflationFactor),
+          ]),
+        ),
+      },
+    }
+  })
+}
+
 function assertFiniteInputs(inputs) {
   const values = {
     cash: inputs.startingPosition?.cash ?? 0,
@@ -150,6 +175,9 @@ function assertFiniteInputs(inputs) {
  *
  * - `freedomContext`: `{ currentNetInvestableWealth, currentPeriodCost, target, liabilityReductions }` as used by the
  *   deterministic Freedom outcome. Freedom metrics are omitted without a positive cost and target.
+ * - `netWorthContext`: `{ fixedValues }` from `calculateStrategyNetWorthFixedValues` over the
+ *   monthly points of the deterministic projection. Adds the Net Worth distribution; without it
+ *   `netWorth` is null.
  * - `simulations` and `seed`: the same inputs and seed always produce the same result.
  *
  * Returns only aggregates; trajectories are never exposed. Percentiles are computed on the total
@@ -158,6 +186,7 @@ function assertFiniteInputs(inputs) {
  */
 export function simulateMonteCarlo({
   freedomContext = null,
+  netWorthContext = null,
   simulations = DEFAULT_MONTE_CARLO_SIMULATIONS,
   seed = DEFAULT_MONTE_CARLO_SEED,
   ...strategyOptions
@@ -178,6 +207,14 @@ export function simulateMonteCarlo({
     if (month % 12 === 0 || month === months) sampledMonths.push(month)
   }
   const valuesBySample = sampledMonths.map(() => new Float64Array(simulations))
+  const netWorthFixed = netWorthContext?.fixedValues
+  if (netWorthFixed && (netWorthFixed.length < months + 1 || !netWorthFixed.every(Number.isFinite))) {
+    throw new RangeError('Monte Carlo netWorthContext must cover every month with finite values')
+  }
+  const netWorthValues = netWorthFixed ?
+    sampledMonths.map(() => new Float64Array(simulations)) :
+    null
+  let netWorthStart = 0
 
   const hasFreedom =
     Number(freedomContext?.currentPeriodCost) > 0 &&
@@ -219,6 +256,11 @@ export function simulateMonteCarlo({
           const total = sumBalances(balances)
           if (month === 0) startingInvestments = money(total)
           valuesBySample[sample][run] = total
+          if (netWorthValues) {
+            const value = netWorthFixed[month] + total - (balances.realEstate || 0)
+            netWorthValues[sample][run] = value
+            if (month === 0) netWorthStart = value
+          }
           sample += 1
         }
         if (freedomPoints) {
@@ -267,28 +309,6 @@ export function simulateMonteCarlo({
     }
   }
 
-  const years = sampledMonths.map((month, index) => {
-    const sorted = valuesBySample[index].sort()
-    const inflationFactor = calculateInflationFactorAtMonth(inputs.inflationAnnualPercent, month)
-    let sum = 0
-    for (const value of sorted) sum += value
-    const mean = sum / simulations
-    // Present values are taken before rounding, as in the deterministic projection points.
-    return {
-      month,
-      nominal: { mean: money(mean), ...percentileMap(sorted, MONTE_CARLO_PERCENTILES) },
-      real: {
-        mean: calculatePresentValue(mean, inflationFactor),
-        ...Object.fromEntries(
-          MONTE_CARLO_PERCENTILES.map((percentile) => [
-            `p${percentile}`,
-            calculatePresentValue(percentileOfSorted(sorted, percentile), inflationFactor),
-          ]),
-        ),
-      },
-    }
-  })
-
   return {
     simulations,
     seed,
@@ -296,7 +316,13 @@ export function simulateMonteCarlo({
     startingInvestments,
     contributions,
     belowCapitalProbability: belowCapitalCount / simulations,
-    years,
+    years: aggregateYears(valuesBySample, sampledMonths, inputs.inflationAnnualPercent),
+    netWorth: netWorthValues ?
+      {
+          startingValue: money(netWorthStart),
+          years: aggregateYears(netWorthValues, sampledMonths, inputs.inflationAnnualPercent),
+        } :
+      null,
     freedom: hasFreedom ?
       {
           target: freedomContext.target,

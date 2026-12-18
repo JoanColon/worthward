@@ -11,6 +11,8 @@ import {
   calculateInflationFactorAtMonth,
   calculatePresentValue,
   calculateProjectedNetInvestableWealth,
+  calculateStrategyNetWorthFixedValues,
+  calculateStrategyNetWorthProjection,
   findCoverageTargetMonth,
   simulateAllocationStrategy,
   walkStrategyAssetPath,
@@ -585,5 +587,97 @@ describe('Monte Carlo: scenario contract', () => {
         annualReturnPercent: 7,
       }),
     )
+  })
+})
+
+describe('Monte Carlo: Net Worth', () => {
+  const netWorthInputs = {
+    currentAssets: 400000,
+    currentLiabilities: 150000,
+    currentRealEstate: 200000,
+    currentNetWorth: 250000,
+  }
+
+  function netWorthContext(input) {
+    const strategy = simulateAllocationStrategy(input).strategy
+    const monthlyPoints = strategy.monthlyPoints
+    const { points } = calculateStrategyNetWorthProjection({
+      ...netWorthInputs,
+      strategy: { ...strategy, points: monthlyPoints },
+    })
+    return {
+      deterministic: calculateStrategyNetWorthProjection({ ...netWorthInputs, strategy }).points,
+      context: {
+        fixedValues: calculateStrategyNetWorthFixedValues({
+          netWorthPoints: points,
+          strategyPoints: monthlyPoints,
+        }),
+      },
+    }
+  }
+
+  const input = (volatilities) =>
+    options({
+      volatilities,
+      balances: { stockMarket: 80000, realEstate: 30000, fixedIncome: 15000 },
+      investmentMix: {
+        stockMarket: { allocation: 50 },
+        realEstate: { allocation: 30 },
+        fixedIncome: { allocation: 20 },
+      },
+    })
+
+  it('is null without a Net Worth context', () => {
+    expect(run(input(zeroVolatility), { simulations: 5 }).netWorth).toBeNull()
+  })
+
+  it('matches the deterministic Net Worth exactly with zero volatility', () => {
+    const base = input(zeroVolatility)
+    const { deterministic, context } = netWorthContext(base)
+    const result = run(base, { simulations: 25, netWorthContext: context })
+
+    expect(result.netWorth.years.map(({ month }) => month)).toEqual(
+      deterministic.map(({ month }) => month),
+    )
+    // Deterministic points round each component before summing: allow a cent of difference.
+    result.netWorth.years.forEach((year, index) => {
+      for (const percentile of MONTE_CARLO_PERCENTILES) {
+        expect(year.nominal[`p${percentile}`]).toBeCloseTo(deterministic[index].value, 1)
+      }
+      expect(year.nominal.mean).toBeCloseTo(deterministic[index].value, 1)
+    })
+    expect(result.netWorth.startingValue).toBeCloseTo(deterministic[0].value, 1)
+  })
+
+  it('only spreads the investment part: it orders percentiles and shares the investment shocks', () => {
+    const base = input(defaultInvestmentVolatilities)
+    const { context } = netWorthContext(base)
+    const result = run(base, { netWorthContext: context })
+    const last = result.years.at(-1).nominal
+    const lastNetWorth = result.netWorth.years.at(-1).nominal
+
+    expect(lastNetWorth.p10).toBeLessThan(lastNetWorth.p50)
+    expect(lastNetWorth.p50).toBeLessThan(lastNetWorth.p90)
+    // Same trajectories: the Net Worth spread equals the spread of investments outside Real estate,
+    // which cannot exceed the spread of all investments by more than the real estate share.
+    expect(lastNetWorth.p90 - lastNetWorth.p10).toBeGreaterThan(0)
+    expect(lastNetWorth.p90 - lastNetWorth.p10).toBeLessThanOrEqual(last.p90 - last.p10 + 1)
+  })
+
+  it('does not change the investment results nor the Freedom results', () => {
+    const base = input(defaultInvestmentVolatilities)
+    const { context } = netWorthContext(base)
+    const without = run(base, { freedomContext })
+    const withNetWorth = run(base, { freedomContext, netWorthContext: context })
+    const { netWorth, ...rest } = withNetWorth
+
+    expect(netWorth).not.toBeNull()
+    expect(rest).toEqual((({ netWorth: _omit, ...others }) => others)(without))
+  })
+
+  it('rejects a context that does not cover every month', () => {
+    expect(() =>
+      run(input(zeroVolatility), { netWorthContext: { fixedValues: [1, 2, 3] } }),
+    ).toThrow(RangeError)
   })
 })
