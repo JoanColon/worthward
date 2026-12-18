@@ -10,5 +10,5 @@ export const routes = [
   { path: '/how-to/getting-started/', component: ContentPage, props: { section: 'getting-started' } },
   { path: '/learn/net-worth/', component: ContentPage, props: { section: 'net-worth' } },
   { path: '/privacy/', component: LegalPage, props: { pageType: 'privacy' } },
-  { path: '/delete-account/', component: LegalPage, props: { pageType: 'deletion' } },
+  { path: '/terms/', component: LegalPage, props: { pageType: 'terms' } },
 ]

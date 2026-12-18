@@ -1,5 +1,5 @@
 /**
- * Portable date utilities for canonical ISO dates, calendar-safe month arithmetic, financial time-zone conversion, and anniversary calculations.
+ * Portable date utilities for canonical ISO dates, calendar-safe month arithmetic, financial time-zone conversion, and completed-month counting.
  */
 /** Reports whether a value is a real calendar date in canonical YYYY-MM-DD form. */
 export function isCanonicalDate(value) {
@@ -78,12 +78,16 @@ export function startOfFinancialDayMillis(value, timeZone = 'Europe/Madrid') {
   return utc - (wallClockAsUtc - utc)
 }
 
-/** Counts full anniversary years completed between two canonical calendar dates. */
-export function completedAnniversaryYears(startDate, endDate) {
+/**
+ * Counts the whole calendar months completed between two canonical dates. A month is completed on
+ * the date `addCalendarMonthsClamped` gives for it, so 31 January completes its first month on the
+ * last day of February.
+ */
+export function completedCalendarMonths(startDate, endDate) {
   const canonicalStart = requireCanonicalDate(startDate, 'start date')
   const canonicalEnd = requireCanonicalDate(endDate, 'end date')
-  const [startYear, startMonth, startDay] = canonicalStart.split('-').map(Number)
-  const [endYear, endMonth, endDay] = canonicalEnd.split('-').map(Number)
-  const beforeAnniversary = endMonth < startMonth || (endMonth === startMonth && endDay < startDay)
-  return endYear - startYear - Number(beforeAnniversary)
+  const [startYear, startMonth] = canonicalStart.split('-').map(Number)
+  const [endYear, endMonth] = canonicalEnd.split('-').map(Number)
+  const months = (endYear - startYear) * 12 + (endMonth - startMonth)
+  return addCalendarMonthsClamped(canonicalStart, months) > canonicalEnd ? months - 1 : months
 }

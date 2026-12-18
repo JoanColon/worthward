@@ -267,7 +267,7 @@ import {
 import { formatCurrency } from '@/utils/formatters'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { isEmptyResidual } from '../../functions/shared/core/breakdown.js'
-import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
+import { calculateRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
 import { dateInFinancialTimeZone } from '../../functions/shared/core/dates.js'
 
 const $q = useQuasar()
@@ -321,10 +321,7 @@ const resumeAssetDescription = computed(() => {
   }
   if (asset?.detail?.realEstate?.schemaVersion === 2) {
     try {
-      const value = calculateAnniversaryRealEstateValuation(
-        asset.detail.realEstate,
-        dateInFinancialTimeZone(),
-      )
+      const value = calculateRealEstateValuation(asset.detail.realEstate, dateInFinancialTimeZone())
       return t('modelManagement.realEstateResumeDescription', {
         value: formatCurrency(value),
       })

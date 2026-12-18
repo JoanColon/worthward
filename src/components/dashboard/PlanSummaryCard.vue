@@ -248,6 +248,10 @@ const activeCard = computed(() =>
     background: color-mix(in srgb, #fff0e8 72%, var(--color-surface));
   }
 
+  .strategy-outcomes li.deficit {
+    background: var(--color-warning-soft);
+  }
+
   .strategy-outcomes li > span {
     gap: 0.38rem;
     min-width: 0;
@@ -267,6 +271,10 @@ const activeCard = computed(() =>
 
   .strategy-outcomes .debt i {
     background: var(--color-chart-lifestyle);
+  }
+
+  .strategy-outcomes .deficit i {
+    background: var(--color-warning);
   }
 
   .strategy-outcomes strong {

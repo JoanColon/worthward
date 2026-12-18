@@ -3,8 +3,10 @@ import {
   addInvestmentType,
   adjustAllocation,
   removeInvestmentType,
+  restoreInvestmentDefaults,
   setAllocation,
   setInvestmentMixAllocation,
+  setReturnSource,
 } from '../../../src/domain/financial/strategy-settings.js'
 
 const total = (values) => Object.values(values).reduce((sum, value) => sum + value, 0)
@@ -58,5 +60,41 @@ describe('clampInvestmentVolatility', () => {
     const { clampInvestmentVolatility } =
       await import('../../../src/domain/financial/strategy-settings.js')
     expect(clampInvestmentVolatility(value)).toBe(expected)
+  })
+
+  it('stores only the choice of using the scenario return, and never mutates its input', () => {
+    const none = Object.freeze({})
+    const own = setReturnSource(none, 'realEstate', false)
+    expect(own).toEqual({ realEstate: 'scenario' })
+    expect(setReturnSource(own, 'realEstate', true)).toEqual({})
+    expect(setReturnSource(undefined, 'realEstate', true)).toEqual({})
+    expect(setReturnSource(own, 'cash', false)).toEqual({
+      realEstate: 'scenario',
+      cash: 'scenario',
+    })
+  })
+
+  it('restores the expected return and volatility of one type, and the model as its source', () => {
+    const scenario = {
+      investmentReturns: { fixedIncome: 1, realEstate: 9, stockMarket: 12 },
+      investmentVolatilities: { fixedIncome: 20, realEstate: 40, stockMarket: 30 },
+      returnSources: { realEstate: 'scenario' },
+    }
+    const fixed = restoreInvestmentDefaults(scenario, 'fixedIncome')
+    expect(fixed.investmentReturns).toEqual({ fixedIncome: 2.5, realEstate: 9, stockMarket: 12 })
+    expect(fixed.investmentVolatilities).toEqual({
+      fixedIncome: 6,
+      realEstate: 40,
+      stockMarket: 30,
+    })
+    // Without a model to follow, the source is left alone.
+    expect(fixed).not.toHaveProperty('returnSources')
+
+    const property = restoreInvestmentDefaults(scenario, 'realEstate', { hasModelReturn: true })
+    expect(property.investmentReturns.realEstate).toBe(5)
+    expect(property.investmentVolatilities.realEstate).toBe(15)
+    expect(property.returnSources).toEqual({})
+    // The input is never mutated.
+    expect(scenario.returnSources).toEqual({ realEstate: 'scenario' })
   })
 })

@@ -5,15 +5,19 @@ import {
 } from '../../../functions/shared/positions/annual-projection.js'
 import {
   buildStrategyStartingPosition,
+  isStrategyRealEstateSubcategory,
   projectFreedomLiabilityReductions,
 } from '../../../functions/shared/plan/strategy-simulation.js'
 import {
   calculateSavingsCapacityScenario,
   normalizeStrategyForOptions,
   resolveCashAnnualReturnPercent,
+  usesModelReturn,
 } from '../../../functions/shared/plan/what-if.js'
 import {
-  calculateScopedCashAnnualReturn,
+  calculateModeledRealEstateReturn,
+  calculateScopedCashModelReturn,
+  modeledRealEstateForPositions,
   extractPositionLiabilities,
   strategyDebtInput,
   strategyDebtsForPositions,
@@ -32,15 +36,19 @@ export function buildStrategySimulation({
   memberId = 'all',
   scenario,
   cashAssets = [],
+  realEstateAssets = [],
+  asOfDate = null,
   liabilityModels = [],
   resolveCategoryName = () => null,
 }) {
-  const suggestedCashAnnualReturnPercent = calculateScopedCashAnnualReturn({
+  // The Cash return of the financial model, `null` when no account has a return model.
+  const cashModelReturnPercent = calculateScopedCashModelReturn({
     financialYear,
     month,
     memberId,
     cashAssets,
   })
+  const suggestedCashAnnualReturnPercent = cashModelReturnPercent ?? 0
   const capacity = calculateSavingsCapacityScenario({
     availableIncome: financialYearAvailableIncomeValue(financialYear, memberId),
     costOfLife: financialYearFlowValue(financialYear, 'expenses', memberId),
@@ -57,15 +65,36 @@ export function buildStrategySimulation({
     cash: true,
     debt: debts.length > 0,
   })
+  // Investment properties with a valuation model are worth what the model says, unless the
+  // scenario chooses its own return for real estate; the rest of Real estate follows the scenario.
+  const modeledInvestmentProperties = modeledRealEstateForPositions({
+    financialYear,
+    month,
+    memberId,
+    realEstateAssets,
+  }).filter(({ subcategoryId }) => isStrategyRealEstateSubcategory(subcategoryId))
+  const modeledRealEstate = usesModelReturn(scenario, 'realEstate')
+    ? modeledInvestmentProperties
+    : []
   const monthlySavings = Math.max(0, capacity.currentSavingsCapacity)
+  // The simulation saves nothing when spending exceeds income, so the shortfall never shows up in
+  // its figures: the pages report it next to the projection instead of presenting it as viable.
+  const monthlySavingsDeficit = Math.max(0, -capacity.currentSavingsCapacity)
 
   return {
     suggestedCashAnnualReturnPercent,
+    cashModelReturnPercent,
+    realEstateModelReturnPercent: calculateModeledRealEstateReturn(modeledInvestmentProperties),
     debts,
     allocation,
     monthlySavings,
+    monthlySavingsDeficit,
     input: {
-      startingPosition: buildStrategyStartingPosition(financialYear, month, memberId),
+      startingPosition: {
+        ...buildStrategyStartingPosition(financialYear, month, memberId),
+        modeledRealEstate,
+      },
+      asOfDate,
       scenario: {
         ...scenario,
         allocation,
@@ -77,7 +106,7 @@ export function buildStrategySimulation({
       simulatedMonthlySavings: monthlySavings,
       simulatedSavingsCapacity: capacity.currentSavingsCapacity,
       simulatedMonthlyCost: capacity.monthlyCostOfLife,
-      debts: debts.map(strategyDebtInput),
+      debts: debts.map((debt) => strategyDebtInput(debt, asOfDate)),
     },
   }
 }

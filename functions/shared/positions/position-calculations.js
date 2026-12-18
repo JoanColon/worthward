@@ -6,7 +6,7 @@ import {
   isMortgagePaymentDueInCalendarMonth,
 } from '../liabilities/mortgage.js'
 import { supportsLoanModel } from '../liabilities/categories.js'
-import { calculateAnniversaryRealEstateValuation } from '../assets/real-estate.js'
+import { calculateRealEstateValuation } from '../assets/real-estate.js'
 import {
   MODEL_MANAGEMENT_STATES,
   effectiveModelDate,
@@ -38,7 +38,7 @@ function effectiveRealEstateValue(asset, asOfDate, workspaceEntitlement) {
     valueSource: asset.valueSource,
     workspaceEntitlement,
   })
-  return calculateAnniversaryRealEstateValuation(asset.detail.realEstate, effectiveDate)
+  return calculateRealEstateValuation(asset.detail.realEstate, effectiveDate)
 }
 
 /**

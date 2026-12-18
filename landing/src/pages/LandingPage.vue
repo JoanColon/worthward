@@ -3,238 +3,414 @@
     <header class="site-header">
       <div class="wrap header-inner">
         <a class="brand" href="#top" :aria-label="`${BRAND.name} home`"
-          ><WorthwardMark /><span>{{ BRAND.wordmark }}<span class="green-dot">.</span></span></a
+          ><WorthwardMark /><span>{{ BRAND.wordmark }}<b>.</b></span></a
         >
         <nav class="desktop-nav">
-          <a href="#features">Features</a><a href="#how-it-works">How it works</a
-          ><a href="#pricing">Pricing</a><a href="#learn">Learn</a>
+          <a href="#product">Product</a><a href="#how">How it works</a
+          ><a href="#key-features">Key features</a><a href="#pricing">Pricing</a>
         </nav>
         <div class="header-actions">
-          <a class="login" :href="loginUrl">Log in</a
-          ><a class="pill pill-primary" :href="registerUrl"
-            >Get started <q-icon name="arrow_forward"
+          <a :href="loginUrl">Log in</a
+          ><a class="button primary small" :href="registerUrl"
+            >Get started free <q-icon name="arrow_forward"
           /></a>
         </div>
         <q-btn
           class="mobile-menu"
           flat
           round
-          icon="menu"
-          aria-label="Open menu"
+          :icon="menuOpen ? 'close' : 'menu'"
+          :aria-label="menuOpen ? 'Close menu' : 'Open menu'"
           @click="menuOpen = !menuOpen"
         />
       </div>
       <nav v-if="menuOpen" class="mobile-nav" @click="menuOpen = false">
-        <a href="#features">Features</a><a href="#how-it-works">How it works</a
-        ><a href="#pricing">Pricing</a><a href="#learn">Learn</a
-        ><a :href="registerUrl">Get started</a>
+        <a href="#product">Product</a><a href="#how">How it works</a
+        ><a href="#key-features">Key features</a><a href="#pricing">Pricing</a
+        ><a :href="loginUrl">Log in</a
+        ><a class="button primary" :href="registerUrl">Get started free</a>
       </nav>
     </header>
+
     <main id="top">
       <section class="hero">
-        <GrowthBackdrop />
+        <div class="hero-glow"></div>
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <div class="eyebrow">PERSONAL FINANCE, WITH A PLAN</div>
-            <h1>Know your worth today.<br /><span>Find your way forward.</span></h1>
-            <p>
-              Understand your financial picture, plan your future and make better decisions — all in
-              one place.
+            <p class="eyebrow">YOUR FINANCIAL LIFE, IN ONE PLACE</p>
+            <h1>See where you stand.<br /><span>Shape what comes next.</span></h1>
+            <p class="lead">
+              Worthward brings your net worth, cost of life, plan and progress together — so every
+              financial decision has context.
             </p>
-            <div class="hero-actions">
-              <a class="pill pill-mint" :href="registerUrl"
+            <div class="actions">
+              <a class="button primary" :href="registerUrl"
                 >Get started free <q-icon name="arrow_forward" /></a
-              ><a class="pill pill-outline" href="#how-it-works"
-                >See how it works <q-icon name="play_circle_outline"
-              /></a>
+              ><a class="button secondary" href="#product">Explore the product</a>
             </div>
-            <div class="platforms">
-              <span><q-icon name="smartphone" /> Android</span
-              ><span><q-icon name="phone_iphone" /> iOS</span
-              ><span><q-icon name="computer" /> Web</span>
+            <div class="trust">
+              <span><q-icon name="check_circle" /> No card required</span
+              ><span><q-icon name="devices" /> Web and Android</span>
             </div>
           </div>
-          <ProductPreview />
+          <div class="hero-product" aria-label="Worthward on desktop and mobile">
+            <div class="app-window desktop-shot">
+              <div class="window-bar"><i></i><i></i><i></i><span>Financial overview</span></div>
+              <img src="/images/app/dashboard-desktop.png" alt="Worthward financial dashboard" />
+            </div>
+            <div class="app-window mobile-shot">
+              <img src="/images/app/dashboard-mobile.png" alt="Worthward dashboard on mobile" />
+            </div>
+          </div>
         </div>
       </section>
-      <section id="features" class="features wrap">
-        <article v-for="item in features" :key="item.title" class="feature">
-          <div class="feature-icon"><q-icon :name="item.icon" /></div>
-          <h2>{{ item.title }}</h2>
-          <p>{{ item.description }}</p>
-        </article>
-      </section>
-      <section class="statement wrap">
-        <div>
-          <div class="eyebrow dark">FROM TODAY TO TOMORROW</div>
-          <h2>Turn financial clarity<br />into long-term progress.</h2>
+
+      <section class="proof">
+        <div class="wrap proof-grid">
+          <div v-for="item in proof" :key="item.label">
+            <q-icon :name="item.icon" />{{ item.label }}
+          </div>
         </div>
-        <ul>
-          <li v-for="benefit in benefits" :key="benefit">
-            <q-icon name="check_circle" /> {{ benefit }}
-          </li>
-        </ul>
       </section>
-      <section id="how-it-works" class="content-section wrap">
-        <div class="section-intro">
-          <div class="eyebrow dark">HOW IT WORKS</div>
-          <h2>From where you are to where you want to be.</h2>
-          <p>Three simple steps to build a clearer financial future.</p>
+
+      <section id="product" class="section wrap">
+        <div class="section-heading centered">
+          <p class="eyebrow">CLARITY BEFORE COMPLEXITY</p>
+          <h2>One workspace for your whole financial picture.</h2>
+          <p>
+            Understand today, plan ahead and see whether your choices are moving you in the right
+            direction.
+          </p>
+        </div>
+        <div class="stories">
+          <article class="story">
+            <div class="story-copy">
+              <span class="number">01</span>
+              <p class="eyebrow">UNDERSTAND TODAY</p>
+              <h3>Know what you own, what you owe and what life costs.</h3>
+              <p>
+                Bring assets, liabilities, income and expenses into one calm, connected view. Start
+                with estimates and refine the picture as you go.
+              </p>
+              <FeatureList
+                :items="[
+                  'Net worth and financial position',
+                  'Cost of Life and savings capacity',
+                  'Personal or shared finances',
+                ]"
+              />
+            </div>
+            <div class="visual assets-visual">
+              <img src="/images/app/assets-mobile.png" alt="Asset overview in Worthward" />
+              <div class="note">
+                <small>Complete financial position</small
+                ><strong>Assets · Liabilities · Cash flow</strong>
+              </div>
+            </div>
+          </article>
+          <article class="story reverse">
+            <div class="story-copy">
+              <span class="number">02</span>
+              <p class="eyebrow">PLAN WHAT'S NEXT</p>
+              <h3>Turn your current position into a strategy for the future.</h3>
+              <p>
+                Compare your current path with a deliberate strategy. See how saving, investing and
+                paying down debt can change your long-term outcome.
+              </p>
+              <FeatureList
+                :items="[
+                  'Long-term net worth projections',
+                  'Milestones with estimated dates',
+                  'Advanced scenario modelling',
+                ]"
+              />
+            </div>
+            <div class="visual projection-visual">
+              <img
+                src="/images/app/net-worth-projection.png"
+                alt="Net worth projection in Worthward"
+              />
+            </div>
+          </article>
+          <article class="story">
+            <div class="story-copy">
+              <span class="number">03</span>
+              <p class="eyebrow">LEARN FROM REAL LIFE</p>
+              <h3>Track progress without turning life into bookkeeping.</h3>
+              <p>
+                Record what matters, compare it with your plan and preserve a financial history that
+                helps you make better decisions month after month.
+              </p>
+              <FeatureList
+                :items="[
+                  'Focused expense tracking',
+                  'Planned versus recorded spending',
+                  'A clear history of financial progress',
+                ]"
+              />
+            </div>
+            <div class="visual tracker-visual">
+              <img src="/images/app/expense-tracker.png" alt="Expense Tracker in Worthward" />
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="decision">
+        <div class="wrap decision-grid">
+          <div>
+            <p class="eyebrow inverse">DECISIONS, NOT JUST DATA</p>
+            <h2>See the road ahead before you commit.</h2>
+            <p>
+              Explore uncertainty, compare outcomes and understand the trade-offs behind the choices
+              that shape your financial life.
+            </p>
+            <div class="stats">
+              <div><strong>10–30 years</strong><small>Projection horizons</small></div>
+              <div><strong>10,000</strong><small>Monte Carlo simulations</small></div>
+            </div>
+          </div>
+          <div class="decision-visual">
+            <img src="/images/app/monte-carlo.png" alt="Monte Carlo simulation in Worthward" />
+          </div>
+        </div>
+      </section>
+
+      <section id="how" class="section wrap">
+        <div class="section-heading">
+          <p class="eyebrow">HOW IT WORKS</p>
+          <h2>A better financial picture, one step at a time.</h2>
         </div>
         <div class="steps">
           <article v-for="(step, index) in steps" :key="step.title">
-            <span class="step-number">0{{ index + 1 }}</span
+            <b>0{{ index + 1 }}</b
             ><q-icon :name="step.icon" />
             <h3>{{ step.title }}</h3>
             <p>{{ step.description }}</p>
           </article>
         </div>
       </section>
-      <section id="learn" class="learn-section">
+
+      <section id="key-features" class="section key-features">
         <div class="wrap">
-          <div class="section-intro">
-            <div class="eyebrow dark">LEARN</div>
-            <h2>Understand the numbers behind your future.</h2>
-            <p>Simple, practical introductions to the ideas that shape your finances.</p>
+          <div class="section-heading centered">
+            <p class="eyebrow">KEY FEATURES</p>
+            <h2>Purpose-built tools for the decisions that matter.</h2>
+            <p>
+              Keep your financial model connected, understand the cost of debt and explore the range
+              of possible outcomes ahead.
+            </p>
           </div>
-          <div class="learn-grid">
-            <article v-for="topic in topics" :key="topic.title">
-              <q-icon :name="topic.icon" />
-              <h3>{{ topic.title }}</h3>
-              <p>{{ topic.description }}</p>
+          <div class="key-features-grid">
+            <article v-for="feature in keyFeatures" :key="feature.title" class="key-feature-card">
+              <div class="key-feature-image">
+                <img :src="feature.image" :alt="feature.alt" />
+              </div>
+              <div class="key-feature-content">
+                <span class="key-feature-icon"><q-icon :name="feature.icon" /></span>
+                <h3>{{ feature.title }}</h3>
+                <p>{{ feature.description }}</p>
+                <a :href="feature.href">
+                  {{ feature.linkLabel }} <q-icon name="arrow_forward" />
+                </a>
+              </div>
             </article>
           </div>
         </div>
       </section>
-      <section id="pricing" class="content-section wrap">
-        <div class="section-intro">
-          <div class="eyebrow dark">PRICING</div>
-          <h2>Start free. Grow when you're ready.</h2>
-          <p>Choose the level of financial planning that fits your needs.</p>
+
+      <section id="pricing" class="section wrap pricing">
+        <div class="section-heading centered">
+          <p class="eyebrow">SIMPLE PRICING</p>
+          <h2>Start with clarity. Grow into your plan.</h2>
+          <p>Build your financial picture for free and add advanced planning when you need it.</p>
         </div>
-        <div class="pricing-grid">
-          <article class="price-card">
-            <h3>Free</h3>
-            <p>Build your financial picture with one personal workspace.</p>
-            <strong>€0</strong>
-            <ul>
-              <li>One personal workspace</li>
-              <li>Assets, liabilities, income and expenses</li>
-              <li>Tracking and progress</li>
-            </ul>
-            <a class="pill pill-dark" :href="registerUrl">Get started free</a>
-          </article>
-          <article class="price-card featured">
-            <div class="plan-label">MORE POSSIBILITIES</div>
-            <h3>Pro</h3>
-            <p>Plan ahead with advanced models and multiple workspaces.</p>
-            <strong>Coming soon</strong>
-            <ul>
-              <li>Everything in Free</li>
-              <li>Strategy and What If models</li>
-              <li>Multiple and shared workspaces</li>
-              <li>Advanced planning tools</li>
-            </ul>
-            <a class="pill pill-dark" :href="registerUrl">Explore {{ BRAND.name }}</a>
-          </article>
+        <div class="price-grid">
+          <PriceCard
+            name="Free"
+            intro="Build and follow your core financial picture."
+            price="€0"
+            suffix="forever"
+            :items="freeFeatures"
+            :href="registerUrl"
+            action="Get started free"
+          /><PriceCard
+            featured
+            name="Pro"
+            intro="Go deeper with collaboration and advanced models."
+            price="More ways"
+            suffix="to plan ahead"
+            :items="proFeatures"
+            :href="registerUrl"
+            action="Explore Worthward"
+          />
         </div>
       </section>
+
       <section class="closing">
-        <div class="wrap">
-          <h2>Your financial future starts with clarity.</h2>
-          <p>Know your worth today. Find your way forward.</p>
-          <a class="pill pill-mint" :href="registerUrl"
+        <div class="wrap closing-card">
+          <div>
+            <p class="eyebrow inverse">YOUR NEXT STEP</p>
+            <h2>Make your financial future visible.</h2>
+            <p>Start with what you know today. Worthward will help you see the way forward.</p>
+          </div>
+          <a class="button light" :href="registerUrl"
             >Get started free <q-icon name="arrow_forward"
           /></a>
         </div>
       </section>
     </main>
-    <footer class="footer">
-      <div class="wrap footer-inner">
-        <div class="brand">
-          <WorthwardMark /><span>{{ BRAND.wordmark }}<span class="green-dot">.</span></span>
+
+    <footer>
+      <div class="wrap footer-grid">
+        <div>
+          <div class="brand">
+            <WorthwardMark /><span>{{ BRAND.wordmark }}<b>.</b></span>
+          </div>
+          <p>A clearer view of your finances and the path ahead.</p>
         </div>
-        <span>© {{ new Date().getFullYear() }} {{ BRAND.name }}</span>
-        <router-link to="/privacy/">Privacy</router-link>
-        <router-link to="/delete-account/">Delete account</router-link>
+        <nav>
+          <a href="#product">Product</a><a href="#key-features">Key features</a
+          ><a href="#pricing">Pricing</a>
+        </nav>
+        <nav>
+          <router-link to="/privacy/">Privacy</router-link
+          ><router-link to="/terms/">Terms</router-link
+          ><a href="/privacy/#delete-account">Delete account</a>
+        </nav>
       </div>
+      <div class="wrap copyright">© {{ new Date().getFullYear() }} {{ BRAND.name }}</div>
     </footer>
   </div>
 </template>
+
 <script setup>
-import { ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
+import { QIcon } from 'quasar'
 import WorthwardMark from '../components/WorthwardMark.vue'
-import GrowthBackdrop from '../components/GrowthBackdrop.vue'
-import ProductPreview from '../components/ProductPreview.vue'
 import { BRAND } from '../config/brand.js'
+
+const FeatureList = defineComponent({
+  props: { items: Array },
+  setup: (props) => () =>
+    h(
+      'ul',
+      { class: 'feature-list' },
+      props.items.map((item) => h('li', [h(QIcon, { name: 'check' }), item])),
+    ),
+})
+
+const PriceCard = defineComponent({
+  props: {
+    name: String,
+    intro: String,
+    price: String,
+    suffix: String,
+    items: Array,
+    href: String,
+    action: String,
+    featured: Boolean,
+  },
+  setup: (props) => () =>
+    h('article', { class: ['price-card', { featured: props.featured }] }, [
+      props.featured ? h('span', { class: 'badge' }, 'COMING SOON') : null,
+      h('h3', props.name),
+      h('p', props.intro),
+      h('strong', [props.price, h('small', props.suffix)]),
+      h(
+        'ul',
+        props.items.map((item) => h('li', [h(QIcon, { name: 'check' }), item])),
+      ),
+      h(
+        'a',
+        {
+          class: ['button', props.featured ? 'primary' : 'secondary'],
+          href: props.href,
+        },
+        props.action,
+      ),
+    ]),
+})
+
 const appUrl = BRAND.currentAppUrl
 const loginUrl = `${appUrl}/#/`
 const registerUrl = `${appUrl}/#/?register=1`
 const menuOpen = ref(false)
-const features = [
-  {
-    icon: 'account_balance_wallet',
-    title: 'Net Worth',
-    description: 'See the complete picture of what you own and what you owe.',
-  },
-  {
-    icon: 'trending_up',
-    title: 'Financial Progress',
-    description: 'Follow your evolution, savings rate and financial milestones.',
-  },
-  {
-    icon: 'track_changes',
-    title: 'Planning',
-    description: 'Explore scenarios, set goals and build your long-term strategy.',
-  },
-  {
-    icon: 'signpost',
-    title: 'Life Decisions',
-    description: 'Understand the financial impact of the choices that shape your life.',
-  },
-]
-const benefits = [
-  'A complete view of your finances',
-  'A plan tailored to your goals',
-  'Better decisions for the life you want',
+const proof = [
+  { icon: 'account_balance_wallet', label: 'Net worth' },
+  { icon: 'payments', label: 'Cost of Life' },
+  { icon: 'route', label: 'Long-term plan' },
+  { icon: 'monitoring', label: 'Financial progress' },
 ]
 const steps = [
   {
-    icon: 'account_balance_wallet',
-    title: 'Understand today',
-    description: 'Add your income, expenses, assets and liabilities.',
+    icon: 'add_chart',
+    title: 'Build your picture',
+    description: 'Add the assets, debts, income and expenses you already know.',
   },
   {
     icon: 'tune',
-    title: 'Plan your future',
-    description: 'Explore projections, goals and alternative scenarios.',
+    title: 'Shape your plan',
+    description: 'Set priorities and compare the paths your money could take.',
   },
   {
-    icon: 'show_chart',
-    title: 'Move forward',
-    description: 'Track your progress and adjust your plan along the way.',
+    icon: 'insights',
+    title: 'Learn and adjust',
+    description: 'Track meaningful changes and keep your plan connected to real life.',
   },
 ]
-const topics = [
+const keyFeatures = [
   {
-    icon: 'payments',
-    title: 'Your money',
-    description: 'Income, expenses, cash flow and savings.',
+    icon: 'table_view',
+    title: 'Google Sheets portfolio tracking',
+    description:
+      'Link a Google Sheet to keep holdings, market value, returns and dividend income together in Worthward.',
+    image: '/images/app/investment-portfolio.png',
+    alt: 'Investment portfolio connected to Google Sheets in Worthward',
+    linkLabel: 'Track your portfolio',
+    href: registerUrl,
   },
   {
-    icon: 'account_balance',
-    title: 'Your wealth',
-    description: 'Assets, liabilities, net worth and liquidity.',
+    icon: 'home',
+    title: 'Mortgage model',
+    description:
+      'Follow principal and interest, view the amortisation path and understand when your mortgage will be paid off.',
+    image: '/images/app/mortgage-model.png',
+    alt: 'Mortgage balance and payment model in Worthward',
+    linkLabel: 'Model your mortgage',
+    href: registerUrl,
   },
   {
-    icon: 'trending_up',
-    title: 'Growing wealth',
-    description: 'Inflation, investing and compound interest.',
+    icon: 'scatter_plot',
+    title: 'Monte Carlo simulation',
+    description:
+      'Explore thousands of possible paths and see a range of outcomes instead of relying on one deterministic forecast.',
+    image: '/images/app/monte-carlo.png',
+    alt: 'Monte Carlo simulation results in Worthward',
+    linkLabel: 'Explore possible outcomes',
+    href: registerUrl,
   },
   {
-    icon: 'flag',
-    title: 'Financial freedom',
-    description: 'Emergency funds, goals and independence.',
+    icon: 'fact_check',
+    title: 'Expense Tracker',
+    description:
+      'Record the expenses that matter, compare actual spending with your plan and learn from each month.',
+    image: '/images/app/expense-tracker.png',
+    alt: 'Expense Tracker showing recorded and planned spending in Worthward',
+    linkLabel: 'Track meaningful spending',
+    href: registerUrl,
   },
+]
+const freeFeatures = [
+  'One personal workspace',
+  'Assets, liabilities, income and expenses',
+  'Expense tracking and progress',
+  'Plan and What If scenarios',
+]
+const proFeatures = [
+  'Everything in Free',
+  'Multiple and shared workspaces',
+  'Your Strategy and advanced models',
+  'Connected values and automations',
 ]
 </script>

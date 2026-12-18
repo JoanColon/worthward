@@ -7,9 +7,12 @@ import {
   findLatestObservedPositionMonth,
   projectFreedomLiabilityReductions,
   projectStrategyAssetPath,
+  resolveStrategyPathInputs,
   simulateAllocationStrategy,
+  walkStrategyAssetPath,
   calculateStrategyNetWorthProjection,
   buildStrategyStartingPosition,
+  modeledRealEstateSeries,
 } from '../../../functions/shared/plan/strategy-simulation.js'
 
 describe('strategy simulation', () => {
@@ -340,6 +343,246 @@ describe('strategy simulation', () => {
     expect(result.cashContributions).toBe(1_200)
     expect(result.cashGrowth).toBe(184.65)
     expect(result.points.at(-1).cash).toBe(2_384.65)
+  })
+
+  it('separates Cash growth from Investment growth so each side reconciles', () => {
+    const result = projectStrategyAssetPath({
+      startingPosition: { cash: 5_000, investmentBalances: { stockMarket: 10_000 } },
+      allocation: { cash: 40, invest: 60, debt: 0 },
+      investmentMix: { stockMarket: { allocation: 100 } },
+      investmentReturns: { stockMarket: 8 },
+      cashAnnualReturnPercent: 3,
+      horizonYears: 5,
+      monthlySavings: 500,
+      monthlyCost: 1_000,
+    })
+
+    expect(result.cashGrowth).toBeGreaterThan(0)
+    expect(result.investmentGrowth).toBeGreaterThan(0)
+    expect(result.cash).toBeCloseTo(5_000 + result.cashContributions + result.cashGrowth, 1)
+    expect(result.investmentValue).toBeCloseTo(
+      10_000 + result.investmentContributions + result.investmentGrowth,
+      1,
+    )
+  })
+
+  it('reports no investment growth when only Cash earns interest', () => {
+    const result = projectStrategyAssetPath({
+      startingPosition: { cash: 5_000, investmentBalances: { stockMarket: 10_000 } },
+      allocation: { cash: 100, invest: 0, debt: 0 },
+      investmentMix: { stockMarket: { allocation: 100 } },
+      investmentReturns: { stockMarket: 0 },
+      cashAnnualReturnPercent: 10,
+      horizonYears: 2,
+      monthlySavings: 300,
+      monthlyCost: 1_000,
+    })
+
+    expect(result.cashGrowth).toBeGreaterThan(0)
+    expect(result.investmentGrowth).toBe(0)
+  })
+
+  it('measures projected safety coverage against the same cost as the Cash target', () => {
+    const debts = [{ id: 'loan', balance: 3_000, annualInterestRate: 0, monthlyPayment: 500 }]
+    const result = simulateAllocationStrategy({
+      startingPosition: { cash: 0, investmentBalances: {} },
+      scenario: {
+        allocation: { cash: 100, invest: 0, debt: 0 },
+        freedDebtPayments: 'save',
+        cashTargetMonths: 6,
+        inflationAnnualPercent: 2,
+        horizonYears: 5,
+      },
+      simulatedMonthlySavings: 400,
+      simulatedSavingsCapacity: 400,
+      simulatedMonthlyCost: 2_000,
+      debts,
+    })
+    const last = result.monthlyCosts.at(-1)
+    // Once the loan is repaid, its installment stops being Cost of Life.
+    expect(last).toBe(1_500)
+    // Cash equal to the target covers exactly the target months at that projected cost, and not
+    // at today's higher cost.
+    const coverage = (currentPeriodCost) =>
+      calculateInflationAdjustedCoverage({
+        projectedValue: result.strategy.cashTarget,
+        currentPeriodCost,
+        annualInflationPercent: 2,
+        month: 60,
+      })
+    expect(coverage(last)).toBeCloseTo(6, 1)
+    expect(coverage(2_000)).toBeLessThan(6)
+  })
+
+  describe('investment properties with a valuation model', () => {
+    const property = (
+      id,
+      currentValue,
+      annualAppreciationRate,
+      subcategoryId = 'rental_property',
+    ) => ({
+      id,
+      subcategoryId,
+      currentValue,
+      model: {
+        schemaVersion: 2,
+        purchasePrice: currentValue,
+        purchaseDate: '2026-01-01',
+        annualAppreciationRate,
+      },
+    })
+    const run = ({ modeled = [], realEstate = 300_000, scenarioReturn = 8, years = 10 } = {}) =>
+      simulateAllocationStrategy({
+        startingPosition: {
+          cash: 0,
+          investmentBalances: { realEstate },
+          modeledRealEstate: modeled,
+        },
+        asOfDate: '2026-01-01',
+        scenario: {
+          allocation: { cash: 0, invest: 100, debt: 0 },
+          investmentMix: { realEstate: { allocation: 100 } },
+          investmentReturns: { realEstate: scenarioReturn },
+          horizonYears: years,
+        },
+        simulatedMonthlySavings: 0,
+        simulatedMonthlyCost: 2_000,
+      })
+    const atHorizon = (result) => result.strategy.points.at(-1).investmentBalances.realEstate
+
+    it('grows the modeled property by its own model and the rest by the scenario return', () => {
+      const result = run({ modeled: [property('flat', 200_000, 3)] })
+      expect(atHorizon(result)).toBeCloseTo(
+        200_000 * Math.pow(1.03, 10) + 100_000 * Math.pow(1.08, 10),
+        0,
+      )
+    })
+
+    it('grows all Real estate by the scenario when the property has no model to follow', () => {
+      expect(atHorizon(run())).toBeCloseTo(300_000 * Math.pow(1.08, 10), 0)
+    })
+
+    it('adds the exact value of every modeled property, not a blended rate', () => {
+      const modeled = [property('a', 200_000, 2), property('b', 200_000, 6)]
+      const result = run({ modeled, realEstate: 400_000, years: 20 })
+      const exact = 200_000 * Math.pow(1.02, 20) + 200_000 * Math.pow(1.06, 20)
+      expect(atHorizon(result)).toBeCloseTo(exact, 0)
+      // A single blended 4% rate would be several percent lower.
+      expect(exact / (400_000 * Math.pow(1.04, 20))).toBeGreaterThan(1.05)
+    })
+
+    it('shows the same value of the property in Investments, Freedom and Net Worth', () => {
+      const modeled = [property('flat', 200_000, 3)]
+      const result = run({ modeled })
+      const point = result.strategy.points.at(-1)
+      const { points } = calculateStrategyNetWorthProjection({
+        currentNetWorth: 300_000,
+        currentAssets: 300_000,
+        currentLiabilities: 0,
+        currentRealEstate: 300_000,
+        strategy: result.strategy,
+        realEstateAssets: modeled.map((asset) => ({ ...asset })),
+        asOfDate: '2026-01-01',
+      })
+      const final = points.at(-1)
+      expect(final.breakdown.realEstate).toBeCloseTo(point.investmentBalances.realEstate, 1)
+      expect(point.investableValue).toBeCloseTo(point.investmentBalances.realEstate, 1)
+      expect(final.value).toBeCloseTo(point.investmentValue, 1)
+    })
+
+    it('keeps modeling the properties that are not investments through Net Worth only', () => {
+      const home = property('home', 400_000, 2, 'primary_home')
+      const result = run({ realEstate: 0 })
+      const { points } = calculateStrategyNetWorthProjection({
+        currentNetWorth: 400_000,
+        currentAssets: 400_000,
+        currentLiabilities: 0,
+        currentRealEstate: 400_000,
+        strategy: result.strategy,
+        realEstateAssets: [home],
+        asOfDate: '2026-01-01',
+      })
+      expect(points.at(-1).breakdown.realEstate).toBeCloseTo(400_000 * Math.pow(1.02, 10), 0)
+    })
+
+    it('has no series without modeled properties and starts at the observed value', () => {
+      expect(modeledRealEstateSeries({ assets: [], asOfDate: '2026-01-01', months: 3 })).toBeNull()
+      const series = modeledRealEstateSeries({
+        assets: [property('flat', 200_000, 3)],
+        asOfDate: '2026-01-01',
+        months: 12,
+      })
+      expect(series).toHaveLength(13)
+      expect(series[0]).toBe(200_000)
+      expect(series[12]).toBeCloseTo(206_000, 0)
+    })
+  })
+
+  it('conserves the money: everything saved is allocated, and Cash reconciles, in every scenario', () => {
+    const loans = [
+      { id: 'a', balance: 12_000, annualInterestRate: 5, monthlyPayment: 400 },
+      { id: 'b', balance: 3_000, annualInterestRate: 9, monthlyPayment: 150 },
+    ]
+    const allocations = [
+      { cash: 100, invest: 0, debt: 0 },
+      { cash: 20, invest: 60, debt: 20 },
+      { cash: 0, invest: 0, debt: 100 },
+      { cash: 33.3, invest: 33.3, debt: 33.4 },
+    ]
+    let scenarios = 0
+    for (const debts of [[], loans.slice(0, 1), loans]) {
+      for (const savings of [0, 250, 3_400]) {
+        for (const allocation of allocations) {
+          for (const freedDebtPayments of ['spend', 'save']) {
+            for (const horizonYears of [3, 20]) {
+              const inputs = resolveStrategyPathInputs({
+                startingPosition: {
+                  cash: 5_000,
+                  investmentBalances: { stockMarket: 10_000, realEstate: 20_000 },
+                },
+                scenario: {
+                  allocation,
+                  freedDebtPayments,
+                  investmentMix: {
+                    stockMarket: { allocation: 70 },
+                    realEstate: { allocation: 30 },
+                  },
+                  investmentReturns: { stockMarket: 7, realEstate: 5 },
+                  cashAnnualReturnPercent: 2,
+                  horizonYears,
+                },
+                simulatedMonthlySavings: savings,
+                simulatedSavingsCapacity: savings,
+                simulatedMonthlyCost: 2_500,
+                debts,
+              })
+              const path = walkStrategyAssetPath(inputs)
+              const freed = inputs.freedInstallments
+              const released = freed
+                ? (path.months - freed.fromMonth + 1) * freed.monthlySavings
+                : 0
+              const allocated =
+                path.cashContributions + path.investmentContributions + path.debtContributions
+              const label = JSON.stringify({
+                debts: debts.length,
+                savings,
+                allocation,
+                freedDebtPayments,
+              })
+              expect(allocated, label).toBeCloseTo(savings * path.months + Math.max(0, released), 4)
+              expect(path.cash, label).toBeCloseTo(
+                path.startingCash + path.cashContributions + path.cashGrowth,
+                4,
+              )
+              expect(path.cash).toBeGreaterThanOrEqual(0)
+              expect(Object.values(path.balances).every((value) => value >= 0)).toBe(true)
+              scenarios += 1
+            }
+          }
+        }
+      }
+    }
+    expect(scenarios).toBe(144)
   })
 
   it('reduces the debts of the plan up to their balance', () => {

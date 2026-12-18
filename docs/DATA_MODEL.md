@@ -17,6 +17,9 @@ Documento de preferencias del usuario:
 
 - `activeWorkspaceId`: workspace persistente seleccionado; nunca puede ser el demo;
 - `quickLinksByWorkspace`: accesos rápidos por workspace;
+- `termsAcceptance`: `{ version, acceptedAt }` de los Términos de uso aceptados (`TERMS_VERSION` en
+  `src/config/legal.js`); `acceptedAt` es la hora del servidor. Se registra al crear la cuenta con email
+  y al entrar con Google, que muestran la aceptación;
 - `updatedAt`.
 
 El cliente autenticado solo puede escribir esos campos en su propio documento.
@@ -82,6 +85,10 @@ campo, sin migración. Los resultados y trayectorias de Monte Carlo nunca se per
 Cada escenario guarda también `freedDebtPayments` (`spend` | `save`, por defecto `spend`): qué hace la
 proyección con las cuotas de deuda una vez canceladas todas (ver
 [`plans/active/strategy-debt-freed-cash-flow.md`](plans/active/strategy-debt-freed-cash-flow.md)).
+Un escenario puede guardar `returnSources: { realEstate: 'scenario' }` (opcional y aditivo, sin
+migración): solo se persiste la elección de usar la rentabilidad del escenario para Real estate. Sin el
+campo, los inmuebles de inversión con modelo de valoración siguen su propio modelo y el resto de Real
+estate sigue `investmentReturns.realEstate`.
 `selectedLiabilityId` ya no forma parte del contrato: la estrategia amortiza todas las deudas con modelo (la
 migración [`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md) lo
 elimina de los escenarios guardados y añade `freedDebtPayments`).

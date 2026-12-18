@@ -8,6 +8,7 @@ import { calculatePositionsAt } from '../../functions/shared/positions/position-
 import { milestoneDefinitions } from '../../functions/shared/milestones/definitions.js'
 import { DEMO_REFERENCE_DATE, DEMO_WORKSPACE_ID } from '../../functions/shared/workspaces/demo.js'
 import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
+import { investmentPortfolioCache } from '@/services/firebase/investment-portfolios.service'
 
 const { documents, series } = buildDemoFixture()
 const root = `workspaces/${DEMO_WORKSPACE_ID}`
@@ -180,5 +181,12 @@ describe('generated demo fixture', () => {
     expect(stored).toEqual(reached)
     expect(stored.length).toBeGreaterThan(5)
     expect(milestoneDefinitions.length).toBeGreaterThan(stored.length)
+  })
+
+  it('stores a portfolio cache the client reads without a spreadsheet connection', () => {
+    const portfolio = collect('modelAssets').find((asset) => asset.id === 'demo-portfolio').detail.portfolio
+    const cache = investmentPortfolioCache(portfolio)
+    expect(cache).not.toBeNull()
+    expect(cache.holdings.length).toBeGreaterThan(0)
   })
 })

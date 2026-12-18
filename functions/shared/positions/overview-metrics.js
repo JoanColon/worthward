@@ -70,6 +70,8 @@ export function calculateModeledMonthlyLiabilityPayments(liabilities, memberId =
     (liabilities || []).reduce((total, liability) => {
       const payment = liability?.detail?.mortgage?.monthlyPayment
       if (!Number.isFinite(Number(payment)) || Number(payment) <= 0) return total
+      // A repaid debt no longer has a pending installment; `liability.balance` must be the effective one.
+      if (!(Number(liability.balance) > 0)) return total
       return total + moneyForOwnershipScope(payment, liability.ownership, memberId)
     }, 0),
   )

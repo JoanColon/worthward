@@ -7,17 +7,27 @@
 
       <q-card flat bordered class="account-card">
         <q-card-section>
-          <h2>{{ t('account.privacyTitle') }}</h2>
-          <p>{{ t('account.privacyDescription') }}</p>
-          <q-btn
-            outline
-            no-caps
-            color="primary"
-            icon="open_in_new"
-            :label="t('account.privacyPolicy')"
-            :href="privacyUrl"
-            target="_blank"
-          />
+          <h2>{{ t('account.legalTitle') }}</h2>
+          <div class="account-links">
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              icon="open_in_new"
+              :label="t('account.privacyPolicy')"
+              :href="privacyUrl"
+              target="_blank"
+            />
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              icon="open_in_new"
+              :label="t('account.termsOfUse')"
+              :href="termsUrl"
+              target="_blank"
+            />
+          </div>
         </q-card-section>
       </q-card>
 
@@ -62,12 +72,13 @@ import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { BRAND } from '@/config/brand'
 import { deleteAccount } from '@/services/firebase/account.service'
 
+const privacyUrl = new URL('/privacy/', BRAND.websiteUrl).href
+const termsUrl = new URL('/terms/', BRAND.websiteUrl).href
 const $q = useQuasar()
 const { t } = useI18n()
 const router = useRouter()
 const confirmingDelete = ref(false)
 const deleting = ref(false)
-const privacyUrl = new URL('/privacy/', BRAND.websiteUrl).href
 
 async function removeAccount() {
   deleting.value = true
@@ -106,6 +117,11 @@ async function removeAccount() {
 .account-card p {
   color: var(--color-copy);
   line-height: 1.55;
+}
+.account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 .danger-card {
   border-color: rgba(193, 38, 38, 0.35);

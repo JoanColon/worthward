@@ -1,4 +1,7 @@
-import { maxInvestmentVolatilityPercent } from '../../../functions/shared/plan/what-if.js'
+import {
+  investmentTypeDefinitions,
+  maxInvestmentVolatilityPercent,
+} from '../../../functions/shared/plan/what-if.js'
 
 // Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
 // investment mix; persistence and normalisation stay with the scenario draft and the what-if store.
@@ -107,4 +110,35 @@ export function clampInvestmentVolatility(value) {
 
 export function clampCashReturn(value) {
   return Math.min(100, Math.max(-100, Number(value) || 0))
+}
+
+/**
+ * The `returnSources` of a scenario after choosing, for one asset type, between the return of the
+ * financial model and the scenario's own. Only the choice of the scenario is stored, so using the
+ * model removes the entry.
+ */
+export function setReturnSource(returnSources, type, useModel) {
+  const next = { ...returnSources }
+  if (useModel) delete next[type]
+  else next[type] = 'scenario'
+  return next
+}
+
+/**
+ * The scenario changes that bring one investment type back to its defaults: its expected return and
+ * volatility, and the financial model as the source of its return when `hasModelReturn`.
+ */
+export function restoreInvestmentDefaults(scenario, type, { hasModelReturn = false } = {}) {
+  const definition = investmentTypeDefinitions.find(({ id }) => id === type)
+  const changes = {
+    investmentReturns: { ...scenario.investmentReturns, [type]: definition.returnPercent },
+    investmentVolatilities: {
+      ...scenario.investmentVolatilities,
+      [type]: definition.volatilityPercent,
+    },
+  }
+  if (hasModelReturn) {
+    changes.returnSources = setReturnSource(scenario.returnSources, type, true)
+  }
+  return changes
 }

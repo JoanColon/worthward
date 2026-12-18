@@ -38,7 +38,20 @@ Se mantienen sin cambios:
 5. Revisar los enlaces de login/registro de la landing frente al router `hash` de la SPA antes de activar los dominios nuevos.
 6. Actualizar el nombre visible y la ficha comercial en Google Play. El package estable es `com.worthward.app` y no debe cambiarse por una actualización de marca.
 7. Si se incorpora iOS, configurar `CFBundleDisplayName` como `Worthward` sin cambiar el Bundle Identifier registrado.
-8. Sustituir los favicon, iconos de launcher y splash genéricos de Quasar/Capacitor por recursos oficiales de Worthward. No se generaron recursos ficticios durante esta migración.
-9. Sustituir `hello@example.com` en la landing por la dirección oficial de soporte.
+8. Sustituir `hello@example.com` en la landing por la dirección oficial de soporte.
+
+## Recursos de marca
+
+Los originales canónicos viven en `landing/public/brand/`: `logo.svg` para el wordmark vectorial,
+`logo.webp` para su versión raster transparente e `icon.webp` para el símbolo sobre blanco. A partir
+de ellos se mantienen sincronizados:
+
+- `public/brand/` e `public/icons/` para la SPA;
+- `landing/public/icons/` para la landing;
+- `src-capacitor/assets/` y los recursos Android de `src-capacitor/android/app/src/main/res/` para
+  launcher, icono adaptativo y splash.
+
+Los artefactos de `landing/dist/` se regeneran mediante el build de la landing; no son fuente de
+marca. Los favicon y launcher se derivan del símbolo, mientras que las cabeceras usan el wordmark.
 
 No se deben activar redirecciones definitivas hacia los dominios nuevos hasta completar conjuntamente Hosting, Authentication, OAuth y App Links.

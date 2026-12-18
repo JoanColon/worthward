@@ -62,6 +62,16 @@ service cloud.firestore {
         && (
           !('quickLinksByWorkspace' in data)
           || data.quickLinksByWorkspace is map
+        )
+        && (
+          !('termsAcceptance' in data)
+          || (
+            data.termsAcceptance is map
+            && data.termsAcceptance.keys().hasOnly(['version', 'acceptedAt'])
+            && data.termsAcceptance.version is string
+            && data.termsAcceptance.version.size() <= 20
+            && data.termsAcceptance.acceptedAt == request.time
+          )
         );
     }
 
@@ -156,6 +166,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'activeWorkspaceId',
           'quickLinksByWorkspace',
+          'termsAcceptance',
           'updatedAt'
         ])
         && hasValidUserPreferences(request.resource.data)
@@ -165,6 +176,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'activeWorkspaceId',
           'quickLinksByWorkspace',
+          'termsAcceptance',
           'updatedAt'
         ])
         && hasValidUserPreferences(request.resource.data)

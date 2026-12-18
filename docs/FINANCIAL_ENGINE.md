@@ -247,7 +247,11 @@ como saldo real.
 Implementación: `functions/shared/assets/real-estate.js` y `real-estate-projection.js`.
 
 La valoración usa precio/fecha de compra y apreciación anual (`schemaVersion: 2`, único contrato
-operativo; la simulación rechaza otras versiones con un warning). Equity es
+operativo; la simulación rechaza otras versiones con un warning). La apreciación anual se compone mes
+a mes: `precio × (1 + tasa) ^ (meses completos desde la compra / 12)`
+(`calculateRealEstateValuation`). El valor cambia en cada mes completado, sin escalones por
+aniversario, y coincide con el crecimiento mensual `(1 + tasa) ^ (1/12)` del recorrido de
+Your Strategy a la misma tasa. Equity es
 valor efectivo del inmueble menos principal hipotecario relacionado. Evita restar dos veces una
 hipoteca: ya forma parte de liabilities para net worth.
 
@@ -269,6 +273,13 @@ El modelo usa amortización francesa con principal, tipo, plazo, fecha y cuota. 
 interés y principal; el saldo no puede ser negativo. Una hipoteca puede vincularse a un inmueble y a
 un gasto, pero balance de deuda, pago y Cost of Life representan conceptos distintos.
 
+La cuota contractual se redondea a céntimos, así que tras el último pago puede quedar un residuo de
+céntimos. El último pago contractual (número ≥ `termMonths`) liquida ese residuo si no supera una cuota
+regular; un déficit mayor es deuda real y no se perdona. Lo aplican el saldo desde ancla (y por tanto
+`isMortgagePaymentDueInCalendarMonth` y el cierre de mes), las tablas de amortización con
+`termMonths` y `buildDebtPayoffPlan` (`remainingPayments`, de `remainingContractualPayments`). Sin plazo
+no hay último pago y el residuo se amortiza en un pago adicional.
+
 Los tests canónicos viven en `mortgage-amortization.test.js`, `shared-mortgage-semantics.test.js`,
 `mortgage-domain.test.js` y tests de servicios financieros.
 
@@ -283,6 +294,10 @@ La exclusión de la hipoteca de la vivienda habitual del patrimonio invertible d
 cualquier otro inmueble sí resta. `investableWealthAt` lee clasificación, vínculo y saldo del propio
 mes: el histórico usa lo registrado en cada mes y Your Strategy, el plan en memoria del modelo
 vigente.
+
+La página de detalle de un préstamo trabaja con el saldo efectivo (`withEffectiveLiability`), no con
+el persistido: el formulario, las proyecciones y el `balanceAnchor` que guarda una edición parten del
+mismo valor que muestran las demás pantallas.
 
 Con fuente pausada, el saldo se calcula como máximo a la fecha de corte y el gasto vinculado conserva
 su último importe recurrente persistido. Con fuente manual, el saldo y gasto son editables sin
@@ -365,7 +380,10 @@ es la única implementación de la regla:
   toda la parte de deuda se reparten entre Cash e inversión en la proporción que ambas tienen en el
   escenario (todo a Cash si ninguna tiene peso). Sin ninguna deuda se aplica el mismo reparto desde el
   primer mes y la asignación a deuda no está disponible.
-- Una deuda cuya cuota no cubre sus intereses no se puede amortizar: queda fuera del plan.
+- Una deuda cuya cuota no cubre sus intereses no se puede amortizar: queda fuera del plan. Los
+  criterios de la UI y del motor son uno solo: `strategyEligibleDebts` delega esa decisión en el
+  propio `buildDebtPayoffPlan`, de modo que la asignación a deuda que muestran Your Strategy, Plan y
+  Home es la que el motor ejecuta (si ninguna deuda es amortizable, la asignación a deuda es 0).
 - La UI muestra el plan completo con `calculateStrategyDebtPayoff` (`src/domain/financial/debt-payoff.js`),
   que ejecuta el mismo `buildDebtPayoffPlan` hasta liquidar todas las deudas y lo compara con el
   calendario regular de cada una. Your Strategy dibuja todas las deudas como una sola (saldo pendiente
@@ -390,6 +408,10 @@ es la única implementación de la regla:
   salvo las tarjetas de crédito, que se excluyen por definición. El punto de partida es
   `investableWealthAt` exacto, sin recortar un déficit.
 
+El indicador de cuotas mensuales de las deudas modeladas
+(`calculateModeledMonthlyLiabilityPayments`) suma solo las deudas con saldo efectivo positivo: una
+deuda liquidada no tiene cuota pendiente.
+
 Una deuda tiene modelo de amortización si es un préstamo con `detail.mortgage` (ver «Préstamos»); la
 categoría no cambia el cálculo.
 
@@ -399,6 +421,38 @@ escenario da los mismos resultados en las tres pantallas; con Monte Carlo compar
 
 El momento en que se alcanza una milestone se obtiene del primer punto que cumple el umbral; no es
 equivalente al resultado final de la simulación. Strategy requiere Pro y solo persiste configuración.
+
+**Inmuebles de inversión.** Un inmueble de inversión (alquiler, terreno u otro) con modelo de
+valoración vale en la proyección exactamente lo que dice su modelo: su valor observado más la
+variación mensual del modelo (`modeledRealEstateSeries`, calculada una vez por simulación). El resto de
+Real estate (inmuebles sin modelo y aportaciones nuevas) crece con `investmentReturns.realEstate`.
+`investmentBalances.realEstate` es el saldo combinado, de modo que Investments, Freedom y Net Worth
+leen el mismo valor, y Monte Carlo solo aplica volatilidad a la parte que sigue el escenario. Si el
+escenario guarda `returnSources.realEstate = 'scenario'`, todo Real estate sigue el supuesto del
+escenario. Los inmuebles que no son de inversión (vivienda habitual) siguen su modelo únicamente en Net
+Worth. No se mezclan en una tasa media: con varios inmuebles de tasas distintas la media subestima el
+valor a largo plazo.
+
+**Elección de la rentabilidad.** La hoja de ajustes de Your Strategy muestra, para cada tipo, la
+rentabilidad esperada del escenario y la rentabilidad del modelo financiero («—» si ningún activo de
+ese tipo tiene una), con una casilla para usar la del modelo. Solo Cash (media de las cuentas con
+rentabilidad) y Real estate (media de los inmuebles de inversión con modelo, ponderada por valor,
+informativa) tienen valor de modelo hoy. Con modelo, la casilla viene marcada; sin él, aparece
+desactivada. Editar la rentabilidad esperada de un tipo con modelo pasa a usar la del escenario.
+Real estate lo guarda en `returnSources`; Cash conserva `cashAnnualReturnPercent` (campo ausente =
+modelo, presente = el del escenario).
+
+**Capacidad de ahorro negativa.** La simulación no modela el déficit: con capacidad negativa ahorra 0
+(`buildStrategySimulation` conserva la capacidad sin recortar en `simulatedSavingsCapacity` y expone
+`monthlySavingsDeficit`). Your Strategy, Plan y Home muestran ese déficit mensual junto a la
+proyección, que no es sostenible con el presupuesto actual. Es un aviso: no cambia ninguna cifra.
+
+**Crecimiento.** `cashGrowth` es el interés de Cash e `investmentGrowth` el crecimiento de las
+inversiones; cada lado concilia por separado (final = inicial + aportaciones + crecimiento).
+El detalle de Investments muestra `investmentGrowth`.
+
+**Cobertura de Safety.** El KPI de cobertura proyectada divide el Cash real entre el Cost of Life
+proyectado del mismo mes (`monthlyCosts`), el mismo que usa el objetivo de Cash.
 
 Cada escenario separa `investmentMix` (solo distribución porcentual del capital) de
 `investmentReturns` (rentabilidad esperada por tipo, única fuente de verdad de Your Strategy). Cada

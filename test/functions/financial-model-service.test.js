@@ -5,7 +5,7 @@ import {
   mutateFinancialModel as mutateModel,
 } from '../../functions/features/financial-model/service.js'
 import { calculateMortgageBalanceFromAnchor } from '../../functions/shared/liabilities/mortgage.js'
-import { calculateAnniversaryRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
+import { calculateRealEstateValuation } from '../../functions/shared/assets/real-estate.js'
 import { categoryPreviewState } from '../../functions/shared/core/breakdown.js'
 import { madridToday } from '../../functions/features/financial-years/service.js'
 const currentYear = () => madridToday().slice(0, 4)
@@ -137,8 +137,8 @@ describe('atomic financial model mutations', () => {
     const year = writes.find(({ path }) => path.endsWith('/financialYears/2026')).data
     expect(year.months['08'].positionAsOf).toBe('2026-08-31')
     const frozen = writes.find(({ path }) => path.endsWith('/modelAssets/flat')).data.currentValue
-    // Valued on 31 August, before the 1 September anniversary.
-    expect(frozen).toBe(calculateAnniversaryRealEstateValuation(flat.detail.realEstate, '2026-08-31'))
+    // Valued on 31 August, the end of the closing month.
+    expect(frozen).toBe(calculateRealEstateValuation(flat.detail.realEstate, '2026-08-31'))
   })
 
   it('leaves every other month of an existing year untouched, whether closed, past or persisted ahead', async () => {
@@ -480,7 +480,7 @@ describe('atomic financial model mutations', () => {
       },
     })
 
-    const expectedValue = calculateAnniversaryRealEstateValuation(realEstate, madridToday())
+    const expectedValue = calculateRealEstateValuation(realEstate, madridToday())
     expect(result.asset.currentValue).toBe(expectedValue)
     expect(result.asset.valueSource).toBe('model')
     expect(

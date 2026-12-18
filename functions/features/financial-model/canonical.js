@@ -18,7 +18,7 @@ import {
   EXPENSE_VARIABILITIES,
 } from '../../shared/expenses/calculations.js'
 import { normalizeIncomeCalculationModel } from '../../shared/income/calculations.js'
-import { calculateAnniversaryRealEstateValuation } from '../../shared/assets/real-estate.js'
+import { calculateRealEstateValuation } from '../../shared/assets/real-estate.js'
 import { normalizeAnnualReturnPercent } from '../../shared/core/rates.js'
 import { roundMoneyOrZero } from '../../shared/core/money.js'
 import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mortgage.js'
@@ -238,7 +238,7 @@ function assertCanonicalRealEstate(realEstate, asset) {
   if (!isCanonicalDate(realEstate.purchaseDate)) {
     throw new Error('A valid purchase date is required')
   }
-  calculateAnniversaryRealEstateValuation(realEstate, dateInFinancialTimeZone())
+  calculateRealEstateValuation(realEstate, dateInFinancialTimeZone())
 }
 
 /** Validates the optional prospective return model attached to a Cash asset. */

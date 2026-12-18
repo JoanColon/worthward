@@ -142,3 +142,20 @@ describe('debt payoff plan', () => {
     expect(buildDebtPayoffPlan({ debts: [debt('a', 0, 5, 100)], months: 3 }).order).toEqual([])
   })
 })
+
+describe('last contractual payment of a debt', () => {
+  const loan = { ...debt('a', 10_000, 1.5, 125.48) }
+
+  it('settles the rounding residual when the contract ends', () => {
+    const plan = buildDebtPayoffPlan({
+      debts: [{ ...loan, remainingPayments: 84 }],
+      months: 100,
+    })
+    expect(plan.debts.a.payoffMonth).toBe(84)
+    expect(plan.allPaidMonth).toBe(84)
+  })
+
+  it('pays one more month without the contractual term', () => {
+    expect(buildDebtPayoffPlan({ debts: [loan], months: 100 }).debts.a.payoffMonth).toBe(85)
+  })
+})

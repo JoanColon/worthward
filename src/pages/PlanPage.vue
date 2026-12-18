@@ -138,6 +138,7 @@
             </span>
           </router-link>
         </section>
+        <p class="app-caption">{{ t('plan.projectionDisclaimer') }}</p>
       </template>
     </main>
 
@@ -301,6 +302,8 @@ const strategySimulation = computed(() =>
     memberId: selectedMemberId.value,
     scenario: activeScenario.value,
     cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
+    realEstateAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('real_estate') : [],
+    asOfDate: financialAsOfDate(workspaceId.value),
     liabilityModels: workspaceHasPro.value ? liabilitiesStore.allItems : [],
     resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
   }),
@@ -453,7 +456,19 @@ const strategyOutcomes = computed(() => {
   const hasPayoffDate = allocation.value.debt > 0 && debtAvailable.value && payoffDate
   // Debts exist, but none has a repayment model, so the strategy cannot repay any of them.
   const needsModel = !debtAvailable.value && liabilities.value.length > 0
+  const deficit = strategySimulation.value.monthlySavingsDeficit
   return [
+    ...(deficit > 0
+      ? [
+          {
+            id: 'deficit',
+            icon: 'warning_amber',
+            label: t('plan.outcomes.deficitLabel'),
+            result: formatCurrency(deficit),
+            hint: t('plan.outcomes.deficitHint'),
+          },
+        ]
+      : []),
     {
       id: 'cash',
       icon: OUTCOME_ICONS.cash,

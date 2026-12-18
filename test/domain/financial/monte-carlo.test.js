@@ -590,6 +590,55 @@ describe('Monte Carlo: scenario contract', () => {
   })
 })
 
+describe('Monte Carlo: investment properties with a valuation model', () => {
+  const modeled = {
+    id: 'flat',
+    subcategoryId: 'rental_property',
+    currentValue: 200_000,
+    model: {
+      schemaVersion: 2,
+      purchasePrice: 200_000,
+      purchaseDate: '2026-01-01',
+      annualAppreciationRate: 3,
+    },
+  }
+  const input = (volatilities) => ({
+    ...options({
+      volatilities,
+      balances: { stockMarket: 50_000, realEstate: 300_000 },
+      investmentReturns: { realEstate: 8 },
+    }),
+    asOfDate: '2026-01-01',
+    startingPosition: {
+      cash: 20_000,
+      investmentBalances: { stockMarket: 50_000, realEstate: 300_000 },
+      modeledRealEstate: [modeled],
+    },
+  })
+
+  it('matches the deterministic projection exactly with zero volatility', () => {
+    const base = input(zeroVolatility)
+    const deterministic = simulateAllocationStrategy(base).strategy
+    const result = run(base, { simulations: 10 })
+    result.years.forEach((year, index) => {
+      expect(year.nominal.p50).toBeCloseTo(deterministic.points[index].investmentValue, 2)
+    })
+  })
+
+  it('keeps the modeled property deterministic while the rest of Real estate varies', () => {
+    const volatile = { ...zeroVolatility, realEstate: 30 }
+    const result = run(input(volatile))
+    const last = result.years.at(-1).nominal
+    // Only 100k of the 300k is exposed to the shock: the spread is far below an all-random case.
+    const allRandom = run({
+      ...input(volatile),
+      startingPosition: { ...input(volatile).startingPosition, modeledRealEstate: [] },
+    }).years.at(-1).nominal
+    expect(last.p90 - last.p10).toBeGreaterThan(0)
+    expect(last.p90 - last.p10).toBeLessThan(allRandom.p90 - allRandom.p10)
+  })
+})
+
 describe('Monte Carlo: Net Worth', () => {
   const netWorthInputs = {
     currentAssets: 400000,

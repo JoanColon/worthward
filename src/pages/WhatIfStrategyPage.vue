@@ -41,6 +41,18 @@
           <template #avatar><q-icon name="warning_amber" /></template>
           {{ t('whatIf.strategy.projectionIncomplete') }}
         </q-banner>
+        <q-banner
+          v-if="strategySimulation.monthlySavingsDeficit > 0"
+          rounded
+          class="projection-warning"
+        >
+          <template #avatar><q-icon name="warning_amber" /></template>
+          {{
+            t('whatIf.strategy.savingsDeficitWarning', {
+              amount: formatCurrency(strategySimulation.monthlySavingsDeficit),
+            })
+          }}
+        </q-banner>
         <q-banner v-if="freedomUnmodeledLiabilities.length" rounded class="projection-warning">
           <template #avatar><q-icon name="info" /></template>
           {{ t('whatIf.strategy.freedomLiabilitiesNotModeled') }}
@@ -316,7 +328,7 @@
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.growth') }}</small>
                   <strong class="app-row-value">{{
-                    formatCurrency(projection.strategy.growth)
+                    formatCurrency(projection.strategy.investmentGrowth)
                   }}</strong>
                 </span>
               </div>
@@ -461,6 +473,7 @@
             />
           </AppCard>
         </div>
+        <p class="app-caption">{{ t('whatIf.strategy.projectionDisclaimer') }}</p>
       </template>
     </main>
 
@@ -641,42 +654,40 @@
                   <h3 class="app-card-title">{{ t('whatIf.strategy.cashReturn') }}</h3>
                   <p class="app-card-subtitle">{{ t('whatIf.strategy.cashReturnDescription') }}</p>
                 </div>
-                <article class="investment-mix-card cash-return-card">
-                  <span class="mix-card-icon cash-return"><q-icon name="savings" /></span>
-                  <div class="mix-card-identity">
-                    <strong class="app-row-title">{{ t('whatIf.cash.title') }}</strong>
-                    <small class="app-caption">{{ sheetCashReturnSourceLabel }}</small>
-                  </div>
-                  <InlineValueEdit
-                    class="mix-card-metric editable-metric return-metric"
-                    :value="Number(sheetCashAnnualReturnPercent)"
-                    :label="t('whatIf.strategy.cashAnnualReturn')"
-                    :aria-label="t('whatIf.strategy.cashAnnualReturn')"
-                    :parse="parseDecimalPercent"
-                    :min="-100"
-                    :max="100"
-                    :step="0.1"
-                    suffix="%"
-                    @save="setCashReturn"
+                <div class="mix-list sheet-mix-list">
+                  <q-expansion-item
+                    group="strategy-investment-assumptions"
+                    expand-icon="expand_more"
+                    header-class="investment-return-header"
                   >
-                    <strong class="app-row-value"
-                      >{{ Number(sheetCashAnnualReturnPercent).toFixed(1) }}%</strong
-                    >
-                    <small class="app-caption">{{
-                      t('whatIf.strategy.expectedReturnShort')
-                    }}</small>
-                  </InlineValueEdit>
-                  <q-btn
-                    v-if="sheetCashReturnOverridden"
-                    flat
-                    dense
-                    no-caps
-                    color="primary"
-                    icon="restart_alt"
-                    :label="t('whatIf.strategy.useSuggestedCashReturn')"
-                    @click="resetCashReturn"
-                  />
-                </article>
+                    <template #header>
+                      <span class="investment-mix-card investment-return-card">
+                        <span class="mix-card-icon cash-return"><q-icon name="savings" /></span>
+                        <span class="mix-card-identity">
+                          <strong class="app-row-title">{{ t('whatIf.cash.title') }}</strong>
+                          <small class="app-caption">{{
+                            t('whatIf.strategy.cashDescription')
+                          }}</small>
+                        </span>
+                        <span class="mix-card-metric return-metric">
+                          <strong class="app-row-value"
+                            >{{ Number(sheetCashAnnualReturnPercent).toFixed(1) }}%</strong
+                          >
+                        </span>
+                      </span>
+                    </template>
+                    <StrategyAssetAssumptions
+                      type="cash"
+                      :label="t('whatIf.cash.title')"
+                      :annual-return="Number(sheetCashAnnualReturnPercent)"
+                      :min-return="-100"
+                      :model-return="cashModelReturnPercent"
+                      :use-model-return="sheetUsesCashModelReturn"
+                      @update:annual-return="setCashReturn"
+                      @update:use-model-return="setUseModelReturn('cash', $event)"
+                    />
+                  </q-expansion-item>
+                </div>
 
                 <div class="sheet-subheading">
                   <h3 class="app-card-title">{{ t('whatIf.strategy.investments') }}</h3>
@@ -703,11 +714,8 @@
                         </span>
                         <span class="mix-card-metric return-metric">
                           <strong class="app-row-value"
-                            >{{ Number(entry.annualReturnPercent).toFixed(1) }}%</strong
+                            >{{ Number(entry.headlineReturnPercent).toFixed(1) }}%</strong
                           >
-                          <small class="app-caption">{{
-                            t('whatIf.strategy.expectedReturnShort')
-                          }}</small>
                         </span>
                       </span>
                     </template>
@@ -716,8 +724,12 @@
                       :label="entry.label"
                       :annual-return="Number(entry.annualReturnPercent)"
                       :volatility="entry.annualVolatilityPercent"
+                      :model-return="entry.modelReturnPercent"
+                      :use-model-return="entry.useModelReturn"
                       @update:annual-return="setReturn(entry.id, $event)"
                       @update:volatility="setVolatility(entry.id, $event)"
+                      @update:use-model-return="setUseModelReturn(entry.id, $event)"
+                      @restore-defaults="restoreDefaults(entry.id)"
                     />
                   </q-expansion-item>
                 </div>
@@ -905,7 +917,7 @@
               <span
                 ><small class="app-caption">{{ t('whatIf.strategy.growth') }}</small
                 ><strong class="app-row-value">{{
-                  formatCurrency(projection.strategy.growth)
+                  formatCurrency(projection.strategy.investmentGrowth)
                 }}</strong></span
               >
             </div>
@@ -1233,6 +1245,7 @@ import {
   normalizeStrategyForOptions,
   normalizeStrategyScenario,
   resolveCashAnnualReturnPercent,
+  usesModelReturn,
 } from '../../functions/shared/plan/what-if.js'
 import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import { displayProgressPercent } from '../../functions/shared/progress/metrics.js'
@@ -1336,6 +1349,8 @@ const strategySimulation = computed(() =>
     memberId: selectedMemberId.value,
     scenario: activeScenario.value,
     cashAssets: assetsStore.itemsForCategory('cash'),
+    realEstateAssets: assetsStore.itemsForCategory('real_estate'),
+    asOfDate: financialAsOfDate(workspaceId.value),
     liabilityModels: liabilitiesStore.allItems,
     resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
   }),
@@ -1343,21 +1358,19 @@ const strategySimulation = computed(() =>
 const suggestedCashAnnualReturnPercent = computed(
   () => strategySimulation.value.suggestedCashAnnualReturnPercent,
 )
+const cashModelReturnPercent = computed(() => strategySimulation.value.cashModelReturnPercent)
 const sheetCashReturnOverridden = computed(() =>
   Object.hasOwn(sheetScenario.value, 'cashAnnualReturnPercent'),
+)
+// With a model, Cash follows it until the scenario sets its own return.
+const sheetUsesCashModelReturn = computed(
+  () => cashModelReturnPercent.value != null && !sheetCashReturnOverridden.value,
 )
 const sheetCashAnnualReturnPercent = computed(() =>
   resolveCashAnnualReturnPercent(sheetScenario.value, suggestedCashAnnualReturnPercent.value),
 )
 const effectiveCashAnnualReturnPercent = computed(
   () => strategySimulation.value.input.scenario.cashAnnualReturnPercent,
-)
-const sheetCashReturnSourceLabel = computed(() =>
-  sheetCashReturnOverridden.value
-    ? t('whatIf.strategy.customCashReturn')
-    : t('whatIf.strategy.suggestedCashReturn', {
-        return: Number(suggestedCashAnnualReturnPercent.value).toFixed(1),
-      }),
 )
 const simulation = computed(() =>
   calculateSavingsCapacityScenario({
@@ -1494,15 +1507,28 @@ const sheetMix = computed(() =>
     ...value,
   })),
 )
+// The return the financial model gives each investment type; only real estate has one so far.
+const modelReturnByType = computed(() => ({
+  realEstate: strategySimulation.value.realEstateModelReturnPercent,
+}))
 const sheetReturnEntries = computed(() =>
-  investmentTypeDefinitions.map(({ id, returnPercent, volatilityPercent }) => ({
-    id,
-    ...mixMeta[id],
-    label: t(mixMeta[id].labelKey),
-    description: t(`whatIf.strategy.investmentTypes.${id}`),
-    annualReturnPercent: sheetScenario.value.investmentReturns?.[id] ?? returnPercent,
-    annualVolatilityPercent: sheetScenario.value.investmentVolatilities?.[id] ?? volatilityPercent,
-  })),
+  investmentTypeDefinitions.map(({ id, returnPercent, volatilityPercent }) => {
+    const annualReturnPercent = sheetScenario.value.investmentReturns?.[id] ?? returnPercent
+    const modelReturnPercent = modelReturnByType.value[id] ?? null
+    const useModelReturn = modelReturnPercent != null && usesModelReturn(sheetScenario.value, id)
+    return {
+      id,
+      ...mixMeta[id],
+      label: t(mixMeta[id].labelKey),
+      description: t(`whatIf.strategy.investmentTypes.${id}`),
+      annualReturnPercent,
+      annualVolatilityPercent:
+        sheetScenario.value.investmentVolatilities?.[id] ?? volatilityPercent,
+      modelReturnPercent,
+      useModelReturn,
+      headlineReturnPercent: useModelReturn ? modelReturnPercent : annualReturnPercent,
+    }
+  }),
 )
 const sheetMixOptions = computed(() =>
   investmentTypeDefinitions
@@ -1704,7 +1730,8 @@ const strategyOutcomes = computed(() => {
   const finalPoint = projection.value.strategy.points.at(-1)
   const inflationAdjustedSafetyMonths = calculateInflationAdjustedCoverage({
     projectedValue: finalPoint.cash,
-    currentPeriodCost: simulation.value.monthlyCostOfLife,
+    // The same projected cost the Cash target of that month uses (repaid installments included).
+    currentPeriodCost: projection.value.monthlyCosts.at(-1),
     annualInflationPercent: activeScenario.value.inflationAnnualPercent,
     month: horizonMonths,
   })
@@ -2194,12 +2221,41 @@ function parseDecimalPercent(raw) {
 }
 
 function setReturn(id, value) {
-  settingsDraft.apply({
+  const changes = {
     investmentReturns: {
       ...sheetScenario.value.investmentReturns,
       [id]: settingsEdit.clampInvestmentReturn(value),
     },
+  }
+  // Typing an expected return means using it, as with Cash: otherwise the edit would do nothing.
+  if (modelReturnByType.value[id] != null) {
+    changes.returnSources = settingsEdit.setReturnSource(
+      sheetScenario.value.returnSources,
+      id,
+      false,
+    )
+  }
+  settingsDraft.apply(changes)
+}
+
+/** Chooses between the return of the financial model and the one set in the scenario. */
+function setUseModelReturn(type, useModel) {
+  if (type === 'cash') {
+    if (useModel) settingsDraft.omit('cashAnnualReturnPercent')
+    else settingsDraft.apply({ cashAnnualReturnPercent: sheetCashAnnualReturnPercent.value })
+    return
+  }
+  settingsDraft.apply({
+    returnSources: settingsEdit.setReturnSource(sheetScenario.value.returnSources, type, useModel),
   })
+}
+
+function restoreDefaults(id) {
+  settingsDraft.apply(
+    settingsEdit.restoreInvestmentDefaults(sheetScenario.value, id, {
+      hasModelReturn: modelReturnByType.value[id] != null,
+    }),
+  )
 }
 
 function setVolatility(id, value) {
@@ -2213,10 +2269,6 @@ function setVolatility(id, value) {
 
 function setCashReturn(value) {
   settingsDraft.apply({ cashAnnualReturnPercent: settingsEdit.clampCashReturn(value) })
-}
-
-function resetCashReturn() {
-  settingsDraft.omit('cashAnnualReturnPercent')
 }
 
 function setFreedDebtPayments(value) {

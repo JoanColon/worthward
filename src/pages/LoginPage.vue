@@ -63,6 +63,27 @@
                 />
               </div>
 
+              <q-checkbox
+                v-if="isRegistering"
+                v-model="acceptedTerms"
+                dense
+                class="terms-check"
+                :disable="Boolean(loading)"
+              >
+                <i18n-t keypath="auth.acceptTerms" tag="span" class="app-caption">
+                  <template #terms>
+                    <a :href="termsUrl" target="_blank" rel="noopener" @click.stop>{{
+                      t('auth.termsLink')
+                    }}</a>
+                  </template>
+                  <template #privacy>
+                    <a :href="privacyUrl" target="_blank" rel="noopener" @click.stop>{{
+                      t('auth.privacyLink')
+                    }}</a>
+                  </template>
+                </i18n-t>
+              </q-checkbox>
+
               <q-banner v-if="errorMessage" rounded class="error-banner">
                 <template #avatar><q-icon name="error_outline" color="negative" /></template>
                 {{ errorMessage }}
@@ -77,7 +98,7 @@
                 type="submit"
                 :label="isRegistering ? t('auth.register') : t('auth.signIn')"
                 :loading="loading === 'email'"
-                :disable="Boolean(loading)"
+                :disable="Boolean(loading) || (isRegistering && !acceptedTerms)"
               />
             </q-form>
 
@@ -96,6 +117,14 @@
               <span class="google-g" aria-hidden="true">G</span>
               {{ t('auth.continueWithGoogle') }}
             </q-btn>
+            <i18n-t keypath="auth.googleTerms" tag="p" class="app-caption google-terms">
+              <template #terms>
+                <a :href="termsUrl" target="_blank" rel="noopener">{{ t('auth.termsLink') }}</a>
+              </template>
+              <template #privacy>
+                <a :href="privacyUrl" target="_blank" rel="noopener">{{ t('auth.privacyLink') }}</a>
+              </template>
+            </i18n-t>
 
             <p class="switch-mode">
               {{ isRegistering ? t('auth.hasAccount') : t('auth.needsAccount') }}
@@ -129,6 +158,7 @@ import {
   signIn,
   signInWithGoogle,
 } from '@/services/auth'
+import { recordTermsAcceptance } from '@/services/firebase/user-preferences.service'
 import { hideNativeSplashWhenReady } from '@/services/splash-screen'
 
 const $q = useQuasar()
@@ -139,6 +169,9 @@ const router = useRouter()
 const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
+const acceptedTerms = ref(false)
+const termsUrl = new URL('/terms/', BRAND.websiteUrl).href
+const privacyUrl = new URL('/privacy/', BRAND.websiteUrl).href
 const isRegistering = ref(route.query.register === '1')
 const loading = ref(false)
 const errorMessage = ref('')
@@ -158,6 +191,7 @@ onMounted(async () => {
     const result = await finishGoogleRedirect()
     if (result) {
       redirected = true
+      await recordAcceptance()
       await goToDestination()
     }
   } catch (error) {
@@ -173,7 +207,9 @@ async function submitEmail() {
 
   try {
     if (isRegistering.value) {
+      if (!acceptedTerms.value) return
       await createAccount(email.value, password.value)
+      await recordAcceptance()
       $q.notify({ type: 'positive', message: t('auth.verificationSent'), position: 'top' })
     } else {
       await signIn(email.value, password.value)
@@ -195,7 +231,10 @@ async function submitGoogle() {
     const native = $q.platform.is.capacitor
     const redirect = $q.platform.is.mobile && !native
     await signInWithGoogle({ native, redirect })
-    if (!redirect) await goToDestination()
+    if (!redirect) {
+      await recordAcceptance()
+      await goToDestination()
+    }
   } catch (error) {
     errorMessage.value = getAuthErrorMessage(error)
   } finally {
@@ -230,6 +269,16 @@ async function recoverPassword() {
 function toggleMode() {
   isRegistering.value = !isRegistering.value
   errorMessage.value = ''
+}
+
+// Registration shows the acceptance checkbox and Google shows the notice, so continuing is acceptance.
+// A failed write must not lock the user out: the next Google or registration flow records it again.
+async function recordAcceptance() {
+  try {
+    await recordTermsAcceptance()
+  } catch (error) {
+    console.warn('Could not record the acceptance of the Terms of use', error)
+  }
 }
 
 async function goToDestination() {
@@ -342,6 +391,15 @@ h1 {
 
 .google-button {
   color: var(--color-ink);
+}
+
+.terms-check {
+  align-items: flex-start;
+}
+
+.google-terms {
+  margin: 0.75rem 0 0;
+  text-align: center;
 }
 
 .google-g {

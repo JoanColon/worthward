@@ -17,7 +17,7 @@ const investmentHorizons = Object.freeze([10, 20, 30])
 export const investmentTypeDefinitions = Object.freeze([
   { id: 'stockMarket', returnPercent: 7, volatilityPercent: 18 },
   { id: 'realEstate', returnPercent: 5, volatilityPercent: 15 },
-  { id: 'fixedIncome', returnPercent: 3, volatilityPercent: 6 },
+  { id: 'fixedIncome', returnPercent: 2.5, volatilityPercent: 6 },
   { id: 'crypto', returnPercent: 8, volatilityPercent: 60 },
   { id: 'businessEquity', returnPercent: 6, volatilityPercent: 25 },
   { id: 'other', returnPercent: 4, volatilityPercent: 15 },
@@ -119,6 +119,7 @@ export function normalizeStrategyScenario(scenario = {}) {
     investmentReturns,
     investmentVolatilities,
     ...normalizedCashReturnOverride(scenario),
+    ...normalizedReturnSources(scenario),
     inflationAnnualPercent:
       normalizeReturn(scenario.inflationAnnualPercent) ?? defaultInflationAnnualPercent,
     horizonYears: Number.isFinite(horizon) ? Math.min(50, Math.max(1, Math.round(horizon))) : 20,
@@ -127,6 +128,24 @@ export function normalizeStrategyScenario(scenario = {}) {
       scenario.freedDebtPayments :
       DEFAULT_FREED_DEBT_PAYMENTS,
   }
+}
+
+/**
+ * Where the return of an asset type comes from. A type with its own valuation model (real estate)
+ * follows it unless the scenario chooses its own assumption, so only that choice is stored:
+ * `returnSources: { realEstate: 'scenario' }`. Absent means the financial model.
+ */
+const SCENARIO_RETURN_SOURCE_TYPES = Object.freeze(['realEstate'])
+
+export function usesModelReturn(scenario, type) {
+  return scenario?.returnSources?.[type] !== 'scenario'
+}
+
+function normalizedReturnSources(value) {
+  const chosen = SCENARIO_RETURN_SOURCE_TYPES.filter((type) => value?.returnSources?.[type] === 'scenario')
+  return chosen.length ?
+    { returnSources: Object.fromEntries(chosen.map((type) => [type, 'scenario'])) } :
+    {}
 }
 
 /** Keeps return assumptions independent from the allocation of new contributions. */

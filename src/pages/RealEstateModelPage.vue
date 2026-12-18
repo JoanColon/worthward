@@ -103,15 +103,7 @@
               <h2 class="model-mobile-only">{{ t('assets.realEstate.projection') }}</h2>
               <p>{{ chartDescription }}</p>
             </div>
-            <q-select
-              v-model="horizonYears"
-              class="horizon-select"
-              outlined
-              dense
-              emit-value
-              map-options
-              :options="horizonSelectOptions"
-            />
+            <StrategyHorizonSwitch v-model="horizonYears" :options="horizonOptions" />
             <q-btn
               v-if="linkedMortgage"
               class="model-desktop-only"
@@ -205,6 +197,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import RealEstateProjectionChart from '@/components/assets/RealEstateProjectionChart.vue'
+import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vue'
 import { mortgageDetailFromLiability } from '@/domain/financial/mortgage-liability-adapter'
 import { buildFrenchMortgageScheduleFromBalance } from '../../functions/shared/liabilities/mortgage.js'
 import {
@@ -274,6 +267,7 @@ const originalMortgageSchedule = computed(() => {
       annualInterestRate: mortgageModel.value.annualInterestRate,
       monthlyPayment: mortgageModel.value.monthlyPayment,
       asOfDate: mortgageModel.value.startDate,
+      termMonths: mortgageModel.value.termMonths,
     })
   } catch {
     return []
@@ -332,10 +326,7 @@ const projection = computed(() => {
     horizonMonths: horizonYears.value * 12,
   })
 })
-const horizonSelectOptions = [5, 10, 15, 20, 30].map((value) => ({
-  label: t('assets.realEstate.horizonYears', { count: value }),
-  value,
-}))
+const horizonOptions = [10, 20, 30]
 const parametersSummary = computed(() =>
   t('assets.realEstate.parameterSummary', {
     rate: Number(appreciationRate.value || 0).toLocaleString(locale.value, {
@@ -588,12 +579,6 @@ function rateRule(value) {
 }
 .model-parameters-form > .q-btn {
   grid-column: 3;
-}
-.horizon-select {
-  width: 8.2rem;
-}
-.horizon-select :deep(.q-field__control) {
-  border-radius: 999px;
 }
 .warning-banner {
   background: #fff8e6;

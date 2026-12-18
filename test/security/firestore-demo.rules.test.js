@@ -649,6 +649,28 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
   })
 
+  test('lets users record their own acceptance of the terms, only as a server-timed stamp', async () => {
+    const user = environment.authenticatedContext('terms-user').firestore()
+    const reference = doc(user, 'users', 'terms-user')
+    const stamp = (extra = {}) => ({
+      termsAcceptance: { version: '2026-12-18', acceptedAt: serverTimestamp(), ...extra },
+      updatedAt: serverTimestamp(),
+    })
+
+    await assertFails(
+      setDoc(reference, stamp({ acceptedAt: new Date('2020-01-01T00:00:00Z') }), { merge: true }),
+    )
+    await assertFails(setDoc(reference, stamp({ extra: true }), { merge: true }))
+    await assertFails(
+      setDoc(
+        doc(environment.authenticatedContext('other').firestore(), 'users', 'terms-user'),
+        stamp(),
+      ),
+    )
+    await assertSucceeds(setDoc(reference, stamp(), { merge: true }))
+    expect((await getDoc(reference)).data().termsAcceptance.version).toBe('2026-12-18')
+  })
+
   test('allows owners to read but never write private trial records', async () => {
     const member = environment.authenticatedContext('member').firestore()
     const outsider = environment.authenticatedContext('outsider').firestore()

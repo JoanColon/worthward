@@ -271,7 +271,7 @@ describe('flow updates and the recorded position date', () => {
     const edited = update(withLoan, ['assets'], '2026-11-25')
     expect(edited.positionAsOf).toBe('2026-11-25')
     const { month: closed, refreshed } = close(edited)
-    // Both already reflect everything that happens before the month end (anniversary and payment).
+    // Both already reflect everything that happens before the month end (appreciation and payment).
     expect(refreshed).toEqual([])
     expect(flatOf(closed).items.flat.total).toBe(flatOf(edited).items.flat.total)
     // Liability already reflects the payment: nothing left to refresh, and no invented history.

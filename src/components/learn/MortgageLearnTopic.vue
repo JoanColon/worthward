@@ -434,6 +434,7 @@ const mortgageExample = computed(() => {
       annualInterestRate,
       monthlyPayment,
       asOfDate: '2026-01-01',
+      termMonths,
     })
 
     return { monthlyPayment, schedule, termMonths }

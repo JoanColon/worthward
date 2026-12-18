@@ -507,6 +507,10 @@ export default {
     needsAccount: 'Do not have an account yet?',
     switchToSignIn: 'Sign in',
     switchToRegister: 'Create one',
+    acceptTerms: 'I have read and accept the {terms} and the {privacy}.',
+    googleTerms: 'By continuing with Google you accept the {terms} and the {privacy}.',
+    termsLink: 'Terms of use',
+    privacyLink: 'Privacy Policy',
     resetSent: 'We sent you a link to reset your password.',
     verificationSent: 'We sent you a link to verify your email address.',
     validation: {
@@ -709,10 +713,9 @@ export default {
   account: {
     title: 'Account and privacy',
     subtitle: 'Manage your data and your Worthward account.',
-    privacyTitle: 'Your privacy',
-    privacyDescription:
-      'Review what data Worthward stores, why it is needed, and how account deletion works.',
-    privacyPolicy: 'Read privacy policy',
+    legalTitle: 'Legal',
+    privacyPolicy: 'Privacy Policy',
+    termsOfUse: 'Terms of use',
     deleteTitle: 'Delete account',
     deleteDescription:
       'Permanently delete the workspaces you own, shared ones included, with all their data, plus your subscription records and sign-in account. Google Play subscriptions must be cancelled separately.',
@@ -1030,6 +1033,8 @@ export default {
   },
   plan: {
     title: 'Plan',
+    projectionDisclaimer:
+      'Projections are illustrative estimates based on your data and assumptions, not guarantees or financial advice. Real results will differ.',
     loading: 'Building your plan…',
     error: 'We could not load your plan.',
     savingsCapacity: 'Your savings capacity',
@@ -1049,6 +1054,9 @@ export default {
       noDebt: 'No debt to repay',
       modelUnavailable: 'Add loan details to calculate',
       allocatedToDebt: '{amount} / month to debt',
+      deficitLabel: 'Monthly deficit',
+      deficitResult: '{amount} · not sustainable',
+      deficitHint: 'Not sustainable with the current budget',
     },
     perYear: '/ year',
     actionsTitle: 'What would you like to do?',
@@ -1365,6 +1373,8 @@ export default {
       loading: 'Building your strategy…',
       projectionIncomplete:
         'Part of this projection could not be calculated. Review the loan or property model before relying on the result.',
+      savingsDeficitWarning:
+        'Your spending exceeds your available income by {amount} per month. The projection assumes you save nothing and does not cover that shortfall, so it is not sustainable with your current budget.',
       freedomLiabilitiesNotModeled:
         'Some debts have no amortization model, so Financial Freedom assumes their balance does not shrink. Add a loan model to project their repayment.',
       scenario: 'Saved scenario',
@@ -1431,10 +1441,15 @@ export default {
       cashDescription: 'Emergency fund',
       cashReturn: 'Cash return',
       cashReturnDescription: 'Set the expected annual interest earned by your cash balance.',
-      cashAnnualReturn: 'Expected annual cash return',
-      suggestedCashReturn: 'Suggested from Cash assets · {return}% per year',
-      customCashReturn: 'Custom return override',
-      useSuggestedCashReturn: 'Use suggested',
+      modelReturn: {
+        label: 'Financial model return',
+        none: 'None of your assets of this type has a return model yet.',
+        help: {
+          cash: 'Weighted by balance across the Cash accounts that have a return.',
+          realEstate:
+            'Weighted by value across your investment properties with a valuation model. Each property is valued by its own model.',
+        },
+      },
       inflation: 'Inflation',
       inflationDescription:
         'Used to grow future Cost of Life and express outcomes in today’s money.',
@@ -1454,7 +1469,6 @@ export default {
       investmentAllocation: 'Investment allocation',
       allocatedPercentage: '{percentage}% allocated',
       ofInvestments: 'of investments',
-      expectedReturnShort: 'expected return',
       addInvestmentType: 'Add investment type',
       removeInvestmentType: 'Remove investment type',
       addInvestmentTypeTitle: 'Add investment type',
@@ -1468,6 +1482,7 @@ export default {
         other: 'Other investment assets',
       },
       expectedAnnualReturn: 'Expected annual return',
+      restoreDefaults: 'Restore defaults',
       cashStrategy: 'Cash strategy',
       cashTarget: 'Emergency fund target',
       current: 'Current',
@@ -1475,6 +1490,8 @@ export default {
       reachIn: 'Reach in',
       allocatedMonthly: 'Allocated / month',
       emergencyFundTarget: 'Emergency fund target',
+      projectionDisclaimer:
+        'Projections are illustrative estimates based on your data and assumptions, not guarantees or financial advice. Real results will differ. Taxes and fees are not included.',
       debtInfoAction: 'About extra debt repayments',
       debtInfoTitle: 'About extra debt repayments',
       debtDisclaimer:
@@ -1678,9 +1695,6 @@ export default {
         },
         volatility: {
           label: 'Annual volatility',
-          description:
-            'How much the yearly return typically varies around the expected return (standard deviation). Used by the Monte Carlo simulation; 0% means a fixed return. Defaults are illustrative.',
-          restore: 'Restore default ({value}%)',
         },
         belowOnePercent: '<1%',
         aboveNinetyNine: '>99%',
@@ -2134,12 +2148,11 @@ export default {
       parameters: 'Model parameters',
       parameterSummary: '{rate}% annual appreciation · {years} years',
       estimateNotice:
-        'The Layer 2 value is recalculated on each purchase anniversary. Appreciation is an estimate, not a guaranteed return.',
+        'The Layer 2 value is recalculated every month since the purchase. Appreciation is an estimate, not a guaranteed return.',
       purchasePrice: 'Purchase price',
       purchaseDate: 'Purchase date',
       appreciationRate: 'Annual appreciation',
       horizon: 'Projection horizon',
-      horizonYears: '{count} years',
       projection: 'Projection',
       now: 'Now',
       chartTitle: 'Property value & equity',

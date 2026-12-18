@@ -1,5 +1,6 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
+import { TERMS_VERSION } from '@/config/legal'
 import { currentUserId } from '@/services/firebase/current-user'
 
 export async function getActiveWorkspaceId() {
@@ -16,6 +17,25 @@ export async function saveActiveWorkspaceId(workspaceId) {
     doc(db, 'users', userId),
     {
       activeWorkspaceId: workspaceId || null,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  )
+}
+
+/**
+ * Records that the signed-in user accepted the current Terms of use (version and server time).
+ * It does nothing if that version is already recorded.
+ */
+export async function recordTermsAcceptance() {
+  const userId = currentUserId()
+  const reference = doc(db, 'users', userId)
+  const snapshot = await getDoc(reference)
+  if (snapshot.data()?.termsAcceptance?.version === TERMS_VERSION) return
+  await setDoc(
+    reference,
+    {
+      termsAcceptance: { version: TERMS_VERSION, acceptedAt: serverTimestamp() },
       updatedAt: serverTimestamp(),
     },
     { merge: true },

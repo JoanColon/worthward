@@ -459,6 +459,11 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useEntitlementsStore } from '@/stores/entitlements-store'
+import {
+  effectivePositionContext,
+  withEffectiveLiability,
+} from '@/domain/financial/effective-positions'
 import { currencySymbol, formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
@@ -473,6 +478,7 @@ const expensesStore = useExpensesStore()
 const assetsStore = useAssetsStore()
 const model = useFinancialModel()
 const workspaceStore = useWorkspaceStore()
+const entitlementsStore = useEntitlementsStore()
 const preparing = ref(false)
 const pageError = ref(null)
 const saving = ref(false)
@@ -486,12 +492,24 @@ let preparationId = 0
 const workspaceId = computed(() => String(route.params.workspaceId))
 const readOnly = computed(() => isDemoWorkspaceId(workspaceId.value))
 const liabilityId = computed(() => String(route.params.liabilityId))
-// Any loan: a mortgage, or a liability of another category that amortizes the same way.
-const mortgage = computed(() =>
-  liabilitiesStore.allItems.find(
+// Any loan: a mortgage, or a liability of another category that amortizes the same way. The store
+// keeps the persisted balance; the page works with the effective one, the same value the rest of
+// the app shows, so the form and the new `balanceAnchor` never start from a stale balance.
+const mortgage = computed(() => {
+  const persisted = liabilitiesStore.allItems.find(
     ({ id, categoryId }) => id === liabilityId.value && supportsLoanModel(categoryId),
-  ),
-)
+  )
+  return persisted
+    ? withEffectiveLiability(
+        persisted,
+        effectivePositionContext({
+          workspace: workspace.value,
+          workspaceId: workspaceId.value,
+          now: entitlementsStore.now,
+        }),
+      )
+    : undefined
+})
 const category = computed(() => getLiabilityCategory(mortgage.value?.categoryId))
 const mortgagesRoute = computed(() =>
   category.value
@@ -535,6 +553,7 @@ const originalSchedule = computed(() => {
       annualInterestRate: mortgageModel.value.annualInterestRate,
       monthlyPayment: mortgageModel.value.monthlyPayment,
       asOfDate: mortgageModel.value.startDate,
+      termMonths: mortgageModel.value.termMonths,
     })
   } catch {
     return []
@@ -966,19 +985,22 @@ function moneyColumn(name, labelKey) {
 .payment-values {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
   margin-top: 1.25rem;
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-line);
 }
 
 .payment-values > div {
   display: grid;
   gap: 0.35rem;
-  padding: 1rem;
-  background: var(--color-surface);
+  min-width: 0;
+  padding: 0 1rem;
+}
+
+.payment-values > div:first-child {
+  padding-left: 0;
+}
+
+.payment-values > div + div {
+  border-left: 1px solid var(--color-line);
 }
 
 .payment-values span {
@@ -1128,7 +1150,7 @@ function moneyColumn(name, labelKey) {
   }
 
   .payment-values > div {
-    padding: 0.75rem 0.5rem;
+    padding: 0 0.5rem;
   }
 
   .payment-values span {

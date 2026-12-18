@@ -6,13 +6,13 @@ import {
   requireCanonicalDate,
 } from '../core/dates.js'
 import { roundMoneyOrZero } from '../core/money.js'
-import { calculateAnniversaryRealEstateValuation } from './real-estate.js'
+import { calculateRealEstateValuation } from './real-estate.js'
 
 const DEFAULT_APPRECIATION_RATE = 2.5
 
 /**
  * Projects property valuation, mortgage balance, and home equity over a monthly horizon.
- * Property appreciation follows completed purchase anniversaries, not monthly compounding.
+ * Property appreciation compounds monthly from the purchase date.
  */
 export function projectRealEstate({
   purchasePrice,
@@ -38,7 +38,7 @@ export function projectRealEstate({
   const mortgagePoints = normalizedMortgageTimeline(mortgageTimeline)
 
   return dates.map((date) => {
-    const propertyValue = calculateAnniversaryRealEstateValuation(
+    const propertyValue = calculateRealEstateValuation(
       {
         purchasePrice: price,
         purchaseDate: purchasedOn,

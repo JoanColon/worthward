@@ -6,7 +6,7 @@ const updatePortfolio = httpsCallable(functions, 'updateInvestmentPortfolio')
 const syncPortfolioSheet = httpsCallable(functions, 'readInvestmentPortfolioSheet')
 const syncWorkspacePortfolios = httpsCallable(functions, 'syncWorkspaceInvestmentPortfolios')
 const spreadsheetPath = /^\/spreadsheets(?:\/u\/\d+)?\/d\/[A-Za-z0-9_-]+(?:\/|$)/
-const PORTFOLIO_SCHEMA_VERSION = 3
+const PORTFOLIO_SCHEMA_VERSION = 4
 
 export function isGoogleSheetsUrl(value) {
   try {

@@ -26,7 +26,9 @@ export function orderDebtsForPayoff(debts = []) {
 /**
  * Builds the repayment plan of a list of amortizable debts over `months`.
  *
- * `debts`: `[{ id, balance, annualInterestRate, monthlyPayment }]`. A debt whose installment does not
+ * `debts`: `[{ id, balance, annualInterestRate, monthlyPayment, remainingPayments? }]`. With
+ * `remainingPayments` (contractual payments still to be made) the last one settles the cents left by
+ * the rounded installment. A debt whose installment does not
  * cover its interest cannot be amortized: it is left out of the plan and reported in `failed`.
  *
  * Returns:
@@ -55,6 +57,7 @@ export function buildDebtPayoffPlan({ debts = [], monthlyExtraPayment = 0, month
       id: debt.id,
       annualInterestRate: Number(debt.annualInterestRate) || 0,
       monthlyPayment: Number(debt.monthlyPayment) || 0,
+      remainingPayments: Number.isInteger(debt.remainingPayments) ? debt.remainingPayments : null,
       balance,
       paid: 0,
       payoffMonth: null,
@@ -78,6 +81,7 @@ export function buildDebtPayoffPlan({ debts = [], monthlyExtraPayment = 0, month
         balance: track.balance,
         annualInterestRate: track.annualInterestRate,
         monthlyPayment: track.monthlyPayment,
+        settleResidual: track.remainingPayments != null && month >= track.remainingPayments,
       })
       track.balance = step.remainingBalance
       track.paid = money(track.paid + step.principal)

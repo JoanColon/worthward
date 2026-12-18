@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { projectRealEstate } from '../../../functions/shared/assets/real-estate-projection.js'
+import { calculateRealEstateValuation } from '../../../functions/shared/assets/real-estate.js'
+import { deterministicInvestmentGrowthFactor } from '../../../functions/shared/plan/strategy-simulation.js'
 
 const baseModel = {
   purchasePrice: 100_000,
@@ -22,14 +24,39 @@ describe('real estate projection', () => {
     expect(projection.at(-1).date).toBe('2027-11-01')
   })
 
-  it('updates property value on purchase anniversaries', () => {
+  it('appreciates the property every month instead of once per anniversary', () => {
     const projection = projectRealEstate({ ...baseModel, horizonMonths: 0 })
-    const beforeAnniversary = projection.find(({ date }) => date === '2021-03-01')
-    const anniversary = projection.find(({ date }) => date === '2021-04-01')
+    const valueOn = (date) => projection.find((point) => point.date === date).propertyValue
+    const monthly = 100_000 * Math.pow(1.025, 1 / 12)
 
-    expect(beforeAnniversary.propertyValue).toBe(100_000)
-    expect(anniversary.propertyValue).toBe(102_500)
-    expect(projection.at(-1).propertyValue).toBeCloseTo(100_000 * Math.pow(1.025, 6), 2)
+    expect(valueOn('2020-04-01')).toBe(100_000)
+    expect(valueOn('2020-05-01')).toBeCloseTo(monthly, 2)
+    // Strictly increasing month after month, with no flat year between anniversaries.
+    const values = projection.map(({ propertyValue }) => propertyValue)
+    expect(values.every((value, index) => index === 0 || value > values[index - 1])).toBe(true)
+    // Twelve months compound to exactly one year of the annual rate.
+    expect(valueOn('2021-04-01')).toBe(102_500)
+    expect(projection.at(-1).propertyValue).toBeCloseTo(100_000 * Math.pow(1.025, 79 / 12), 2)
+  })
+
+  it('values a property like the monthly growth path of the strategy at the same rate', () => {
+    const model = {
+      purchasePrice: 250_000,
+      purchaseDate: '2024-01-15',
+      annualAppreciationRate: 3.7,
+    }
+    const factor = deterministicInvestmentGrowthFactor('realEstate', { realEstate: 3.7 })
+    for (const months of [1, 7, 12, 30, 240]) {
+      const date = projectRealEstate({
+        ...model,
+        currentDate: '2024-01-15',
+        horizonMonths: months,
+      }).at(-1).date
+      expect(calculateRealEstateValuation(model, date)).toBeCloseTo(
+        model.purchasePrice * Math.pow(factor, months),
+        2,
+      )
+    }
   })
 
   it('supports zero and negative appreciation', () => {

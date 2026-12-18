@@ -77,6 +77,8 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   (selector en el diálogo) y la probabilidad
   de cumplir la milestone Freedom. No simula retiradas, no se presenta como probabilidad de éxito de
   una jubilación y no cambia milestones, Progress, What If ni el Financial Model.
+  Your Strategy y Plan muestran un aviso fijo: las proyecciones son estimaciones ilustrativas, no
+  garantías ni asesoramiento financiero.
   La parte asignada a deuda amortiza todas las deudas con modelo de amortización (salvo tarjetas de
   crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
   ocurre con las cuotas una vez canceladas todas: se ahorran (Cost of Life baja y el dinero va a Cash

@@ -30,7 +30,7 @@ import {
   calculateExpenseAmountForMonth,
 } from '../../shared/expenses/calculations.js'
 import { calculateFrenchMortgageMonthlyPayment } from '../../shared/liabilities/mortgage.js'
-import { calculateAnniversaryRealEstateValuation } from '../../shared/assets/real-estate.js'
+import { calculateRealEstateValuation } from '../../shared/assets/real-estate.js'
 import { normalizeWhatIfConfig } from '../../shared/plan/what-if.js'
 import { milestoneDefinitions } from '../../shared/milestones/definitions.js'
 import { validatedCanonicalItem } from '../../features/financial-model/canonical.js'
@@ -823,7 +823,7 @@ function assetDocument(definition, value, period, asOfDate, { portfolio = null }
       ...base,
       detail,
       valueSource: 'model',
-      currentValue: calculateAnniversaryRealEstateValuation(detail.realEstate, asOfDate),
+      currentValue: calculateRealEstateValuation(detail.realEstate, asOfDate),
     }
   }
   if (definition.cash) {

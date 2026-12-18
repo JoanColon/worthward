@@ -380,15 +380,18 @@ const planData = computed(() => {
     }
   }
 
-  const { debts, allocation, monthlySavings, input } = buildStrategySimulation({
-    financialYear: financialYear.value,
-    month: findLatestObservedPositionMonth(financialYear.value, currentMonth.value),
-    memberId: selectedMemberId.value,
-    scenario: activeScenario.value,
-    cashAssets: assetsStore.itemsForCategory('cash'),
-    liabilityModels: liabilitiesStore.allItems,
-    resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-  })
+  const { debts, allocation, monthlySavings, monthlySavingsDeficit, input } =
+    buildStrategySimulation({
+      financialYear: financialYear.value,
+      month: findLatestObservedPositionMonth(financialYear.value, currentMonth.value),
+      memberId: selectedMemberId.value,
+      scenario: activeScenario.value,
+      cashAssets: assetsStore.itemsForCategory('cash'),
+      realEstateAssets: assetsStore.itemsForCategory('real_estate'),
+      asOfDate: financialAsOfDate(workspaceId.value),
+      liabilityModels: liabilitiesStore.allItems,
+      resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
+    })
   const projection = simulateAllocationStrategy(input)
   const monthlyDebtPayment = (monthlySavings * allocation.debt) / 100
   const debtPayoff = calculateStrategyDebtPayoff({
@@ -402,6 +405,17 @@ const planData = computed(() => {
     name: activeScenario.value.name,
     monthlyAmount: monthlySavings,
     outcomes: [
+      ...(monthlySavingsDeficit > 0
+        ? [
+            {
+              id: 'deficit',
+              label: t('plan.outcomes.deficitLabel'),
+              result: t('plan.outcomes.deficitResult', {
+                amount: formatCurrency(monthlySavingsDeficit),
+              }),
+            },
+          ]
+        : []),
       {
         id: 'cash',
         label: t('whatIf.cash.title'),

@@ -20,6 +20,7 @@ export function calculateFrenchMortgagePaymentStep({
   annualInterestRate,
   monthlyPayment,
   extraMonthlyPayment = 0,
+  settleResidual = false,
 }) {
   const openingBalance = requireNonNegativeNumber(balance, 'mortgage balance')
   const regularPayment = requireNonNegativeNumber(monthlyPayment, 'monthly payment')
@@ -27,9 +28,13 @@ export function calculateFrenchMortgagePaymentStep({
   const interest = roundMoneyOrZero(
     openingBalance * nominalMonthlyRateFromAnnualPercent(annualInterestRate),
   )
-  const payment = roundMoneyOrZero(
-    Math.min(roundMoneyOrZero(regularPayment + extraPayment), openingBalance + interest),
-  )
+  const owed = roundMoneyOrZero(openingBalance + interest)
+  const scheduledPayment = roundMoneyOrZero(regularPayment + extraPayment)
+  // The contractual payment is rounded to cents, so after the last contractual payment a residual of
+  // a few cents can remain. The last payment settles it, as long as it is no larger than one
+  // regular payment: a bigger shortfall is real debt, not rounding.
+  const settles = settleResidual && owed - scheduledPayment <= regularPayment
+  const payment = roundMoneyOrZero(Math.min(settles ? owed : scheduledPayment, owed))
   const principal = roundMoneyOrZero(Math.min(openingBalance, payment - interest))
   if (openingBalance > 0 && principal <= 0) {
     throw new RangeError('The monthly payment does not cover the accrued interest')
@@ -67,6 +72,7 @@ export function buildFrenchMortgageScheduleFromBalance({
   extraMonthlyPayment = 0,
   asOfDate = new Date(),
   startDate = null,
+  termMonths = null,
 }) {
   let balance = roundMoneyOrZero(requireNonNegativeNumber(currentBalance, 'current balance'))
   const regularPayment = roundMoneyOrZero(
@@ -87,12 +93,14 @@ export function buildFrenchMortgageScheduleFromBalance({
   if (regularPayment === 0) throw new RangeError('A positive monthly payment is required')
 
   const schedule = []
+  const firstPaymentIndex = firstContractualPayment ?? 1
   for (let paymentNumber = 1; paymentNumber <= MAX_MORTGAGE_SCHEDULE_MONTHS; paymentNumber += 1) {
     const step = calculateFrenchMortgagePaymentStep({
       balance,
       annualInterestRate,
       monthlyPayment: regularPayment,
       extraMonthlyPayment: extraPayment,
+      settleResidual: isFinalContractualPayment(termMonths, firstPaymentIndex + paymentNumber - 1),
     })
     balance = step.remainingBalance
     schedule.push({
@@ -277,6 +285,7 @@ export function calculateMortgageBalanceFromAnchor(mortgage, asOfDate) {
       balance,
       annualInterestRate,
       monthlyPayment,
+      settleResidual: isFinalContractualPayment(mortgage.termMonths, paymentNumber),
     }).remainingBalance
   }
   throw new Error('The mortgage cannot be repaid within the supported projection period')
@@ -294,6 +303,28 @@ export function isMortgagePaymentDueInCalendarMonth(mortgage, year, monthIndex) 
     .toISOString()
     .slice(0, 10)
   return calculateMortgageBalanceFromAnchor(mortgage, dayBeforeMonth) > 0
+}
+
+/**
+ * Number of contractual payments still to be made after `asOfDate`, counted from the start date and
+ * the contractual term. Debt plans use it to know which of their payments is the last one.
+ */
+export function remainingContractualPayments({ startDate, termMonths }, asOfDate) {
+  const term = Number(termMonths)
+  if (!Number.isInteger(term) || term <= 0) return null
+  const start = requireCanonicalDate(startDate, 'mortgage start date')
+  const asOf = canonicalProjectionDate(asOfDate)
+  try {
+    return Math.max(0, term - (firstPaymentNumberAfter(start, asOf) - 1))
+  } catch {
+    return 0
+  }
+}
+
+/** The payment number `paymentNumber` is the last of a contract of `termMonths` payments, or later. */
+function isFinalContractualPayment(termMonths, paymentNumber) {
+  const term = Number(termMonths)
+  return Number.isInteger(term) && term > 0 && paymentNumber >= term
 }
 
 /**

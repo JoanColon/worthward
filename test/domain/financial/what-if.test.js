@@ -14,6 +14,7 @@ import {
   normalizeStrategyForOptions,
   resolveCashAnnualReturnPercent,
   normalizeInvestmentReturns,
+  usesModelReturn,
 } from '../../../functions/shared/plan/what-if.js'
 
 describe('What If calculations', () => {
@@ -148,7 +149,7 @@ describe('What If calculations', () => {
       expect(defaultInvestmentReturns).toEqual({
         stockMarket: 7,
         realEstate: 5,
-        fixedIncome: 3,
+        fixedIncome: 2.5,
         crypto: 8,
         businessEquity: 6,
         other: 4,
@@ -186,6 +187,26 @@ describe('What If calculations', () => {
         investmentReturns: { stockMarket: 9.5, crypto: 12 },
       })
       expect(kept.investmentReturns).toMatchObject({ stockMarket: 9.5, crypto: 12, realEstate: 5 })
+    })
+
+    it('follows the financial model for real estate unless the scenario chooses its own return', () => {
+      const automatic = normalizeStrategyScenario({ id: 'automatic' })
+      expect(automatic).not.toHaveProperty('returnSources')
+      expect(usesModelReturn(automatic, 'realEstate')).toBe(true)
+
+      const own = normalizeStrategyScenario({
+        id: 'own',
+        returnSources: { realEstate: 'scenario' },
+      })
+      expect(own.returnSources).toEqual({ realEstate: 'scenario' })
+      expect(usesModelReturn(own, 'realEstate')).toBe(false)
+
+      // Anything else is dropped: only a real choice of the scenario is stored.
+      const invalid = normalizeStrategyScenario({
+        id: 'invalid',
+        returnSources: { realEstate: 'model', crypto: 'scenario', stockMarket: 'x' },
+      })
+      expect(invalid).not.toHaveProperty('returnSources')
     })
 
     it('uses the centralized inflation default without any strategy, and keeps it unchanged', () => {
@@ -331,7 +352,7 @@ describe('What If calculations', () => {
     expect(normalizeInvestmentReturns({ crypto: 11 })).toMatchObject({
       stockMarket: defaultInvestmentReturns.stockMarket,
       crypto: 11,
-      fixedIncome: 3,
+      fixedIncome: 2.5,
     })
     // A return stored inside `investmentMix` is never read.
     const scenario = normalizeStrategyScenario({

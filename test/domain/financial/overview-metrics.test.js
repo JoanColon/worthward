@@ -108,6 +108,7 @@ describe('financial overview metrics', () => {
   it('only sums payments from modeled mortgages and applies ownership scope', () => {
     const liabilities = [
       {
+        balance: 150_000,
         detail: { mortgage: { monthlyPayment: 800 } },
         ownership: {
           shares: [
@@ -120,5 +121,13 @@ describe('financial overview metrics', () => {
     ]
     expect(calculateModeledMonthlyLiabilityPayments(liabilities)).toBe(800)
     expect(calculateModeledMonthlyLiabilityPayments(liabilities, 'a')).toBe(600)
+  })
+
+  it('does not count the installment of a repaid debt', () => {
+    const liabilities = [
+      { balance: 0, detail: { mortgage: { monthlyPayment: 300 } } },
+      { balance: 8_000, detail: { mortgage: { monthlyPayment: 200 } } },
+    ]
+    expect(calculateModeledMonthlyLiabilityPayments(liabilities)).toBe(200)
   })
 })

@@ -24,6 +24,7 @@ export function calculateDebtPayoffImpact({
       extraMonthlyPayment,
       asOfDate,
       startDate: mortgage.startDate,
+      termMonths: mortgage.termMonths,
     })
     return {
       modelType: 'mortgage',
@@ -63,6 +64,7 @@ function mortgageHistorySchedule(mortgage, asOfDate) {
       monthlyPayment: mortgage.monthlyPayment,
       asOfDate: mortgage.startDate,
       startDate: mortgage.startDate,
+      termMonths: mortgage.termMonths,
     }).filter(({ date }) => date < dateString(asOfDate))
   } catch {
     return []
@@ -101,7 +103,7 @@ export function calculateStrategyDebtPayoff({
   asOfDate = new Date(),
 } = {}) {
   const plan = buildDebtPayoffPlan({
-    debts: debts.map(strategyDebtInput),
+    debts: debts.map((debt) => strategyDebtInput(debt, asOfDate)),
     monthlyExtraPayment: extraMonthlyPayment,
     months: MAX_PAYOFF_MONTHS,
   })

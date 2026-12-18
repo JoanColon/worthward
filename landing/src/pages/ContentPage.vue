@@ -48,7 +48,8 @@
           ><WorthwardMark /><span>{{ BRAND.wordmark }}.</span></router-link
         ><span>© {{ BRAND.name }}</span
         ><router-link to="/privacy/">Privacy</router-link
-        ><router-link to="/delete-account/">Delete account</router-link>
+        ><router-link to="/terms/">Terms</router-link
+        ><a href="/privacy/#delete-account">Delete account</a>
       </div>
     </footer>
   </div>

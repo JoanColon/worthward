@@ -1,14 +1,15 @@
 /**
- * Deterministic real-estate valuation rules based on completed purchase anniversaries and an annual appreciation percentage.
+ * Deterministic real-estate valuation rules based on completed months since purchase and an annual appreciation percentage.
  */
-import { completedAnniversaryYears, requireCanonicalDate } from '../core/dates.js'
+import { completedCalendarMonths, requireCanonicalDate } from '../core/dates.js'
 import { roundMoneyOrZero } from '../core/money.js'
 
 /**
- * Calculates a property valuation using one appreciation step per completed purchase anniversary.
- * This is deliberately not monthly compounding: a value changes only when an anniversary passes.
+ * Calculates a property valuation compounding the annual appreciation month by month: the value
+ * changes at each completed month since the purchase, so `(1 + rate) ^ (months / 12)` and a
+ * projection that grows monthly at the same rate give the same figure.
  */
-export function calculateAnniversaryRealEstateValuation(model, asOfDate) {
+export function calculateRealEstateValuation(model, asOfDate) {
   const purchasePrice = requireNonNegativeNumber(model?.purchasePrice, 'purchase price')
   const annualAppreciationPercent = requireFiniteNumber(
     model?.annualAppreciationRate,
@@ -21,9 +22,9 @@ export function calculateAnniversaryRealEstateValuation(model, asOfDate) {
     throw new RangeError('A valid annual appreciation rate is required')
   }
 
-  const completedYears = completedAnniversaryYears(purchaseDate, valuationDate)
+  const completedMonths = completedCalendarMonths(purchaseDate, valuationDate)
   return roundMoneyOrZero(
-    purchasePrice * Math.pow(1 + annualAppreciationPercent / 100, completedYears),
+    purchasePrice * Math.pow(1 + annualAppreciationPercent / 100, completedMonths / 12),
   )
 }
 

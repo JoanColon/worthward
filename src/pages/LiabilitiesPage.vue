@@ -262,8 +262,9 @@ const overviewMetrics = computed(() => {
     currentMonth,
     selectedMemberId.value,
   )
+  // Effective balances, so that a debt repaid by its model no longer counts as a pending installment.
   const modeledMonthlyPayments = calculateModeledMonthlyLiabilityPayments(
-    liabilitiesStore.allItems,
+    liabilityCategories.flatMap(({ id }) => liabilitiesStore.itemsForCategory(id)),
     selectedMemberId.value,
   )
   return [

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildFrenchMortgageScheduleFromBalance,
+  calculateMortgageBalanceFromAnchor,
+  isMortgagePaymentDueInCalendarMonth,
   calculateFrenchMortgageMonthlyPayment,
   compareFrenchMortgageLumpSumScenarios,
   compareFrenchMortgagePayoffScenarios,
@@ -138,5 +140,46 @@ describe('French mortgage amortization', () => {
         asOfDate: '2026-10-27',
       }),
     ).toThrow('does not cover')
+  })
+})
+
+describe('last contractual payment', () => {
+  // 10,000 € at 1.5 % over 84 months: the payment rounded to cents leaves 0.17 € after payment 84.
+  const loan = {
+    schemaVersion: 2,
+    annualInterestRate: 1.5,
+    monthlyPayment: 125.48,
+    startDate: '2020-01-15',
+    termMonths: 84,
+    balanceAnchor: { amount: 10_000, date: '2020-01-15' },
+  }
+
+  it('settles the rounding residual at the contractual end instead of one month later', () => {
+    expect(calculateMortgageBalanceFromAnchor(loan, '2027-01-15')).toBe(0)
+    expect(isMortgagePaymentDueInCalendarMonth(loan, 2027, 0)).toBe(true)
+    expect(isMortgagePaymentDueInCalendarMonth(loan, 2027, 1)).toBe(false)
+  })
+
+  it('leaves the balance as it was without a term', () => {
+    const { termMonths: _term, ...open } = loan
+    expect(calculateMortgageBalanceFromAnchor(open, '2027-01-15')).toBeGreaterThan(0)
+  })
+
+  it('does not forgive a real shortfall', () => {
+    const underpaid = { ...loan, monthlyPayment: 100 }
+    expect(calculateMortgageBalanceFromAnchor(underpaid, '2027-01-15')).toBeGreaterThan(100)
+  })
+
+  it('ends the forward schedule at the contractual payment', () => {
+    const schedule = buildFrenchMortgageScheduleFromBalance({
+      currentBalance: 10_000,
+      annualInterestRate: 1.5,
+      monthlyPayment: 125.48,
+      asOfDate: '2020-01-15',
+      startDate: '2020-01-15',
+      termMonths: 84,
+    })
+    expect(schedule).toHaveLength(84)
+    expect(schedule.at(-1)).toMatchObject({ date: '2027-01-15', remainingBalance: 0 })
   })
 })

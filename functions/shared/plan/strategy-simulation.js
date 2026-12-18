@@ -5,7 +5,7 @@ import {
   currentFinancialMonth,
   financialYearMonthCategoryValue,
 } from '../positions/annual-projection.js'
-import { calculateAnniversaryRealEstateValuation } from '../assets/real-estate.js'
+import { calculateRealEstateValuation } from '../assets/real-estate.js'
 import { compoundCashBalance } from '../assets/cash.js'
 import { addCalendarMonthsClamped, dateInFinancialTimeZone } from '../core/dates.js'
 import { roundMoneyOrZero as money } from '../core/money.js'
@@ -30,6 +30,11 @@ const REAL_ESTATE_ASSET_TYPES = Object.freeze({
   land: 'realEstate',
   real_estate_other: 'realEstate',
 })
+
+/** Whether a Real estate subcategory is an investment property, which Your Strategy projects. */
+export function isStrategyRealEstateSubcategory(subcategoryId) {
+  return Object.hasOwn(REAL_ESTATE_ASSET_TYPES, subcategoryId)
+}
 
 const BUSINESS_ASSET_TYPES = Object.freeze({
   private_business: 'businessEquity',
@@ -116,6 +121,7 @@ export function resolveStrategyPathInputs({
   simulatedMonthlyCost = 0,
   simulatedSavingsCapacity = simulatedMonthlySavings,
   debts = [],
+  asOfDate = null,
 } = {}) {
   // A debt is available when the plan can amortize at least one of the debts it receives.
   const allocation = normalizeStrategyForOptions(scenario?.allocation, {
@@ -124,13 +130,20 @@ export function resolveStrategyPathInputs({
   })
   const horizonYears = scenario?.horizonYears || 20
   const monthlySavings = Math.max(0, Number(simulatedMonthlySavings) || 0)
+  const months = Math.max(1, Math.round(Number(horizonYears) * 12))
   const debtPlan = buildDebtPayoffPlan({
     debts,
     monthlyExtraPayment: (monthlySavings * allocation.debt) / 100,
-    months: Math.max(1, Math.round(Number(horizonYears) * 12)),
+    months,
   })
   return {
     startingPosition,
+    // Computed once: every Monte Carlo trajectory walks the same deterministic property values.
+    modeledRealEstate: modeledRealEstateSeries({
+      assets: startingPosition?.modeledRealEstate,
+      asOfDate,
+      months,
+    }),
     allocation,
     debtPlan,
     freedInstallments: resolveFreedInstallments({
@@ -270,17 +283,18 @@ export function calculateStrategyNetWorthProjection({
     const month = Number(point.month || 0)
     const cash = Number(point.cash) || 0
     const strategyRealEstate = Number(point.investmentBalances?.realEstate) || 0
-    const contributedRealEstate = Number(point.investmentContributionBalances?.realEstate) || 0
-    const investments =
-      (Number(point.investmentValue) || 0) - strategyRealEstate + contributedRealEstate
+    const investments = (Number(point.investmentValue) || 0) - strategyRealEstate
+    // Investment properties are part of the strategy path, so Net Worth reads the same balance as
+    // Investments and Freedom. The other modeled properties (the primary home) follow their model.
     const realEstateChange = realEstateAssets.reduce((sum, asset) => {
       const result = projectedRealEstateChange(asset, month, asOfDate)
       if (result.warning && !warnings.some(({ key }) => key === result.warning.key)) {
         warnings.push(result.warning)
       }
-      return sum + result.value
+      return isStrategyRealEstateSubcategory(asset.subcategoryId) ? sum : sum + result.value
     }, 0)
-    const realEstate = Number(currentRealEstate || 0) + realEstateChange
+    const realEstate =
+      Number(currentRealEstate || 0) - initialStrategyRealEstate + realEstateChange + strategyRealEstate
     const liabilities = Math.max(
       0,
       Number(currentLiabilities || 0) - debtPlanReductionAtMonth(debtPlan, month),
@@ -343,6 +357,7 @@ export function sumFreedomInvestableBalances(balances) {
 export function walkStrategyAssetPath(
   {
     startingPosition = {},
+    modeledRealEstate = null,
     allocation = { cash: 0, invest: 100, debt: 0 },
     debtPlan = null,
     freedInstallments = null,
@@ -387,7 +402,14 @@ export function walkStrategyAssetPath(
 
     const factors = constantFactors || growthFactorsForMonth(month)
     for (const type of Object.keys(balances)) {
-      balances[type] *= factors[type]
+      if (type === 'realEstate' && modeledRealEstate) {
+        // The properties that follow their own model are worth exactly what it says, whatever the
+        // scenario assumes; only the rest of Real estate (and its contributions) grows by it.
+        const rest = Math.max(0, balances.realEstate - modeledRealEstate[month - 1])
+        balances.realEstate = rest * factors.realEstate + modeledRealEstate[month]
+      } else {
+        balances[type] *= factors[type]
+      }
       contributionBalances[type] *= factors[type]
     }
 
@@ -437,6 +459,7 @@ export function projectStrategyAssetPath(inputs = {}) {
   const initialCashTarget = money(monthlyCosts[0] * cashTargetMonths)
   let cashTargetMonth = null
   let startingValue = 0
+  let startingInvestmentValue = 0
   const points = []
   const monthlyPoints = []
 
@@ -449,9 +472,8 @@ export function projectStrategyAssetPath(inputs = {}) {
         monthlyCosts[month] * inflationFactor * cashTargetMonths :
         initialCashTarget
       if (!month) {
-        startingValue = money(
-          cash + Object.values(balances).reduce((sum, value) => sum + value, 0),
-        )
+        startingInvestmentValue = Object.values(balances).reduce((sum, value) => sum + value, 0)
+        startingValue = money(cash + startingInvestmentValue)
       }
       if (cashTargetMonth == null && cashTarget > 0 && cash >= cashTarget) cashTargetMonth = month
       const point = projectionPoint(month, cash, balances, contributionBalances, {
@@ -477,7 +499,13 @@ export function projectStrategyAssetPath(inputs = {}) {
     cashGrowth: money(path.cashGrowth),
     investmentContributions: money(path.investmentContributions),
     contributions: assetContributions,
-    growth: money(finalValue - startingValue - assetContributions),
+    // Cash interest is `cashGrowth`; this is the growth of the investments alone, so that
+    // initial + contributions + growth equals the final value of each side.
+    investmentGrowth: money(
+      Object.values(balances).reduce((sum, value) => sum + value, 0) -
+        startingInvestmentValue -
+        path.investmentContributions,
+    ),
     debtContributions: money(path.debtContributions),
     annualDebtContribution: money((path.savings * allocation.debt * 12) / 100),
     initialCashTarget,
@@ -540,11 +568,11 @@ function projectedRealEstateChange(asset, month, asOfDate) {
   if (!month) return { value: 0, warning: null }
   try {
     if (model.schemaVersion !== 2) throw new RangeError('Unsupported real estate model version')
-    const projectedValue = calculateAnniversaryRealEstateValuation(
+    const projectedValue = calculateRealEstateValuation(
       model,
       addCalendarMonthsClamped(dateString(asOfDate), month),
     )
-    const modeledCurrentValue = calculateAnniversaryRealEstateValuation(model, dateString(asOfDate))
+    const modeledCurrentValue = calculateRealEstateValuation(model, dateString(asOfDate))
     return { value: projectedValue - modeledCurrentValue, warning: null }
   } catch (error) {
     return {
@@ -557,6 +585,23 @@ function projectedRealEstateChange(asset, month, asOfDate) {
       ),
     }
   }
+}
+
+/**
+ * Month-by-month value of the investment properties that follow their own valuation model: the
+ * observed value today plus the change the model projects. `null` when there are none. Month `m` is
+ * `asOfDate` plus `m` calendar months, the same date every other projection uses.
+ */
+export function modeledRealEstateSeries({ assets = [], asOfDate = null, months = 0 } = {}) {
+  if (!assets?.length) return null
+  const series = Array.from({ length: months + 1 }, () => 0)
+  for (const asset of assets) {
+    for (let month = 0; month <= months; month += 1) {
+      series[month] +=
+        (Number(asset.currentValue) || 0) + projectedRealEstateChange(asset, month, asOfDate).value
+    }
+  }
+  return series
 }
 
 /**
