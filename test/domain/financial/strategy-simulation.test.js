@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { buildDebtPayoffPlan } from '../../../functions/shared/plan/debt-payoff-plan.js'
 import {
   calculateInflationAdjustedCoverage,
   calculateProjectedNetInvestableWealth,
   findCoverageTargetMonth,
   findLatestObservedPositionMonth,
+  projectFreedomLiabilityReductions,
   projectStrategyAssetPath,
   simulateAllocationStrategy,
   calculateStrategyNetWorthProjection,
@@ -11,6 +13,79 @@ import {
 } from '../../../functions/shared/plan/strategy-simulation.js'
 
 describe('strategy simulation', () => {
+  describe('Freedom liabilities', () => {
+    const debt = (id, balance, monthlyPayment) => ({
+      id,
+      balance,
+      annualInterestRate: 0,
+      monthlyPayment,
+    })
+    const plan = (debts, monthlyExtraPayment = 0) =>
+      buildDebtPayoffPlan({ debts, monthlyExtraPayment, months: 24 })
+    const project = (debtPlan, options) =>
+      projectFreedomLiabilityReductions({ debtPlan, months: 24, ...options })
+
+    it('keeps a projection without counted liabilities exactly as before', () => {
+      const reductions = project(plan([]))
+      expect(reductions).toHaveLength(25)
+      expect(reductions.every((value) => value === 0)).toBe(true)
+      expect(project(null).every((value) => value === 0)).toBe(true)
+    })
+
+    it('reduces a debt by its own schedule', () => {
+      const reductions = project(plan([debt('loan', 12_000, 1_000)]))
+      expect(reductions[0]).toBe(0)
+      expect(reductions[6]).toBe(6_000)
+      expect(reductions[12]).toBe(12_000)
+      expect(reductions[24]).toBe(12_000)
+    })
+
+    it('adds the extra payment to the debt the plan repays first', () => {
+      const reductions = project(plan([debt('loan', 12_000, 1_000)], 1_000))
+      expect(reductions[6]).toBe(12_000)
+    })
+
+    it('adds up every debt of the plan, as the extra payment moves from one to the next', () => {
+      const reductions = project(plan([debt('a', 1_000, 100), debt('b', 3_000, 100)], 400))
+      expect(reductions[1]).toBe(600)
+      expect(reductions[2]).toBe(1_200)
+      expect(reductions[24]).toBe(4_000)
+    })
+
+    it('leaves out the debts that Freedom does not count', () => {
+      const debtPlan = plan([debt('home', 12_000, 1_000), debt('car', 6_000, 500)], 1_000)
+      const counted = project(debtPlan, { include: (id) => id !== 'home' })
+      expect(counted[24]).toBe(6_000)
+      expect(project(debtPlan)[24]).toBe(18_000)
+    })
+
+    it('adds the repaid principal to projected net investable wealth', () => {
+      expect(
+        calculateProjectedNetInvestableWealth({
+          currentNetInvestableWealth: 10_000,
+          currentGrossInvestableWealth: 30_000,
+          projectedGrossInvestableWealth: 30_000,
+          liabilityReduction: 4_000,
+        }),
+      ).toBe(14_000)
+    })
+
+    it('moves the Freedom month earlier when counted liabilities are repaid', () => {
+      const input = {
+        currentNetInvestableWealth: 20_000,
+        currentGrossInvestableWealth: 30_000,
+        currentPeriodCost: 12_000,
+        annualInflationPercent: 0,
+        target: 3,
+        monthlyPoints: [0, 6, 12].map((month) => ({ month, cash: 30_000, investableValue: 0 })),
+      }
+      expect(findCoverageTargetMonth(input)).toBeNull()
+      // 2.000 repaid per month: 32.000 at month 6 (2,7 years), 44.000 at month 12 (3,7 years).
+      const reductions = Array.from({ length: 13 }, (_, month) => month * 2_000)
+      expect(findCoverageTargetMonth({ ...input, liabilityReductions: reductions })).toBe(12)
+    })
+  })
+
   it('anchors projected Freedom wealth to the canonical current net investable wealth', () => {
     expect(
       calculateProjectedNetInvestableWealth({
@@ -267,7 +342,7 @@ describe('strategy simulation', () => {
     expect(result.points.at(-1).cash).toBe(2_384.65)
   })
 
-  it('reduces unmodeled debt by the extra payments, up to its balance', () => {
+  it('reduces the debts of the plan up to their balance', () => {
     const points = calculateStrategyNetWorthProjection({
       currentNetWorth: 5_000,
       strategy: {
@@ -278,8 +353,10 @@ describe('strategy simulation', () => {
           { month: 24, value: 38_000 },
         ],
       },
-      monthlyDebtContribution: 500,
-      debtBalance: 8_000,
+      debtPlan: buildDebtPayoffPlan({
+        debts: [{ id: 'car', balance: 8_000, annualInterestRate: 0, monthlyPayment: 500 }],
+        months: 24,
+      }),
     }).points
 
     expect(points).toEqual([
@@ -314,9 +391,11 @@ describe('strategy simulation', () => {
           },
         ],
       },
-      monthlyDebtContribution: 500,
-      debtBalance: 50_000,
-      selectedDebtId: 'home',
+      debtPlan: buildDebtPayoffPlan({
+        debts: [{ id: 'home', balance: 50_000, annualInterestRate: 0, monthlyPayment: 1_000 }],
+        monthlyExtraPayment: 500,
+        months: 12,
+      }),
       realEstateAssets: [
         {
           currentValue: 100_000,
@@ -326,14 +405,6 @@ describe('strategy simulation', () => {
             purchaseDate: '2026-01-01',
             annualAppreciationRate: 10,
           },
-        },
-      ],
-      mortgages: [
-        {
-          id: 'home',
-          currentBalance: 50_000,
-          annualInterestRate: 0,
-          monthlyPayment: 1_000,
         },
       ],
       asOfDate: '2026-01-01',
@@ -378,14 +449,10 @@ describe('strategy simulation', () => {
           },
         ],
       },
-      mortgages: [
-        {
-          id: 'broken',
-          currentBalance: 5_000,
-          annualInterestRate: 10,
-          monthlyPayment: 1,
-        },
-      ],
+      debtPlan: buildDebtPayoffPlan({
+        debts: [{ id: 'broken', balance: 5_000, annualInterestRate: 10, monthlyPayment: 1 }],
+        months: 12,
+      }),
       asOfDate: '2026-01-01',
     })
 

@@ -13,7 +13,7 @@ import {
   compoundGrowthFactorForMonths,
   effectiveMonthlyRateFromAnnualPercent,
 } from '../core/rates.js'
-import { buildFrenchMortgageScheduleFromBalance } from '../liabilities/mortgage.js'
+import { buildDebtPayoffPlan } from './debt-payoff-plan.js'
 import { investmentTypeDefinitions, normalizeStrategyForOptions } from './what-if.js'
 
 const INVESTMENT_ASSET_TYPES = Object.freeze({
@@ -114,27 +114,36 @@ export function resolveStrategyPathInputs({
   scenario,
   simulatedMonthlySavings = 0,
   simulatedMonthlyCost = 0,
-  debtAvailable = true,
-  debt = null,
-  asOfDate = new Date(),
+  simulatedSavingsCapacity = simulatedMonthlySavings,
+  debts = [],
 } = {}) {
+  // A debt is available when the plan can amortize at least one of the debts it receives.
   const allocation = normalizeStrategyForOptions(scenario?.allocation, {
     cash: true,
-    debt: debtAvailable,
+    debt: buildDebtPayoffPlan({ debts, months: 0 }).order.length > 0,
+  })
+  const horizonYears = scenario?.horizonYears || 20
+  const monthlySavings = Math.max(0, Number(simulatedMonthlySavings) || 0)
+  const debtPlan = buildDebtPayoffPlan({
+    debts,
+    monthlyExtraPayment: (monthlySavings * allocation.debt) / 100,
+    months: Math.max(1, Math.round(Number(horizonYears) * 12)),
   })
   return {
     startingPosition,
     allocation,
-    debtPayoff: resolveStrategyDebtPayoff({
-      debt,
-      monthlyExtraPayment: (Math.max(0, Number(simulatedMonthlySavings) || 0) * allocation.debt) / 100,
-      asOfDate,
+    debtPlan,
+    freedInstallments: resolveFreedInstallments({
+      debtPlan,
+      mode: scenario?.freedDebtPayments,
+      monthlyCost: simulatedMonthlyCost,
+      savingsCapacity: simulatedSavingsCapacity,
     }),
     investmentMix: scenario?.investmentMix || {},
     investmentReturns: scenario?.investmentReturns || {},
     cashAnnualReturnPercent: scenario?.cashAnnualReturnPercent || 0,
     inflationAnnualPercent: scenario?.inflationAnnualPercent ?? 2,
-    horizonYears: scenario?.horizonYears || 20,
+    horizonYears,
     cashTargetMonths: scenario?.cashTargetMonths || 12,
     monthlySavings: simulatedMonthlySavings,
     monthlyCost: simulatedMonthlyCost,
@@ -142,44 +151,43 @@ export function resolveStrategyPathInputs({
 }
 
 /**
- * Resolves when the debt share of a strategy stops being needed. The share is paid on top of the
- * regular installment (already part of Cost of Life), so it all goes to principal: an amortizable
- * `model` gives the payoff month, and without one the extra payments alone repay the balance.
- * Returns the number of months with a debt contribution and the contribution of the last one, or
- * null when no payoff applies.
+ * What happens to the regular installments once every debt is repaid. With `save` they stop being
+ * Cost of Life from the month after the last payment and are saved instead; with `spend` (the
+ * default) Cost of Life does not change because the money goes to other expenses. Returns `null`
+ * when nothing changes. `monthlySavings` is the increase of the savings, which never go below zero:
+ * a freed installment first covers a deficit, if there is one.
  */
-export function resolveStrategyDebtPayoff({
-  debt = null,
-  monthlyExtraPayment = 0,
-  asOfDate = new Date(),
+export function resolveFreedInstallments({
+  debtPlan = null,
+  mode = 'spend',
+  monthlyCost = 0,
+  savingsCapacity = 0,
 } = {}) {
-  if (!debt) return null
-  const balance = money(Math.max(0, Number(debt.balance) || 0))
-  if (!balance) return { months: 0, finalContribution: 0 }
-  const extra = Math.max(0, Number(monthlyExtraPayment) || 0)
-  if (!(extra > 0)) return null
-
-  if (debt.model) {
-    try {
-      const schedule = buildFrenchMortgageScheduleFromBalance({
-        currentBalance: balance,
-        annualInterestRate: debt.model.annualInterestRate,
-        monthlyPayment: debt.model.monthlyPayment,
-        extraMonthlyPayment: extra,
-        asOfDate,
-      })
-      const usedExtra = schedule.at(-1).payment - money(debt.model.monthlyPayment)
-      return {
-        months: schedule.length,
-        finalContribution: money(Math.min(extra, Math.max(0, usedExtra))),
-      }
-    } catch {
-      // An unusable model is treated like a missing one.
-    }
+  if (mode !== 'save' || debtPlan?.allPaidMonth == null) return null
+  const installments = Math.min(
+    Math.max(0, Number(debtPlan.installmentTotal) || 0),
+    Math.max(0, Number(monthlyCost) || 0),
+  )
+  if (!(installments > 0)) return null
+  const capacity = Number(savingsCapacity) || 0
+  return {
+    fromMonth: debtPlan.allPaidMonth + 1,
+    monthlyCostReduction: money(installments),
+    monthlySavings: money(Math.max(0, capacity + installments) - Math.max(0, capacity)),
   }
+}
 
-  const months = Math.ceil(balance / extra)
-  return { months, finalContribution: money(balance - extra * (months - 1)) }
+/**
+ * Monthly Cost of Life of each projection month, in today's money (inflation is applied to it
+ * afterwards). It only changes when `freedInstallments` removes the repaid installments.
+ */
+export function strategyMonthlyCosts({ monthlyCost = 0, freedInstallments = null, months = 0 } = {}) {
+  const base = Math.max(0, Number(monthlyCost) || 0)
+  return Array.from({ length: Math.max(0, Math.round(Number(months) || 0)) + 1 }, (_, month) =>
+    freedInstallments && month >= freedInstallments.fromMonth ?
+      Math.max(0, base - freedInstallments.monthlyCostReduction) :
+      base,
+  )
 }
 
 /** Runs the selected allocation strategy from a normalized starting position. */
@@ -188,11 +196,39 @@ export function simulateAllocationStrategy(options = {}) {
   return {
     strategy: projectStrategyAssetPath(inputs),
     allocation: inputs.allocation,
+    debtPlan: inputs.debtPlan,
+    monthlyCosts: strategyMonthlyCosts({
+      monthlyCost: inputs.monthlyCost,
+      freedInstallments: inputs.freedInstallments,
+      months: Math.max(1, Math.round(Number(inputs.horizonYears) * 12)),
+    }),
   }
 }
 
 /**
- * Projects net worth while combining strategy assets, modeled real estate, and mortgage payoff.
+ * Principal repaid by a debt plan up to a projection month, for the debts `include` accepts (all by
+ * default). Beyond the plan's horizon the last value is kept.
+ */
+export function debtPlanReductionAtMonth(debtPlan, month, include = () => true) {
+  let total = 0
+  for (const [id, debt] of Object.entries(debtPlan?.debts || {})) {
+    if (!include(id)) continue
+    const { reductions } = debt
+    total += reductions[Math.min(Math.max(0, month), reductions.length - 1)] || 0
+  }
+  return money(total)
+}
+
+/** Warnings of the debts a plan could not amortize, in the shape of the other projection warnings. */
+function debtPlanWarnings(debtPlan) {
+  return (debtPlan?.failed || []).map(({ id, message }) =>
+    projectionWarning(`mortgage:${id}`, 'mortgage', id, { message }),
+  )
+}
+
+/**
+ * Projects net worth while combining strategy assets, modeled real estate, and the repayment of
+ * every debt of `debtPlan`. Debts outside the plan keep their balance.
  */
 export function calculateStrategyNetWorthProjection({
   currentNetWorth = 0,
@@ -200,16 +236,12 @@ export function calculateStrategyNetWorthProjection({
   currentLiabilities = 0,
   currentRealEstate = 0,
   strategy,
-  monthlyDebtContribution = 0,
-  selectedDebtId = null,
+  debtPlan = null,
   realEstateAssets = [],
-  mortgages = [],
-  debtBalance = 0,
   asOfDate = new Date(),
 } = {}) {
-  const warnings = []
+  const warnings = debtPlanWarnings(debtPlan)
   const startingValue = Number(strategy?.startingValue) || 0
-  const monthlyDebt = Math.max(0, Number(monthlyDebtContribution) || 0)
   if (currentAssets == null) {
     return {
       warnings,
@@ -219,9 +251,7 @@ export function calculateStrategyNetWorthProjection({
         return {
           month,
           value: money(
-            Number(currentNetWorth || 0) +
-              assetChange +
-              extraPrincipalAtMonth(debtBalance, monthlyDebt, month),
+            Number(currentNetWorth || 0) + assetChange + debtPlanReductionAtMonth(debtPlan, month),
           ),
         }
       }),
@@ -236,20 +266,6 @@ export function calculateStrategyNetWorthProjection({
   const startingInvestments = initialInvestmentValue - initialStrategyRealEstate
   const frozenOtherAssets =
     Number(currentAssets || 0) - initialCash - startingInvestments - Number(currentRealEstate || 0)
-  const mortgageSchedules = mortgages.map((mortgage) => {
-    const result = mortgageSchedule(
-      mortgage,
-      mortgage.id === selectedDebtId ? monthlyDebt : 0,
-      asOfDate,
-    )
-    if (result.warning) warnings.push(result.warning)
-    return { ...mortgage, schedule: result.schedule }
-  })
-  // A selected debt without a usable schedule is repaid by the extra payments alone.
-  const amortized = mortgageSchedules.some(
-    ({ id, schedule }) => id === selectedDebtId && schedule.length,
-  )
-  const unmodeledBalance = amortized ? 0 : debtBalance
   const projectionPoints = points.map((point) => {
     const month = Number(point.month || 0)
     const cash = Number(point.cash) || 0
@@ -265,15 +281,9 @@ export function calculateStrategyNetWorthProjection({
       return sum + result.value
     }, 0)
     const realEstate = Number(currentRealEstate || 0) + realEstateChange
-    const modeledDebtReduction = mortgageSchedules.reduce(
-      (sum, mortgage) => sum + mortgageReductionAtMonth(mortgage, month),
-      0,
-    )
     const liabilities = Math.max(
       0,
-      Number(currentLiabilities || 0) -
-        modeledDebtReduction -
-        extraPrincipalAtMonth(unmodeledBalance, monthlyDebt, month),
+      Number(currentLiabilities || 0) - debtPlanReductionAtMonth(debtPlan, month),
     )
     const otherAssets = frozenOtherAssets
     const value = cash + investments + realEstate + otherAssets - liabilities
@@ -290,13 +300,6 @@ export function calculateStrategyNetWorthProjection({
     }
   })
   return { points: projectionPoints, warnings }
-}
-
-/**
- * Returns the principal repaid by constant extra payments up to a projection month.
- */
-function extraPrincipalAtMonth(balance, monthlyPayment, month) {
-  return Math.min(Math.max(0, Number(balance) || 0), monthlyPayment * month)
 }
 
 /** Returns the deterministic monthly growth factor of one investment type. */
@@ -317,14 +320,17 @@ export function sumFreedomInvestableBalances(balances) {
  * and differ only in `growthFactorsForMonth`, which returns the growth factor of each investment
  * type for a month (deterministic when omitted). Balances grow before the month's contributions
  * are added. `onMonth` observes unrounded state from month 0; the balance objects are mutated in
- * place between calls. Once `debtPayoff` is reached, the debt share is split between Cash and
- * investments in their own ratio; without `debtPayoff` it is withheld for the whole horizon.
+ * place between calls. The debt share pays the debts of `debtPlan` (see `buildDebtPayoffPlan`) while
+ * there is any; whatever it does not pay in a month is split between Cash and investments in their
+ * own ratio, from the first month if there is no plan. The installments `freedInstallments`
+ * releases are saved the same way.
  */
 export function walkStrategyAssetPath(
   {
     startingPosition = {},
     allocation = { cash: 0, invest: 100, debt: 0 },
-    debtPayoff = null,
+    debtPlan = null,
+    freedInstallments = null,
     investmentMix = {},
     investmentReturns = {},
     cashAnnualReturnPercent = 0,
@@ -371,12 +377,10 @@ export function walkStrategyAssetPath(
     }
 
     const debtShare = (savings * allocation.debt) / 100
-    let debtContribution = debtShare
-    if (debtPayoff && month >= debtPayoff.months) {
-      debtContribution =
-        month === debtPayoff.months ? Math.min(debtShare, debtPayoff.finalContribution) : 0
-    }
-    const freed = debtShare - debtContribution
+    const debtContribution = Math.min(debtShare, Number(debtPlan?.extraPayments?.[month]) || 0)
+    const releasedInstallments =
+      freedInstallments && month >= freedInstallments.fromMonth ? freedInstallments.monthlySavings : 0
+    const freed = debtShare - debtContribution + releasedInstallments
     const cashContribution = (savings * allocation.cash) / 100 + freed * freedCashRatio
     const investmentContribution = (savings * allocation.invest) / 100 + freed * (1 - freedCashRatio)
     cash += cashContribution
@@ -409,9 +413,13 @@ export function projectStrategyAssetPath(inputs = {}) {
     inflationAnnualPercent = 0,
     cashTargetMonths = 12,
   } = inputs
-  const nominalMonthlyCost = Math.max(0, Number(inputs.monthlyCost) || 0)
-  const initialCashTarget = money(nominalMonthlyCost * cashTargetMonths)
   const horizonMonths = Math.max(1, Math.round(Number(inputs.horizonYears ?? 20) * 12))
+  const monthlyCosts = strategyMonthlyCosts({
+    monthlyCost: inputs.monthlyCost,
+    freedInstallments: inputs.freedInstallments,
+    months: horizonMonths,
+  })
+  const initialCashTarget = money(monthlyCosts[0] * cashTargetMonths)
   let cashTargetMonth = null
   let startingValue = 0
   const points = []
@@ -423,7 +431,7 @@ export function projectStrategyAssetPath(inputs = {}) {
         calculateInflationFactorAtMonth(inflationAnnualPercent, month) :
         1
       const cashTarget = month ?
-        nominalMonthlyCost * inflationFactor * cashTargetMonths :
+        monthlyCosts[month] * inflationFactor * cashTargetMonths :
         initialCashTarget
       if (!month) {
         startingValue = money(
@@ -433,7 +441,7 @@ export function projectStrategyAssetPath(inputs = {}) {
       if (cashTargetMonth == null && cashTarget > 0 && cash >= cashTarget) cashTargetMonth = month
       const point = projectionPoint(month, cash, balances, contributionBalances, {
         inflationFactor,
-        monthlyCost: nominalMonthlyCost,
+        monthlyCost: monthlyCosts[month],
         cashTarget,
       })
       monthlyPoints.push(point)
@@ -459,7 +467,7 @@ export function projectStrategyAssetPath(inputs = {}) {
     annualDebtContribution: money((path.savings * allocation.debt * 12) / 100),
     initialCashTarget,
     cashTarget: money(
-      nominalMonthlyCost *
+      monthlyCosts[path.months] *
         calculateInflationFactorAtMonth(inflationAnnualPercent, path.months) *
         cashTargetMonths,
     ),
@@ -537,46 +545,6 @@ function projectedRealEstateChange(asset, month, asOfDate) {
 }
 
 /**
- * Builds a simulation mortgage schedule and captures model failures as warnings.
- */
-function mortgageSchedule(mortgage, extraMonthlyPayment, asOfDate) {
-  try {
-    return {
-      schedule: buildFrenchMortgageScheduleFromBalance({
-        currentBalance: mortgage.currentBalance,
-        annualInterestRate: mortgage.annualInterestRate,
-        monthlyPayment: mortgage.monthlyPayment,
-        extraMonthlyPayment,
-        asOfDate,
-        startDate: mortgage.startDate,
-      }),
-      warning: null,
-    }
-  } catch (error) {
-    return {
-      schedule: [],
-      warning: projectionWarning(
-        `mortgage:${mortgage?.id || 'unknown'}`,
-        'mortgage',
-        mortgage?.id || null,
-        error,
-      ),
-    }
-  }
-}
-
-/**
- * Returns cumulative mortgage principal reduction at a projection month.
- */
-function mortgageReductionAtMonth(mortgage, month) {
-  const currentBalance = Math.max(0, Number(mortgage.currentBalance) || 0)
-  if (!month || !mortgage.schedule.length) return 0
-  const payment = mortgage.schedule[Math.min(month, mortgage.schedule.length) - 1]
-  const remainingBalance = month >= mortgage.schedule.length ? 0 : payment.remainingBalance
-  return Math.max(0, currentBalance - remainingBalance)
-}
-
-/**
  * Returns the YYYY-MM-DD portion of a date value.
  */
 function dateString(value) {
@@ -625,26 +593,51 @@ export function calculateInflationAdjustedCoverage({
 }
 
 /**
- * Projects net investable wealth from the canonical current value while
- * applying the simulated change in gross investable assets. This keeps the
- * projection's month zero aligned with the current Freedom calculation.
+ * Projects net investable wealth from the canonical current value while applying the simulated
+ * change in gross investable assets and the principal repaid on the liabilities Freedom counts
+ * (`liabilityReduction`, see `projectFreedomLiabilityReductions`). This keeps the projection's
+ * month zero aligned with the current Freedom calculation.
  */
 export function calculateProjectedNetInvestableWealth({
   currentNetInvestableWealth = 0,
   currentGrossInvestableWealth = 0,
   projectedGrossInvestableWealth = 0,
+  liabilityReduction = 0,
 } = {}) {
   return money(
     Math.max(
       0,
       Number(currentNetInvestableWealth || 0) +
         Number(projectedGrossInvestableWealth || 0) -
-        Number(currentGrossInvestableWealth || 0),
+        Number(currentGrossInvestableWealth || 0) +
+        Math.max(0, Number(liabilityReduction) || 0),
     ),
   )
 }
 
-/** Returns the first projected month that reaches an inflation-adjusted coverage target. */
+/**
+ * Principal repaid, month by month, on the debts of `debtPlan` that count towards Freedom.
+ * `include(id)` says which ones do: the primary-home mortgage does not, so repaying it improves net
+ * worth but never Freedom. The regular installments are already part of Cost of Life; the extra
+ * payments come out of Cash and investments, so the plan is the same one that moved them.
+ * `reductions[month]` is cumulative, starts at 0 and has `months + 1` entries.
+ */
+export function projectFreedomLiabilityReductions({
+  debtPlan = null,
+  include = () => true,
+  months = 0,
+} = {}) {
+  const horizon = Math.max(0, Math.round(Number(months) || 0))
+  return Array.from({ length: horizon + 1 }, (_, month) =>
+    debtPlanReductionAtMonth(debtPlan, month, include),
+  )
+}
+
+/**
+ * Returns the first projected month that reaches an inflation-adjusted coverage target.
+ * `periodCosts[month]` is the annual Cost of Life of that month in today's money; without it
+ * `currentPeriodCost` applies to every month.
+ */
 export function findCoverageTargetMonth({
   monthlyPoints = [],
   currentNetInvestableWealth = 0,
@@ -652,6 +645,8 @@ export function findCoverageTargetMonth({
   currentPeriodCost = 0,
   annualInflationPercent = 0,
   target = 0,
+  liabilityReductions = [],
+  periodCosts = [],
 } = {}) {
   if (!(Number(currentPeriodCost) > 0) || !(Number(target) > 0)) return null
   const reached = monthlyPoints.find(({ month, cash, investableValue }) => {
@@ -659,11 +654,12 @@ export function findCoverageTargetMonth({
       currentNetInvestableWealth,
       currentGrossInvestableWealth,
       projectedGrossInvestableWealth: Number(cash || 0) + Number(investableValue || 0),
+      liabilityReduction: liabilityReductions[month],
     })
     return (
       calculateInflationAdjustedCoverage({
         projectedValue,
-        currentPeriodCost,
+        currentPeriodCost: periodCosts[month] ?? currentPeriodCost,
         annualInflationPercent,
         month,
       }) >= target

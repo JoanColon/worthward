@@ -28,7 +28,7 @@ const config = {
       investmentReturns: { stockMarket: 7 },
       horizonYears: 20,
       cashTargetMonths: 12,
-      selectedLiabilityId: null,
+      freedDebtPayments: 'spend',
     },
   ],
 }

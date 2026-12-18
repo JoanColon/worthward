@@ -47,7 +47,6 @@ function options({
     }),
     simulatedMonthlySavings: savings,
     simulatedMonthlyCost: cost,
-    debtAvailable: false,
   }
 }
 
@@ -366,6 +365,7 @@ describe('Monte Carlo: Freedom', () => {
       reachedMonth: findCoverageTargetMonth({
         ...wealth,
         monthlyPoints,
+        liabilityReductions: context.liabilityReductions,
         currentPeriodCost: context.currentPeriodCost,
         annualInflationPercent: input.scenario.inflationAnnualPercent,
         target: context.target,
@@ -374,6 +374,7 @@ describe('Monte Carlo: Freedom', () => {
         projectedValue: calculateProjectedNetInvestableWealth({
           ...wealth,
           projectedGrossInvestableWealth: final.cash + final.investableValue,
+          liabilityReduction: context.liabilityReductions?.at(-1),
         }),
         currentPeriodCost: context.currentPeriodCost,
         annualInflationPercent: input.scenario.inflationAnnualPercent,
@@ -401,6 +402,65 @@ describe('Monte Carlo: Freedom', () => {
       })
     },
   )
+
+  it('matches the deterministic engine when counted liabilities are repaid', () => {
+    const input = options({ volatilities: zeroVolatility, horizonYears: 20 })
+    const months = 240
+    const liabilityReductions = Array.from({ length: months + 1 }, (_, month) =>
+      Math.min(60000, month * 500),
+    )
+    const context = { ...freedomContext, target: 10, liabilityReductions }
+    const expected = deterministicFreedom(input, context)
+    const without = deterministicFreedom(input, { ...context, liabilityReductions: undefined })
+    const { freedom } = run({ ...input, freedomContext: context }, { simulations: 10 })
+
+    expect(expected.coverage).toBeGreaterThan(without.coverage)
+    expect(freedom.medianReachedMonth).toBe(expected.reachedMonth)
+    expect(freedom.coverage.p50).toBe(expected.coverage)
+  })
+
+  it('matches the deterministic engine when the repaid installments are saved', () => {
+    const input = {
+      ...options({ volatilities: zeroVolatility, horizonYears: 10 }),
+      debts: [{ id: 'loan', balance: 20_000, annualInterestRate: 0, monthlyPayment: 1_000 }],
+    }
+    input.scenario = {
+      ...input.scenario,
+      allocation: { cash: 20, invest: 60, debt: 20 },
+      freedDebtPayments: 'save',
+    }
+    const context = { ...freedomContext, target: 8, currentPeriodCost: 30_000 }
+    const { strategy, monthlyCosts, debtPlan } = simulateAllocationStrategy(input)
+    expect(debtPlan.allPaidMonth).not.toBeNull()
+    expect(monthlyCosts.at(-1)).toBeLessThan(monthlyCosts[0])
+    const first = strategy.monthlyPoints[0]
+    const wealth = {
+      currentNetInvestableWealth: context.currentNetInvestableWealth,
+      currentGrossInvestableWealth: first.cash + first.investableValue,
+    }
+    const final = strategy.monthlyPoints.at(-1)
+    const coverage = calculateInflationAdjustedCoverage({
+      projectedValue: calculateProjectedNetInvestableWealth({
+        ...wealth,
+        projectedGrossInvestableWealth: final.cash + final.investableValue,
+      }),
+      currentPeriodCost: monthlyCosts.at(-1) * 12,
+      annualInflationPercent: input.scenario.inflationAnnualPercent,
+      month: final.month,
+    })
+    const reachedMonth = findCoverageTargetMonth({
+      ...wealth,
+      monthlyPoints: strategy.monthlyPoints,
+      periodCosts: monthlyCosts.map((cost) => cost * 12),
+      currentPeriodCost: context.currentPeriodCost,
+      annualInflationPercent: input.scenario.inflationAnnualPercent,
+      target: context.target,
+    })
+
+    const { freedom } = run({ ...input, freedomContext: context }, { simulations: 10 })
+    expect(freedom.coverage.p50).toBe(coverage)
+    expect(freedom.medianReachedMonth).toBe(reachedMonth)
+  })
 
   it('separates reaching the target at some point from still meeting it at the end', () => {
     const { freedom } = run(

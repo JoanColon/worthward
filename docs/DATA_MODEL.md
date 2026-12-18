@@ -79,6 +79,12 @@ Cada escenario de `whatIfStrategies` guarda `investmentReturns` e `investmentVol
 anual por tipo de inversión; volatilidad en 0–200, cero válido). `investmentVolatilities` es aditivo
 dentro de `schemaVersion: 2`: `normalizeStrategyScenario` completa con defaults los escenarios sin el
 campo, sin migración. Los resultados y trayectorias de Monte Carlo nunca se persisten.
+Cada escenario guarda también `freedDebtPayments` (`spend` | `save`, por defecto `spend`): qué hace la
+proyección con las cuotas de deuda una vez canceladas todas (ver
+[`plans/active/strategy-debt-freed-cash-flow.md`](plans/active/strategy-debt-freed-cash-flow.md)).
+`selectedLiabilityId` ya no forma parte del contrato: la estrategia amortiza todas las deudas con modelo (la
+migración [`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md) lo
+elimina de los escenarios guardados y añade `freedDebtPayments`).
 `expenses`, `assets`, `liabilities` e `income` son server-owned: se escriben mediante
 `mutateFinancialModel` con validación canónica y en la misma transacción que el mes abierto. La
 configuración de categorías de Assets, Liabilities e Income solo guarda `enabled`

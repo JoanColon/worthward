@@ -152,7 +152,7 @@ const yearChoice = ref(null)
 const year = computed(() =>
   years.value.includes(yearChoice.value) ? yearChoice.value : years.value[0],
 )
-const section = ref('assets')
+const section = ref('expenses')
 // Selected category (level 2 card and chart) and subcategory (items dialog); labels survive
 // month and year changes.
 const category = ref(null)

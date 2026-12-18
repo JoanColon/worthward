@@ -87,7 +87,7 @@ import {
 } from '@/domain/access/demo-workspace'
 import { liabilityCategories } from '@/config/liability-categories'
 import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
-import { calculateDebtPayoffImpact } from '@/domain/financial/debt-payoff'
+import { calculateStrategyDebtPayoff } from '@/domain/financial/debt-payoff'
 import {
   buildMonthlyFlowSeries,
   buildNetWorthSeries,
@@ -380,12 +380,7 @@ const planData = computed(() => {
     }
   }
 
-  const {
-    debt: selectedDebt,
-    allocation,
-    monthlySavings,
-    input,
-  } = buildStrategySimulation({
+  const { debts, allocation, monthlySavings, input } = buildStrategySimulation({
     financialYear: financialYear.value,
     month: findLatestObservedPositionMonth(financialYear.value, currentMonth.value),
     memberId: selectedMemberId.value,
@@ -393,12 +388,11 @@ const planData = computed(() => {
     cashAssets: assetsStore.itemsForCategory('cash'),
     liabilityModels: liabilitiesStore.allItems,
     resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-    asOfDate: financialAsOfDate(workspaceId.value),
   })
   const projection = simulateAllocationStrategy(input)
   const monthlyDebtPayment = (monthlySavings * allocation.debt) / 100
-  const debtPayoff = calculateDebtPayoffImpact({
-    liability: selectedDebt,
+  const debtPayoff = calculateStrategyDebtPayoff({
+    debts,
     extraMonthlyPayment: monthlyDebtPayment,
     asOfDate: financialAsOfDate(workspaceId.value),
   })
@@ -429,7 +423,7 @@ const planData = computed(() => {
         label: t('whatIf.debt.title'),
         result:
           allocation.debt > 0
-            ? debtOutcome(debtPayoff, selectedDebt.name, monthlyDebtPayment)
+            ? debtOutcome(debtPayoff, debts, monthlyDebtPayment)
             : t('plan.outcomes.notIncluded'),
       },
     ],
@@ -824,13 +818,14 @@ function strategyCashOutcome(strategy, horizonYears) {
   })
 }
 
-function debtOutcome(payoff, debtName, monthlyPayment) {
-  if (!payoff?.accelerated?.payoffDate) {
+function debtOutcome(payoff, debts, monthlyPayment) {
+  if (!payoff.allPaidDate) {
     return t('plan.outcomes.allocatedToDebt', { amount: formatCurrency(monthlyPayment) })
   }
   return t('plan.outcomes.paidOffNamed', {
-    name: debtName || t('whatIf.debt.title'),
-    date: formatMonthYear(payoff.accelerated.payoffDate),
+    name:
+      debts.length === 1 ? debts[0].name || t('whatIf.debt.title') : t('plan.outcomes.allDebts'),
+    date: formatMonthYear(payoff.allPaidDate),
   })
 }
 

@@ -352,17 +352,43 @@ Strategy distribuye capacidad de ahorro entre Cash, inversión y amortización d
 colchón objetivo, rentabilidades, inflación, horizonte y deuda seleccionada. Conserva una distinción
 entre aportaciones, crecimiento, deuda amortizada y valor inmobiliario.
 
-El porcentaje asignado a deuda es un pago adicional a la cuota, que ya forma parte de Cost of Life,
-por lo que se aplica íntegro a principal:
+El porcentaje asignado a deuda es un pago adicional a las cuotas, que ya forman parte de Cost of Life,
+por lo que se aplica íntegro a principal. `buildDebtPayoffPlan` (`functions/shared/plan/debt-payoff-plan.js`)
+es la única implementación de la regla:
 
-- Con modelo de amortización, el mes de liquidación lo da la tabla francesa con ese pago extra.
-- Sin modelo, los pagos extra reducen el saldo euro a euro hasta cero; no se estima la cuota, la fecha
-  de fin ni los intereses ahorrados, y la UI muestra la cantidad asignada.
-- En el mes de liquidación se paga solo lo pendiente. El sobrante y, desde entonces, toda la parte de
-  deuda se reparten entre Cash e inversión en la proporción que ambas tienen en el escenario (todo a
-  Cash si ninguna tiene peso). Sin ninguna deuda se aplica el mismo reparto desde el primer mes.
-- La cuota que se libera tras liquidar no se modela: Cost of Life no cambia.
+- Se amortizan todas las deudas con modelo de amortización y cuota positiva, salvo tarjetas de crédito.
+  Las deudas sin modelo no entran: sin tipo de interés ni cuota no hay calendario.
+- El pago extra va primero a la deuda de mayor interés (a igualdad, la de menor saldo y luego el id) y,
+  al liquidarla, pasa a la siguiente en el mismo mes con lo que reste, hasta cancelarlas todas. Cada
+  deuda sigue pagando además su cuota regular.
+- En el mes de liquidación se paga solo lo pendiente. El sobrante y, desde que todas están canceladas,
+  toda la parte de deuda se reparten entre Cash e inversión en la proporción que ambas tienen en el
+  escenario (todo a Cash si ninguna tiene peso). Sin ninguna deuda se aplica el mismo reparto desde el
+  primer mes y la asignación a deuda no está disponible.
+- Una deuda cuya cuota no cubre sus intereses no se puede amortizar: queda fuera del plan.
+- La UI muestra el plan completo con `calculateStrategyDebtPayoff` (`src/domain/financial/debt-payoff.js`),
+  que ejecuta el mismo `buildDebtPayoffPlan` hasta liquidar todas las deudas y lo compara con el
+  calendario regular de cada una. Your Strategy dibuja todas las deudas como una sola (saldo pendiente
+  total) y lista cada una en su orden de pago; no hay selector de deuda.
+- Las cuotas regulares de las deudas liberadas dependen del ajuste `freedDebtPayments` del escenario
+  (`resolveFreedInstallments`):
+  - `spend` (por defecto): Cost of Life no cambia; el dinero liberado se gasta en otras categorías.
+  - `save`: desde el mes siguiente a cancelar la última deuda (`allPaidMonth + 1`), la suma de las
+    cuotas deja de ser Cost of Life y se añade al ahorro (sin bajar de cero: primero cubre un déficit).
+    Se reparte entre Cash e inversión en la misma proporción que el resto de lo liberado. El Cost of
+    Life proyectado baja en esa cuantía (`strategyMonthlyCosts`), y con él el objetivo de Cash y el
+    denominador de Freedom de cada mes. El ahorro liberado es constante en euros, y el Cost of Life se
+    expresa en euros de hoy y se inflaciona como el resto.
+  - La línea base de Your Strategy (sin ahorro) usa siempre `spend`.
 - Amortizar principal no cuenta como patrimonio invertible para Freedom.
+- Net Worth proyectado resta el principal amortizado por `buildDebtPayoffPlan`
+  (`calculateStrategyNetWorthProjection`); los pasivos fuera del plan conservan su saldo.
+- Freedom proyectado = Freedom actual + variación de Cash e inversión + principal amortizado de las
+  deudas del plan que Freedom cuenta (`projectFreedomLiabilityReductions`). La hipoteca vinculada a la
+  vivienda principal no es una de ellas: amortizarla mejora Net Worth, no Freedom. Los pasivos que
+  Freedom cuenta y el plan no amortiza (sin modelo) mantienen su saldo y Your Strategy avisa de ello,
+  salvo las tarjetas de crédito, que se excluyen por definición. El punto de partida es
+  `investableWealthAt` exacto, sin recortar un déficit.
 
 Una deuda tiene modelo de amortización si es un préstamo con `detail.mortgage` (ver «Préstamos»); la
 categoría no cambia el cálculo.
@@ -425,7 +451,7 @@ cada trayectoria, nunca sumando percentiles por activo; una serie de percentiles
 trayectoria. Los valores reales dividen por el factor de inflación determinista del mes. El riesgo de
 pérdida compara, en nominal, el valor final con saldo inicial de inversiones más aportaciones.
 
-**Freedom.** Por trayectoria se aplican `calculateProjectedNetInvestableWealth`,
+**Freedom.** Por trayectoria (con `liabilityReductions` en `freedomContext`, calculadas una vez porque la deuda es determinista) se aplican `calculateProjectedNetInvestableWealth`,
 `calculateInflationAdjustedCoverage` y `findCoverageTargetMonth` con el mismo contexto que el outcome
 determinista, incluidos Cash y `FREEDOM_INVESTMENT_TYPES` (Business equity no cuenta). Se distinguen
 la probabilidad de alcanzar el objetivo en algún mes del horizonte y la de cumplirlo en el mes final.

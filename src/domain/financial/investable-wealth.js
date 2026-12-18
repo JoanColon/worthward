@@ -14,7 +14,7 @@ const INVESTABLE_REAL_ESTATE_SUBCATEGORY_IDS = Object.freeze([
 ])
 
 /** Mortgages linked to a primary home in one month, as that month records them. */
-function primaryHomeMortgageLiabilityIds(monthSnapshot) {
+export function primaryHomeMortgageLiabilityIds(monthSnapshot) {
   const homes = monthSnapshot?.assets?.categories?.real_estate?.subcategories?.primary_home?.items
   return new Set(
     Object.values(homes || {})

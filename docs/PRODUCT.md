@@ -76,6 +76,10 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   proyección determinista con la distribución del valor futuro de las inversiones y la probabilidad
   de cumplir la milestone Freedom. No simula retiradas, no se presenta como probabilidad de éxito de
   una jubilación y no cambia milestones, Progress, What If ni el Financial Model.
+  La parte asignada a deuda amortiza todas las deudas con modelo de amortización (salvo tarjetas de
+  crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
+  ocurre con las cuotas una vez canceladas todas: se ahorran (Cost of Life baja y el dinero va a Cash
+  e inversión) o se siguen gastando (Cost of Life no cambia). Por defecto se siguen gastando.
 - **Progress:** historia financiera, métricas y milestones.
 - **Worthward Learn:** contenido contextual en Cash, inversiones e hipotecas; no es una academia
   independiente ni aparece en todas las rutas.

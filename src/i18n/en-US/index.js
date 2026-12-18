@@ -1044,6 +1044,7 @@ export default {
       inYears: '{amount} in {years} years',
       paidOff: 'Paid off {date}',
       paidOffNamed: '{name} paid off {date}',
+      allDebts: 'All debts',
       notIncluded: 'Not included in this strategy',
       noDebt: 'No debt to repay',
       modelUnavailable: 'Add loan details to calculate',
@@ -1080,8 +1081,6 @@ export default {
       projectedCash: 'Projected cash',
       freedom: 'Financial Freedom',
       debtFreeDate: 'Debt-free by',
-      allocatedToDebt: 'Allocated to debt',
-      namedDebtFreeDate: '{name} paid off by',
     },
     current: {
       title: 'Your current plan',
@@ -1366,6 +1365,8 @@ export default {
       loading: 'Building your strategy…',
       projectionIncomplete:
         'Part of this projection could not be calculated. Review the loan or property model before relying on the result.',
+      freedomLiabilitiesNotModeled:
+        'Some debts have no amortization model, so Financial Freedom assumes their balance does not shrink. Add a loan model to project their repayment.',
       scenario: 'Saved scenario',
       newScenario: 'New scenario',
       scenarioName: 'Scenario name',
@@ -1490,6 +1491,7 @@ export default {
         title: 'Debt payoff comparison',
         normalPayment: 'Regular payment',
         withExtraPayment: 'Regular + extra payment',
+        orderRow: '{rate}% interest · {balance} owed · repaid {date}',
         chartAria:
           'Comparison of the remaining debt balance with regular payments and with the strategy extra payment.',
         normalPayoff: 'Regular payoff',
@@ -1534,7 +1536,6 @@ export default {
       ofYourGoal: 'Of your goal',
       percentOfGoal: '{percentage}% of your goal',
       expensesFunded: 'Of expenses funded',
-      mortgageRepaid: 'Mortgage repaid',
       debtRepaid: 'Debt repaid',
       timeSaved: 'Time saved',
       earlierThanPlanned: 'Earlier than planned',
@@ -1556,6 +1557,27 @@ export default {
       netWorthMilestoneTitle: '{value} net worth',
       netWorthMilestoneDescription: 'Build your total net worth to {value}.',
       debtMilestoneDescription: 'Pay off {name} completely.',
+      allDebts: 'all your debts',
+      freedDebtPayments: {
+        tab: 'Debt payments',
+        title: 'When all your debts are repaid',
+        description:
+          'Choose what happens to the money you pay on your debts once every debt with a repayment model has been repaid.',
+        noDebts:
+          'None of your debts has a repayment model yet, so this setting does not change your projection.',
+        save: {
+          label: 'Save it',
+          description:
+            'The regular installments stop counting as Cost of Life and are saved, together with the part of your allocation that went to debt. Everything is split between Cash and investments in the proportion of your allocation. Your projected Cost of Life, Cash target and Financial Freedom reflect it.',
+        },
+        spend: {
+          label: 'Keep spending it',
+          description:
+            'Cost of Life does not change: the installments you stop paying go to other expenses such as leisure, travel or hobbies. Only the part of your allocation that went to debt is split between Cash and investments.',
+        },
+      },
+      debtOrderNote:
+        'Debts are repaid from the highest interest rate to the lowest. When one is repaid, the extra payment moves to the next.',
       monthsValue: '{months} months',
       yearsValue: '{years} years',
       inflationAdjustedQualifier: 'Inflation-adjusted',

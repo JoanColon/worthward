@@ -98,16 +98,11 @@ describe('financial calculation context', () => {
           },
         },
       ],
-      liabilityModels: [mortgageModel],
     })
 
     expect(context.modeledRealEstateAssets[0]).toMatchObject({
       currentValue: 45_000,
       model: { purchasePrice: 30_000 },
-    })
-    expect(context.modeledMortgages[0]).toMatchObject({
-      currentBalance: 40_000,
-      monthlyPayment: 500,
     })
     expect(modeledLiabilitiesForPositions(context.liabilities, [mortgageModel])[0].balance).toBe(
       40_000,

@@ -732,17 +732,17 @@ export function buildDemoFixture() {
       {
         id: 'demo-balanced', name: 'Balanced', allocation: { cash: 20, invest: 60, debt: 20 },
         investmentMix: { stockMarket: { allocation: 70 }, fixedIncome: { allocation: 20 }, realEstate: { allocation: 10 } },
-        horizonYears: 20, cashTargetMonths: 12, inflationAnnualPercent: 2.5, selectedLiabilityId: MORTGAGE_ID,
+        horizonYears: 20, cashTargetMonths: 12, inflationAnnualPercent: 2.5,
       },
       {
         id: 'demo-growth', name: 'Growth first', allocation: { cash: 10, invest: 80, debt: 10 },
         investmentMix: { stockMarket: { allocation: 85 }, crypto: { allocation: 5 }, other: { allocation: 10 } },
-        horizonYears: 25, cashTargetMonths: 6, inflationAnnualPercent: 2.5, selectedLiabilityId: MORTGAGE_ID,
+        horizonYears: 25, cashTargetMonths: 6, inflationAnnualPercent: 2.5,
       },
       {
         id: 'demo-debt-free', name: 'Mortgage-free sooner', allocation: { cash: 20, invest: 30, debt: 50 },
         investmentMix: { stockMarket: { allocation: 60 }, fixedIncome: { allocation: 40 } },
-        horizonYears: 15, cashTargetMonths: 12, inflationAnnualPercent: 2, selectedLiabilityId: MORTGAGE_ID,
+        horizonYears: 15, cashTargetMonths: 12, inflationAnnualPercent: 2,
       },
     ],
   })

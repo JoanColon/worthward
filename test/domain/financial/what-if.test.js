@@ -124,6 +124,7 @@ describe('What If calculations', () => {
       ],
     })
 
+    expect(config.scenarios[0]).not.toHaveProperty('selectedLiabilityId')
     expect(config).toMatchObject({
       activeScenarioId: 'custom',
       scenarios: [
@@ -131,7 +132,6 @@ describe('What If calculations', () => {
           allocation: { cash: 10, invest: 70, debt: 20 },
           investmentMix: { stockMarket: { allocation: 100 } },
           investmentReturns: { stockMarket: 6 },
-          selectedLiabilityId: 'mortgage-a',
         },
       ],
     })

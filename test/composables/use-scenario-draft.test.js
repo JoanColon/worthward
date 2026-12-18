@@ -17,11 +17,12 @@ function setup(save = vi.fn().mockResolvedValue(true)) {
   return { persisted, draft, save }
 }
 
-// One edit per Settings tab: Allocation, Investment mix and Financial parameters.
+// One edit per Settings tab: Allocation, Financial parameters and Debt payments.
 function editEverything(draft) {
   draft.apply({ allocation: edit.setAllocation(draft.scenario.value.allocation, 'cash', 40) })
   draft.apply({ inflationAnnualPercent: 3.5 })
   draft.apply({ cashAnnualReturnPercent: 2.2 })
+  draft.apply({ freedDebtPayments: 'save' })
 }
 
 describe('useScenarioDraft', () => {
@@ -58,6 +59,7 @@ describe('useScenarioDraft', () => {
     expect(saved.allocation.cash).toBe(40)
     expect(saved.inflationAnnualPercent).toBe(3.5)
     expect(saved.cashAnnualReturnPercent).toBe(2.2)
+    expect(saved.freedDebtPayments).toBe('save')
     expect(saved.id).toBe(persisted.value.id)
     expect(draft.isOpen.value).toBe(false)
   })
@@ -72,8 +74,19 @@ describe('useScenarioDraft', () => {
       allocation: edit.setAllocation(persisted.value.allocation, 'cash', 40),
       inflationAnnualPercent: 3.5,
       cashAnnualReturnPercent: 2.2,
+      freedDebtPayments: 'save',
     })
     expect(save.mock.calls[0][0]).toEqual(direct)
+  })
+
+  it('only accepts the two modes for the installments of repaid debts', () => {
+    const { draft } = setup()
+    draft.begin()
+    expect(draft.scenario.value.freedDebtPayments).toBe('spend')
+    draft.apply({ freedDebtPayments: 'save' })
+    expect(draft.scenario.value.freedDebtPayments).toBe('save')
+    draft.apply({ freedDebtPayments: 'invalid' })
+    expect(draft.scenario.value.freedDebtPayments).toBe('spend')
   })
 
   it('keeps the draft when saving fails so no edit is lost, and allows retrying', async () => {

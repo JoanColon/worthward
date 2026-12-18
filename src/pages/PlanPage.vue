@@ -167,9 +167,13 @@ import {
   extractPositionLiabilities,
   modeledLiabilitiesForPositions,
 } from '@/domain/financial/calculation-context'
-import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
+import {
+  buildFreedomProjectionContext,
+  buildStrategySimulation,
+} from '@/domain/financial/strategy-projection'
 import {
   calculateDebtPayoffImpact,
+  calculateStrategyDebtPayoff,
   highestInterestModeledDebt,
 } from '@/domain/financial/debt-payoff'
 import {
@@ -299,11 +303,10 @@ const strategySimulation = computed(() =>
     cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
     liabilityModels: workspaceHasPro.value ? liabilitiesStore.allItems : [],
     resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
-const selectedDebt = computed(() => strategySimulation.value.debt)
-// What If never follows the debt chosen in Your Strategy: it repays the highest-interest modeled
+const strategyDebts = computed(() => strategySimulation.value.debts)
+// What If never follows the debts of Your Strategy: it repays the highest-interest modeled
 // debt and otherwise falls back to the first mortgage or liability, like the What If page.
 const whatIfDebtModel = computed(
   () =>
@@ -312,7 +315,7 @@ const whatIfDebtModel = computed(
     liabilities.value[0] ||
     null,
 )
-const debtAvailable = computed(() => Boolean(selectedDebt.value))
+const debtAvailable = computed(() => strategyDebts.value.length > 0)
 const allocation = computed(() => strategySimulation.value.allocation)
 const whatIfSavingsInputs = computed(() => {
   const { reductionPercent, extraMonthlySavings } = resolveWhatIfSavingsInputs(
@@ -345,7 +348,6 @@ const strategySummary = computed(() => {
     memberId: selectedMemberId.value,
     cashAssets: assetsStore.itemsForCategory('cash'),
     realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-    liabilityModels: liabilitiesStore.allItems,
   })
   const { strategy } = projection.value
   const { points } = calculateStrategyNetWorthProjection({
@@ -354,11 +356,8 @@ const strategySummary = computed(() => {
     currentLiabilities: context.currentLiabilities,
     currentRealEstate: context.currentRealEstate,
     strategy,
-    monthlyDebtContribution: monthlyFor(allocation.value.debt),
-    debtBalance: selectedDebt.value?.balance || 0,
-    selectedDebtId: selectedDebt.value?.id,
+    debtPlan: projection.value.debtPlan,
     realEstateAssets: context.modeledRealEstateAssets,
-    mortgages: context.modeledMortgages,
     asOfDate: financialAsOfDate(workspaceId.value),
   })
   const freedomMilestones = calculateMilestoneProgress({
@@ -369,18 +368,27 @@ const strategySummary = computed(() => {
   const freedom = freedomMilestones.find(({ reached }) => !reached) || freedomMilestones.at(-1)
   let fundedYears = null
   if (freedom) {
-    const annualCost = simulation.value.monthlyCostOfLife * 12
     const initialPoint = strategy.monthlyPoints[0]
     const finalPoint = strategy.points.at(-1)
+    const horizonMonths = activeScenario.value.horizonYears * 12
+    const { currentNetInvestableWealth, liabilityReductions } = buildFreedomProjectionContext({
+      financialYear: financialYear.value,
+      month: positionMonth.value,
+      memberId: selectedMemberId.value,
+      debtPlan: projection.value.debtPlan,
+      horizonMonths,
+    })
     fundedYears = calculateInflationAdjustedCoverage({
       projectedValue: calculateProjectedNetInvestableWealth({
-        currentNetInvestableWealth: freedom.currentValue * annualCost,
+        currentNetInvestableWealth,
         currentGrossInvestableWealth: initialPoint.cash + initialPoint.investableValue,
         projectedGrossInvestableWealth: finalPoint.cash + finalPoint.investableValue,
+        liabilityReduction: liabilityReductions.at(-1),
       }),
-      currentPeriodCost: annualCost,
+      // Cost of Life of the last month: it drops once every debt is repaid if the scenario saves them.
+      currentPeriodCost: projection.value.monthlyCosts.at(-1) * 12,
       annualInflationPercent: activeScenario.value.inflationAnnualPercent,
-      month: activeScenario.value.horizonYears * 12,
+      month: horizonMonths,
     })
   }
   return { netWorth: points.at(-1)?.value || 0, fundedYears }
@@ -410,8 +418,8 @@ const whatIfDebtPayoff = computed(() =>
   }),
 )
 const strategyDebtPayoff = computed(() =>
-  calculateDebtPayoffImpact({
-    liability: selectedDebt.value,
+  calculateStrategyDebtPayoff({
+    debts: strategyDebts.value,
     extraMonthlyPayment: monthlyFor(allocation.value.debt),
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
@@ -441,9 +449,10 @@ const whatIfOutcomes = computed(() => [
   },
 ])
 const strategyOutcomes = computed(() => {
-  const payoffDate = strategyDebtPayoff.value?.accelerated?.payoffDate
+  const payoffDate = strategyDebtPayoff.value.allPaidDate
   const hasPayoffDate = allocation.value.debt > 0 && debtAvailable.value && payoffDate
-  const needsModel = allocation.value.debt > 0 && debtAvailable.value && !payoffDate
+  // Debts exist, but none has a repayment model, so the strategy cannot repay any of them.
+  const needsModel = !debtAvailable.value && liabilities.value.length > 0
   return [
     {
       id: 'cash',
@@ -467,15 +476,11 @@ const strategyOutcomes = computed(() => {
     {
       id: 'debt',
       icon: OUTCOME_ICONS.debt,
-      label: needsModel
-        ? t('plan.strategy.allocatedToDebt')
-        : hasPayoffDate && liabilities.value.length > 1 && selectedDebt.value.name
-          ? t('plan.strategy.namedDebtFreeDate', { name: selectedDebt.value.name })
-          : t('plan.strategy.debtFreeDate'),
+      label: t('plan.strategy.debtFreeDate'),
       result: hasPayoffDate
         ? formatMonthYear(payoffDate)
         : needsModel
-          ? `${formatCurrency(monthlyFor(allocation.value.debt))}${t('whatIf.perMonth')}`
+          ? t('plan.outcomes.modelUnavailable')
           : debtAvailable.value
             ? t('plan.outcomes.notIncluded')
             : t('plan.outcomes.noDebt'),

@@ -3,6 +3,7 @@ import {
   financialYearMonthValue,
 } from '../../../functions/shared/positions/annual-projection.js'
 import { moneyForOwnershipScope } from '../../../functions/shared/core/ownership.js'
+import { orderDebtsForPayoff } from '../../../functions/shared/plan/debt-payoff-plan.js'
 import { buildStrategyStartingPosition } from '../../../functions/shared/plan/strategy-simulation.js'
 import { calculateWeightedCashAnnualReturn } from '../../../functions/shared/assets/cash.js'
 
@@ -62,7 +63,6 @@ export function buildStrategyCalculationContext({
   memberId = 'all',
   realEstateAssets = [],
   cashAssets = [],
-  liabilityModels = [],
 } = {}) {
   const assetPositions = new Map(
     extractPositionItems(financialYear, month, 'assets', {
@@ -70,13 +70,6 @@ export function buildStrategyCalculationContext({
       memberId,
     }).map((item) => [item.id, item.value]),
   )
-  const liabilityPositions = new Map(
-    extractPositionLiabilities(financialYear, month, memberId).map((item) => [
-      item.id,
-      item.balance,
-    ]),
-  )
-
   return {
     startingPosition: buildStrategyStartingPosition(financialYear, month, memberId),
     suggestedCashAnnualReturnPercent: calculateScopedCashAnnualReturn({
@@ -110,25 +103,6 @@ export function buildStrategyCalculationContext({
         }
       })
       .filter(({ currentValue }) => currentValue > 0),
-    // Every debt with an amortization model: mortgages and other loans share `detail.mortgage`.
-    modeledMortgages: liabilityModels
-      .filter(
-        ({ id, detail }) =>
-          id && detail?.mortgage?.amortizationType === 'french' && liabilityPositions.has(id),
-      )
-      .map((liability) => {
-        return {
-          id: liability.id,
-          currentBalance: liabilityPositions.get(liability.id),
-          annualInterestRate: liability.detail.mortgage.annualInterestRate,
-          monthlyPayment: moneyForOwnershipScope(
-            liability.detail.mortgage.monthlyPayment,
-            liability.ownership,
-            memberId,
-          ),
-        }
-      })
-      .filter(({ currentBalance, monthlyPayment }) => currentBalance > 0 && monthlyPayment > 0),
   }
 }
 
@@ -204,31 +178,35 @@ export function strategyDebtsForPositions(
   return [...modeled, ...positionLiabilities.filter(({ id }) => !modeledIds.has(id))]
 }
 
-/** The debt of a scenario. Shared by Your Strategy, Plan and Home so they project the same one. */
-export function selectStrategyDebt(debts = [], selectedLiabilityId = null) {
-  return (
-    debts.find(({ id }) => id === selectedLiabilityId) ||
-    debts.find(({ detail }) => detail?.mortgage) ||
-    debts.find(({ categoryId }) => categoryId === 'mortgage') ||
-    debts[0] ||
-    null
-  )
+/** Credit cards revolve and have no fixed repayment, so a strategy never repays them. */
+const STRATEGY_EXCLUDED_DEBT_CATEGORY_IDS = new Set(['credit_card_debt'])
+
+/** The part of a debt the repayment plan needs. */
+export function strategyDebtInput(debt) {
+  const mortgage = debt?.detail?.mortgage
+  return {
+    id: debt.id,
+    balance: debt.balance,
+    annualInterestRate: mortgage?.annualInterestRate,
+    monthlyPayment: mortgage?.monthlyPayment,
+  }
 }
 
-/** The part of a debt the strategy simulation needs: its balance and, if any, how it amortizes. */
-export function strategyDebtInput(debt) {
-  if (!debt) return null
-  const mortgage = debt.detail?.mortgage
-  return {
-    balance: debt.balance,
-    model:
-      mortgage?.amortizationType === 'french'
-        ? {
-            annualInterestRate: mortgage.annualInterestRate,
-            monthlyPayment: mortgage.monthlyPayment,
-          }
-        : null,
-  }
+/**
+ * The debts a Your Strategy scenario repays, in repayment order (highest interest first). Only debts
+ * with an amortization model take part, because the others have no interest rate or installment;
+ * credit cards are left out. Shared by Your Strategy, Plan and Home so they repay the same debts.
+ */
+export function strategyEligibleDebts(debts = []) {
+  const eligible = debts.filter(
+    (debt) =>
+      !STRATEGY_EXCLUDED_DEBT_CATEGORY_IDS.has(debt.categoryId) &&
+      debt.detail?.mortgage?.amortizationType === 'french' &&
+      Number(debt.detail.mortgage.monthlyPayment) > 0 &&
+      Number(debt.balance) > 0,
+  )
+  const byId = new Map(eligible.map((debt) => [debt.id, debt]))
+  return orderDebtsForPayoff(eligible.map(strategyDebtInput)).map(({ id }) => byId.get(id))
 }
 
 function scopedPositionValue(item, memberId) {

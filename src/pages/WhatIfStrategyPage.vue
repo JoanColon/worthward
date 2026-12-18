@@ -41,6 +41,10 @@
           <template #avatar><q-icon name="warning_amber" /></template>
           {{ t('whatIf.strategy.projectionIncomplete') }}
         </q-banner>
+        <q-banner v-if="freedomUnmodeledLiabilities.length" rounded class="projection-warning">
+          <template #avatar><q-icon name="info" /></template>
+          {{ t('whatIf.strategy.freedomLiabilitiesNotModeled') }}
+        </q-banner>
 
         <div class="strategy-overview">
           <AppCard>
@@ -81,7 +85,7 @@
 
                 <StrategyAllocationBar
                   :allocation="allocation"
-                  :debt-available="Boolean(selectedDebt)"
+                  :debt-available="hasStrategyDebts"
                   :labels="allocationLabels"
                   :aria-label="t('whatIf.strategy.allocation')"
                   :show-shares="false"
@@ -106,7 +110,7 @@
                       }}{{ periodShortLabel }}</span
                     >
                   </article>
-                  <article v-if="selectedDebt" class="debt">
+                  <article v-if="hasStrategyDebts" class="debt">
                     <span class="financial-list__icon"><q-icon name="home" /></span>
                     <small class="app-caption">{{ t('whatIf.debt.title') }}</small>
                     <strong class="app-row-value">{{ allocation.debt }}%</strong>
@@ -368,33 +372,27 @@
               </div>
             </template>
 
-            <template v-else-if="selectedDebt">
+            <template v-else-if="hasStrategyDebts">
               <div class="desktop-projection-heading">
                 <div>
                   <h2 class="app-card-title">{{ t('whatIf.strategy.debtProjection.title') }}</h2>
                 </div>
-                <q-select
-                  :model-value="selectedDebt.id"
-                  :options="liabilityOptions"
-                  emit-value
-                  map-options
-                  dense
-                  outlined
-                  options-dense
-                  class="desktop-debt-select"
-                  @update:model-value="updateScenario({ selectedLiabilityId: $event })"
-                />
               </div>
+              <p class="app-caption">{{ t('whatIf.strategy.debtOrderNote') }}</p>
+              <ol class="debt-order-list">
+                <li v-for="(row, index) in debtOrderRows" :key="row.id">
+                  <strong class="app-row-title">{{ index + 1 }}. {{ row.name }}</strong>
+                  <small class="app-caption">{{ row.detail }}</small>
+                </li>
+              </ol>
 
-              <template v-if="debtPayoff">
+              <template v-if="debtPayoffChart.normalSchedule.length">
                 <MortgageComparisonChart
-                  :normal-schedule="debtPayoff.schedule"
-                  :accelerated-schedule="debtPayoff.accelerated.schedule"
-                  :history-schedule="debtPayoff.historySchedule"
-                  :original-balance="debtPayoff.originalPrincipal"
-                  :starting-balance="selectedDebtModel.balance"
-                  :start-date="debtPayoff.startDate"
-                  :current-date="debtPayoff.currentDate"
+                  :normal-schedule="debtPayoffChart.normalSchedule"
+                  :accelerated-schedule="debtPayoffChart.acceleratedSchedule"
+                  :starting-balance="debtPayoffChart.startingBalance"
+                  :current-date="debtPayoffChart.currentDate"
+                  :show-current-marker="false"
                   :normal-label="t('whatIf.strategy.debtProjection.normalPayment')"
                   :accelerated-label="t('whatIf.strategy.debtProjection.withExtraPayment')"
                   :aria-label="t('whatIf.strategy.debtProjection.chartAria')"
@@ -404,7 +402,7 @@
                   <span class="projected-value-kpi">
                     <small class="app-caption">{{ t('whatIf.strategy.finishEarlier') }}</small>
                     <strong class="app-row-value">{{
-                      formatDuration(debtPayoff.accelerated.monthsEarlier, t)
+                      formatDuration(strategyDebtPayoff.monthsEarlier, t)
                     }}</strong>
                   </span>
                   <span>
@@ -412,7 +410,7 @@
                       t('whatIf.strategy.debtProjection.normalPayoff')
                     }}</small>
                     <strong class="app-row-value">{{
-                      formatMonthYear(debtPayoff.payoffDate)
+                      formatMonthYear(debtPayoffChart.normalPayoffDate)
                     }}</strong>
                   </span>
                   <span>
@@ -420,13 +418,13 @@
                       t('whatIf.strategy.debtProjection.strategyPayoff')
                     }}</small>
                     <strong class="app-row-value">{{
-                      formatMonthYear(debtPayoff.accelerated.payoffDate)
+                      formatMonthYear(strategyDebtPayoff.allPaidDate)
                     }}</strong>
                   </span>
                   <span>
                     <small class="app-caption">{{ t('whatIf.strategy.interestSaved') }}</small>
                     <strong class="app-row-value">{{
-                      formatCurrency(debtPayoff.accelerated.interestSaved)
+                      formatCurrency(strategyDebtPayoff.interestSaved)
                     }}</strong>
                   </span>
                 </div>
@@ -500,6 +498,11 @@
             :label="t('whatIf.strategy.allocationTab')"
           />
           <q-tab name="financial" icon="tune" :label="t('whatIf.strategy.financialParameters')" />
+          <q-tab
+            name="debt"
+            icon="credit_score"
+            :label="t('whatIf.strategy.freedDebtPayments.tab')"
+          />
         </q-tabs>
 
         <q-card-section class="strategy-sheet-scroll settings-tab-content">
@@ -573,7 +576,7 @@
                     </button>
                   </StrategyAllocationRow>
                   <StrategyAllocationRow
-                    v-if="selectedDebt"
+                    v-if="hasStrategyDebts"
                     icon="home"
                     tone="debt"
                     :title="t('whatIf.debt.title')"
@@ -707,6 +710,35 @@
                     />
                   </q-expansion-item>
                 </div>
+              </section>
+            </q-tab-panel>
+
+            <q-tab-panel name="debt">
+              <section class="sheet-settings-section">
+                <div class="sheet-subheading first-parameter-heading">
+                  <h3 class="app-card-title">{{ t('whatIf.strategy.freedDebtPayments.title') }}</h3>
+                  <p class="app-card-subtitle">
+                    {{ t('whatIf.strategy.freedDebtPayments.description') }}
+                  </p>
+                </div>
+                <q-option-group
+                  :model-value="sheetScenario.freedDebtPayments"
+                  type="radio"
+                  color="primary"
+                  class="financial-form-options"
+                  :options="freedDebtPaymentOptions"
+                  @update:model-value="setFreedDebtPayments"
+                >
+                  <template #label="option">
+                    <strong class="app-row-title">{{ option.label }}</strong>
+                    <small class="app-caption freed-debt-description">{{
+                      option.description
+                    }}</small>
+                  </template>
+                </q-option-group>
+                <p v-if="!hasStrategyDebts" class="app-caption">
+                  {{ t('whatIf.strategy.freedDebtPayments.noDebts') }}
+                </p>
               </section>
             </q-tab-panel>
           </q-tab-panels>
@@ -915,29 +947,23 @@
           </section>
 
           <section
-            v-if="selectedDebt && ['debt', 'projection'].includes(detailSheetKind)"
+            v-if="hasStrategyDebts && ['debt', 'projection'].includes(detailSheetKind)"
             class="detail-sheet-section"
           >
-            <div class="detail-section-heading">
-              <q-select
-                :model-value="selectedDebt.id"
-                :options="liabilityOptions"
-                emit-value
-                map-options
-                dense
-                outlined
-                @update:model-value="updateScenario({ selectedLiabilityId: $event })"
-              />
-            </div>
-            <template v-if="debtPayoff">
+            <p class="app-caption">{{ t('whatIf.strategy.debtOrderNote') }}</p>
+            <ol class="debt-order-list">
+              <li v-for="(row, index) in debtOrderRows" :key="row.id">
+                <strong class="app-row-title">{{ index + 1 }}. {{ row.name }}</strong>
+                <small class="app-caption">{{ row.detail }}</small>
+              </li>
+            </ol>
+            <template v-if="debtPayoffChart.normalSchedule.length">
               <MortgageComparisonChart
-                :normal-schedule="debtPayoff.schedule"
-                :accelerated-schedule="debtPayoff.accelerated.schedule"
-                :history-schedule="debtPayoff.historySchedule"
-                :original-balance="debtPayoff.originalPrincipal"
-                :starting-balance="selectedDebtModel.balance"
-                :start-date="debtPayoff.startDate"
-                :current-date="debtPayoff.currentDate"
+                :normal-schedule="debtPayoffChart.normalSchedule"
+                :accelerated-schedule="debtPayoffChart.acceleratedSchedule"
+                :starting-balance="debtPayoffChart.startingBalance"
+                :current-date="debtPayoffChart.currentDate"
+                :show-current-marker="false"
                 :normal-label="t('whatIf.strategy.debtProjection.normalPayment')"
                 :accelerated-label="t('whatIf.strategy.debtProjection.withExtraPayment')"
                 :aria-label="t('whatIf.strategy.debtProjection.chartAria')"
@@ -946,7 +972,7 @@
                 <span class="projected-value-kpi"
                   ><small class="app-caption">{{ t('whatIf.strategy.finishEarlier') }}</small
                   ><strong class="app-row-value">{{
-                    formatDuration(debtPayoff.accelerated.monthsEarlier, t)
+                    formatDuration(strategyDebtPayoff.monthsEarlier, t)
                   }}</strong></span
                 >
                 <span
@@ -954,7 +980,7 @@
                     t('whatIf.strategy.debtProjection.normalPayoff')
                   }}</small
                   ><strong class="app-row-value">{{
-                    formatMonthYear(debtPayoff.payoffDate)
+                    formatMonthYear(debtPayoffChart.normalPayoffDate)
                   }}</strong></span
                 >
                 <span
@@ -962,13 +988,13 @@
                     t('whatIf.strategy.debtProjection.strategyPayoff')
                   }}</small
                   ><strong class="app-row-value">{{
-                    formatMonthYear(debtPayoff.accelerated.payoffDate)
+                    formatMonthYear(strategyDebtPayoff.allPaidDate)
                   }}</strong></span
                 >
                 <span
                   ><small class="app-caption">{{ t('whatIf.strategy.interestSaved') }}</small
                   ><strong class="app-row-value">{{
-                    formatCurrency(debtPayoff.accelerated.interestSaved)
+                    formatCurrency(strategyDebtPayoff.interestSaved)
                   }}</strong></span
                 >
               </div>
@@ -1165,8 +1191,11 @@ import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectio
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
 import { liabilityCategoryName } from '@/config/liability-categories'
 import { buildStrategyCalculationContext } from '@/domain/financial/calculation-context'
-import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
-import { calculateDebtPayoffImpact } from '@/domain/financial/debt-payoff'
+import {
+  buildFreedomProjectionContext,
+  buildStrategySimulation,
+} from '@/domain/financial/strategy-projection'
+import { calculateStrategyDebtPayoff } from '@/domain/financial/debt-payoff'
 import {
   financialYearAvailableIncomeValue,
   financialYearExpenseNecessityValue,
@@ -1283,7 +1312,6 @@ const calculationContext = computed(() =>
     memberId: selectedMemberId.value,
     cashAssets: assetsStore.itemsForCategory('cash'),
     realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-    liabilityModels: liabilitiesStore.allItems,
   }),
 )
 const startingPosition = computed(() => calculationContext.value.startingPosition)
@@ -1296,7 +1324,6 @@ const strategySimulation = computed(() =>
     cashAssets: assetsStore.itemsForCategory('cash'),
     liabilityModels: liabilitiesStore.allItems,
     resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-    asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
 const suggestedCashAnnualReturnPercent = computed(
@@ -1339,31 +1366,52 @@ const annualCostOfLife = computed(() =>
 const annualSavings = computed(() => annualIncome.value - annualCostOfLife.value)
 const monthlySavings = computed(() => Math.max(0, simulation.value.currentSavingsCapacity))
 const strategyDebts = computed(() => strategySimulation.value.debts)
-const selectedDebt = computed(() => strategySimulation.value.debt)
-const selectedDebtModel = computed(() => selectedDebt.value)
+const hasStrategyDebts = computed(() => strategyDebts.value.length > 0)
 const allocation = computed(() => strategySimulation.value.allocation)
 // The Settings sheet reads and edits the draft; the rest of the page keeps the persisted scenario.
 const sheetAllocation = computed(() =>
   normalizeStrategyForOptions(sheetScenario.value.allocation, {
     cash: true,
-    debt: Boolean(selectedDebt.value),
+    debt: hasStrategyDebts.value,
   }),
 )
 // Shared by the deterministic projection and Monte Carlo, so both run from the same inputs.
 const strategySimulationInput = computed(() => strategySimulation.value.input)
 const projection = computed(() => simulateAllocationStrategy(strategySimulationInput.value))
+// The line without the strategy: nothing is saved, so repaid installments are not saved either.
 const baselineProjection = computed(() =>
-  simulateAllocationStrategy({ ...strategySimulationInput.value, simulatedMonthlySavings: 0 }),
+  simulateAllocationStrategy({
+    ...strategySimulationInput.value,
+    scenario: { ...strategySimulationInput.value.scenario, freedDebtPayments: 'spend' },
+    simulatedMonthlySavings: 0,
+  }),
 )
-const debtPayoff = computed(() =>
-  calculateDebtPayoffImpact({
-    liability: selectedDebtModel.value,
+const strategyDebtPayoff = computed(() =>
+  calculateStrategyDebtPayoff({
+    debts: strategyDebts.value,
     extraMonthlyPayment: monthlyFor(allocation.value.debt),
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
+// All the debts as one, for the chart and its figures.
+const debtPayoffChart = computed(() => strategyDebtPayoff.value.combined)
+// Each debt in the order it is repaid, with its own payoff date.
+const debtOrderRows = computed(() =>
+  strategyDebtPayoff.value.order.map((id) => {
+    const debt = strategyDebts.value.find((candidate) => candidate.id === id)
+    return {
+      id,
+      name: debt.name,
+      detail: t('whatIf.strategy.debtProjection.orderRow', {
+        rate: formatNumber(debt.detail.mortgage.annualInterestRate),
+        balance: formatCurrency(debt.balance),
+        date: formatMonthYear(strategyDebtPayoff.value.debts[id]?.accelerated.payoffDate),
+      }),
+    }
+  }),
+)
 const debtInfoText = computed(() =>
-  debtPayoff.value
+  debtPayoffChart.value.normalSchedule.length
     ? t('whatIf.strategy.modeledDebtDisclaimer')
     : t('whatIf.strategy.debtDisclaimer'),
 )
@@ -1390,8 +1438,12 @@ const baselineCashProjectionPoints = computed(() =>
 const scenarioOptions = computed(() =>
   config.value.scenarios.map(({ id, name }) => ({ value: id, label: name })),
 )
-const liabilityOptions = computed(() =>
-  strategyDebts.value.map(({ id, name }) => ({ value: id, label: name })),
+const freedDebtPaymentOptions = computed(() =>
+  ['save', 'spend'].map((value) => ({
+    value,
+    label: t(`whatIf.strategy.freedDebtPayments.${value}.label`),
+    description: t(`whatIf.strategy.freedDebtPayments.${value}.description`),
+  })),
 )
 const cashTargetOptions = computed(() =>
   [3, 6, 12].map((months) => ({
@@ -1462,16 +1514,30 @@ const freedomMilestone = computed(() => {
   )
   return relevant.find(({ reached }) => !reached) || relevant.at(-1) || null
 })
-// Shared by the deterministic Freedom outcome and Monte Carlo.
+// Net investable wealth and the repaid liabilities Freedom counts, shared by the deterministic
+// Freedom outcome and Monte Carlo. The primary-home mortgage is not counted.
+const freedomProjection = computed(() =>
+  buildFreedomProjectionContext({
+    financialYear: financialYear.value,
+    month: positionMonth.value,
+    memberId: selectedMemberId.value,
+    debtPlan: projection.value.debtPlan,
+    horizonMonths: activeScenario.value.horizonYears * 12,
+  }),
+)
 const freedomContext = computed(() => {
   if (!freedomMilestone.value) return null
   const annualCost = simulation.value.monthlyCostOfLife * 12
   return {
-    currentNetInvestableWealth: freedomMilestone.value.currentValue * annualCost,
+    currentNetInvestableWealth: freedomProjection.value.currentNetInvestableWealth,
+    liabilityReductions: freedomProjection.value.liabilityReductions,
     currentPeriodCost: annualCost,
     target: freedomMilestone.value.target,
   }
 })
+const freedomUnmodeledLiabilities = computed(() =>
+  freedomMilestone.value ? freedomProjection.value.unmodeledLiabilities : [],
+)
 const monteCarloOpen = ref(false)
 const monteCarloMounted = ref(false)
 const monteCarloInputs = computed(() => {
@@ -1491,6 +1557,7 @@ const monteCarloInputs = computed(() => {
         cashAnnualReturnPercent: scenario.cashAnnualReturnPercent,
         inflationAnnualPercent: scenario.inflationAnnualPercent,
         horizonYears: scenario.horizonYears,
+        freedDebtPayments: scenario.freedDebtPayments,
       },
       freedomContext: freedomContext.value,
     },
@@ -1512,7 +1579,6 @@ const currentAssets = computed(() => calculationContext.value.currentAssets)
 const currentLiabilities = computed(() => calculationContext.value.currentLiabilities)
 const currentRealEstate = computed(() => calculationContext.value.currentRealEstate)
 const modeledRealEstateAssets = computed(() => calculationContext.value.modeledRealEstateAssets)
-const modeledMortgages = computed(() => calculationContext.value.modeledMortgages)
 const currentNetWorth = computed(() => calculationContext.value.currentNetWorth)
 const netWorthProjection = computed(() =>
   calculateStrategyNetWorthProjection({
@@ -1521,11 +1587,8 @@ const netWorthProjection = computed(() =>
     currentLiabilities: currentLiabilities.value,
     currentRealEstate: currentRealEstate.value,
     strategy: projection.value.strategy,
-    monthlyDebtContribution: monthlyFor(allocation.value.debt),
-    debtBalance: selectedDebt.value?.balance || 0,
-    selectedDebtId: selectedDebt.value?.id,
+    debtPlan: projection.value.debtPlan,
     realEstateAssets: modeledRealEstateAssets.value,
-    mortgages: modeledMortgages.value,
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
@@ -1537,11 +1600,8 @@ const baselineNetWorthProjection = computed(() =>
     currentLiabilities: currentLiabilities.value,
     currentRealEstate: currentRealEstate.value,
     strategy: baselineProjection.value.strategy,
-    monthlyDebtContribution: 0,
-    debtBalance: selectedDebt.value?.balance || 0,
-    selectedDebtId: selectedDebt.value?.id,
+    debtPlan: baselineProjection.value.debtPlan,
     realEstateAssets: modeledRealEstateAssets.value,
-    mortgages: modeledMortgages.value,
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
@@ -1556,11 +1616,8 @@ const monthlyNetWorthProjection = computed(() =>
       ...projection.value.strategy,
       points: projection.value.strategy.monthlyPoints,
     },
-    monthlyDebtContribution: monthlyFor(allocation.value.debt),
-    debtBalance: selectedDebt.value?.balance || 0,
-    selectedDebtId: selectedDebt.value?.id,
+    debtPlan: projection.value.debtPlan,
     realEstateAssets: modeledRealEstateAssets.value,
-    mortgages: modeledMortgages.value,
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
@@ -1696,7 +1753,13 @@ const strategyOutcomes = computed(() => {
 
   const freedom = freedomMilestone.value
   if (freedom) {
-    const { currentNetInvestableWealth, currentPeriodCost: annualCost } = freedomContext.value
+    const {
+      currentNetInvestableWealth,
+      liabilityReductions,
+      currentPeriodCost: annualCost,
+    } = freedomContext.value
+    // Cost of Life of each month: it drops once every debt is repaid if the scenario saves them.
+    const periodCosts = projection.value.monthlyCosts.map((cost) => cost * 12)
     const initialProjectionPoint = projection.value.strategy.monthlyPoints[0]
     const currentGrossInvestableWealth =
       initialProjectionPoint.cash + initialProjectionPoint.investableValue
@@ -1707,14 +1770,17 @@ const strategyOutcomes = computed(() => {
       currentPeriodCost: annualCost,
       annualInflationPercent: activeScenario.value.inflationAnnualPercent,
       target: freedom.target,
+      liabilityReductions,
+      periodCosts,
     })
     const inflationAdjustedFundedYears = calculateInflationAdjustedCoverage({
       projectedValue: calculateProjectedNetInvestableWealth({
         currentNetInvestableWealth,
         currentGrossInvestableWealth,
         projectedGrossInvestableWealth: finalPoint.cash + finalPoint.investableValue,
+        liabilityReduction: liabilityReductions.at(-1),
       }),
-      currentPeriodCost: annualCost,
+      currentPeriodCost: periodCosts.at(-1),
       annualInflationPercent: activeScenario.value.inflationAnnualPercent,
       month: horizonMonths,
     })
@@ -1865,88 +1931,61 @@ const strategyOutcomes = computed(() => {
     outcomes.at(-1).badgeResult = outcomes.at(-1).result
   }
 
-  if (selectedDebt.value && allocation.value.debt > 0) {
-    const id = debtMilestoneId(selectedDebt.value.categoryId)
+  if (hasStrategyDebts.value && allocation.value.debt > 0) {
+    const id = 'debt_free'
+    const payoff = strategyDebtPayoff.value
     const monthlyDebtContribution = monthlyFor(allocation.value.debt)
-    const payoffMonth = debtPayoff.value?.accelerated.remainingPayments ?? null
-    const modeledHorizonPayment = debtPayoff.value?.accelerated.schedule[horizonMonths - 1]
-    const projectedBalance = debtPayoff.value
-      ? (modeledHorizonPayment?.remainingBalance ??
-        (payoffMonth <= horizonMonths ? 0 : selectedDebtModel.value.balance))
-      : selectedDebt.value.balance
-    const debtReached = Number(selectedDebtModel.value.balance) <= 0
-    // Without a repayment model there is no payoff date or projected balance: show the allocation.
-    const needsModel = !debtPayoff.value && !debtReached
-    const debtProgressPercent = debtPayoff.value
-      ? displayProgressPercent(debtPayoff.value.progress, debtReached)
-      : milestoneProgressPercent(currentMilestones.value.find((milestone) => milestone.id === id))
+    const payoffMonth = payoff.allPaidMonth
+    const projectedBalance = payoff.remainingBalanceAt(horizonMonths)
+    const debtsLabel =
+      strategyDebts.value.length === 1 ? strategyDebts.value[0].name : t('whatIf.strategy.allDebts')
+    const repaidInHorizon = payoffMonth != null && payoffMonth <= horizonMonths
+    const debtProgressPercent = milestoneProgressPercent(
+      currentMilestones.value.find((milestone) => milestone.id === id),
+    )
     outcomes.push({
       id,
       icon: 'credit_score',
       tone: 'debt',
       title: t('milestones.families.debt.title'),
       milestoneTitle: t(`milestones.items.${id}`),
-      milestoneDescription: t('whatIf.strategy.debtMilestoneDescription', {
-        name: selectedDebt.value.name,
-      }),
+      milestoneDescription: t('whatIf.strategy.debtMilestoneDescription', { name: debtsLabel }),
       currentLabel: t('whatIf.strategy.repaidToDate'),
       achievementLabel: t('whatIf.strategy.milestoneAchievement'),
       progressPercent: debtProgressPercent,
       todayValue: `${debtProgressPercent}%`,
-      todayQualifier: t(
-        selectedDebtModel.value?.categoryId === 'mortgage'
-          ? 'whatIf.strategy.mortgageRepaid'
-          : 'whatIf.strategy.debtRepaid',
-      ),
-      goalReachedValue: needsModel ? '—' : goalReachedValue(debtReached ? 0 : payoffMonth),
-      goalReachedQualifier: debtReached
-        ? t('whatIf.strategy.remainingBalance', { value: formatCurrency(0) })
-        : debtPayoff.value
-          ? formatMonthYear(debtPayoff.value.accelerated.payoffDate)
-          : t('whatIf.strategy.repaymentModelRequired'),
-      goalReachedIcon: debtReached ? 'check_circle_outline' : '',
+      todayQualifier: t('whatIf.strategy.debtRepaid'),
+      goalReachedValue: goalReachedValue(payoffMonth),
+      goalReachedQualifier: payoff.allPaidDate ? formatMonthYear(payoff.allPaidDate) : '',
+      goalReachedIcon: '',
       projectedLabel: t('whatIf.strategy.timeSaved'),
-      projectedValue: debtPayoff.value
-        ? formatDuration(debtPayoff.value.accelerated.monthsEarlier, t)
-        : '—',
+      projectedValue: formatDuration(payoff.monthsEarlier, t),
       projectedQualifier: t('whatIf.strategy.earlierThanPlanned'),
-      resultValue: formatCurrency(needsModel ? monthlyDebtContribution : projectedBalance),
-      resultQualifier: needsModel
-        ? t('whatIf.strategy.allocatedToDebtMonthly')
-        : t('whatIf.strategy.projectedBalanceQualifier'),
-      overviewValue: formatCurrency(needsModel ? monthlyDebtContribution : projectedBalance),
-      overviewLabel: needsModel
-        ? t('whatIf.strategy.allocatedToDebtMonthly')
-        : t('whatIf.strategy.projectedBalanceQualifier'),
+      resultValue: formatCurrency(projectedBalance),
+      resultQualifier: t('whatIf.strategy.projectedBalanceQualifier'),
+      overviewValue: formatCurrency(projectedBalance),
+      overviewLabel: t('whatIf.strategy.projectedBalanceQualifier'),
       summary: t('whatIf.strategy.projectedDebtSummary', {
         value: formatCurrency(projectedBalance),
       }),
       description: t('whatIf.strategy.projectedDebtBalance', {
-        name: selectedDebt.value.name,
+        name: debtsLabel,
         value: formatCurrency(projectedBalance),
       }),
       result:
         monthlyDebtContribution <= 0
           ? t('whatIf.strategy.noExtraDebtReduction')
-          : debtPayoff.value
-            ? t('whatIf.strategy.modeledDebtResult', {
-                date: formatMonthYear(debtPayoff.value.accelerated.payoffDate),
-              })
-            : t('whatIf.strategy.addRepaymentModel'),
-      status:
-        monthlyDebtContribution <= 0
-          ? 'negative'
-          : debtPayoff.value && payoffMonth <= horizonMonths
-            ? 'positive'
-            : 'progress',
+          : t('whatIf.strategy.modeledDebtResult', { date: formatMonthYear(payoff.allPaidDate) }),
+      status: monthlyDebtContribution <= 0 ? 'negative' : repaidInHorizon ? 'positive' : 'progress',
     })
     outcomes.at(-1).badgeResult =
-      monthlyDebtContribution > 0 && payoffMonth != null && payoffMonth <= horizonMonths
+      monthlyDebtContribution > 0 && repaidInHorizon
         ? reachEstimate(payoffMonth)
         : outcomes.at(-1).result
   }
 
-  return outcomes
+  const displayOrder = ['net-worth', 'freedom', 'cash', 'debt']
+  return outcomes.sort((a, b) => displayOrder.indexOf(a.tone) - displayOrder.indexOf(b.tone))
 })
 
 const selectedDesktopOutcome = computed(() =>
@@ -2087,7 +2126,6 @@ function resetScenario() {
     ...defaultStrategyScenario,
     id: activeScenario.value.id,
     name: activeScenario.value.name,
-    selectedLiabilityId: selectedDebt.value?.id || null,
   })
   return persist({
     scenarios: config.value.scenarios.map((scenario) =>
@@ -2158,6 +2196,10 @@ function resetCashReturn() {
   settingsDraft.omit('cashAnnualReturnPercent')
 }
 
+function setFreedDebtPayments(value) {
+  settingsDraft.apply({ freedDebtPayments: value })
+}
+
 function setInflation(value) {
   settingsDraft.apply({ inflationAnnualPercent: settingsEdit.clampInflation(value) })
 }
@@ -2220,15 +2262,6 @@ function reachEstimate(months) {
   })
 }
 
-function debtMilestoneId(categoryId) {
-  if (categoryId === 'mortgage') return 'debt_mortgage_free'
-  if (categoryId === 'car_loan') return 'debt_car_free'
-  if (categoryId === 'student_loan') return 'debt_student_free'
-  if (['personal_loan', 'credit_card_debt', 'other_debt'].includes(categoryId))
-    return 'debt_consumer_free'
-  return 'debt_free'
-}
-
 function formatNumber(value) {
   return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 }
@@ -2252,6 +2285,23 @@ function formatNumber(value) {
   min-height: 28rem;
   color: var(--color-copy);
 }
+.debt-order-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+  }
+}
+
+.freed-debt-description {
+  display: block;
+  white-space: normal;
+}
+
 .projection-warning {
   color: #7a4b00;
   background: #fff4d6;

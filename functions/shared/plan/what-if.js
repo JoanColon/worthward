@@ -47,6 +47,13 @@ export const maxInvestmentVolatilityPercent = 200
 /** Default annual inflation used by What If and by new Your Strategy scenarios. */
 export const defaultInflationAnnualPercent = 2
 
+/**
+ * What a scenario does with the regular installment of its debts once all of them are repaid:
+ * `spend` keeps the Cost of Life (the money goes to other expenses), `save` adds it to the savings.
+ */
+export const FREED_DEBT_PAYMENT_MODES = Object.freeze(['spend', 'save'])
+export const DEFAULT_FREED_DEBT_PAYMENTS = 'spend'
+
 export const defaultStrategyScenario = Object.freeze({
   id: 'default',
   name: 'Balanced strategy',
@@ -59,7 +66,7 @@ export const defaultStrategyScenario = Object.freeze({
   inflationAnnualPercent: defaultInflationAnnualPercent,
   horizonYears: 20,
   cashTargetMonths: 12,
-  selectedLiabilityId: null,
+  freedDebtPayments: DEFAULT_FREED_DEBT_PAYMENTS,
 })
 
 export const defaultWhatIfConfig = Object.freeze({
@@ -116,10 +123,9 @@ export function normalizeStrategyScenario(scenario = {}) {
       normalizeReturn(scenario.inflationAnnualPercent) ?? defaultInflationAnnualPercent,
     horizonYears: Number.isFinite(horizon) ? Math.min(50, Math.max(1, Math.round(horizon))) : 20,
     cashTargetMonths: [3, 6, 12].includes(cashTarget) ? cashTarget : 12,
-    selectedLiabilityId:
-      typeof scenario.selectedLiabilityId === 'string' && scenario.selectedLiabilityId ?
-        scenario.selectedLiabilityId :
-        null,
+    freedDebtPayments: FREED_DEBT_PAYMENT_MODES.includes(scenario.freedDebtPayments) ?
+      scenario.freedDebtPayments :
+      DEFAULT_FREED_DEBT_PAYMENTS,
   }
 }
 

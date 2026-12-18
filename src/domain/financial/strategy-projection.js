@@ -3,7 +3,10 @@ import {
   financialYearExpenseNecessityValue,
   financialYearFlowValue,
 } from '../../../functions/shared/positions/annual-projection.js'
-import { buildStrategyStartingPosition } from '../../../functions/shared/plan/strategy-simulation.js'
+import {
+  buildStrategyStartingPosition,
+  projectFreedomLiabilityReductions,
+} from '../../../functions/shared/plan/strategy-simulation.js'
 import {
   calculateSavingsCapacityScenario,
   normalizeStrategyForOptions,
@@ -12,10 +15,11 @@ import {
 import {
   calculateScopedCashAnnualReturn,
   extractPositionLiabilities,
-  selectStrategyDebt,
   strategyDebtInput,
   strategyDebtsForPositions,
+  strategyEligibleDebts,
 } from './calculation-context.js'
+import { investableWealthAt, primaryHomeMortgageLiabilityIds } from './investable-wealth.js'
 
 /**
  * Resolves everything a Your Strategy scenario is simulated from. Your Strategy, Plan and Home all
@@ -30,7 +34,6 @@ export function buildStrategySimulation({
   cashAssets = [],
   liabilityModels = [],
   resolveCategoryName = () => null,
-  asOfDate,
 }) {
   const suggestedCashAnnualReturnPercent = calculateScopedCashAnnualReturn({
     financialYear,
@@ -43,22 +46,22 @@ export function buildStrategySimulation({
     costOfLife: financialYearFlowValue(financialYear, 'expenses', memberId),
     discretionary: financialYearExpenseNecessityValue(financialYear, 'lifestyle', memberId),
   })
-  const debts = strategyDebtsForPositions(
-    extractPositionLiabilities(financialYear, month, memberId, resolveCategoryName),
-    liabilityModels,
-    memberId,
+  const debts = strategyEligibleDebts(
+    strategyDebtsForPositions(
+      extractPositionLiabilities(financialYear, month, memberId, resolveCategoryName),
+      liabilityModels,
+      memberId,
+    ),
   )
-  const debt = selectStrategyDebt(debts, scenario.selectedLiabilityId)
   const allocation = normalizeStrategyForOptions(scenario.allocation, {
     cash: true,
-    debt: Boolean(debt),
+    debt: debts.length > 0,
   })
   const monthlySavings = Math.max(0, capacity.currentSavingsCapacity)
 
   return {
     suggestedCashAnnualReturnPercent,
     debts,
-    debt,
     allocation,
     monthlySavings,
     input: {
@@ -72,10 +75,42 @@ export function buildStrategySimulation({
         ),
       },
       simulatedMonthlySavings: monthlySavings,
+      simulatedSavingsCapacity: capacity.currentSavingsCapacity,
       simulatedMonthlyCost: capacity.monthlyCostOfLife,
-      debtAvailable: Boolean(debt),
-      debt: strategyDebtInput(debt),
-      asOfDate,
+      debts: debts.map(strategyDebtInput),
     },
+  }
+}
+
+/**
+ * Context of the projected Freedom of a scenario, shared by Your Strategy, Plan and Monte Carlo.
+ * The starting wealth is the exact current net investable wealth (a deficit is kept), and the
+ * debts Freedom counts are repaid alongside the assets following the scenario's `debtPlan`: the
+ * primary-home mortgage is not one of them, so repaying it improves net worth but never Freedom.
+ * `unmodeledLiabilities` lists the counted liabilities that stay at their current balance because
+ * the plan cannot amortize them (credit cards are not reported: a strategy never repays them).
+ */
+export function buildFreedomProjectionContext({
+  financialYear,
+  month,
+  memberId = 'all',
+  debtPlan = null,
+  horizonMonths = 0,
+}) {
+  const excludedIds = primaryHomeMortgageLiabilityIds(financialYear?.months?.[month])
+  const planned = new Set(debtPlan?.order || [])
+  return {
+    currentNetInvestableWealth: investableWealthAt(financialYear, month, { memberId }),
+    liabilityReductions: projectFreedomLiabilityReductions({
+      debtPlan,
+      include: (id) => !excludedIds.has(id),
+      months: horizonMonths,
+    }),
+    unmodeledLiabilities: extractPositionLiabilities(financialYear, month, memberId)
+      .filter(
+        ({ id, categoryId }) =>
+          !excludedIds.has(id) && !planned.has(id) && categoryId !== 'credit_card_debt',
+      )
+      .map(({ id, balance }) => ({ id, balance })),
   }
 }

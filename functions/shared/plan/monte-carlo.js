@@ -18,6 +18,7 @@ import {
   calculateProjectedNetInvestableWealth,
   deterministicInvestmentGrowthFactor,
   findCoverageTargetMonth,
+  strategyMonthlyCosts,
   resolveStrategyPathInputs,
   sumFreedomInvestableBalances,
   walkStrategyAssetPath,
@@ -147,7 +148,7 @@ function assertFiniteInputs(inputs) {
 /**
  * Runs the simulation. Accepts the same options as `simulateAllocationStrategy`, plus:
  *
- * - `freedomContext`: `{ currentNetInvestableWealth, currentPeriodCost, target }` as used by the
+ * - `freedomContext`: `{ currentNetInvestableWealth, currentPeriodCost, target, liabilityReductions }` as used by the
  *   deterministic Freedom outcome. Freedom metrics are omitted without a positive cost and target.
  * - `simulations` and `seed`: the same inputs and seed always produce the same result.
  *
@@ -186,6 +187,15 @@ export function simulateMonteCarlo({
   const freedomPoints = hasFreedom ?
     Array.from({ length: months + 1 }, (_, month) => ({ month, cash: 0, investableValue: 0 })) :
     null
+  // Cost of Life changes when the scenario saves the installments of repaid debts; it is the same
+  // in every trajectory because the debt plan is deterministic.
+  const periodCosts = inputs.freedInstallments ?
+    strategyMonthlyCosts({
+        monthlyCost: inputs.monthlyCost,
+        freedInstallments: inputs.freedInstallments,
+        months,
+      }).map((cost) => cost * 12) :
+    []
   const coverages = hasFreedom ? new Float64Array(simulations) : null
   const reachedMonths = []
   let reachedCount = 0
@@ -227,9 +237,12 @@ export function simulateMonteCarlo({
         currentNetInvestableWealth: freedomContext.currentNetInvestableWealth,
         currentGrossInvestableWealth: freedomPoints[0].cash + freedomPoints[0].investableValue,
       }
+      const liabilityReductions = freedomContext.liabilityReductions || []
       const reachedMonth = findCoverageTargetMonth({
         ...wealth,
         monthlyPoints: freedomPoints,
+        liabilityReductions,
+        periodCosts,
         currentPeriodCost: freedomContext.currentPeriodCost,
         annualInflationPercent: inputs.inflationAnnualPercent,
         target: freedomContext.target,
@@ -243,8 +256,9 @@ export function simulateMonteCarlo({
         projectedValue: calculateProjectedNetInvestableWealth({
           ...wealth,
           projectedGrossInvestableWealth: finalPoint.cash + finalPoint.investableValue,
+          liabilityReduction: liabilityReductions[months],
         }),
-        currentPeriodCost: freedomContext.currentPeriodCost,
+        currentPeriodCost: periodCosts[months] ?? freedomContext.currentPeriodCost,
         annualInflationPercent: inputs.inflationAnnualPercent,
         month: months,
       })

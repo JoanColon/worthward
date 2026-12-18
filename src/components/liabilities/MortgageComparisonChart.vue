@@ -42,6 +42,9 @@ const props = defineProps({
   startingBalance: { type: Number, default: 0 },
   startDate: { type: String, default: '' },
   currentDate: { type: String, default: '' },
+  // The dashed line at today's date separates the history from the projection; without a history it
+  // marks nothing.
+  showCurrentMarker: { type: Boolean, default: true },
   normalLabel: { type: String, required: true },
   acceleratedLabel: { type: String, required: true },
   ariaLabel: { type: String, required: true },
@@ -73,6 +76,7 @@ watch(
     props.startingBalance,
     props.startDate,
     props.currentDate,
+    props.showCurrentMarker,
     props.normalLabel,
     props.acceleratedLabel,
     props.ariaLabel,
@@ -115,7 +119,7 @@ function renderChart() {
   const yearLabels = calendarYearTickIndices(periods)
 
   const normalSeries = payoffSeries(props.normalLabel, normalValues, CHART_COLORS.primary)
-  if (props.currentDate) {
+  if (props.currentDate && props.showCurrentMarker) {
     normalSeries.markLine = {
       silent: true,
       symbol: 'none',
