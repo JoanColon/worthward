@@ -239,12 +239,14 @@
           /><PriceCard
             featured
             name="Pro"
-            intro="Go deeper with collaboration and advanced models."
-            price="More ways"
-            suffix="to plan ahead"
+            badge="30 DAYS FREE"
+            intro="Advanced planning, connected models and more ways to understand your financial future."
+            :prices="['€3.50 / month*', '$3.25 / month*']"
+            price-note="*Monthly equivalent, billed annually. Local pricing may vary. Final price and applicable taxes are shown in Google Play."
             :items="proFeatures"
             :href="registerUrl"
-            action="Explore Worthward"
+            action="Try Pro free"
+            auxiliary="No card required. The trial ends automatically after 30 days. Subscribe separately through Google Play only if you choose."
           />
         </div>
       </section>
@@ -288,6 +290,7 @@
 
 <script setup>
 import { computed, defineComponent, h, ref } from 'vue'
+import { useHead } from '@unhead/vue'
 import { QIcon } from 'quasar'
 import WorthwardMark from '../components/WorthwardMark.vue'
 import { BRAND } from '../config/brand.js'
@@ -308,17 +311,28 @@ const PriceCard = defineComponent({
     intro: String,
     price: String,
     suffix: String,
+    badge: String,
+    prices: Array,
+    priceNote: String,
     items: Array,
     href: String,
     action: String,
+    auxiliary: String,
     featured: Boolean,
   },
   setup: (props) => () =>
     h('article', { class: ['price-card', { featured: props.featured }] }, [
-      props.featured ? h('span', { class: 'badge' }, 'COMING SOON') : null,
+      props.badge ? h('span', { class: 'badge' }, props.badge) : null,
       h('h3', props.name),
       h('p', props.intro),
-      h('strong', [props.price, h('small', props.suffix)]),
+      props.prices?.length
+        ? h(
+            'div',
+            { class: 'price-options' },
+            props.prices.map((price) => h('strong', price)),
+          )
+        : h('strong', [props.price, h('small', props.suffix)]),
+      props.priceNote ? h('p', { class: 'price-note' }, props.priceNote) : null,
       h(
         'ul',
         props.items.map((item) => h('li', [h(QIcon, { name: 'check' }), item])),
@@ -331,11 +345,51 @@ const PriceCard = defineComponent({
         },
         props.action,
       ),
+      props.auxiliary ? h('p', { class: 'price-auxiliary' }, props.auxiliary) : null,
     ]),
 })
 
 const appUrl = BRAND.currentAppUrl
 const registerUrl = `${appUrl}/#/?register=1`
+const homeUrl = `${BRAND.websiteUrl}/`
+const title = 'Worthward — Personal Finance Planner, Net Worth & Cost of Life'
+const description =
+  'Understand your net worth, Cost of Life and savings capacity. Track progress, explore scenarios and build a long-term financial plan with Worthward.'
+
+useHead({
+  title,
+  link: [{ rel: 'canonical', href: homeUrl }],
+  meta: [
+    { name: 'description', content: description },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: BRAND.name },
+    { property: 'og:title', content: title },
+    { property: 'og:description', content: description },
+    { property: 'og:url', content: homeUrl },
+    { name: 'twitter:card', content: 'summary' },
+    { name: 'twitter:title', content: title },
+    { name: 'twitter:description', content: description },
+  ],
+  script: [
+    {
+      type: 'application/ld+json',
+      children: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@type': 'WebSite', name: BRAND.name, url: homeUrl },
+          { '@type': 'Organization', name: BRAND.name, url: homeUrl },
+          {
+            '@type': 'SoftwareApplication',
+            name: BRAND.name,
+            url: homeUrl,
+            applicationCategory: 'FinanceApplication',
+            operatingSystem: 'Web, Android',
+          },
+        ],
+      }),
+    },
+  ],
+})
 const menuOpen = ref(false)
 const keyFeatures = [
   {
@@ -436,8 +490,9 @@ const freeFeatures = [
 ]
 const proFeatures = [
   'Everything in Free',
-  'Multiple and shared workspaces',
-  'Your Strategy and advanced models',
-  'Connected values and automations',
+  'Multiple workspaces and member invitations',
+  'Your Strategy',
+  'Advanced cash, property, mortgage and portfolio models',
+  'Automatic model updates and supported synchronisations',
 ]
 </script>

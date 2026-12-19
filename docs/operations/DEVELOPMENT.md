@@ -110,6 +110,13 @@ npm run android:sync
 Confirma `java -version` antes de Gradle. No modifiques archivos generados en `android/build`,
 `app/build`, `src-capacitor/www` o caches para resolver una tarea de código fuente.
 
+`android:dev` usa el proveedor de depuración de App Check. Busca el token en Logcat (filtro
+`DebugAppCheckProvider`) y regístralo en Firebase Console → App Check → app Android → _Manage debug
+tokens_. No lo guardes en el repositorio. Las builds sin modo desarrollo usan Play Integrity.
+
+`npm run dev` (web, sin emuladores) también usa depuración: el token aparece en la consola del
+navegador y se registra igual en la app web. La clave reCAPTCHA Enterprise no admite `localhost`.
+
 ## Limpieza puntual de usuarios y workspaces
 
 `functions/scripts/cleanup-users-workspaces.mjs` conserva una lista explícita de usuarios

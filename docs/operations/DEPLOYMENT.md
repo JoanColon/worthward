@@ -57,6 +57,11 @@ Requisitos: Java 21, Android SDK 36 y firma/configuración de release disponible
 documentación. El package estable es `com.worthward.app`. La compra usa `worthward_pro` y base plan
 `annual`; no cambies esos IDs como parte de una migración visual de marca.
 
+App Check con Play Integrity requiere que la app esté registrada con la SHA-256 de la clave de firma
+de Google Play (Play App Signing) y que Play Console tenga vinculado el proyecto de Google Cloud de
+Firebase. Comprueba con una instalación desde Play que las métricas de App Check muestran solicitudes
+verificadas. Antes de exigir App Check, revisa las condiciones en `docs/ACCESS_CONTROL.md`.
+
 ## Después del despliegue
 
 - verifica autenticación y selección de workspace;

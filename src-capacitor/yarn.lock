@@ -2,6 +2,11 @@
 # yarn lockfile v1
 
 
+"@capacitor-firebase/app-check@^8.7.0":
+  version "8.7.0"
+  resolved "https://registry.yarnpkg.com/@capacitor-firebase/app-check/-/app-check-8.7.0.tgz#0dde0c2ba97c30170d0fbf8026b858ba70377064"
+  integrity sha512-D2i40Oy2zqQUt6SkDr8mDJ9vo126NutvSoMdatP0kgeUR+oMswnnrdnlHxqnKQ7+T98jmTf0tpOx2Cl+5zlUdg==
+
 "@capacitor-firebase/authentication@^8.0.0":
   version "8.6.0"
   resolved "https://registry.yarnpkg.com/@capacitor-firebase/authentication/-/authentication-8.6.0.tgz#1ded8a16daa98d71c8862c41e79d448d73d3c55f"
@@ -41,7 +46,7 @@
     xcode "^4.0.0"
     xml2js "^0.6.2"
 
-"@capacitor/core@^8.0.0", "@capacitor/core@>=8.0.0":
+"@capacitor/core@^8.0.0":
   version "8.6.2"
   resolved "https://registry.yarnpkg.com/@capacitor/core/-/core-8.6.2.tgz#43562e44527cf395d9cc3d11d09016b3b51956a5"
   integrity sha512-UEb9crRuqEAe2Iu2eGOEuQ8rLQxpwg7ZZIpl17UJoytEpnV1e4oXXW0K7yYS2NsCOGmJjyLeKjNlgG7tkAoX8g==

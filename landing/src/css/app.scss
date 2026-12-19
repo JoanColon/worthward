@@ -497,6 +497,23 @@ img {
   font-weight: 500;
   letter-spacing: 0;
 }
+.price-options {
+  display: grid;
+  gap: 4px;
+  min-height: 52px;
+  margin: 24px 0 10px;
+}
+.price-options strong {
+  font-size: 25px;
+  letter-spacing: -0.5px;
+}
+.price-card > .price-note {
+  min-height: auto;
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .price-card ul {
   flex: 1;
   display: grid;
@@ -515,6 +532,14 @@ img {
 }
 .price-card li .q-icon {
   color: var(--success);
+}
+.price-card > .price-auxiliary {
+  min-height: auto;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
 }
 .closing {
   padding: 0 0 84px;

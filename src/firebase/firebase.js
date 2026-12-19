@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore'
 import { connectFunctionsEmulator, getFunctions } from 'firebase/functions'
 import { Platform } from 'quasar'
+import { initializeNativeAppCheck, initializeWebAppCheck } from './app-check'
 
 const productionFirebaseConfig = {
   apiKey: 'AIzaSyBo43_5VY5_W76APFbIxopO9iPnDWMnR4Q',
@@ -36,6 +37,14 @@ const firebaseConfig = firebaseEmulatorsEnabled
   : productionFirebaseConfig
 
 const firebaseApp = initializeApp(firebaseConfig)
+
+// Keep App Check before the other services so their first requests already carry a token.
+if (Platform.is?.capacitor) {
+  if (Platform.is?.android) initializeNativeAppCheck(firebaseApp)
+} else if (!firebaseEmulatorsEnabled && typeof document !== 'undefined') {
+  // reCAPTCHA needs a browser; the test runner also loads this module.
+  initializeWebAppCheck(firebaseApp)
+}
 
 export const auth = getAuth(firebaseApp)
 export const db = initializeFirestore(

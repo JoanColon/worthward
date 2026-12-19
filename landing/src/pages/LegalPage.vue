@@ -68,6 +68,10 @@ const appUrl = BRAND.currentAppUrl
 const pages = {
   privacy: {
     title: 'Privacy policy',
+    metaTitle: 'Privacy Policy | Worthward',
+    metaDescription:
+      'Learn how Worthward processes account, financial and workspace data and how to exercise your privacy choices.',
+    canonicalPath: '/privacy/',
     sections: [
       {
         title: 'Who operates Worthward',
@@ -122,6 +126,10 @@ const pages = {
   },
   terms: {
     title: 'Terms of use',
+    metaTitle: 'Terms of Use | Worthward',
+    metaDescription:
+      'Read the terms that govern the Worthward app, website, financial planning features, trials and Pro subscriptions.',
+    canonicalPath: '/terms/',
     summary:
       'Worthward helps you organise financial information and explore possible scenarios. It does not provide financial, investment, tax, legal or accounting advice. Its calculations are estimates based on your data and simplified assumptions, not promises or guarantees. You remain responsible for checking important figures and for every financial decision you make.',
     sections: [
@@ -286,8 +294,27 @@ const pages = {
 const page = computed(() => pages[props.pageType] || pages.privacy)
 
 useHead({
-  title: computed(() => `${page.value.title} | ${BRAND.name}`),
-  meta: [{ name: 'description', content: computed(() => page.value.sections[0].paragraphs[0]) }],
+  title: computed(() => page.value.metaTitle),
+  link: [
+    {
+      rel: 'canonical',
+      href: computed(() => `${BRAND.websiteUrl}${page.value.canonicalPath}`),
+    },
+  ],
+  meta: [
+    { name: 'description', content: computed(() => page.value.metaDescription) },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: BRAND.name },
+    { property: 'og:title', content: computed(() => page.value.metaTitle) },
+    { property: 'og:description', content: computed(() => page.value.metaDescription) },
+    {
+      property: 'og:url',
+      content: computed(() => `${BRAND.websiteUrl}${page.value.canonicalPath}`),
+    },
+    { name: 'twitter:card', content: 'summary' },
+    { name: 'twitter:title', content: computed(() => page.value.metaTitle) },
+    { name: 'twitter:description', content: computed(() => page.value.metaDescription) },
+  ],
 })
 </script>
 

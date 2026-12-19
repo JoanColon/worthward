@@ -19,6 +19,14 @@ login antes de consumirse.
 El trial exige además email verificado. No se documentan ni almacenan credenciales o secretos en el
 repositorio.
 
+## App Check
+
+La app Android atestigua con Play Integrity y la web con reCAPTCHA Enterprise
+(`src/firebase/app-check.js`); el SDK JS adjunta el token a Firestore, Functions y Auth. App Check
+todavía no está exigido: antes de activar _Enforcement_ o `enforceAppCheck`, las métricas deben
+mostrar que web y Android publicados llegan verificados, porque las versiones sin token quedarían
+bloqueadas. App Check no sustituye Auth, Rules ni las validaciones del backend.
+
 ## Membership, roles y ownership
 
 - `memberIds` determina quién pertenece al workspace.
