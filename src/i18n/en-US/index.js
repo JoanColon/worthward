@@ -713,9 +713,14 @@ export default {
   account: {
     title: 'Account and privacy',
     subtitle: 'Manage your data and your Worthward account.',
-    legalTitle: 'Legal',
+    legalTitle: 'Privacy and legal',
+    legalDescription: 'How Worthward handles your data and the conditions for using the service.',
     privacyPolicy: 'Privacy Policy',
+    privacyDescription: 'What data we collect, why, and your rights over it.',
     termsOfUse: 'Terms of use',
+    termsDescription: 'The rules for using Worthward and its subscriptions.',
+    websiteTitle: 'Worthward on the web',
+    websiteDescription: 'Guides, articles and plans, all on our website.',
     deleteTitle: 'Delete account',
     deleteDescription:
       'Permanently delete the workspaces you own, shared ones included, with all their data, plus your subscription records and sign-in account. Google Play subscriptions must be cancelled separately.',
@@ -832,7 +837,7 @@ export default {
     demo: {
       title: 'Explore an example',
       description:
-        "Discover Worthward through Alex and Emma's finances, with ten years of history and interactive financial planning.",
+        "Discover Worthward through Alex and Emma's finances, with five years of history and interactive financial planning.",
       mobileDescription:
         "Discover Alex and Emma's finances and experiment with their financial future.",
       previewLabel: 'Net worth',
@@ -842,7 +847,7 @@ export default {
       error: 'The demo is unavailable right now. You can still create your own workspace.',
       benefits: {
         picture: 'A complete financial picture',
-        history: 'Ten years of financial evolution',
+        history: 'Five years of financial evolution',
         simulations: 'Interactive future simulations',
       },
     },

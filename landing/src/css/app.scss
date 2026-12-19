@@ -497,6 +497,14 @@ img {
   font-weight: 500;
   letter-spacing: 0;
 }
+.price-card > .offer-summary {
+  display: block;
+  min-height: 52px;
+  margin: 24px 0;
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: -0.3px;
+}
 .price-options {
   display: grid;
   gap: 4px;

@@ -239,14 +239,11 @@
           /><PriceCard
             featured
             name="Pro"
-            badge="30 DAYS FREE"
             intro="Advanced planning, connected models and more ways to understand your financial future."
-            :prices="['€3.50 / month*', '$3.25 / month*']"
-            price-note="*Monthly equivalent, billed annually. Local pricing may vary. Final price and applicable taxes are shown in Google Play."
+            offer-summary="1 month free · Annual subscription · Local pricing in Google Play"
             :items="proFeatures"
             :href="registerUrl"
             action="Try Pro free"
-            auxiliary="No card required. The trial ends automatically after 30 days. Subscribe separately through Google Play only if you choose."
           />
         </div>
       </section>
@@ -314,6 +311,7 @@ const PriceCard = defineComponent({
     badge: String,
     prices: Array,
     priceNote: String,
+    offerSummary: String,
     items: Array,
     href: String,
     action: String,
@@ -325,13 +323,15 @@ const PriceCard = defineComponent({
       props.badge ? h('span', { class: 'badge' }, props.badge) : null,
       h('h3', props.name),
       h('p', props.intro),
-      props.prices?.length
-        ? h(
-            'div',
-            { class: 'price-options' },
-            props.prices.map((price) => h('strong', price)),
-          )
-        : h('strong', [props.price, h('small', props.suffix)]),
+      props.offerSummary
+        ? h('strong', { class: 'offer-summary' }, props.offerSummary)
+        : props.prices?.length
+          ? h(
+              'div',
+              { class: 'price-options' },
+              props.prices.map((price) => h('strong', price)),
+            )
+          : h('strong', [props.price, h('small', props.suffix)]),
       props.priceNote ? h('p', { class: 'price-note' }, props.priceNote) : null,
       h(
         'ul',
@@ -352,6 +352,7 @@ const PriceCard = defineComponent({
 const appUrl = BRAND.currentAppUrl
 const registerUrl = `${appUrl}/#/?register=1`
 const homeUrl = `${BRAND.websiteUrl}/`
+const socialImageUrl = `${BRAND.websiteUrl}/images/app/worthward-feature-final-v2.png`
 const title = 'Worthward — Personal Finance Planner, Net Worth & Cost of Life'
 const description =
   'Understand your net worth, Cost of Life and savings capacity. Track progress, explore scenarios and build a long-term financial plan with Worthward.'
@@ -366,9 +367,21 @@ useHead({
     { property: 'og:title', content: title },
     { property: 'og:description', content: description },
     { property: 'og:url', content: homeUrl },
-    { name: 'twitter:card', content: 'summary' },
+    { property: 'og:image', content: socialImageUrl },
+    { property: 'og:image:width', content: '1024' },
+    { property: 'og:image:height', content: '500' },
+    {
+      property: 'og:image:alt',
+      content: 'Worthward financial planning dashboards on desktop and mobile',
+    },
+    { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: title },
     { name: 'twitter:description', content: description },
+    { name: 'twitter:image', content: socialImageUrl },
+    {
+      name: 'twitter:image:alt',
+      content: 'Worthward financial planning dashboards on desktop and mobile',
+    },
   ],
   script: [
     {

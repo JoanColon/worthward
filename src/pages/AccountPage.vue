@@ -7,34 +7,55 @@
 
       <q-card flat bordered class="account-card">
         <q-card-section>
-          <h2>{{ t('account.legalTitle') }}</h2>
-          <div class="account-links">
-            <q-btn
-              outline
-              no-caps
-              color="primary"
-              icon="open_in_new"
-              :label="t('account.privacyPolicy')"
-              :href="privacyUrl"
-              target="_blank"
-            />
-            <q-btn
-              outline
-              no-caps
-              color="primary"
-              icon="open_in_new"
-              :label="t('account.termsOfUse')"
-              :href="termsUrl"
-              target="_blank"
-            />
+          <h2 class="app-card-title">{{ t('account.legalTitle') }}</h2>
+          <p class="app-card-subtitle">{{ t('account.legalDescription') }}</p>
+        </q-card-section>
+        <q-list separator class="account-links">
+          <q-item
+            v-for="link in legalLinks"
+            :key="link.href"
+            clickable
+            :href="link.href"
+            target="_blank"
+            rel="noopener"
+          >
+            <q-item-section avatar>
+              <q-icon :name="link.icon" color="primary" />
+            </q-item-section>
+            <q-item-section>
+              <q-item-label>{{ t(link.title) }}</q-item-label>
+              <q-item-label caption>{{ t(link.description) }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <q-icon name="open_in_new" size="1.1rem" />
+            </q-item-section>
+          </q-item>
+        </q-list>
+      </q-card>
+
+      <q-card flat bordered class="account-card">
+        <q-card-section class="account-website">
+          <div>
+            <h2 class="app-card-title">{{ t('account.websiteTitle') }}</h2>
+            <p class="app-card-subtitle">{{ t('account.websiteDescription') }}</p>
           </div>
+          <q-btn
+            outline
+            no-caps
+            color="primary"
+            icon="language"
+            :label="websiteLabel"
+            :href="BRAND.websiteUrl"
+            target="_blank"
+            rel="noopener"
+          />
         </q-card-section>
       </q-card>
 
       <q-card flat bordered class="account-card danger-card">
         <q-card-section>
-          <h2>{{ t('account.deleteTitle') }}</h2>
-          <p>{{ t('account.deleteDescription') }}</p>
+          <h2 class="app-card-title">{{ t('account.deleteTitle') }}</h2>
+          <p class="app-card-subtitle">{{ t('account.deleteDescription') }}</p>
           <q-btn
             unelevated
             no-caps
@@ -74,6 +95,21 @@ import { deleteAccount } from '@/services/firebase/account.service'
 
 const privacyUrl = new URL('/privacy/', BRAND.websiteUrl).href
 const termsUrl = new URL('/terms/', BRAND.websiteUrl).href
+const websiteLabel = new URL(BRAND.websiteUrl).host
+const legalLinks = [
+  {
+    href: privacyUrl,
+    icon: 'shield',
+    title: 'account.privacyPolicy',
+    description: 'account.privacyDescription',
+  },
+  {
+    href: termsUrl,
+    icon: 'description',
+    title: 'account.termsOfUse',
+    description: 'account.termsDescription',
+  },
+]
 const $q = useQuasar()
 const { t } = useI18n()
 const router = useRouter()
@@ -110,18 +146,21 @@ async function removeAccount() {
   margin-top: 1.25rem;
   border-radius: 1rem;
 }
-.account-card h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.25rem;
+.account-card .app-card-subtitle {
+  margin-top: 0.35rem;
 }
-.account-card p {
-  color: var(--color-copy);
-  line-height: 1.55;
+.danger-card .app-card-subtitle {
+  margin-bottom: 1rem;
 }
 .account-links {
+  border-top: 1px solid var(--color-line);
+}
+.account-website {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 .danger-card {
   border-color: rgba(193, 38, 38, 0.35);

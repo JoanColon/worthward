@@ -17,10 +17,8 @@ Add new guide pages to the route table; keep content static and accessible at bu
 
 Configure `VITE_APP_URL` (see `.env.example`) for links to the separate application. **Do not put secrets in VITE_ variables.**
 
-Production CTA links intentionally keep the working Firebase Hosting URL until
-`app.worthwardapp.com` has been connected to the `app` Hosting target, its DNS and TLS are active,
-and Firebase Authentication and Google OAuth accept the new origin. Only then should
-`landing/.env.production` set `VITE_APP_URL=https://app.worthwardapp.com`.
+Production CTA links use `https://app.worthwardapp.com`, connected to the `app` Hosting target.
+Firebase Authentication and Google OAuth must continue to accept this origin.
 
 ## Firebase Hosting
 

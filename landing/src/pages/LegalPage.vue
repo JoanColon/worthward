@@ -65,6 +65,7 @@ import { BRAND } from '../config/brand.js'
 
 const props = defineProps({ pageType: { type: String, required: true } })
 const appUrl = BRAND.currentAppUrl
+const socialImageUrl = `${BRAND.websiteUrl}/images/app/worthward-feature-final-v2.png`
 const pages = {
   privacy: {
     title: 'Privacy policy',
@@ -311,9 +312,21 @@ useHead({
       property: 'og:url',
       content: computed(() => `${BRAND.websiteUrl}${page.value.canonicalPath}`),
     },
-    { name: 'twitter:card', content: 'summary' },
+    { property: 'og:image', content: socialImageUrl },
+    { property: 'og:image:width', content: '1024' },
+    { property: 'og:image:height', content: '500' },
+    {
+      property: 'og:image:alt',
+      content: 'Worthward financial planning dashboards on desktop and mobile',
+    },
+    { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: computed(() => page.value.metaTitle) },
     { name: 'twitter:description', content: computed(() => page.value.metaDescription) },
+    { name: 'twitter:image', content: socialImageUrl },
+    {
+      name: 'twitter:image:alt',
+      content: 'Worthward financial planning dashboards on desktop and mobile',
+    },
   ],
 })
 </script>
