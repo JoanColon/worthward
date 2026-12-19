@@ -48,8 +48,8 @@ export function subscribeUserWorkspaces(userId, onValue, onError) {
   )
 }
 
-export async function createWorkspace({ name }) {
-  const result = await httpsCallable(functions, 'createWorkspace')({ name })
+export async function createWorkspace({ name, initialization }) {
+  const result = await httpsCallable(functions, 'createWorkspace')({ name, initialization })
   return result.data
 }
 

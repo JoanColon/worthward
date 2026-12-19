@@ -19,6 +19,7 @@ import {
 import { incomeCategoryIds } from '../../shared/income/categories.js'
 import { buildSimpleIncomeItem } from '../../shared/income/simple-estimate.js'
 import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
+import { itemsAwaitValues } from '../../shared/core/module-status.js'
 import { applyModelToOpenMonth } from '../financial-years/projection.js'
 import { calculatePositionsAt } from '../../shared/positions/position-calculations.js'
 import { dateInFinancialTimeZone, isCanonicalDate } from '../../shared/core/dates.js'
@@ -152,6 +153,8 @@ async function mutateFinancialModel(
         plannedExpense(validatedCanonicalItem(section, item)) :
         validatedCanonicalItem(section, item) :
       null
+  // Only the server template creates placeholders; an item the user creates is information.
+  delete requestedItem?.valuePending
   const requestedMortgageId =
     section === 'assets' ?
       requestedItem?.mortgageLiabilityId || item?.mortgageLiabilityId :
@@ -345,6 +348,8 @@ async function mutateFinancialModel(
       synchronizeExpenseCandidate(section, updated, relatedLiabilities, previous, workspace)
       const itemData = withAuditFields({ ...previous, ...updated }, userId, false)
       delete itemData.id
+      // Saving an item provides its value, including an explicit zero.
+      delete itemData.valuePending
       nextItems = existingItems.map((candidate) =>
         candidate.id === itemReference.id ? { id: itemReference.id, ...itemData } : candidate,
       )
@@ -366,6 +371,7 @@ async function mutateFinancialModel(
       })
       const source = { ...existingItem, ...withAuditFields(known.source, userId, false) }
       delete source.id
+      delete source.valuePending
       nextItems = existingItems.map((candidate) =>
         candidate.id === itemReference.id ? { id: itemReference.id, ...source } : candidate,
       )
@@ -595,6 +601,8 @@ async function mutateFinancialModel(
             buildSimpleIncomeItem(id, { annualValue: 0, ownership }) :
             buildSimplePositionItem(section, id, { value: 0, ownership })
         const data = withAuditFields(validatedCanonicalItem(section, simple), userId, true)
+        // While the whole section is still a template, a new empty category is one too.
+        if (itemsAwaitValues(existingItems)) data.valuePending = true
         const reference = itemsReference.doc()
         transaction.set(reference, data)
         nextItems = [...nextItems, { id: reference.id, ...data }]
@@ -691,6 +699,7 @@ function breakdownKnownItems(section, source, breakdown, { config, existingItems
     const supplied = cleanItem(entry)
     delete supplied.isUnclassified
     delete supplied.unclassifiedLevel
+    delete supplied.valuePending
     const candidate = { ...supplied, categoryId: source.categoryId, entryMode: 'detailed', ownership: source.ownership }
     if (isIncome) {
       // The available share of a dividend never changes silently through a breakdown.
@@ -874,5 +883,5 @@ function writeCategoryConfiguration(transaction, reference, snapshot, categories
   })
 }
 
-export { financialModelMutationInput, mutateFinancialModel }
+export { financialModelMutationInput, mutateFinancialModel, writeCategoryConfiguration }
 export { openFinancialMonth, writeOpenMonth } from './open-month.js'

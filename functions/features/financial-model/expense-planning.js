@@ -19,6 +19,7 @@ import {
   EXPENSE_NECESSITIES,
 } from '../../shared/expenses/calculations.js'
 import { createEqualMemberOwnership } from '../../shared/core/ownership.js'
+import { itemsAwaitValues } from '../../shared/core/module-status.js'
 import { calculateExpenseBreakdown, isEmptyUnclassified } from '../../shared/expenses/planning.js'
 import { applyModelToOpenMonth } from '../financial-years/projection.js'
 import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
@@ -142,6 +143,8 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         })
         const ref = itemsRef.doc()
         const data = withAuditFields(expense, userId, true)
+        // While the whole section is still a template, a new empty category is one too.
+        if (itemsAwaitValues(items)) data.valuePending = true
         nextItems.push({ id: ref.id, ...data })
         writes.push({ ref, data })
         config.categories[category.id] = { enabled: true }
@@ -189,6 +192,8 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           ...supplied,
           categoryId: category.id,
         }
+        // The draft keeps the flag only on placeholders the user did not review.
+        if (!existing || supplied.valuePending !== true) delete merged.valuePending
         applyDefaultSyncOnLink('expenses', merged, existing, supplied)
         let expense = validatedCanonicalItem('expenses', merged)
         // New and edited expenses are classified; breakdown sources keep the original
@@ -321,6 +326,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
             ...withAuditFields(entry.expense, userId, false),
           }
           delete data.id
+          if (!entry.expense.valuePending) delete data.valuePending
           const ref = itemsRef.doc(entry.id)
           writes.push({ ref, data })
           committedCategoryItems.push({ id: entry.id, ...data })
@@ -359,6 +365,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
           delete validated.archived
           delete validated.isUnclassified
           delete validated.unclassifiedLevel
+          delete validated.valuePending
           const candidate = plannedExpense(validated)
           assertOwnershipMembers(candidate.ownership, workspace.memberIds)
           return candidate
@@ -391,6 +398,8 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       const data = { ...source, ...withAuditFields(updated, userId, false) }
       delete data.id
       if (!updated.archived) delete data.archived
+      // Breaking an estimate down is the user providing it.
+      if (operation === 'breakdownExpense') delete data.valuePending
       nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
       writes.push({ ref: itemsRef.doc(itemId), data })
     }

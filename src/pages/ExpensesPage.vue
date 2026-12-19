@@ -93,6 +93,7 @@
                 :formatted-value="formatCurrency(amount(categoryAnnualValue(category.id)))"
                 :saving="isCategorySaving(category.id)"
                 :disabled="readOnly || !canQuickEdit(category.id)"
+                :confirm-unchanged="simpleExpense(category.id)?.valuePending"
                 :aria-label="
                   t('expenses.quickEdit.editLabel', {
                     category: t(category.nameKey),

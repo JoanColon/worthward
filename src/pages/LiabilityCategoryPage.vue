@@ -156,7 +156,7 @@
       </template>
     </main>
 
-    <q-dialog v-model="liabilityDialog" persistent :maximized="$q.screen.lt.sm">
+    <q-dialog v-model="liabilityDialog" persistent>
       <LiabilityForm
         :category="category"
         :liability="editingLiability"

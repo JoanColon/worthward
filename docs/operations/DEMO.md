@@ -6,7 +6,7 @@ documento cubre validación y seed. La evidencia de la carga de 2026-11-27 está
 
 ## Estado actual: demo activo (fixture generado)
 
-`worthward_demo` es un workspace compartido de una pareja (Alex, owner, y Sam, member) con cinco
+`worthward_demo` es un workspace compartido de una pareja (Alex, owner, y Emma, member; sus IDs siguen siendo `demo-alex` y `demo-sam`) con cinco
 años completos (2022-01 … 2026-12): cuatro años cerrados, 2026 con once meses cerrados y el mes
 abierto `current` en la fecha de referencia (`DEMO_REFERENCE_DATE`, `2026-12-15`). El historial
 anterior de la instancia retirada (2026-12-07) no se reutiliza: el fixture se genera desde cero con

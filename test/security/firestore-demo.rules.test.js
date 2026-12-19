@@ -669,6 +669,18 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
     await assertSucceeds(setDoc(reference, stamp(), { merge: true }))
     expect((await getDoc(reference)).data().termsAcceptance.version).toBe('2026-12-18')
+
+    // A stored acceptance keeps its original timestamp and must not block later preferences.
+    await assertSucceeds(
+      setDoc(
+        reference,
+        { activeWorkspaceId: 'ordinary', updatedAt: serverTimestamp() },
+        { merge: true },
+      ),
+    )
+    await assertFails(
+      setDoc(reference, stamp({ acceptedAt: new Date('2020-01-01T00:00:00Z') }), { merge: true }),
+    )
   })
 
   test('allows owners to read but never write private trial records', async () => {

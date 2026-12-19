@@ -81,7 +81,8 @@ estimaciones.
    creado por defecto de un cero tecleado. Se resuelve a nivel de módulo (un módulo con categorías
    elegidas pero sin ningún importe es desconocido; "ninguno" explícito es conocido). Una distinción
    por categoría exigiría un campo persistido (p. ej. `confirmed`) y se propondrá antes de tocar el
-   contrato.
+   contrato. Para los ceros de Quick start existe `valuePending` (ver
+   [`../../DECISIONS.md`](../../DECISIONS.md)).
 2. **Ámbito.** La disponibilidad es del workspace, no del miembro: el valor mostrado sí respeta el
    scope; un miembro con 0 en un módulo conocido muestra `0`.
 3. **Plan summary parcial:** resuelto. Solo muestra resultados con Income y Expenses conocidos; "Add financial data" lleva a Income o a Expenses.

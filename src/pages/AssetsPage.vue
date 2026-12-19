@@ -78,6 +78,7 @@
                 :formatted-value="categoryValue(category.id)"
                 :saving="estimate.isSaving(category.id)"
                 :disabled="!estimate.canEdit(category.id)"
+                :confirm-unchanged="estimate.simpleItem(category.id)?.valuePending"
                 @click="handleValueClick($event, category.id)"
                 @save="estimate.saveValue(category.id, $event)"
               />
@@ -144,7 +145,7 @@
       @confirm="deleteCategory"
     />
 
-    <q-dialog v-model="itemDialog" persistent :maximized="$q.screen.lt.sm">
+    <q-dialog v-model="itemDialog" persistent>
       <AssetForm
         v-if="editingCategory && editingItem"
         :category="editingCategory"

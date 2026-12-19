@@ -80,6 +80,7 @@
                 :formatted-value="formatCurrency(amount(categoryAnnualValue(category.id)))"
                 :saving="isCategorySaving(category.id)"
                 :disabled="readOnly || !canQuickEdit(category.id)"
+                :confirm-unchanged="simpleIncome(category.id)?.valuePending"
                 :aria-label="
                   t('income.quickEdit.editLabel', {
                     category: t(category.nameKey),
@@ -123,7 +124,7 @@
           @save="requestCategorySave"
           @cancel="editingCategories = false" /></q-card
     ></q-dialog>
-    <q-dialog v-model="itemDialog" persistent :maximized="$q.screen.lt.sm">
+    <q-dialog v-model="itemDialog" persistent>
       <IncomeForm
         v-if="editingCategory && editingItem"
         :category="editingCategory"

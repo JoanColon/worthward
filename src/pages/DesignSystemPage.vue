@@ -407,21 +407,13 @@
           confirm-color="negative"
           cancel-label="Cancel"
         />
-        <q-dialog v-model="sheetOpen" position="bottom">
-          <q-card class="app-info-dialog responsive-info-card app-info-sheet" role="dialog">
-            <div class="info-sheet-handle" aria-hidden="true"></div>
-            <header class="app-info-heading">
-              <div>
-                <h2>Bottom sheet</h2>
-                <p class="app-card-subtitle">A card on desktop, a bottom sheet on mobile</p>
-              </div>
-              <q-btn flat round dense icon="close" aria-label="Close" @click="sheetOpen = false" />
-            </header>
-            <div class="app-info-sheet__body">
-              <p class="app-body">Scrolling content sits below a fixed heading.</p>
-            </div>
-          </q-card>
-        </q-dialog>
+        <AppBottomSheet
+          v-model="sheetOpen"
+          title="Bottom sheet"
+          subtitle="A card on desktop, a bottom sheet on mobile"
+        >
+          <p class="app-body">Scrolling content sits below a fixed heading.</p>
+        </AppBottomSheet>
         <ProFeatureGate locked title="Pro feature" description="Locked content shows this gate.">
           <span />
         </ProFeatureGate>
@@ -460,6 +452,7 @@
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { ref } from 'vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'

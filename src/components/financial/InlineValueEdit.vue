@@ -76,6 +76,8 @@ const props = defineProps({
   step: { type: Number, default: 0.01 },
   inputmode: { type: String, default: 'decimal' },
   invalidMessage: { type: String, default: '' },
+  // Saving the untouched value confirms it, for a template placeholder nobody has provided yet.
+  confirmUnchanged: { type: Boolean, default: false },
   // Maps the raw input to the value to save, or null when invalid. Defaults to money.
   parse: { type: Function, default: normalizeNonNegativeMoneyOrNull },
 })
@@ -107,7 +109,9 @@ function cancel() {
 function commit() {
   if (invalid.value) return
   // An unchanged value is not a write: saving the untouched input must never replace the stored one.
-  if (parsed.value !== props.parse(props.value)) emit('save', parsed.value)
+  if (props.confirmUnchanged || parsed.value !== props.parse(props.value)) {
+    emit('save', parsed.value)
+  }
   editing.value = false
 }
 </script>

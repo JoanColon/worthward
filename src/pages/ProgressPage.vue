@@ -8,14 +8,6 @@
           :back-label="t('navigation.backToWorkspaceHome')"
           :back-to="homeRoute"
         >
-          <template #title-prefix>
-            <span class="progress-title-mark"><q-icon name="bar_chart" /></span>
-          </template>
-          <template #title-action>
-            <q-icon name="info_outline" class="progress-title-info">
-              <q-tooltip>{{ t('progress.subtitle') }}</q-tooltip>
-            </q-icon>
-          </template>
         </AppPageHeader>
 
         <div class="progress-tabs" role="tablist" :aria-label="t('progress.tabs.label')">
@@ -754,20 +746,6 @@ function signedYears(value) {
   @include financial-shell(analytical);
 }
 
-.progress-title-info {
-  color: var(--color-copy);
-  font-size: 1.55rem;
-}
-.progress-title-mark {
-  display: grid;
-  place-items: center;
-  width: 2.85rem;
-  height: 2.85rem;
-  border-radius: 50%;
-  background: var(--color-green-soft);
-  color: var(--color-success);
-  font-size: 1.65rem;
-}
 
 .progress-tabs {
   display: grid;
@@ -1015,12 +993,6 @@ function signedYears(value) {
 
 @media (max-width: bp.$content-compact-max) {
   :deep(.app-page-header p) {
-    display: none;
-  }
-  .progress-title-info {
-    font-size: 1.35rem;
-  }
-  .progress-title-mark {
     display: none;
   }
   .progress-tabs {

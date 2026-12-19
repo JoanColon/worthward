@@ -15,29 +15,23 @@
       </router-link>
     </nav>
 
-    <q-dialog v-model="infoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-      <q-card class="expenses-info-dialog responsive-info-card">
-        <span class="info-sheet-handle" aria-hidden="true" />
-        <q-card-section class="info-heading">
-          <h2>{{ t('expenses.views.info.title') }}</h2>
-          <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
-        </q-card-section>
-        <q-card-section class="info-copy">
-          <p>
-            <strong>{{ t('expenseTracker.modes.record') }}</strong> —
-            {{ t('expenses.views.info.record') }}
-          </p>
-          <p>
-            <strong>{{ t('expenses.views.review') }}</strong> —
-            {{ t('expenses.views.info.review') }}
-          </p>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <AppBottomSheet v-model="infoOpen" :title="t('expenses.views.info.title')">
+      <div class="app-info-copy expenses-info-copy">
+        <p>
+          <strong>{{ t('expenseTracker.modes.record') }}</strong> —
+          {{ t('expenses.views.info.record') }}
+        </p>
+        <p>
+          <strong>{{ t('expenses.views.review') }}</strong> —
+          {{ t('expenses.views.info.review') }}
+        </p>
+      </div>
+    </AppBottomSheet>
   </div>
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -137,48 +131,13 @@ const items = computed(() => [
     margin-top: 0;
   }
 }
-.expenses-info-dialog {
-  width: min(36rem, calc(100vw - 2rem));
-  border-radius: var(--radius-card);
-}
-.info-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.5rem;
-}
-.info-heading h2 {
-  margin: 0;
+.expenses-info-copy strong {
   color: var(--color-ink);
-  font-size: 1.7rem;
-}
-.info-copy {
-  padding-top: 0.5rem;
-  color: var(--color-copy);
-  font-size: 1.05rem;
-}
-.info-copy p {
-  margin: 0 0 1rem;
-  line-height: 1.6;
-}
-.info-copy p:last-child {
-  margin-bottom: 0;
-}
-.info-copy strong {
-  color: var(--color-ink);
-  font-size: 1.08rem;
 }
 @media (max-width: bp.$xs-max) {
   .expenses-section-nav a {
     padding: 0.75rem 0.4rem;
     font-size: 0.86rem;
-  }
-  .info-heading h2 {
-    font-size: 1.5rem;
-  }
-  .info-copy {
-    font-size: 1rem;
   }
 }
 </style>

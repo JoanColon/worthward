@@ -9,6 +9,8 @@ import {
   workspaceEntitlementProjection,
 } from '../../shared/billing/entitlements.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
+import { WORKSPACE_INITIALIZATIONS } from '../../shared/workspaces/quick-start.js'
+import { stageQuickStartModel } from './quick-start.js'
 
 // Workspace membership, invitations and deletion are persisted together in this feature service.
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -16,10 +18,16 @@ const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const CURRENCY_PATTERN = /^[A-Z]{3}$/
 const WORKSPACE_NAME_MAX_LENGTH = 80
 
-async function createWorkspace(firestore, { userId, displayName = '', name }) {
+async function createWorkspace(
+  firestore,
+  { userId, displayName = '', name, initialization = 'blank' },
+) {
   const normalizedName = String(name || '').trim()
   if (!normalizedName || normalizedName.length > WORKSPACE_NAME_MAX_LENGTH) {
     throw workspaceError('invalid-argument', 'A valid workspace name is required')
+  }
+  if (!WORKSPACE_INITIALIZATIONS.includes(initialization)) {
+    throw workspaceError('invalid-argument', 'A valid workspace initialization is required')
   }
   const workspaceReference = firestore.collection('workspaces').doc()
   let workspace
@@ -64,6 +72,9 @@ async function createWorkspace(firestore, { userId, displayName = '', name }) {
       },
     }
     transaction.create(workspaceReference, workspace)
+    if (initialization === 'quick_start') {
+      stageQuickStartModel(transaction, workspaceReference, { userId, workspace })
+    }
   })
   return {
     id: workspaceReference.id,

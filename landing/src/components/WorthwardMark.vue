@@ -1,28 +1,27 @@
 <template>
   <svg
-    viewBox="0 0 58 58"
+    viewBox="110 165 440 340"
     role="img"
     :aria-label="`${BRAND.name} logo`"
     xmlns="http://www.w3.org/2000/svg"
   >
+    <defs>
+      <linearGradient :id="gradientId" x1="0" y1="1" x2="1" y2="0">
+        <stop offset="0%" stop-color="#345f8d" />
+        <stop offset="65%" stop-color="#42968c" />
+        <stop offset="100%" stop-color="#25866f" />
+      </linearGradient>
+    </defs>
     <path
-      d="M5 34 L16 48 L28 27 L38 42 L52 9"
-      fill="none"
-      stroke="#65cc76"
-      stroke-width="10"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-    <path
-      d="M40 9 H52 V21"
-      fill="none"
-      stroke="#d0ffbf"
-      stroke-width="7"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      d="M 523 186 L 516 181 L 509 178 L 494 178 L 482 182 L 479 182 L 478 183 L 459 187 L 455 189 L 440 192 L 436 194 L 417 198 L 412 200 L 409 203 L 407 211 L 410 218 L 415 221 L 419 221 L 420 222 L 431 222 L 432 223 L 458 224 L 459 226 L 455 232 L 452 239 L 448 244 L 447 247 L 436 264 L 431 274 L 427 279 L 424 286 L 411 306 L 400 327 L 394 335 L 392 340 L 389 344 L 387 343 L 386 340 L 379 331 L 374 321 L 356 294 L 348 288 L 340 285 L 337 285 L 336 284 L 324 284 L 312 288 L 304 294 L 294 309 L 291 312 L 279 331 L 276 334 L 269 346 L 265 350 L 253 369 L 244 380 L 241 386 L 231 399 L 229 398 L 223 388 L 220 385 L 219 382 L 216 379 L 209 367 L 201 357 L 189 338 L 180 330 L 172 326 L 168 326 L 167 325 L 153 325 L 152 326 L 149 326 L 140 330 L 133 336 L 129 341 L 124 353 L 124 367 L 125 368 L 126 374 L 138 392 L 148 404 L 155 415 L 165 427 L 167 431 L 179 446 L 181 450 L 193 465 L 198 473 L 207 482 L 219 488 L 223 488 L 224 489 L 235 489 L 236 488 L 240 488 L 247 485 L 256 478 L 276 449 L 282 442 L 286 435 L 289 432 L 293 425 L 299 418 L 305 408 L 311 401 L 323 383 L 327 379 L 330 381 L 357 422 L 366 432 L 375 437 L 382 438 L 383 439 L 393 439 L 394 438 L 401 437 L 411 431 L 416 426 L 420 420 L 424 411 L 434 395 L 441 381 L 446 374 L 456 354 L 458 352 L 460 347 L 470 331 L 474 322 L 483 308 L 500 276 L 503 275 L 505 281 L 508 286 L 515 290 L 521 290 L 525 288 L 528 285 L 530 281 L 530 274 L 531 273 L 531 203 L 530 202 L 529 195 Z"
+      :fill="`url(#${gradientId})`"
+      fill-rule="evenodd"
     />
   </svg>
 </template>
 <script setup>
+import { useId } from 'vue'
 import { BRAND } from '../config/brand.js'
+
+const gradientId = `worthward-mark-${useId()}`
 </script>

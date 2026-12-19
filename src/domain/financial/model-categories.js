@@ -9,7 +9,11 @@ export function buildModelCategories(categoryIds, selectedCategoryIds) {
   )
 }
 
-export { financialModuleSetupStatus } from '../../../functions/shared/core/module-status.js'
+export {
+  financialModuleSetupStatus,
+  itemsAwaitValues,
+  sectionHasInformation,
+} from '../../../functions/shared/core/module-status.js'
 
 export function canonicalCategories(categories = {}) {
   return Object.fromEntries(

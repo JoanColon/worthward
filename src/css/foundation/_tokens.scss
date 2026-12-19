@@ -123,6 +123,9 @@
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-card: 1rem;
+  // Centered dialogs below `sm`.
+  --dialog-mobile-margin: var(--space-3);
+  --dialog-mobile-radius: 1rem;
   --shadow-card: 0 0.25rem 1rem rgb(23 43 64 / 4%);
   --shadow-dialog: 0 24px 70px rgb(11 22 51 / 18%);
   --shadow-control: 0 1px 3px rgb(23 43 64 / 7%);

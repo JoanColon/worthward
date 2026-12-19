@@ -64,85 +64,123 @@
   display: none;
 }
 
-.info-sheet-handle {
-  display: none;
-}
-
-.app-info-dialog {
-  width: min(32rem, calc(100vw - 2rem));
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-// Sheet with a fixed heading and a scrolling body; its rows come from the shared financial-list.
-.app-info-sheet {
+// AppBottomSheet: fixed heading and actions, scrolling body.
+.q-dialog .q-card.app-bottom-sheet {
   --financial-list-padding: var(--space-5);
 
   display: flex;
   flex-direction: column;
+  width: min(var(--app-bottom-sheet-width), calc(100vw - 2rem));
+  max-width: none;
   max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
   overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  transition: transform 180ms ease;
+}
 
-  > .app-info-heading {
-    padding: var(--space-4) var(--financial-list-padding) var(--space-2);
+.q-dialog .q-card.app-bottom-sheet--dragging {
+  transition: none;
+}
+
+.app-bottom-sheet__grab {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+}
+
+.app-bottom-sheet__handle {
+  display: none;
+}
+
+.app-bottom-sheet__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--financial-list-padding) var(--space-2);
+}
+
+.app-bottom-sheet__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  h2,
+  p {
+    margin: 0;
   }
 }
 
-.app-info-sheet__body {
+.app-bottom-sheet__body {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0 var(--financial-list-padding) var(--space-4);
 }
 
-.app-info-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.5rem;
-}
-
-.app-info-heading h2 {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1.35rem;
-  line-height: 1.2;
+.app-bottom-sheet__actions {
+  display: grid;
+  flex: 0 0 auto;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--financial-list-padding) var(--space-4);
+  border-top: 1px solid var(--color-line);
 }
 
 .app-info-copy {
-  padding-top: 0.5rem;
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
   color: var(--color-copy);
   line-height: 1.55;
-}
-
-.app-info-copy p {
-  margin: 0;
-}
-
-.app-info-copy--compact {
-  padding-top: 0;
 
   p {
-    font-size: 0.9rem;
+    margin: 0;
   }
 }
 
 @media (max-width: bp.$xs-max) {
-  .q-dialog__inner--bottom > .q-card.responsive-info-card {
-    width: 100vw !important;
-    max-width: none !important;
+  // Every centered dialog shares its side margin, width, height and radius on mobile.
+  // Bottom sheets, side panels and maximized dialogs are not affected.
+  .q-dialog__inner--standard.q-dialog__inner--minimized {
+    padding: var(--dialog-mobile-margin);
+
+    > .q-card {
+      width: 100%;
+      max-width: 100%;
+      max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2 * var(--dialog-mobile-margin));
+      border-radius: var(--dialog-mobile-radius);
+    }
+  }
+
+  // The inner box spans the visual viewport, so the sheet has to be pinned to its end.
+  .q-dialog__inner--bottom:has(> .app-bottom-sheet) {
+    align-items: flex-end;
+    padding-inline: 0;
+  }
+
+  .q-dialog .q-card.app-bottom-sheet {
+    width: 100%;
     max-height: min(calc(var(--app-visual-viewport-height, 100dvh) - 1rem), 52rem);
     border-width: 1px 0 0;
     border-radius: 1.8rem 1.8rem 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  .responsive-info-card .info-sheet-handle {
+  .app-bottom-sheet__grab {
+    touch-action: none;
+    user-select: none;
+  }
+
+  .app-bottom-sheet__handle {
     display: block;
+    flex: 0 0 auto;
+    align-self: center;
     width: 3.25rem;
     height: 0.32rem;
-    margin: 0.75rem auto 0;
+    margin-top: var(--space-3);
     border-radius: 999px;
     background: var(--color-line-strong);
   }

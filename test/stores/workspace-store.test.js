@@ -219,6 +219,27 @@ describe('workspace store', () => {
     expect(saveActiveWorkspaceId).toHaveBeenLastCalledWith(null)
   })
 
+  it('does not duplicate a created workspace already delivered by the live listener', async () => {
+    let publishWorkspaces
+    subscribeUserWorkspaces.mockImplementation((_userId, onValue) => {
+      publishWorkspaces = onValue
+      return vi.fn()
+    })
+    getUserWorkspaces.mockResolvedValueOnce([])
+    const created = { id: 'workspace-a', name: 'test', createdBy: 'user-a' }
+    createWorkspace.mockImplementationOnce(async () => {
+      publishWorkspaces([created])
+      return created
+    })
+    const store = useWorkspaceStore()
+    await store.load({ uid: 'user-a' })
+
+    await store.create({ name: 'test' })
+
+    expect(store.realWorkspaces).toEqual([created])
+    expect(store.activeWorkspaceId).toBe('workspace-a')
+  })
+
   it('keeps a created workspace active when saving the preference fails', async () => {
     getUserWorkspaces.mockResolvedValueOnce([])
     createWorkspace.mockResolvedValueOnce({

@@ -634,7 +634,15 @@ function replaceItem(previous, next) {
   const key = itemKey(previous)
   draftItems.value = draftItems.value.map((item) =>
     itemKey(item) === key
-      ? { ...item, ...next, id: item.id, _clientId: item._clientId, _new: item._new }
+      ? {
+          ...item,
+          ...next,
+          id: item.id,
+          _clientId: item._clientId,
+          _new: item._new,
+          // Accepting the form provides the value, including an explicit zero.
+          valuePending: undefined,
+        }
       : item,
   )
   dirty.value = true

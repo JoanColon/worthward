@@ -1,13 +1,34 @@
 <template>
-  <q-dialog
-    v-if="context"
+  <AppBottomSheet
+    v-if="context && isMobile"
     v-model="openModel"
-    class="learn-dialog"
-    :full-height="!isMobile"
-    :position="isMobile ? 'bottom' : 'right'"
+    :title="t('learn.title')"
+    :body-key="selectedTopic?.id || 'index'"
     @hide="showLearnIndex"
   >
-    <q-card class="learn-panel" :class="{ 'learn-panel--mobile': isMobile }">
+    <template #leading>
+      <q-icon name="menu_book" color="primary" size="sm" />
+    </template>
+    <div class="learn-sheet">
+      <LearnContent
+        headerless
+        :context="context"
+        :selected-topic="selectedTopic"
+        @back="showLearnIndex"
+        @select="selectLearnTopic"
+      />
+    </div>
+  </AppBottomSheet>
+
+  <q-dialog
+    v-else-if="context"
+    v-model="openModel"
+    class="learn-dialog"
+    full-height
+    position="right"
+    @hide="showLearnIndex"
+  >
+    <q-card class="learn-panel">
       <LearnContent
         :context="context"
         :selected-topic="selectedTopic"
@@ -20,19 +41,22 @@
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import LearnContent from '@/components/learn/LearnContent.vue'
 import { useLearn } from '@/composables/useLearn'
 import { resolveLearnContext } from '@/learn/registry'
 
 const $q = useQuasar()
 const route = useRoute()
+const { t } = useI18n()
 const { isLearnOpen, selectedLearnTopicId, closeLearn, selectLearnTopic, showLearnIndex } =
   useLearn()
 
-const isMobile = computed(() => $q.screen.lt.md)
+const isMobile = computed(() => $q.screen.lt.sm)
 const context = computed(() => resolveLearnContext(route))
 const selectedTopic = computed(
   () => context.value?.topics.find(({ id }) => id === selectedLearnTopicId.value) || null,
@@ -72,23 +96,9 @@ watch(
   padding-inline: var(--space-8);
 }
 
-.learn-panel--mobile {
-  position: relative;
-  width: 100vw;
-  max-width: none;
-  height: min(80dvh, var(--app-visual-viewport-height, 100dvh));
-  max-height: min(80dvh, var(--app-visual-viewport-height, 100dvh));
-  border: 0;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-}
-
-.learn-panel--mobile :deep(.learn-content__header) {
-  padding-top: max(var(--space-5), env(safe-area-inset-top));
-  padding-inline: var(--space-5);
-}
-
-.learn-panel--mobile :deep(.learn-content__body) {
-  padding-inline: var(--space-5);
+.learn-sheet :deep(.learn-content__body) {
+  overflow: visible;
+  padding: var(--space-2) 0 0;
 }
 
 :global(.q-dialog__inner--right.learn-dialog),

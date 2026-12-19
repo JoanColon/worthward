@@ -2,7 +2,7 @@
  * Pure builders for the materialized financial-year document. They apply the model to the open month and Tracker corrections to a month snapshot, preserving every other month and the position metadata.
  */
 import { CALENDAR_MONTH_IDS } from '../../shared/core/calendar-months.js'
-import { financialModuleSetupStatus } from '../../shared/core/module-status.js'
+import { financialModuleSetupStatus, sectionHasInformation } from '../../shared/core/module-status.js'
 import { roundMoneyOrZero as moneyOrZero } from '../../shared/core/money.js'
 import { reconcileExpenseItems } from '../../shared/expenses/reconciliation.js'
 import {
@@ -96,8 +96,9 @@ function applyModelToOpenMonth(
       canonicalSection(previous?.expenses),
   }
   next.moduleStatus = { ...previous?.moduleStatus }
+  const sources = { assets, liabilities, income, expenses }
   for (const section of affected) {
-    next.moduleStatus[section] = sectionStatus(config[section], next[section])
+    next.moduleStatus[section] = sectionStatus(config[section], next[section], sources[section])
   }
   for (const [section, items] of Object.entries(patches)) {
     if (!affected.has(section)) next[section] = patchedSection(next[section], items)
@@ -184,17 +185,13 @@ function applyTrackingMonth(financialYear, monthKey, trackingMonth, affectedItem
   return { ...financialYear, months }
 }
 
-function sectionStatus(sectionConfig, section) {
+function sectionStatus(sectionConfig, section, modelItems) {
   const categories = sectionConfig?.categories || {}
   return financialModuleSetupStatus({
     setupCompleted: sectionConfig?.setupCompleted,
     enabledCategories: Object.keys(categories).filter((id) => categories[id]?.enabled),
     total: 0,
-    hasInformation: Object.values(section.categories).some((category) =>
-      Object.values(category.subcategories).some(
-        (subcategory) => Object.keys(subcategory?.items || {}).length > 0,
-      ),
-    ),
+    hasInformation: sectionHasInformation(section, modelItems),
   })
 }
 

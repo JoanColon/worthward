@@ -144,7 +144,11 @@ import {
 } from '@/domain/financial/expense-tracker-cards'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { buildDataAvailability, availableValue } from '@/domain/financial/data-availability'
-import { financialModuleSetupStatus } from '@/domain/financial/model-categories'
+import {
+  financialModuleSetupStatus,
+  itemsAwaitValues,
+  sectionHasInformation,
+} from '@/domain/financial/model-categories'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
 const { t } = useI18n()
@@ -492,7 +496,7 @@ const setupItems = computed(() => [
       setupCompleted: assetsStore.setupCompleted,
       enabledCategories: assetsStore.enabledCategories,
       total: workspaceSetupTotals.value.assets,
-      hasInformation: financialSectionHasItems('assets'),
+      hasInformation: financialSectionHasInformation('assets', assetsStore.allItems),
     }),
     workspaceSetupTotals.value.assets,
   ),
@@ -504,7 +508,7 @@ const setupItems = computed(() => [
       setupCompleted: liabilitiesStore.setupCompleted,
       enabledCategories: liabilitiesStore.enabledCategories,
       total: workspaceSetupTotals.value.liabilities,
-      hasInformation: financialSectionHasItems('liabilities'),
+      hasInformation: financialSectionHasInformation('liabilities', liabilitiesStore.allItems),
     }),
     workspaceSetupTotals.value.liabilities,
   ),
@@ -516,7 +520,7 @@ const setupItems = computed(() => [
       setupCompleted: incomeStore.setupCompleted,
       enabledCategories: incomeStore.enabledCategories,
       total: workspaceSetupTotals.value.income,
-      hasInformation: financialSectionHasItems('income'),
+      hasInformation: financialSectionHasInformation('income', incomeStore.allItems),
     }),
     workspaceSetupTotals.value.income,
   ),
@@ -528,7 +532,7 @@ const setupItems = computed(() => [
       setupCompleted: expensesStore.setupCompleted,
       enabledCategories: expensesStore.enabledCategories,
       total: workspaceSetupTotals.value.expenses,
-      hasInformation: financialSectionHasItems('expenses'),
+      hasInformation: financialSectionHasInformation('expenses', expensesStore.allItems),
     }),
     workspaceSetupTotals.value.expenses,
   ),
@@ -536,12 +540,25 @@ const setupItems = computed(() => [
 const showSetup = computed(
   () => !setupLoading.value && setupItems.value.some(({ completed }) => !completed),
 )
+// A Quick start section still holding only template zeros shows them on Home: the setup guide keeps
+// asking for its values, but the cards are there from the start.
+const templateSections = computed(() => ({
+  assets: itemsAwaitValues(assetsStore.allItems),
+  liabilities: itemsAwaitValues(liabilitiesStore.allItems),
+  income: itemsAwaitValues(incomeStore.allItems),
+  expenses: itemsAwaitValues(expensesStore.allItems),
+}))
 // KPI-level availability: every indicator depends only on the modules it needs (no ALIE gate).
 const availability = computed(() =>
   buildDataAvailability(
     setupLoading.value
       ? {}
-      : Object.fromEntries(setupItems.value.map(({ key, status }) => [key, status])),
+      : Object.fromEntries(
+          setupItems.value.map(({ key, status }) => [
+            key,
+            templateSections.value[key] ? 'ready' : status,
+          ]),
+        ),
   ),
 )
 const trackerAvailable = computed(() => !setupLoading.value && expensesStore.setupCompleted)
@@ -795,12 +812,12 @@ function setupItem(key, icon, translationKey, status, total) {
   }
 }
 
-function financialSectionHasItems(section) {
-  const categories = financialYear.value?.months?.[currentMonth.value]?.[section]?.categories || {}
-  return Object.values(categories).some((category) =>
-    Object.values(category?.subcategories || {}).some(
-      (subcategory) => Object.keys(subcategory?.items || {}).length > 0,
-    ),
+function financialSectionHasInformation(section, modelItems) {
+  // A missing month must not turn a template section into a known one.
+  if (itemsAwaitValues(modelItems)) return false
+  return sectionHasInformation(
+    financialYear.value?.months?.[currentMonth.value]?.[section],
+    modelItems,
   )
 }
 

@@ -135,14 +135,8 @@ defineExpose({
 }
 
 @media (max-width: bp.$xs-max) {
-  .app-form-dialog {
-    width: calc(100vw - 1rem);
-    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
-    border-radius: 0.85rem;
-  }
-
   .app-form-dialog__layout {
-    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 1rem);
+    max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2 * var(--dialog-mobile-margin));
   }
 
   .app-form-dialog__header {

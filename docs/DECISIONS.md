@@ -350,6 +350,17 @@ no sustituyen este registro.
   inflación estocástica y fase de retiradas quedan fuera de alcance. Ver
   [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#monte-carlo).
 
+### Quick start — Estructura configurada frente a datos proporcionados
+
+- **Decisión (2026-12-19):** los ceros de plantilla llevan `valuePending: true` en su ítem; guardar el
+  ítem lo elimina. El estado del módulo decide el progreso de la guía inicial; Home muestra igualmente
+  sus cards a cero mientras la sección sea solo plantilla.
+- **Motivo:** el contrato anterior no distingue un cero por defecto de un cero tecleado, y comprobar
+  `total > 0` descartaría ceros válidos. La marca vive en el propio ítem: no hay estado de onboarding
+  paralelo que desincronizar ni migración (ausente = proporcionado).
+- **Consecuencia:** Blank workspace y los workspaces existentes no cambian. Ver
+  [DATA_MODEL.md](DATA_MODEL.md).
+
 ### Snapshots mensuales autosuficientes
 
 - **Decisión (2026-12-17):** cada mes de `financialYears` registra vínculos, ownership, capital

@@ -9,6 +9,7 @@
     :prefix="currencySymbol"
     :suffix="inputSuffix"
     :invalid-message="invalidMessage"
+    :confirm-unchanged="confirmUnchanged"
     @save="emit('save', $event)"
   >
     <q-spinner v-if="saving" color="primary" size="1.1rem" />
@@ -33,6 +34,7 @@ defineProps({
   inputLabel: { type: String, default: '' },
   inputSuffix: { type: String, default: '' },
   invalidMessage: { type: String, default: '' },
+  confirmUnchanged: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['save'])

@@ -92,6 +92,14 @@ portable vive en `functions/shared/billing/model-management.js`; Functions lee s
 entitlement del workspace. Billing y trial proyectan `lastProEndedAt` para que cálculos y rebuilds
 usen una fecha de suspensión autoritativa sin escribir masivamente cada modelo.
 
+### Creación de workspace
+
+`createWorkspace` acepta `initialization`: `blank` (por defecto) o `quick_start`. La plantilla vive en
+`functions/shared/workspaces/quick-start.js` y `functions/features/workspaces/quick-start.js` la
+escribe en la misma transacción que el workspace (ítems, `modelConfig`, `expenseTracking` y el mes
+abierto), con los validadores y la proyección de las mutaciones ordinarias. Después es un workspace
+normal.
+
 ### Proyección anual
 
 `mutateFinancialModel`, la planificación de Expenses y la sincronización de portfolios comparten una

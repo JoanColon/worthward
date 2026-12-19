@@ -1,6 +1,6 @@
 <template>
   <div class="learn-content">
-    <header class="learn-content__header">
+    <header v-if="!headerless" class="learn-content__header">
       <div class="learn-content__brand">
         <span class="learn-content__icon"><q-icon name="menu_book" /></span>
         <span>{{ t('learn.title') }}</span>
@@ -90,6 +90,8 @@ import { buildFrenchMortgageScheduleFromBalance } from '../../../functions/share
 defineProps({
   context: { type: Object, required: true },
   selectedTopic: { type: Object, default: null },
+  // The mobile sheet supplies its own heading.
+  headerless: Boolean,
 })
 
 defineEmits(['back', 'close', 'select'])

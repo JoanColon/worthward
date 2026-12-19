@@ -80,7 +80,7 @@
             @open="toggleCategory"
           />
         </div>
-        <div v-if="category" class="history-layout__detail">
+        <div v-if="category && !isSheet" class="history-layout__detail">
           <HistoryBreakdownCard
             :title="`${category.label} ${breakdownWord}`"
             :subtitle="breakdownSubtitle"
@@ -91,6 +91,20 @@
         </div>
       </div>
     </template>
+
+    <!-- On mobile the category level opens over the page instead of below the fold. -->
+    <AppBottomSheet
+      v-if="category && isSheet"
+      v-model="categoryOpen"
+      :title="`${category.label} ${breakdownWord}`"
+      :subtitle="breakdownSubtitle"
+    >
+      <HistoryBreakdownRows
+        :rows="subcategoryRows"
+        :empty-text="t('progress.history.noDetail')"
+        @open="openSubcategory"
+      />
+    </AppBottomSheet>
 
     <HistoryItemsDialog
       v-model="itemsOpen"
@@ -109,6 +123,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuasar } from 'quasar'
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
+import HistoryBreakdownRows from '@/components/progress/HistoryBreakdownRows.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import HistoryBreakdownCard from '@/components/progress/HistoryBreakdownCard.vue'
@@ -140,6 +157,8 @@ const props = defineProps({
 defineEmits(['retry'])
 
 const { t, te, locale } = useI18n()
+const $q = useQuasar()
+const isSheet = computed(() => $q.screen.lt.sm)
 const CATEGORIES = {
   assets: assetCategories,
   liabilities: liabilityCategories,
@@ -158,6 +177,7 @@ const section = ref('expenses')
 const category = ref(null)
 const subcategory = ref(null)
 const itemsOpen = ref(false)
+const categoryOpen = ref(false)
 // Requested month and mode are kept across levels and years; the view resolves what is available.
 const month = ref(null)
 const mode = ref('month')
@@ -304,6 +324,7 @@ function clearSelection() {
   category.value = null
   subcategory.value = null
   itemsOpen.value = false
+  categoryOpen.value = false
 }
 function selectYear(value) {
   yearChoice.value = value
@@ -319,6 +340,8 @@ function selectMonth(key) {
 function toggleCategory(row) {
   subcategory.value = null
   category.value = row.id === category.value?.id ? null : { id: row.id, label: row.label }
+  // Closing the sheet keeps the category selected, so the chart behind it still follows it.
+  categoryOpen.value = Boolean(category.value)
 }
 function openSubcategory(row) {
   subcategory.value = { id: row.id, label: row.label }

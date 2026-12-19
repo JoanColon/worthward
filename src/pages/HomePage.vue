@@ -31,6 +31,17 @@
       >
         <template #actions>
           <q-btn
+            v-if="demoHidden && hasDemoWorkspace"
+            flat
+            round
+            color="grey-7"
+            icon="visibility"
+            :aria-label="t('workspace.demo.show')"
+            @click="demoHidden = false"
+          >
+            <q-tooltip>{{ t('workspace.demo.show') }}</q-tooltip>
+          </q-btn>
+          <q-btn
             v-if="canCreateWorkspace"
             unelevated
             no-caps
@@ -43,11 +54,7 @@
       </AppPageHeader>
 
       <section class="workspace-grid" :aria-label="t('navigation.workspaces')">
-        <article
-          v-for="workspace in workspaceStore.workspaces"
-          :key="workspace.id"
-          class="workspace-tile"
-        >
+        <article v-for="workspace in listedWorkspaces" :key="workspace.id" class="workspace-tile">
           <button type="button" class="workspace-open" @click="openWorkspace(workspace.id)">
             <span class="workspace-icon">
               <q-icon :name="isSharedWorkspace(workspace) ? 'group' : 'person_outline'" />
@@ -59,7 +66,20 @@
           </button>
 
           <q-btn
-            v-if="!isDemoWorkspace(workspace)"
+            v-if="isDemoWorkspace(workspace)"
+            flat
+            round
+            dense
+            color="grey-7"
+            icon="visibility_off"
+            class="workspace-actions"
+            :aria-label="t('workspace.demo.hide')"
+            @click="demoHidden = true"
+          >
+            <q-tooltip>{{ t('workspace.demo.hide') }}</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-else
             flat
             round
             dense
@@ -186,6 +206,7 @@ import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import WelcomeEntry from '@/components/onboarding/WelcomeEntry.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
+import { useDeviceFlag } from '@/composables/useDeviceFlag'
 import { BRAND } from '@/config/brand'
 import { authUser } from '@/services/auth'
 import { createWorkspaceInvite } from '@/services/firebase/workspace.service'
@@ -208,6 +229,11 @@ const workspaceToInvite = ref(null)
 const inviteLink = ref('')
 const inviteError = ref(null)
 const canShare = computed(() => typeof navigator.share === 'function')
+const demoHidden = useDeviceFlag('worthward:demo-hidden:', () => authUser.value?.uid)
+const hasDemoWorkspace = computed(() => workspaceStore.workspaces.some(isDemoWorkspace))
+const listedWorkspaces = computed(() =>
+  demoHidden.value ? workspaceStore.realWorkspaces : workspaceStore.workspaces,
+)
 const canCreateWorkspace = computed(
   () => entitlementsStore.entitlements.isPro || !workspaceStore.hasWorkspaces,
 )

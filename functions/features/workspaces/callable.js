@@ -102,6 +102,7 @@ const createWorkspace = onCall({ region: 'europe-west1' }, async (request) => {
       userId: request.auth.uid,
       displayName: request.auth.token.name || request.auth.token.email || '',
       name: request.data?.name,
+      initialization: request.data?.initialization ?? undefined,
     })
   } catch (error) {
     throw callableError(error)

@@ -1,9 +1,5 @@
 <template>
-  <q-dialog
-    :model-value="modelValue"
-    :maximized="$q.screen.lt.sm"
-    @update:model-value="$emit('update:modelValue', $event)"
-  >
+  <q-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)">
     <q-card class="history-items">
       <header class="history-items__header">
         <div>

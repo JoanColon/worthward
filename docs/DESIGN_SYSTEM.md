@@ -149,12 +149,18 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
 
 ## Componentes compartidos
 
-Patrones consolidados (CSS-04): `app-page-state`, `app-info-sheet`/`app-info-sheet__body` (sheet con cabecera fija y cuerpo con scroll), `app-info-copy--compact`, `app-separator`, `.financial-progress` (también para barras de distribución) y `AppConfirmDialog`, que reutiliza el mixin `financial-simple-dialog`. `/design-system` los muestra junto con inputs, `AppFormDialog`, bottom sheets, `ProFeatureGate` y un gráfico de líneas.
+Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy--compact`, `app-separator`, `.financial-progress` (también para barras de distribución) y `AppConfirmDialog`, que reutiliza el mixin `financial-simple-dialog`. `/design-system` los muestra junto con inputs, `AppFormDialog`, `AppBottomSheet`, `ProFeatureGate` y un gráfico de líneas.
 
 - `AppPageHeader`: título de ruta, subtítulo, back, acciones y acceso contextual a Learn.
 - `AppCard`: superficie, padding, heading, icono y acciones. `tone` cambia acentos, no inventa otra
   jerarquía de cards.
 - `AppConfirmDialog`: confirmación, sizing, cancelar/cerrar y loading.
+- `AppBottomSheet`: única implementación de bottom sheet. Bottom sheet bajo `sm` (600px) y card
+  centrada desde `sm`, con título y cierre fijos; bajo `sm` se cierra también deslizando hacia abajo el asa o la cabecera
+  (no el cuerpo, que conserva su scroll; `persistent` lo bloquea), cuerpo con
+  scroll, slot `actions` fijo, safe area inferior y `persistent` mientras guarda. `width` solo afecta
+  a la card centrada. No uses `q-dialog position="bottom"` directamente. Learn es sheet bajo `sm` y
+  panel lateral derecho desde `sm`.
 - `AppFormDialog`: card, form, body scrollable y footer de acciones; el dominio conserva estado.
   `subtitle` muestra el contexto bajo el título (`app-card-subtitle`) y el slot `leading` aloja una
   acción previa al título, como volver en una navegación interna.
@@ -235,9 +241,14 @@ secundarias, Cancel y Add/Save changes). Las clases `.financial-form-*`
 (`css/components/_financial-form.scss`) y `MonthlyAmountsTable` son la única fuente de layout; una
 tab con asignación incompleta muestra el indicador `alert`.
 
-`AppFormDialog` no se maximiza en mobile: se abre como card adaptada al viewport (`100vw - 1rem`), igual
-que IncomeForm. Quasar limita los diálogos no maximizados a `max-width: 560px`, de modo que la prop
-`width` solo reduce por debajo de ese límite; los formularios deben caber en él. El footer agrupa a la
+En mobile (bajo `sm`) hay dos formatos de diálogo. El **centrado** es el de por defecto (formularios,
+confirmaciones, detalles e historial): margen de `--dialog-mobile-margin` (12px), todo el ancho
+restante, alto máximo del viewport visual menos ese margen y radio `--dialog-mobile-radius` (1rem).
+Lo aplica una única regla global en `_quasar-overrides.scss`; los componentes no definen ancho, alto
+ni radio propios para mobile. La **pantalla completa** (`maximized`) queda para los editores de
+categorías, la tabla de amortización y los accesos rápidos. Desde `sm`, Quasar limita los diálogos no
+maximizados a `max-width: 560px`, salvo que la card declare `max-width`.
+El footer agrupa a la
 izquierda las acciones secundarias o destructivas (Delete en IncomeForm); cuando hay más de una, se
 agrupan en el menú contextual `more_vert` de las filas para no partir el footer. Cancel es `outline` y
 las acciones principales van en `.primary-actions`. Los avisos neutros dentro de formularios (modelo
@@ -254,6 +265,10 @@ decidir si cerrar. Solo se confirma una operación destructiva sobre datos ya pe
 recuerde confirmarlo: si su pérdida resulta costosa, el diseño correcto es acotarlo, no advertirlo.
 
 ### Breakdown y estimación simple de A/L/I
+
+En Progress · History, bajo `sm` el desglose de la categoría elegida se abre en `AppBottomSheet` (desde
+`sm` sigue en la card bajo el gráfico); cerrarlo conserva la selección y el gráfico. El detalle de una
+subcategoría es un diálogo centrado sobre él.
 
 `BreakdownDialog` (`src/components/financial/`) es el único diálogo de desglose de Income, Assets y
 Liabilities: cada sección aporta su formulario (slot, con la prop `draft` que oculta vínculos y
@@ -352,9 +367,7 @@ Expenses nivel 1 sustituye "Edit categories" por "Add category" como `financial-
 `add`, alineado a la izquierda). Su cabecera solo contiene el chip Tracker; Manage tracking se abre
 desde los menús de subcategoría y desde Tracker.
 
-Manage tracking (`ExpenseTrackingManager`) es una hoja responsive: bottom sheet bajo `sm` y diálogo
-centrado de `app-info-dialog` (32 rem) en desktop, con el mismo contenido, cabecera fija y lista con
-scroll. Reutiliza `financial-list__row`, `--sub`, `--compact`, `__chevron` y `__dot` (neutro para
+Manage tracking (`ExpenseTrackingManager`) usa `AppBottomSheet` (32 rem en desktop). Reutiliza `financial-list__row`, `--sub`, `--compact`, `__chevron` y `__dot` (neutro para
 Unclassified) con el color de categoría de `financialCategoryColor`. Una categoría simple muestra un
 toggle directo ("Category total"); una desglosada es un accordion de una sola categoría abierta, sin
 toggle en la cabecera. El orden sigue a Planning, no al estado de tracking; los toggles guardan al
@@ -440,7 +453,7 @@ La navegación refleja el ciclo Home → Model → Tracker → Progress → Plan
 secundaria. Drawer: Home, Financial model (grupo expandible con Assets, Liabilities, Income y
 Expenses), Expense Tracker, Progress, Plan y, tras un divisor, Setup (oculto en demo). Footer mobile:
 Home, Model, Tracker (central destacado), Progress, Plan; Setup solo está en el drawer. Model no
-navega: abre `FinancialModelSheet`, un `q-dialog position="bottom"` con las filas
+navega: abre `FinancialModelSheet`, un `AppBottomSheet` con las filas
 `.financial-list__row` de los cuatro módulos, y aparece activo en cualquiera de sus rutas y detalles.
 `src/config/financial-model.js` define rutas, iconos, acentos y claves i18n compartidos por drawer y
 sheet.

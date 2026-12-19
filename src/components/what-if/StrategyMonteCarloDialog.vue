@@ -18,13 +18,6 @@
             {{ t(`whatIf.strategy.monteCarlo.kpiDescription.${measure}`, { years: horizonYears }) }}
           </p>
           <AppPeriodSwitch
-            v-if="result.netWorth"
-            v-model="measure"
-            variant="compact"
-            :options="measureOptions"
-            :aria-label="t('whatIf.strategy.monteCarlo.measureSelector')"
-          />
-          <AppPeriodSwitch
             v-model="basis"
             variant="compact"
             :options="basisOptions"
@@ -271,8 +264,8 @@ import { investmentTypeDefinitions } from '../../../functions/shared/plan/what-i
 
 const props = defineProps({
   modelValue: Boolean,
-  // 'investments' | 'netWorth': the measure shown each time the dialog opens.
-  initialMeasure: { type: String, default: 'investments' },
+  // 'investments' | 'netWorth': set by the view the simulation was opened from.
+  measure: { type: String, default: 'investments' },
   // { workspaceId, memberId, simulation }: see useMonteCarloSimulation.
   inputs: { type: Object, required: true },
   scenarioName: { type: String, required: true },
@@ -286,7 +279,6 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 const basis = ref('nominal')
-const measure = ref(props.initialMeasure)
 const { status, result, open, runAgain, close } = useMonteCarloSimulation({
   inputs: () => props.inputs,
 })
@@ -294,10 +286,8 @@ const { status, result, open, runAgain, close } = useMonteCarloSimulation({
 watch(
   () => props.modelValue,
   (visible) => {
-    if (visible) {
-      measure.value = props.initialMeasure
-      open()
-    } else close()
+    if (visible) open()
+    else close()
   },
   { immediate: true },
 )
@@ -316,24 +306,20 @@ const basisOptions = computed(() => [
   { value: 'nominal', label: t('whatIf.strategy.monteCarlo.nominal') },
   { value: 'real', label: t('whatIf.strategy.monteCarlo.real') },
 ])
-const measureOptions = computed(() => [
-  { value: 'investments', label: t('whatIf.strategy.monteCarlo.measures.investments') },
-  { value: 'netWorth', label: t('whatIf.strategy.monteCarlo.measures.netWorth') },
-])
 const basisLabel = computed(
   () => basisOptions.value.find(({ value }) => value === basis.value).label,
 )
 
 // Both money bases come in the same result: switching never re-runs the simulation.
 const years = computed(() => {
-  if (measure.value === 'netWorth' && result.value?.netWorth) return result.value.netWorth.years
+  if (props.measure === 'netWorth' && result.value?.netWorth) return result.value.netWorth.years
   return result.value?.years || []
 })
 const chartPoints = computed(() =>
   years.value.map((year) => ({ month: year.month, ...year[basis.value] })),
 )
 const deterministicValues = computed(() => {
-  if (measure.value === 'netWorth') {
+  if (props.measure === 'netWorth') {
     return props.deterministicNetWorthPoints.map((point) =>
       basis.value === 'real'
         ? calculatePresentValue(
@@ -420,6 +406,8 @@ function formatProbability(probability) {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
 // Quasar caps non-maximized dialogs at 560px; the chart needs the full dialog width.
 .monte-carlo-dialog {
   max-width: calc(100vw - 2rem) !important;
@@ -569,5 +557,34 @@ function formatProbability(probability) {
   min-height: 18rem;
   color: var(--color-copy);
   text-align: center;
+}
+
+// Three amounts don't fit side by side on a phone: one row per percentile.
+@media (max-width: bp.$content-compact-max) {
+  .monte-carlo__basis :deep(.app-period-switch) {
+    width: 100%;
+  }
+
+  .monte-carlo__kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .monte-carlo__kpis > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-2) 0;
+    text-align: left;
+  }
+
+  .monte-carlo__kpis > div + div {
+    border-top: 1px solid var(--color-line);
+    border-left: 0;
+  }
+
+  .monte-carlo__kpis dd {
+    white-space: nowrap;
+  }
 }
 </style>

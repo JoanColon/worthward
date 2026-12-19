@@ -140,7 +140,7 @@ const ASSETS = [
   { id: 'demo-crypto', category: 'investment', sub: 'crypto', name: 'Crypto', owner: samOnly },
   { id: 'demo-joint', category: 'cash', sub: 'joint_account', name: 'Joint account', owner: both },
   { id: 'demo-alex-current', category: 'cash', sub: 'current_account', name: 'Alex current account', owner: alexOnly },
-  { id: 'demo-sam-savings', category: 'cash', sub: 'savings_account', name: 'Sam savings account', owner: samOnly },
+  { id: 'demo-sam-savings', category: 'cash', sub: 'savings_account', name: 'Emma savings account', owner: samOnly },
   { id: 'demo-emergency', category: 'cash', sub: 'emergency_fund', name: 'Emergency fund', owner: both, cash: 2.5 },
   { id: 'demo-car', category: 'vehicle_valuable', sub: 'vehicle', name: 'Family car', owner: both },
 ]
@@ -186,11 +186,11 @@ const INCOME = [
     calculation: (year) => ({ mode: 'recurring', amount: YEARLY([2200, 2500, 3000, 3200, 3600])(year), frequency: 'yearly', distribution: 'march' }),
   },
   {
-    id: 'demo-income-sam-salary', category: 'employment', sub: 'salary', name: 'Sam salary', owner: samOnly,
+    id: 'demo-income-sam-salary', category: 'employment', sub: 'salary', name: 'Emma salary', owner: samOnly,
     calculation: (year) => ({ mode: 'annual_salary', annualAmount: YEARLY([21600, 22400, 24000, 25200, 26400])(year), paymentsPerYear: 12 }),
   },
   {
-    id: 'demo-income-sam-freelance', category: 'business', sub: 'freelance', name: 'Sam freelance design', owner: samOnly, from: '2023-06',
+    id: 'demo-income-sam-freelance', category: 'business', sub: 'freelance', name: 'Emma freelance design', owner: samOnly, from: '2023-06',
     calculation: (year) => ({
       mode: 'recurring', amount: YEARLY([0, 3600, 6200, 7800, 8600])(year), frequency: 'yearly', distribution: 'irregular',
       monthlyWeights: weights([4, 5, 6, 3, 2, 7, 2, 1, 8, 7, 6, 5]),
@@ -756,7 +756,7 @@ export function buildDemoFixture() {
 
   // --- Workspace, financial years, Tracker, achievements ---------------------------------------
   documents[ROOT] = {
-    name: 'Alex & Sam',
+    name: 'DEMO - Alex & Emma',
     type: 'shared',
     createdBy: ALEX,
     createdAt: ts(WORKSPACE_CREATED),
@@ -766,7 +766,7 @@ export function buildDemoFixture() {
     memberIds: MEMBER_IDS,
     members: {
       [ALEX]: { displayName: 'Alex', role: 'owner', joinedAt: ts(WORKSPACE_CREATED) },
-      [SAM]: { displayName: 'Sam', role: 'member', joinedAt: ts('2022-01-06T18:00:00.000Z') },
+      [SAM]: { displayName: 'Emma', role: 'member', joinedAt: ts('2022-01-06T18:00:00.000Z') },
     },
     entitlement: { tier: 'pro', expiresAt: ts(PRO_UNTIL.toISOString()), lastProEndedAt: null, updatedAt: ts('2026-12-01T00:00:00.000Z') },
     milestoneTracking: { status: 'active', activatedAt: ts('2022-02-01T09:00:00.000Z') },

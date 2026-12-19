@@ -72,10 +72,10 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Expense Tracker:** registro mensual y Monthly Summary.
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
 - **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro. Incluye una
-  simulación Monte Carlo (acceso desde Investment projection, solo desktop) que complementa la
-  proyección determinista con la distribución del valor futuro de las inversiones o del Net Worth
-  (selector en el diálogo) y la probabilidad
-  de cumplir la milestone Freedom. No simula retiradas, no se presenta como probabilidad de éxito de
+  simulación Monte Carlo que complementa la proyección determinista con la distribución del valor
+  futuro y la probabilidad de cumplir la milestone Freedom. La vista de origen decide qué se simula,
+  sin selector en el diálogo: Net Worth desde su proyección y las inversiones desde Freedom /
+  Investment projection. No simula retiradas, no se presenta como probabilidad de éxito de
   una jubilación y no cambia milestones, Progress, What If ni el Financial Model.
   Your Strategy y Plan muestran un aviso fijo: las proyecciones son estimaciones ilustrativas, no
   garantías ni asesoramiento financiero.
@@ -98,6 +98,19 @@ flujo principal.
 No existe un wizard obligatorio. Si una cuenta todavía no tiene workspaces, `WelcomeEntry` ofrece
 explorar el demo o crear uno. Después, las pantallas permiten completar el modelo progresivamente.
 Los estados vacíos deben orientar sin bloquear el acceso al producto.
+
+Al crear cualquier workspace (primero o adicional, Free o Pro, dentro de los límites vigentes) se
+elige cómo empezar:
+
+- **Quick start** (recomendado y preseleccionado): estructura preconfigurada con todos los importes a
+  cero — Primary home, Cash & savings, Mortgage, un Salary mensual y 30 subcategorías de gasto en 8
+  categorías, 7 de ellas activas en Expense Tracker. No vincula ítems, no inicia Milestones ni crea
+  estrategias o históricos.
+- **Blank workspace:** workspace vacío.
+
+Home muestra desde el principio todas sus cards con esos ceros (ratios sin denominador como "—").
+Para la guía inicial, en cambio, son estructura y no datos: un módulo no cuenta como completado hasta
+que el usuario guarda alguno de sus ítems (un cero guardado cuenta) o registra un importe.
 
 Ningún módulo ALIE es obligatorio: cada indicador se muestra cuando sus datos de entrada son
 conocidos, "—" cuando son desconocidos o la métrica es indefinida, y `0` solo para un cero real. Net

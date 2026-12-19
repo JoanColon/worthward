@@ -142,21 +142,17 @@
       </template>
     </main>
 
-    <q-dialog v-model="infoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-      <q-card class="info-dialog responsive-info-card">
-        <span class="info-sheet-handle" aria-hidden="true" />
-        <q-btn flat round dense icon="close" class="dialog-close" v-close-popup />
-        <q-card-section>
-          <h2>{{ t('plan.info.title') }}</h2>
-          <p>{{ t('plan.info.description') }}</p>
-          <p>{{ t('plan.info.strategy') }}</p>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <AppBottomSheet v-model="infoOpen" :title="t('plan.info.title')">
+      <div class="app-info-copy">
+        <p>{{ t('plan.info.description') }}</p>
+        <p>{{ t('plan.info.strategy') }}</p>
+      </div>
+    </AppBottomSheet>
   </q-page>
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -707,20 +703,6 @@ function debtOutcome(payoff, hasDebt) {
   color: var(--color-primary-dark);
   font-size: var(--font-size-row-title);
   font-weight: var(--font-weight-bold);
-}
-.info-dialog {
-  position: relative;
-  width: min(34rem, calc(100vw - 2rem));
-  padding: 1rem;
-  border-radius: var(--radius-card);
-}
-.info-dialog h2 {
-  margin: 0 2.5rem 0.75rem 0;
-}
-.info-dialog p {
-  color: var(--color-copy);
-  font-size: 1rem;
-  line-height: 1.55;
 }
 .dialog-close {
   position: absolute;

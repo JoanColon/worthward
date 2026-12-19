@@ -6,13 +6,12 @@
           ><WorthwardMark /><span>{{ BRAND.wordmark }}<b>.</b></span></a
         >
         <nav class="desktop-nav">
-          <a href="#product">Product</a><a href="#how">How it works</a
-          ><a href="#key-features">Key features</a><a href="#pricing">Pricing</a>
+          <a href="#product">Product</a><a href="#key-features">Key features</a
+          ><a href="#pricing">Pricing</a>
         </nav>
         <div class="header-actions">
-          <a :href="loginUrl">Log in</a
-          ><a class="button primary small" :href="registerUrl"
-            >Get started free <q-icon name="arrow_forward"
+          <a class="button primary small" :href="registerUrl"
+            >Get started <q-icon name="arrow_forward"
           /></a>
         </div>
         <q-btn
@@ -25,16 +24,13 @@
         />
       </div>
       <nav v-if="menuOpen" class="mobile-nav" @click="menuOpen = false">
-        <a href="#product">Product</a><a href="#how">How it works</a
-        ><a href="#key-features">Key features</a><a href="#pricing">Pricing</a
-        ><a :href="loginUrl">Log in</a
-        ><a class="button primary" :href="registerUrl">Get started free</a>
+        <a href="#product">Product</a><a href="#key-features">Key features</a
+        ><a href="#pricing">Pricing</a><a class="button primary" :href="registerUrl">Get started</a>
       </nav>
     </header>
 
     <main id="top">
       <section class="hero">
-        <div class="hero-glow"></div>
         <div class="wrap hero-grid">
           <div class="hero-copy">
             <p class="eyebrow">YOUR FINANCIAL LIFE, IN ONE PLACE</p>
@@ -61,14 +57,6 @@
             <div class="app-window mobile-shot">
               <img src="/images/app/dashboard-mobile.png" alt="Worthward dashboard on mobile" />
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="proof">
-        <div class="wrap proof-grid">
-          <div v-for="item in proof" :key="item.label">
-            <q-icon :name="item.icon" />{{ item.label }}
           </div>
         </div>
       </section>
@@ -156,41 +144,6 @@
         </div>
       </section>
 
-      <section class="decision">
-        <div class="wrap decision-grid">
-          <div>
-            <p class="eyebrow inverse">DECISIONS, NOT JUST DATA</p>
-            <h2>See the road ahead before you commit.</h2>
-            <p>
-              Explore uncertainty, compare outcomes and understand the trade-offs behind the choices
-              that shape your financial life.
-            </p>
-            <div class="stats">
-              <div><strong>10–30 years</strong><small>Projection horizons</small></div>
-              <div><strong>10,000</strong><small>Monte Carlo simulations</small></div>
-            </div>
-          </div>
-          <div class="decision-visual">
-            <img src="/images/app/monte-carlo.png" alt="Monte Carlo simulation in Worthward" />
-          </div>
-        </div>
-      </section>
-
-      <section id="how" class="section wrap">
-        <div class="section-heading">
-          <p class="eyebrow">HOW IT WORKS</p>
-          <h2>A better financial picture, one step at a time.</h2>
-        </div>
-        <div class="steps">
-          <article v-for="(step, index) in steps" :key="step.title">
-            <b>0{{ index + 1 }}</b
-            ><q-icon :name="step.icon" />
-            <h3>{{ step.title }}</h3>
-            <p>{{ step.description }}</p>
-          </article>
-        </div>
-      </section>
-
       <section id="key-features" class="section key-features">
         <div class="wrap">
           <div class="section-heading centered">
@@ -201,20 +154,69 @@
               of possible outcomes ahead.
             </p>
           </div>
-          <div class="key-features-grid">
-            <article v-for="feature in keyFeatures" :key="feature.title" class="key-feature-card">
-              <div class="key-feature-image">
-                <img :src="feature.image" :alt="feature.alt" />
+          <div
+            class="key-features-carousel"
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="Key features"
+            tabindex="0"
+            @keydown.left.prevent="showPreviousFeature"
+            @keydown.right.prevent="showNextFeature"
+            @touchstart.passive="startFeatureSwipe"
+            @touchend.passive="endFeatureSwipe"
+          >
+            <div class="carousel-toolbar">
+              <p aria-live="polite">
+                <span>{{ String(activeFeatureIndex + 1).padStart(2, '0') }}</span>
+                / {{ String(keyFeatures.length).padStart(2, '0') }}
+              </p>
+              <div class="carousel-arrows">
+                <q-btn
+                  flat
+                  round
+                  icon="arrow_back"
+                  aria-label="Previous feature"
+                  @click="showPreviousFeature"
+                />
+                <q-btn
+                  flat
+                  round
+                  icon="arrow_forward"
+                  aria-label="Next feature"
+                  @click="showNextFeature"
+                />
               </div>
-              <div class="key-feature-content">
-                <span class="key-feature-icon"><q-icon :name="feature.icon" /></span>
-                <h3>{{ feature.title }}</h3>
-                <p>{{ feature.description }}</p>
-                <a :href="feature.href">
-                  {{ feature.linkLabel }} <q-icon name="arrow_forward" />
-                </a>
-              </div>
-            </article>
+            </div>
+            <Transition :name="featureTransition" mode="out-in">
+              <article
+                :key="activeFeature.title"
+                class="story key-feature-slide"
+                role="group"
+                aria-roledescription="slide"
+                :aria-label="`${activeFeatureIndex + 1} of ${keyFeatures.length}: ${activeFeature.title}`"
+              >
+                <div class="story-copy">
+                  <span class="key-feature-icon"><q-icon :name="activeFeature.icon" /></span>
+                  <h3>{{ activeFeature.title }}</h3>
+                  <p>{{ activeFeature.description }}</p>
+                  <FeatureList :items="activeFeature.highlights" />
+                </div>
+                <div class="visual">
+                  <img :src="activeFeature.image" :alt="activeFeature.alt" />
+                </div>
+              </article>
+            </Transition>
+            <div class="carousel-dots" aria-label="Choose a key feature">
+              <button
+                v-for="(feature, index) in keyFeatures"
+                :key="feature.title"
+                type="button"
+                :class="{ active: index === activeFeatureIndex }"
+                :aria-label="`Show ${feature.title}`"
+                :aria-current="index === activeFeatureIndex ? 'true' : undefined"
+                @click="showFeature(index)"
+              ></button>
+            </div>
           </div>
         </div>
       </section>
@@ -285,7 +287,7 @@
 </template>
 
 <script setup>
-import { defineComponent, h, ref } from 'vue'
+import { computed, defineComponent, h, ref } from 'vue'
 import { QIcon } from 'quasar'
 import WorthwardMark from '../components/WorthwardMark.vue'
 import { BRAND } from '../config/brand.js'
@@ -333,32 +335,8 @@ const PriceCard = defineComponent({
 })
 
 const appUrl = BRAND.currentAppUrl
-const loginUrl = `${appUrl}/#/`
 const registerUrl = `${appUrl}/#/?register=1`
 const menuOpen = ref(false)
-const proof = [
-  { icon: 'account_balance_wallet', label: 'Net worth' },
-  { icon: 'payments', label: 'Cost of Life' },
-  { icon: 'route', label: 'Long-term plan' },
-  { icon: 'monitoring', label: 'Financial progress' },
-]
-const steps = [
-  {
-    icon: 'add_chart',
-    title: 'Build your picture',
-    description: 'Add the assets, debts, income and expenses you already know.',
-  },
-  {
-    icon: 'tune',
-    title: 'Shape your plan',
-    description: 'Set priorities and compare the paths your money could take.',
-  },
-  {
-    icon: 'insights',
-    title: 'Learn and adjust',
-    description: 'Track meaningful changes and keep your plan connected to real life.',
-  },
-]
 const keyFeatures = [
   {
     icon: 'table_view',
@@ -367,8 +345,11 @@ const keyFeatures = [
       'Link a Google Sheet to keep holdings, market value, returns and dividend income together in Worthward.',
     image: '/images/app/investment-portfolio.png',
     alt: 'Investment portfolio connected to Google Sheets in Worthward',
-    linkLabel: 'Track your portfolio',
-    href: registerUrl,
+    highlights: [
+      'Holdings, market value and returns',
+      'Dividend income in one place',
+      'Live link to your own Google Sheet',
+    ],
   },
   {
     icon: 'home',
@@ -377,8 +358,11 @@ const keyFeatures = [
       'Follow principal and interest, view the amortisation path and understand when your mortgage will be paid off.',
     image: '/images/app/mortgage-model.png',
     alt: 'Mortgage balance and payment model in Worthward',
-    linkLabel: 'Model your mortgage',
-    href: registerUrl,
+    highlights: [
+      'Principal and interest breakdown',
+      'Amortisation path over time',
+      'Estimated payoff date',
+    ],
   },
   {
     icon: 'scatter_plot',
@@ -387,20 +371,63 @@ const keyFeatures = [
       'Explore thousands of possible paths and see a range of outcomes instead of relying on one deterministic forecast.',
     image: '/images/app/monte-carlo.png',
     alt: 'Monte Carlo simulation results in Worthward',
-    linkLabel: 'Explore possible outcomes',
-    href: registerUrl,
+    highlights: [
+      'Thousands of simulated paths',
+      'Range of outcomes, not one forecast',
+      'Percentiles for net worth and investments',
+    ],
   },
   {
-    icon: 'fact_check',
-    title: 'Expense Tracker',
+    icon: 'waterfall_chart',
+    title: 'Analysis',
     description:
-      'Record the expenses that matter, compare actual spending with your plan and learn from each month.',
-    image: '/images/app/expense-tracker.png',
-    alt: 'Expense Tracker showing recorded and planned spending in Worthward',
-    linkLabel: 'Track meaningful spending',
-    href: registerUrl,
+      'A deep analysis of your assets, liabilities, income and expenses over time, so you can see what is really driving your financial progress.',
+    image: '/images/app/analysis-net-worth-bridge.png',
+    alt: 'Net worth bridge showing changes by balance category in Worthward',
+    highlights: [
+      'Assets, liabilities, income and expenses',
+      'What moved your net worth, and why',
+      'Compare different periods over time',
+    ],
   },
 ]
+const activeFeatureIndex = ref(0)
+const featureTransition = ref('feature-next')
+const featureSwipeStartX = ref(null)
+const activeFeature = computed(() => keyFeatures[activeFeatureIndex.value])
+
+function showFeature(index) {
+  if (index === activeFeatureIndex.value) return
+  featureTransition.value = index > activeFeatureIndex.value ? 'feature-next' : 'feature-previous'
+  activeFeatureIndex.value = index
+}
+
+function showPreviousFeature() {
+  featureTransition.value = 'feature-previous'
+  activeFeatureIndex.value =
+    (activeFeatureIndex.value - 1 + keyFeatures.length) % keyFeatures.length
+}
+
+function showNextFeature() {
+  featureTransition.value = 'feature-next'
+  activeFeatureIndex.value = (activeFeatureIndex.value + 1) % keyFeatures.length
+}
+
+function startFeatureSwipe(event) {
+  featureSwipeStartX.value = event.changedTouches[0]?.clientX ?? null
+}
+
+function endFeatureSwipe(event) {
+  if (featureSwipeStartX.value === null) return
+
+  const distance =
+    (event.changedTouches[0]?.clientX ?? featureSwipeStartX.value) - featureSwipeStartX.value
+  featureSwipeStartX.value = null
+  if (Math.abs(distance) < 48) return
+
+  if (distance > 0) showPreviousFeature()
+  else showNextFeature()
+}
 const freeFeatures = [
   'One personal workspace',
   'Assets, liabilities, income and expenses',

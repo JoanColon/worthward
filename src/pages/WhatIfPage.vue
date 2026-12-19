@@ -271,56 +271,39 @@
       @apply="applyCustomSelection"
     />
 
-    <q-dialog v-model="discretionaryInfoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-      <q-card class="app-info-dialog responsive-info-card">
-        <span class="info-sheet-handle" aria-hidden="true" />
-        <q-card-section class="app-info-heading">
-          <h2>{{ t('whatIf.discretionary.infoTitle') }}</h2>
-          <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
-        </q-card-section>
-        <q-card-section class="app-info-copy">
-          <p>{{ t('whatIf.discretionary.description') }}</p>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <AppBottomSheet v-model="discretionaryInfoOpen" :title="t('whatIf.discretionary.infoTitle')">
+      <div class="app-info-copy">
+        <p>{{ t('whatIf.discretionary.description') }}</p>
+      </div>
+    </AppBottomSheet>
 
-    <q-dialog v-model="unclassifiedInfoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-      <q-card class="app-info-dialog responsive-info-card">
-        <span class="info-sheet-handle" aria-hidden="true" />
-        <q-card-section class="app-info-heading">
-          <h2>{{ t('whatIf.discretionary.unclassifiedTitle') }}</h2>
-          <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
-        </q-card-section>
-        <q-card-section class="app-info-copy">
-          <p>
-            {{
-              t('whatIf.discretionary.unclassified', {
-                amount: formatCurrency(unclassifiedMonthly),
-              })
-            }}
-          </p>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <AppBottomSheet
+      v-model="unclassifiedInfoOpen"
+      :title="t('whatIf.discretionary.unclassifiedTitle')"
+    >
+      <div class="app-info-copy">
+        <p>
+          {{
+            t('whatIf.discretionary.unclassified', {
+              amount: formatCurrency(unclassifiedMonthly),
+            })
+          }}
+        </p>
+      </div>
+    </AppBottomSheet>
 
-    <q-dialog v-model="debtInfoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-      <q-card class="app-info-dialog responsive-info-card">
-        <span class="info-sheet-handle" aria-hidden="true" />
-        <q-card-section class="app-info-heading">
-          <h2>{{ t('whatIf.debt.infoTitle') }}</h2>
-          <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
-        </q-card-section>
-        <q-card-section class="app-info-copy">
-          <p>{{ t('whatIf.debt.infoDescription') }}</p>
-          <p v-if="debtPayoff">{{ t('whatIf.debt.modeledInfo') }}</p>
-          <p v-else>{{ t('whatIf.debt.fallbackInfo') }}</p>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <AppBottomSheet v-model="debtInfoOpen" :title="t('whatIf.debt.infoTitle')">
+      <div class="app-info-copy">
+        <p>{{ t('whatIf.debt.infoDescription') }}</p>
+        <p v-if="debtPayoff">{{ t('whatIf.debt.modeledInfo') }}</p>
+        <p v-else>{{ t('whatIf.debt.fallbackInfo') }}</p>
+      </div>
+    </AppBottomSheet>
   </q-page>
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'

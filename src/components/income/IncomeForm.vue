@@ -431,24 +431,18 @@
     </template>
   </AppFormDialog>
 
-  <q-dialog v-model="reinvestmentInfoOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-    <q-card class="reinvestment-info-card responsive-info-card">
-      <span class="info-sheet-handle" aria-hidden="true" />
-      <q-card-section>
-        <div class="reinvestment-info-heading">
-          <h2>{{ t('income.form.dividendReinvestmentInfoTitle') }}</h2>
-          <q-btn flat round dense icon="close" :aria-label="t('common.close')" v-close-popup />
-        </div>
-        <p>{{ t('income.form.dividendReinvestmentHint') }}</p>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn unelevated no-caps color="primary" :label="t('common.close')" v-close-popup />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <AppBottomSheet
+    v-model="reinvestmentInfoOpen"
+    :title="t('income.form.dividendReinvestmentInfoTitle')"
+  >
+    <div class="app-info-copy">
+      <p>{{ t('income.form.dividendReinvestmentHint') }}</p>
+    </div>
+  </AppBottomSheet>
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FinancialFormFooter from '@/components/financial/FinancialFormFooter.vue'
@@ -1132,67 +1126,5 @@ function submit() {
 
 .reinvestment-selector strong {
   text-align: right;
-}
-
-.reinvestment-info-card {
-  width: min(28rem, calc(100vw - 2rem));
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-dialog);
-}
-
-.reinvestment-info-card > .q-card__section {
-  padding: 1.5rem 1.75rem 1rem;
-}
-
-.reinvestment-info-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.reinvestment-info-heading h2,
-.reinvestment-info-card p {
-  margin: 0;
-}
-
-.reinvestment-info-heading h2 {
-  color: var(--color-ink);
-  font-size: 1.35rem;
-  line-height: 1.2;
-}
-
-.reinvestment-info-card p {
-  margin-top: 0.75rem;
-  color: var(--color-copy);
-  line-height: 1.55;
-}
-
-.reinvestment-info-card > .q-card__actions {
-  padding: 0.5rem 1.75rem 1.5rem;
-}
-
-@media (max-width: bp.$xs-max) {
-  .reinvestment-info-card {
-    width: 100vw;
-    max-width: none;
-    border-width: 1px 0 0;
-    border-radius: 1.8rem 1.8rem 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .reinvestment-info-card > .q-card__section {
-    padding: 1rem 1.25rem 0.75rem;
-  }
-
-  .reinvestment-info-card > .q-card__actions {
-    padding: 0.5rem 1.25rem 1rem;
-  }
-
-  .reinvestment-info-card > .q-card__actions .q-btn {
-    width: 100%;
-  }
 }
 </style>

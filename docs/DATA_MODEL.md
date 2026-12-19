@@ -133,6 +133,14 @@ residual en ese mismo campo de valor (`max(0, original − asignado)`,
 `functions/shared/positions/breakdown.js`). Borrar el último ítem de una categoría la deja vacía: nunca
 se recupera una estimación anterior.
 
+`valuePending: true` (opcional, solo servidor) marca un cero de plantilla que nadie ha proporcionado.
+Lo escriben Quick start (`functions/shared/workspaces/quick-start.js`) y las categorías que se activan
+mientras todos los ítems de la sección siguen marcados. Se elimina al guardar el ítem (`update`,
+incluido un cero sin cambios), al desglosarlo o al aceptar su formulario en el configurador de
+Expenses; nunca se persiste `false` ni lo puede añadir un cliente. Ausente significa dato
+proporcionado, por lo que los documentos existentes no requieren migración. No se copia a
+`financialYears`: allí solo influye en `moduleStatus`.
+
 Cada documento tiene categoría/subtipo, valores del dominio, ownership y, cuando corresponde,
 `detail` versionado para modelos avanzados. Las categorías simples pueden usar documentos de
 configuración estables; los elementos con identidad propia conservan su ID durante actualizaciones.
@@ -283,7 +291,8 @@ Historial de solo lectura para clientes (meses registrados y mes abierto), actua
 - estados de posición observada/cerrada;
 - `moduleStatus` por mes: `{ assets, liabilities, income, expenses }` con `not-configured`,
   `not-applicable`, `empty` o `ready` (`functions/shared/core/module-status.js`); `null` solo en meses
-  anteriores a este contrato cuyo estado no se conoce;
+  anteriores a este contrato cuyo estado no se conoce. Una sección cuyos ítems siguen todos con
+  `valuePending` se registra como `empty`;
 - para portfolios, fuente, instante real de observación (`valuationObservedAt`, con fallback
   compatible a `lastCheckedAt`) y estado vigente/desactualizado de la valoración usada en el cierre.
 

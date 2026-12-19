@@ -737,12 +737,32 @@ export default {
       greetingName: 'Emma',
       createAction: 'Create my workspace',
       backToWelcome: 'Back to welcome',
+      hide: 'Hide demo workspace',
+      show: 'Show demo workspace',
     },
     newTitle: 'Create a financial workspace',
     newDescription: 'For personal or shared finances.',
     name: 'Workspace name',
     create: 'Create workspace',
     created: 'Financial workspace created.',
+    initialization: {
+      label: 'How to start',
+      recommended: 'Recommended',
+      quickStart: {
+        title: 'Quick start',
+        description: 'A ready-to-use financial structure. Just add your own numbers.',
+        includes: {
+          positions: 'Assets and liabilities ready to configure',
+          income: 'Salary income',
+          categories: 'Predefined expense categories',
+          tracker: 'Expense Tracker ready to use',
+        },
+      },
+      blank: {
+        title: 'Blank workspace',
+        description: 'Build your financial model from scratch.',
+      },
+    },
     deleted: 'Financial workspace deleted.',
     moreActions: 'More actions for {name}',
     invite: {
@@ -1618,8 +1638,6 @@ export default {
         basisSelector: 'Value basis',
         nominal: 'Nominal',
         real: "Today's money",
-        measureSelector: 'Simulated measure',
-        measures: { investments: 'Investments', netWorth: 'Net worth' },
         kpiDescription: {
           investments:
             'Simulated value of your investments in {years} years. Percentiles describe the range of outcomes and are not guaranteed.',
@@ -3106,8 +3124,9 @@ export default {
       trackedOf: '{tracked} of {total} tracked',
       stopConfirm: 'Stop tracking? Existing records and review decisions will be kept.',
       stop: 'Stop tracking',
-      planningHint: 'Manage your expense structure in Planning.',
-      empty: 'Add expenses in Planning to start tracking them.',
+      planningHint:
+        'To track an expense, it must first exist in the Expenses of your Financial Model.',
+      empty: 'Add expenses to your Financial Model to start tracking them.',
     },
     daily: {
       incomplete: 'Some estimates are still unknown. This is not money available to spend.',

@@ -160,7 +160,7 @@
       </template>
     </main>
 
-    <q-dialog v-model="assetDialog" persistent :maximized="$q.screen.lt.sm">
+    <q-dialog v-model="assetDialog" persistent>
       <AssetForm
         v-if="category"
         :category="category"

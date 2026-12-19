@@ -62,7 +62,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function create(payload) {
     const workspace = await createWorkspace(payload)
-    workspaces.value.push(workspace)
+    // The live listener may already have delivered the new workspace before the callable returns.
+    const existingIndex = workspaces.value.findIndex(({ id }) => id === workspace.id)
+    if (existingIndex < 0) workspaces.value.push(workspace)
+    else workspaces.value[existingIndex] = workspace
     initializedForUserId.value = workspace.createdBy
     try {
       await setActiveWorkspace(workspace.id)

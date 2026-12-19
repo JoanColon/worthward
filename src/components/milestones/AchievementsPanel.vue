@@ -160,21 +160,20 @@
         </div>
       </template>
 
-      <q-dialog v-model="infoDialogOpen" :position="$q.screen.lt.sm ? 'bottom' : undefined">
-        <q-card v-if="selectedInfoFamily" class="family-info-dialog responsive-info-card">
-          <span class="info-sheet-handle" aria-hidden="true" />
-          <q-card-section class="family-info-heading">
-            <span class="family-icon" :class="`family-info-icon--${selectedInfoFamily.id}`">
-              <q-icon :name="selectedInfoFamily.icon" />
-            </span>
-            <h2>{{ t(`milestones.families.${selectedInfoFamily.id}.infoTitle`) }}</h2>
-            <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
-          </q-card-section>
-          <q-card-section class="app-info-copy app-info-copy--compact">
-            <p>{{ t(`milestones.families.${selectedInfoFamily.id}.info`) }}</p>
-          </q-card-section>
-        </q-card>
-      </q-dialog>
+      <AppBottomSheet
+        v-if="selectedInfoFamily"
+        v-model="infoDialogOpen"
+        :title="t(`milestones.families.${selectedInfoFamily.id}.infoTitle`)"
+      >
+        <template #leading>
+          <span class="family-icon" :class="`family-info-icon--${selectedInfoFamily.id}`">
+            <q-icon :name="selectedInfoFamily.icon" />
+          </span>
+        </template>
+        <div class="app-info-copy">
+          <p>{{ t(`milestones.families.${selectedInfoFamily.id}.info`) }}</p>
+        </div>
+      </AppBottomSheet>
 
       <q-dialog v-model="achievementDialogOpen" class="achievement-detail-dialog-shell">
         <q-card
@@ -277,6 +276,7 @@
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useQuasar } from 'quasar'
@@ -788,22 +788,6 @@ function slugify(value) {
   color: var(--color-purple);
 }
 
-.family-info-dialog {
-  width: min(28rem, calc(100vw - 2rem));
-  border-radius: var(--radius-card);
-  color: var(--color-ink);
-}
-.family-info-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  padding-bottom: 0.75rem;
-}
-.family-info-heading h2 {
-  flex: 1;
-  margin: 0;
-  font-size: 1.15rem;
-}
 .family-info-icon--safety {
   background: var(--color-green-soft);
   color: var(--color-success-dark);
@@ -1861,11 +1845,6 @@ function slugify(value) {
 
   .achievement-list article > small {
     display: none;
-  }
-
-  .achievement-detail-dialog {
-    width: calc(100vw - 1.25rem);
-    border-radius: 1.35rem;
   }
 
   .achievement-detail-body {

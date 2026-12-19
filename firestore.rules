@@ -62,16 +62,18 @@ service cloud.firestore {
         && (
           !('quickLinksByWorkspace' in data)
           || data.quickLinksByWorkspace is map
-        )
-        && (
-          !('termsAcceptance' in data)
-          || (
-            data.termsAcceptance is map
-            && data.termsAcceptance.keys().hasOnly(['version', 'acceptedAt'])
-            && data.termsAcceptance.version is string
-            && data.termsAcceptance.version.size() <= 20
-            && data.termsAcceptance.acceptedAt == request.time
-          )
+        );
+    }
+
+    // Terms are validated only when written: a stored acceptance keeps its original timestamp.
+    function hasValidTermsAcceptance(data) {
+      return !('termsAcceptance' in data)
+        || (
+          data.termsAcceptance is map
+          && data.termsAcceptance.keys().hasOnly(['version', 'acceptedAt'])
+          && data.termsAcceptance.version is string
+          && data.termsAcceptance.version.size() <= 20
+          && data.termsAcceptance.acceptedAt == request.time
         );
     }
 
@@ -170,6 +172,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && hasValidUserPreferences(request.resource.data)
+        && hasValidTermsAcceptance(request.resource.data)
         && request.resource.data.updatedAt == request.time;
       allow update: if isSignedIn()
         && request.auth.uid == userId
@@ -180,6 +183,10 @@ service cloud.firestore {
           'updatedAt'
         ])
         && hasValidUserPreferences(request.resource.data)
+        && (
+          request.resource.data.get('termsAcceptance', null) == resource.data.get('termsAcceptance', null)
+          || hasValidTermsAcceptance(request.resource.data)
+        )
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
 

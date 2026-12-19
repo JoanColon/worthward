@@ -1,112 +1,135 @@
 <template>
-  <q-dialog
+  <AppBottomSheet
     :model-value="modelValue"
-    :position="$q.screen.lt.sm ? 'bottom' : undefined"
+    :title="t('expenseTracker.manage.title')"
+    :subtitle="t('expenseTracker.manage.subtitle')"
     :persistent="saving"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <q-card
-      class="app-info-dialog responsive-info-card app-info-sheet"
-      role="dialog"
-      :aria-label="t('expenseTracker.manage.title')"
-    >
-      <div class="info-sheet-handle" aria-hidden="true"></div>
-      <header class="app-info-heading">
-        <div>
-          <h2>{{ t('expenseTracker.manage.title') }}</h2>
-          <p class="app-card-subtitle">{{ t('expenseTracker.manage.subtitle') }}</p>
-        </div>
-        <q-btn
-          flat
-          round
-          dense
-          icon="close"
-          :aria-label="t('common.close')"
-          :disable="saving"
-          @click="close"
-        />
-      </header>
+    <div v-if="loading" class="tracking-sheet__state">
+      <q-spinner color="primary" />
+    </div>
+    <div v-else-if="error" class="tracking-sheet__state" role="alert">
+      <p class="app-body text-negative">{{ error }}</p>
+      <q-btn flat no-caps color="primary" :label="t('common.retry')" @click="load" />
+    </div>
+    <p v-else-if="!expenses.setupCompleted" class="app-body tracking-sheet__state">
+      {{ t('expenses.redesign.setupRequired') }}
+    </p>
+    <p v-else-if="!categories.length" class="app-body tracking-sheet__state">
+      {{ t('expenseTracker.manage.empty') }}
+    </p>
+    <template v-else>
+      <div class="tracking-sheet__summary">
+        <h3 class="app-section-label">{{ t('expenseTracker.manage.yourExpenses') }}</h3>
+        <span class="app-caption" aria-live="polite">{{
+          t('expenseTracker.manage.enabledCount', { count: enabledCount }, enabledCount)
+        }}</span>
+      </div>
 
-      <div class="app-info-sheet__body">
-        <div v-if="loading" class="tracking-sheet__state">
-          <q-spinner color="primary" />
-        </div>
-        <div v-else-if="error" class="tracking-sheet__state" role="alert">
-          <p class="app-body text-negative">{{ error }}</p>
-          <q-btn flat no-caps color="primary" :label="t('common.retry')" @click="load" />
-        </div>
-        <p v-else-if="!expenses.setupCompleted" class="app-body tracking-sheet__state">
-          {{ t('expenses.redesign.setupRequired') }}
-        </p>
-        <p v-else-if="!categories.length" class="app-body tracking-sheet__state">
-          {{ t('expenseTracker.manage.empty') }}
-        </p>
-        <template v-else>
-          <div class="tracking-sheet__summary">
-            <h3 class="app-section-label">{{ t('expenseTracker.manage.yourExpenses') }}</h3>
-            <span class="app-caption" aria-live="polite">{{
-              t('expenseTracker.manage.enabledCount', { count: enabledCount }, enabledCount)
-            }}</span>
+      <section
+        v-for="category in categories"
+        :key="category.id"
+        class="tracking-sheet__group"
+        :style="{ '--financial-list-item-accent': category.color }"
+      >
+        <div v-if="category.simpleId" class="financial-list__row financial-list__row--static">
+          <div class="financial-list__main">
+            <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+            <span class="financial-list__copy">
+              <strong>{{ category.name }}</strong>
+              <small>{{ t('expenseTracker.manage.categoryTotal') }}</small>
+            </span>
           </div>
+          <q-toggle
+            color="positive"
+            :model-value="isEnabled(category.simpleId)"
+            :aria-label="category.name"
+            :disable="locked"
+            @update:model-value="toggle(category.simpleId, $event)"
+          />
+        </div>
+        <div
+          v-else
+          class="financial-list__row"
+          role="button"
+          tabindex="0"
+          :aria-expanded="String(expandedCategoryId === category.id)"
+          :aria-controls="`tracking-sheet-${category.id}`"
+          @click="toggleExpanded(category.id)"
+          @keydown.enter.self="toggleExpanded(category.id)"
+          @keydown.space.self.prevent="toggleExpanded(category.id)"
+        >
+          <div class="financial-list__main">
+            <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
+            <span class="financial-list__copy">
+              <strong>{{ category.name }}</strong>
+              <small>{{
+                t('expenseTracker.manage.trackedOf', {
+                  tracked: trackedIn(category),
+                  total: category.rows.length,
+                })
+              }}</small>
+            </span>
+          </div>
+          <q-icon
+            name="expand_more"
+            class="financial-list__chevron"
+            :class="{ 'financial-list__chevron--open': expandedCategoryId === category.id }"
+            aria-hidden="true"
+          />
+        </div>
 
-          <section
-            v-for="category in categories"
-            :key="category.id"
-            class="tracking-sheet__group"
-            :style="{ '--financial-list-item-accent': category.color }"
-          >
-            <div v-if="category.simpleId" class="financial-list__row financial-list__row--static">
+        <div
+          v-if="category.simpleId && pendingStopId === category.simpleId"
+          class="tracking-sheet__confirm"
+          role="alert"
+        >
+          <p class="app-body">{{ t('expenseTracker.manage.stopConfirm') }}</p>
+          <div class="tracking-sheet__actions">
+            <q-btn
+              flat
+              no-caps
+              :label="t('common.cancel')"
+              :disable="saving"
+              @click="pendingStopId = null"
+            />
+            <q-btn
+              unelevated
+              no-caps
+              color="negative"
+              :label="t('expenseTracker.manage.stop')"
+              :loading="saving"
+              @click="save(category.simpleId, false)"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="!category.simpleId && expandedCategoryId === category.id"
+          :id="`tracking-sheet-${category.id}`"
+        >
+          <template v-for="row in category.rows" :key="row.id">
+            <div
+              class="financial-list__row financial-list__row--sub financial-list__row--compact financial-list__row--static"
+            >
               <div class="financial-list__main">
-                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
-                <span class="financial-list__copy">
-                  <strong>{{ category.name }}</strong>
-                  <small>{{ t('expenseTracker.manage.categoryTotal') }}</small>
-                </span>
+                <span
+                  class="financial-list__dot"
+                  :class="{ 'financial-list__dot--neutral': row.unclassified }"
+                  aria-hidden="true"
+                />
+                <span class="app-body">{{ row.name }}</span>
               </div>
               <q-toggle
                 color="positive"
-                :model-value="isEnabled(category.simpleId)"
-                :aria-label="category.name"
+                :model-value="isEnabled(row.id)"
+                :aria-label="`${row.name} · ${category.name}`"
                 :disable="locked"
-                @update:model-value="toggle(category.simpleId, $event)"
+                @update:model-value="toggle(row.id, $event)"
               />
             </div>
-            <div
-              v-else
-              class="financial-list__row"
-              role="button"
-              tabindex="0"
-              :aria-expanded="String(expandedCategoryId === category.id)"
-              :aria-controls="`tracking-sheet-${category.id}`"
-              @click="toggleExpanded(category.id)"
-              @keydown.enter.self="toggleExpanded(category.id)"
-              @keydown.space.self.prevent="toggleExpanded(category.id)"
-            >
-              <div class="financial-list__main">
-                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
-                <span class="financial-list__copy">
-                  <strong>{{ category.name }}</strong>
-                  <small>{{
-                    t('expenseTracker.manage.trackedOf', {
-                      tracked: trackedIn(category),
-                      total: category.rows.length,
-                    })
-                  }}</small>
-                </span>
-              </div>
-              <q-icon
-                name="expand_more"
-                class="financial-list__chevron"
-                :class="{ 'financial-list__chevron--open': expandedCategoryId === category.id }"
-                aria-hidden="true"
-              />
-            </div>
-
-            <div
-              v-if="category.simpleId && pendingStopId === category.simpleId"
-              class="tracking-sheet__confirm"
-              role="alert"
-            >
+            <div v-if="pendingStopId === row.id" class="tracking-sheet__confirm" role="alert">
               <p class="app-body">{{ t('expenseTracker.manage.stopConfirm') }}</p>
               <div class="tracking-sheet__actions">
                 <q-btn
@@ -122,70 +145,24 @@
                   color="negative"
                   :label="t('expenseTracker.manage.stop')"
                   :loading="saving"
-                  @click="save(category.simpleId, false)"
+                  @click="save(row.id, false)"
                 />
               </div>
             </div>
+          </template>
+        </div>
+      </section>
 
-            <div
-              v-if="!category.simpleId && expandedCategoryId === category.id"
-              :id="`tracking-sheet-${category.id}`"
-            >
-              <template v-for="row in category.rows" :key="row.id">
-                <div
-                  class="financial-list__row financial-list__row--sub financial-list__row--compact financial-list__row--static"
-                >
-                  <div class="financial-list__main">
-                    <span
-                      class="financial-list__dot"
-                      :class="{ 'financial-list__dot--neutral': row.unclassified }"
-                      aria-hidden="true"
-                    />
-                    <span class="app-body">{{ row.name }}</span>
-                  </div>
-                  <q-toggle
-                    color="positive"
-                    :model-value="isEnabled(row.id)"
-                    :aria-label="`${row.name} · ${category.name}`"
-                    :disable="locked"
-                    @update:model-value="toggle(row.id, $event)"
-                  />
-                </div>
-                <div v-if="pendingStopId === row.id" class="tracking-sheet__confirm" role="alert">
-                  <p class="app-body">{{ t('expenseTracker.manage.stopConfirm') }}</p>
-                  <div class="tracking-sheet__actions">
-                    <q-btn
-                      flat
-                      no-caps
-                      :label="t('common.cancel')"
-                      :disable="saving"
-                      @click="pendingStopId = null"
-                    />
-                    <q-btn
-                      unelevated
-                      no-caps
-                      color="negative"
-                      :label="t('expenseTracker.manage.stop')"
-                      :loading="saving"
-                      @click="save(row.id, false)"
-                    />
-                  </div>
-                </div>
-              </template>
-            </div>
-          </section>
-
-          <p class="app-caption tracking-sheet__hint">
-            <q-icon name="info" aria-hidden="true" />
-            {{ t('expenseTracker.manage.planningHint') }}
-          </p>
-        </template>
-      </div>
-    </q-card>
-  </q-dialog>
+      <p class="app-caption tracking-sheet__hint">
+        <q-icon name="info_outline" size="xs" aria-hidden="true" />
+        {{ t('expenseTracker.manage.planningHint') }}
+      </p>
+    </template>
+  </AppBottomSheet>
 </template>
 
 <script setup>
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -313,13 +290,10 @@ async function save(id, enabled) {
     saving.value = false
   }
 }
-function close() {
-  if (!saving.value) emit('update:modelValue', false)
-}
 </script>
 
 <style scoped lang="scss">
-// Layout only: fixed heading, scrolling list, rows come from the shared financial-list.
+// Layout only: rows come from the shared financial-list.
 .tracking-sheet__summary {
   display: flex;
   align-items: baseline;
