@@ -27,6 +27,30 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
+  "../functions/shared/assets/cash.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "../functions/shared/assets/securities.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "../functions/shared/core/dates.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "../functions/shared/core/money.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "../functions/shared/core/rates.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "../functions/shared/liabilities/mortgage.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
   "index.html": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
@@ -235,7 +259,55 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
+  "src/components/SiteFooter.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/SiteHeader.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
   "src/components/WorthwardMark.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/AmortizationSimulator.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/ArticleLayout.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/BondPriceSimulator.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/EarlyRepaymentSimulator.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/InflationSimulator.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/StocksVsBondsSimulator.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/sim/SimChart.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/sim/SimField.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/sim/SimKpis.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/components/learn/sim/SimulatorShell.vue": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
@@ -243,7 +315,43 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
+  "src/config/site.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
   "src/css/app.scss": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/css/learn.scss": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/articles.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/inflationSimulator.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/investmentSimulator.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/mortgageSimulator.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/pageHead.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/simulator.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/learn/useSimulatorFields.js": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
@@ -263,11 +371,39 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
-  "src/pages/LegalPage.vue?vue&type=style&index=0&scoped=794ff5a0&lang.css": [
+  "src/pages/LegalPage.vue?vue&type=style&index=0&scoped=47d4e559&lang.css": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/AmortizationArticle.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/BondPricesArticle.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/EarlyRepaymentArticle.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/InflationArticle.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/LearnIndexPage.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/StocksVsBondsArticle.vue": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
   "src/router/index.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/seo/structuredData.js": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ]

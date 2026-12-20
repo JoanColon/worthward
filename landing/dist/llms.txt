@@ -1,0 +1,28 @@
+# Worthward Learn
+
+> Worthward Learn is an interactive financial education platform: free, ad-free and without sign-up, combining clear guides with simulators. Published by Worthward. Worthward is a personal financial planning platform.
+
+Guides explain a concept in plain language, show numbered examples and end with an interactive simulator. Examples use hypothetical amounts and constant assumptions; they are educational, not financial advice or forecasts. Each article lists its sources.
+
+## Financial Foundations
+
+- [Inflation & purchasing power](https://worthwardapp.com/learn/inflation/): Understand how inflation affects the real value of your savings. Explore nominal value, purchasing power and cash interest with an interactive inflation calculator. Includes the interactive inflation calculator.
+
+## Debt & Borrowing
+
+- [Mortgage amortization: how your payments work](https://worthwardapp.com/learn/mortgage-amortization/): Understand how principal and interest change over a fixed-rate mortgage. Explore monthly payments, outstanding debt and total interest with an interactive amortization calculator. Includes the mortgage amortization calculator.
+- [Early mortgage repayment: lower payment or shorter term?](https://worthwardapp.com/learn/mortgage-early-repayment/): Compare reducing monthly payments with shortening a mortgage term after a lump-sum overpayment. Explore interest savings, remaining duration and monthly cash flow. Includes the early mortgage repayment calculator.
+
+## Investing
+
+- [Stocks vs bonds: how returns really work](https://worthwardapp.com/learn/stocks-vs-bonds/): Understand how stocks and bonds generate returns from prices, dividends, coupons and reinvestment. Compare both investment mechanisms interactively. Includes the stocks vs bonds return simulator.
+- [Bond prices and interest rates: why they move in opposite directions](https://worthwardapp.com/learn/bond-prices-interest-rates/): Understand bond prices, coupon rates, current yield and yield to maturity. Explore how changes in required yields affect a fixed-coupon bond’s theoretical price. Includes the bond price and interest rate simulator.
+
+## About
+
+- [Editorial approach and disclaimer](https://worthwardapp.com/learn/#editorial-approach): how the guides are written and what the models assume.
+- [All topics](https://worthwardapp.com/learn/): the full index of Learn guides.
+
+## Optional
+
+- [Worthward](https://worthwardapp.com/): Worthward is a personal financial planning platform.

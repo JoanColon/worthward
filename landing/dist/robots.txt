@@ -1,4 +1,32 @@
+# Public pages are open to every crawler. The Worthward app is served from another host.
 User-agent: *
+Allow: /
+
+# Search and user-initiated retrieval crawlers, listed so the intent is explicit.
+# (Model-training crawlers such as GPTBot, ClaudeBot and Google-Extended are deliberately not
+# addressed here: they follow the rule above, unchanged.)
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
 Allow: /
 
 Sitemap: https://worthwardapp.com/sitemap.xml
