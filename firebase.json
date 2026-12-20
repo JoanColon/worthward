@@ -30,7 +30,9 @@
       "target": "landing",
       "public": "landing/dist",
       "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-      "cleanUrls": true
+      "cleanUrls": true,
+      "trailingSlash": true,
+      "redirects": [{ "source": "/learn/net-worth{,/}", "destination": "/learn/", "type": 301 }]
     }
   ],
   "emulators": {

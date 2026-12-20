@@ -84,8 +84,11 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   ocurre con las cuotas una vez canceladas todas: se ahorran (Cost of Life baja y el dinero va a Cash
   e inversión) o se siguen gastando (Cost of Life no cambia). Por defecto se siguen gastando.
 - **Progress:** historia financiera, métricas y milestones.
-- **Worthward Learn:** contenido contextual en Cash, inversiones e hipotecas; no es una academia
-  independiente ni aparece en todas las rutas.
+- **Worthward Learn (app):** contenido contextual en Cash, inversiones e hipotecas; no aparece en
+  todas las rutas.
+- **Worthward Learn (web pública):** biblioteca editorial en `/learn/` de la landing, sin registro,
+  con modelos interactivos del motor compartido. No documenta la app ni promociona Pro en los
+  artículos. Solo muestra categorías con artículos publicados.
 - **Pro:** compra, restauración, trial y estado de entitlement.
 - **Demo:** workspace común de solo lectura con datos ficticios.
 

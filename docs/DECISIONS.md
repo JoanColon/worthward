@@ -393,6 +393,23 @@ no sustituyen este registro.
 - **Motivo:** cada elemento es un documento que se lee al abrir la app; el límite acota el uso
   desproporcionado y diferencia Pro. Ver [ACCESS_CONTROL.md](ACCESS_CONTROL.md).
 
+### D-015 — Learn público en la landing
+
+- **Decisión (2026-12-20):** además del Learn contextual de la app, la landing publica una biblioteca
+  de educación financiera para adquisición orgánica, con páginas estáticas en `/learn/<slug>/`.
+- **Consecuencia:** sus simuladores importan `functions/shared/`; no existen fórmulas propias de la
+  landing. Sustituye a la página provisional `/learn/net-worth/`, redirigida a `/learn/`.
+
+### D-016 — Visibilidad de Learn en buscadores y asistentes de IA
+
+- **Decisión (2026-12-20):** Learn se optimiza con HTML prerenderizado, JSON-LD centralizado
+  (`Article`, `WebApplication`, `BreadcrumbList`, `CollectionPage`), `sitemap.xml` y `llms.txt`
+  generados desde el registro de artículos, y robots.txt abierto a los rastreadores de búsqueda.
+- **Límites:** sin fechas, autores, revisores ni métricas inventados (`published`/`updated` solo con
+  valores reales); sin FAQ artificial; sin cambios en la política de rastreadores de entrenamiento;
+  `llms.txt` es experimental.
+- **Operación:** `docs/operations/LEARN_SEO.md`.
+
 ### P-001 — Solo lectura de workspaces adicionales o compartidos
 
 - **Implementado:** ciclo de suspensión Pro de D-011, con escritura ordinaria manual permitida.

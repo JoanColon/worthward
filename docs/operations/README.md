@@ -4,6 +4,8 @@ Procedimientos activos que no forman parte de los contratos conceptuales:
 
 - [DEVELOPMENT.md](DEVELOPMENT.md): instalación, emuladores y comandos locales.
 - [DEPLOYMENT.md](DEPLOYMENT.md): builds y despliegues web, backend y Android.
+- [LEARN_SEO.md](LEARN_SEO.md): SEO, visibilidad en buscadores y asistentes de IA de la web pública y
+  Learn, y acciones manuales del propietario.
 - [DEMO.md](DEMO.md): validación y seed del workspace demo.
 - [SNAPSHOT_CONTRACT_MIGRATION.md](SNAPSHOT_CONTRACT_MIGRATION.md): migración de `financialYears` al
   contrato de snapshots mensuales (mapeo revisable, backup y restore).

@@ -1,33 +1,6 @@
 <template>
   <div class="landing">
-    <header class="site-header">
-      <div class="wrap header-inner">
-        <a class="brand" href="#top" :aria-label="`${BRAND.name} home`"
-          ><WorthwardMark /><span>{{ BRAND.wordmark }}<b>.</b></span></a
-        >
-        <nav class="desktop-nav">
-          <a href="#product">Product</a><a href="#key-features">Key features</a
-          ><a href="#pricing">Pricing</a>
-        </nav>
-        <div class="header-actions">
-          <a class="button primary small" :href="registerUrl"
-            >Get started <q-icon name="arrow_forward"
-          /></a>
-        </div>
-        <q-btn
-          class="mobile-menu"
-          flat
-          round
-          :icon="menuOpen ? 'close' : 'menu'"
-          :aria-label="menuOpen ? 'Close menu' : 'Open menu'"
-          @click="menuOpen = !menuOpen"
-        />
-      </div>
-      <nav v-if="menuOpen" class="mobile-nav" @click="menuOpen = false">
-        <a href="#product">Product</a><a href="#key-features">Key features</a
-        ><a href="#pricing">Pricing</a><a class="button primary" :href="registerUrl">Get started</a>
-      </nav>
-    </header>
+    <SiteHeader />
 
     <main id="top">
       <section class="hero">
@@ -231,19 +204,28 @@
           <PriceCard
             name="Free"
             intro="Build and follow your core financial picture."
-            price="€0"
+            price="$0"
             suffix="forever"
+            price-note="No subscription needed."
             :items="freeFeatures"
             :href="registerUrl"
             action="Get started free"
           /><PriceCard
             featured
             name="Pro"
-            intro="Advanced planning, connected models and more ways to understand your financial future."
-            offer-summary="1 month free · Annual subscription · Local pricing in Google Play"
+            intro="Advanced planning, connected models and a clearer view of your financial future."
+            :banner="{ label: 'EARLY ACCESS', note: 'Launch price' }"
+            :price="`$${PRO_MONTHLY_PRICE}`"
+            suffix="/ month"
+            :billing="{ current: `$${PRO_ANNUAL_PRICE}`, future: `$${PRO_FUTURE_PRICE}` }"
+            :lock="{
+              title: 'Lock in your early access price.',
+              text: 'Keep this annual rate for as long as your subscription stays active.',
+            }"
+            auxiliary="Try Pro free for 1 month before making a purchase. Local pricing in Google Play."
             :items="proFeatures"
             :href="registerUrl"
-            action="Try Pro free"
+            action="Start your free month"
           />
         </div>
       </section>
@@ -262,35 +244,18 @@
       </section>
     </main>
 
-    <footer>
-      <div class="wrap footer-grid">
-        <div>
-          <div class="brand">
-            <WorthwardMark /><span>{{ BRAND.wordmark }}<b>.</b></span>
-          </div>
-          <p>A clearer view of your finances and the path ahead.</p>
-        </div>
-        <nav>
-          <a href="#product">Product</a><a href="#key-features">Key features</a
-          ><a href="#pricing">Pricing</a>
-        </nav>
-        <nav>
-          <router-link to="/privacy/">Privacy</router-link
-          ><router-link to="/terms/">Terms</router-link
-          ><a href="/privacy/#delete-account">Delete account</a>
-        </nav>
-      </div>
-      <div class="wrap copyright">© {{ new Date().getFullYear() }} {{ BRAND.name }}</div>
-    </footer>
+    <SiteFooter />
   </div>
 </template>
 
 <script setup>
 import { computed, defineComponent, h, ref } from 'vue'
 import { useHead } from '@unhead/vue'
+import { organizationNode, websiteNode } from '../seo/structuredData.js'
 import { QIcon } from 'quasar'
-import WorthwardMark from '../components/WorthwardMark.vue'
-import { BRAND } from '../config/brand.js'
+import SiteHeader from '../components/SiteHeader.vue'
+import SiteFooter from '../components/SiteFooter.vue'
+import { BRAND, registerUrl } from '../config/brand.js'
 
 const FeatureList = defineComponent({
   props: { items: Array },
@@ -302,16 +267,22 @@ const FeatureList = defineComponent({
     ),
 })
 
+// Annual Pro prices in USD: the launch price (kept for early subscribers) and the planned one.
+// The headline figure is the launch price divided by 12.
+const PRO_ANNUAL_PRICE = '36.99'
+const PRO_FUTURE_PRICE = '49.99'
+const PRO_MONTHLY_PRICE = (Number(PRO_ANNUAL_PRICE) / 12).toFixed(2)
+
 const PriceCard = defineComponent({
   props: {
     name: String,
     intro: String,
     price: String,
     suffix: String,
-    badge: String,
-    prices: Array,
+    banner: Object,
+    billing: Object,
+    lock: Object,
     priceNote: String,
-    offerSummary: String,
     items: Array,
     href: String,
     action: String,
@@ -320,19 +291,31 @@ const PriceCard = defineComponent({
   },
   setup: (props) => () =>
     h('article', { class: ['price-card', { featured: props.featured }] }, [
-      props.badge ? h('span', { class: 'badge' }, props.badge) : null,
+      props.banner
+        ? h('div', { class: 'price-banner' }, [
+            h('span', props.banner.label),
+            props.banner.note ? h('span', props.banner.note) : null,
+          ])
+        : null,
       h('h3', props.name),
       h('p', props.intro),
-      props.offerSummary
-        ? h('strong', { class: 'offer-summary' }, props.offerSummary)
-        : props.prices?.length
-          ? h(
-              'div',
-              { class: 'price-options' },
-              props.prices.map((price) => h('strong', price)),
-            )
-          : h('strong', [props.price, h('small', props.suffix)]),
-      props.priceNote ? h('p', { class: 'price-note' }, props.priceNote) : null,
+      h('strong', [props.price, h('small', props.suffix)]),
+      h('div', { class: 'price-extra' }, [
+        props.priceNote ? h('p', { class: 'price-note' }, props.priceNote) : null,
+        props.billing
+          ? h('p', { class: 'price-billing' }, [
+              'Billed annually: ',
+              h('b', props.billing.current),
+              h('span', ` · will be ${props.billing.future}/year`),
+            ])
+          : null,
+        props.lock
+          ? h('div', { class: 'price-lock' }, [
+              h(QIcon, { name: 'lock_outline' }),
+              h('div', [h('strong', props.lock.title), h('p', props.lock.text)]),
+            ])
+          : null,
+      ]),
       h(
         'ul',
         props.items.map((item) => h('li', [h(QIcon, { name: 'check' }), item])),
@@ -349,8 +332,6 @@ const PriceCard = defineComponent({
     ]),
 })
 
-const appUrl = BRAND.currentAppUrl
-const registerUrl = `${appUrl}/#/?register=1`
 const homeUrl = `${BRAND.websiteUrl}/`
 const socialImageUrl = `${BRAND.websiteUrl}/images/app/worthward-feature-final-v2.png`
 const title = 'Worthward — Personal Finance Planner, Net Worth & Cost of Life'
@@ -389,8 +370,8 @@ useHead({
       children: JSON.stringify({
         '@context': 'https://schema.org',
         '@graph': [
-          { '@type': 'WebSite', name: BRAND.name, url: homeUrl },
-          { '@type': 'Organization', name: BRAND.name, url: homeUrl },
+          organizationNode(),
+          websiteNode(),
           {
             '@type': 'SoftwareApplication',
             name: BRAND.name,
@@ -403,7 +384,6 @@ useHead({
     },
   ],
 })
-const menuOpen = ref(false)
 const keyFeatures = [
   {
     icon: 'table_view',
@@ -420,16 +400,12 @@ const keyFeatures = [
   },
   {
     icon: 'home',
-    title: 'Mortgage model',
+    title: 'Financial models',
     description:
-      'Follow principal and interest, view the amortisation path and understand when your mortgage will be paid off.',
+      'Bring your mortgage, real estate appreciation and cash models together, all linked to your strategy and long-term plan.',
     image: '/images/app/mortgage-model.png',
-    alt: 'Mortgage balance and payment model in Worthward',
-    highlights: [
-      'Principal and interest breakdown',
-      'Amortisation path over time',
-      'Estimated payoff date',
-    ],
+    alt: 'Financial models linked to strategy and planning in Worthward',
+    highlights: ['Mortgage repayment model', 'Real estate appreciation model', 'Cash growth model'],
   },
   {
     icon: 'scatter_plot',
@@ -446,15 +422,15 @@ const keyFeatures = [
   },
   {
     icon: 'waterfall_chart',
-    title: 'Analysis',
+    title: 'Deep insights',
     description:
-      'A deep analysis of your assets, liabilities, income and expenses over time, so you can see what is really driving your financial progress.',
+      'Explore detailed progress analysis, understand how your finances evolve and see the key milestones you achieve along the way.',
     image: '/images/app/analysis-net-worth-bridge.png',
-    alt: 'Net worth bridge showing changes by balance category in Worthward',
+    alt: 'Detailed financial progress and milestone insights in Worthward',
     highlights: [
-      'Assets, liabilities, income and expenses',
-      'What moved your net worth, and why',
-      'Compare different periods over time',
+      'Detailed progress analysis',
+      'Financial evolution over time',
+      'Key milestone achievements',
     ],
   },
 ]

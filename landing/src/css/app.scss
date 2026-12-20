@@ -455,7 +455,8 @@ img {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 36px;
+  overflow: hidden;
+  padding: 72px 36px 36px;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: #fff;
@@ -464,20 +465,30 @@ img {
   border-color: var(--primary);
   background: var(--soft);
 }
-.badge {
+.price-banner {
   position: absolute;
-  top: 20px;
-  right: 20px;
-  padding: 6px 9px;
-  border-radius: 6px;
-  color: var(--primary-dark);
-  background: var(--blue-soft);
-  font-size: 10px;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 24px;
+  color: #fff;
+  background: var(--primary-dark);
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 1px;
+  letter-spacing: 1.5px;
+}
+.price-banner span + span {
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 700;
 }
 .price-card h3 {
   margin: 0;
+  font-weight: 700;
   font-size: 26px;
 }
 .price-card > p {
@@ -515,12 +526,44 @@ img {
   font-size: 25px;
   letter-spacing: -0.5px;
 }
-.price-card > .price-note {
-  min-height: auto;
-  margin: 0 0 24px;
+.price-extra {
+  min-height: 150px;
+  margin-top: -14px;
+}
+.price-extra .price-note,
+.price-extra .price-billing {
+  margin: 0 0 14px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
+}
+.price-billing b {
+  color: var(--ink);
+}
+.price-lock {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--primary-dark);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.price-lock .q-icon {
+  margin-top: 2px;
+  font-size: 18px;
+}
+.price-lock strong {
+  display: block;
+}
+.price-lock p {
+  min-height: 0;
+  margin: 0;
+  color: var(--copy);
+}
+.price-card.featured li:first-child {
+  font-weight: 700;
 }
 .price-card ul {
   flex: 1;
@@ -749,12 +792,11 @@ footer {
     gap: 50px;
   }
   .price-card {
-    padding: 28px 22px;
+    padding: 64px 22px 28px;
   }
-  .badge {
-    position: static;
-    align-self: flex-start;
-    margin-bottom: 18px;
+  .price-extra {
+    min-height: 0;
+    padding-bottom: 22px;
   }
   .closing {
     padding-bottom: 50px;

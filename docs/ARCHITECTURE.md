@@ -221,7 +221,8 @@ Functions usan `europe-west1` y las opciones globales limitan instancias salvo o
 - **Firebase Auth:** email/password, Google web y autenticación nativa de Capacitor.
 - **Google Play:** compra Android validada en backend; el cliente no concede derechos.
 - **Google Sheets/GViz:** lectura de portfolios desde una hoja accesible mediante enlace.
-- **Firebase Hosting:** SPA en `dist/spa` y landing en `landing/dist` con targets separados.
+- **Firebase Hosting:** SPA en `dist/spa` y landing en `landing/dist` con targets separados. La landing
+  prerenderiza Worthward Learn y empaqueta solo los módulos de `functions/shared/` que importa.
 
 ## Navegación y localización de cambios
 

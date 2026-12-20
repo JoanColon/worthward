@@ -1,20 +1,6 @@
 <template>
   <div class="landing">
-    <header class="site-header">
-      <div class="wrap header-inner">
-        <router-link class="brand" to="/">
-          <WorthwardMark />
-          <span>{{ BRAND.wordmark }}<span class="green-dot">.</span></span>
-        </router-link>
-        <nav class="desktop-nav">
-          <router-link to="/">Home</router-link>
-          <router-link to="/privacy/">Privacy</router-link>
-          <router-link to="/terms/">Terms</router-link>
-          <a href="/privacy/#delete-account">Delete account</a>
-        </nav>
-        <a class="pill pill-primary" :href="appUrl">Open Worthward</a>
-      </div>
-    </header>
+    <SiteHeader />
 
     <main class="wrap legal-page">
       <div class="eyebrow dark">WORTHWARD LEGAL</div>
@@ -44,27 +30,18 @@
       </a>
     </main>
 
-    <footer class="footer">
-      <div class="wrap footer-inner">
-        <router-link class="brand" to="/"
-          ><WorthwardMark /><span>{{ BRAND.wordmark }}.</span></router-link
-        >
-        <router-link to="/privacy/">Privacy</router-link>
-        <router-link to="/terms/">Terms</router-link>
-        <a href="/privacy/#delete-account">Delete account</a>
-      </div>
-    </footer>
+    <SiteFooter />
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useHead } from '@unhead/vue'
-import WorthwardMark from '../components/WorthwardMark.vue'
+import SiteHeader from '../components/SiteHeader.vue'
+import SiteFooter from '../components/SiteFooter.vue'
 import { BRAND } from '../config/brand.js'
 
 const props = defineProps({ pageType: { type: String, required: true } })
-const appUrl = BRAND.currentAppUrl
 const socialImageUrl = `${BRAND.websiteUrl}/images/app/worthward-feature-final-v2.png`
 const pages = {
   privacy: {

@@ -12,7 +12,7 @@ import { initializeNativeAppCheck, initializeWebAppCheck } from './app-check'
 
 const productionFirebaseConfig = {
   apiKey: 'AIzaSyBo43_5VY5_W76APFbIxopO9iPnDWMnR4Q',
-  authDomain: 'cost-of-life-f23b2.web.app',
+  authDomain: 'app.worthwardapp.com',
   projectId: 'cost-of-life-f23b2',
   storageBucket: 'cost-of-life-f23b2.firebasestorage.app',
   messagingSenderId: '472858873731',

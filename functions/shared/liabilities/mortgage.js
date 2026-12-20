@@ -340,7 +340,7 @@ function firstPaymentNumberAfter(startDate, asOfDate) {
 /**
  * Sums schedule interest using canonical money precision.
  */
-function totalScheduleInterest(schedule) {
+export function totalScheduleInterest(schedule) {
   return roundMoneyOrZero(schedule.reduce((total, payment) => total + payment.interest, 0))
 }
 

@@ -52,7 +52,8 @@
           round
           dense
           icon="logout"
-          class="app-toolbar-control"
+          class="app-toolbar-control app-toolbar-signout"
+          :class="{ 'app-toolbar-signout--end': welcomeChrome || !routeWorkspaceId }"
           :aria-label="t('navigation.signOut')"
           :loading="loggingOut"
           @click="logout"
@@ -760,6 +761,10 @@ async function finishNativeStartup() {
     border-color 160ms ease,
     background-color 160ms ease,
     color 160ms ease;
+}
+
+.app-toolbar-signout--end {
+  margin-left: auto;
 }
 
 .app-toolbar-control:hover {
