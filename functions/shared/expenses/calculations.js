@@ -103,11 +103,12 @@ export function describeExpenseQuickEstimate(expense, preferredUnit = null) {
   const inferredUnit = isUniform && expense?.estimate?.frequency === 'monthly' ? 'monthly' : 'yearly'
   const unit = preferredUnit || inferredUnit
   // A zero amount carries no payment month in its schedule: the estimate's start month holds it.
-  const zeroPaymentMonth =
-    annualAmount === 0 && expense?.estimate?.frequency === 'yearly' &&
-    CALENDAR_MONTH_IDS.includes(expense.estimate.startMonth)
-      ? expense.estimate.startMonth
-      : null
+  const startMonth = expense?.estimate?.startMonth
+  const holdsPaymentMonth =
+    annualAmount === 0 &&
+    expense?.estimate?.frequency === 'yearly' &&
+    CALENDAR_MONTH_IDS.includes(startMonth)
+  const zeroPaymentMonth = holdsPaymentMonth ? startMonth : null
   return {
     unit,
     amount: unit === 'monthly' ? roundMoneyOrZero(annualAmount / 12) : annualAmount,

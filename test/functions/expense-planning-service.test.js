@@ -190,6 +190,15 @@ describe('expense planning transaction', () => {
     expect(financialYearMonthValue(db.year(), '07', 'expenses')).toBe(450)
   })
 
+  it('breaks a zero simple category into a subcategory planned at zero, which stays listed', async () => {
+    const db = fixture([item('original', 0)])
+    const zero = { ...known(0, { itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', plannedAtZero: true }), clientId: 'restaurants' }
+    const result = await db.configure([item('original', 0), zero], { categoryBreakdownSourceId: 'original' })
+    const planned = result.expenses.find(({ subcategoryId }) => subcategoryId === 'restaurants_takeaway')
+    expect(planned).toMatchObject({ plannedAtZero: true, estimate: { amount: 0 } })
+    expect(isEmptyUnclassified(planned)).toBe(false)
+  })
+
   it('creates an item directly from a zero category without persisting an intermediate estimate', async () => {
     const db = fixture([item('original', 0)])
     const result = await db.configure(

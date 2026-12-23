@@ -331,6 +331,10 @@ const activeItems = computed(() =>
   draftItems.value.filter((item) => !item.archived && (item._new || !isEmptyUnclassified(item))),
 )
 const simpleItem = computed(() => simpleCategoryItem(activeItems.value))
+// The simple estimate being broken down stays the source once subcategories join it in the draft.
+const simpleSource = computed(
+  () => simpleItem.value || activeItems.value.find((item) => item.entryMode === 'simple') || null,
+)
 const editingItem = computed(() =>
   pendingItem.value && itemKey(pendingItem.value) === editingKey.value
     ? pendingItem.value
@@ -395,9 +399,9 @@ const unallocatedAnnual = computed(() => {
       ? continuePreview.value.annual.remaining
       : expensePlanningAnnualAmount([residualSource.value])
   }
-  if (simpleItem.value) {
-    if (!detailedItems.value.length) return expensePlanningAnnualAmount([simpleItem.value])
-    return calculateExpenseBreakdown(simpleItem.value, detailedItems.value).annual.remaining
+  if (simpleSource.value) {
+    if (!detailedItems.value.length) return expensePlanningAnnualAmount([simpleSource.value])
+    return calculateExpenseBreakdown(simpleSource.value, detailedItems.value).annual.remaining
   }
   return expensePlanningAnnualAmount(activeItems.value.filter(isCategoryResidual))
 })
@@ -413,7 +417,7 @@ const canSave = computed(() => {
     return Boolean(preview) && (preview.annual.delta <= 0 || confirmedIncrease.value)
   }
   if (props.operation === 'add') return activeItems.value.some((item) => item._new)
-  return !(rootView.value === 'breakdown' && simpleItem.value && !detailedItems.value.length)
+  return !(rootView.value === 'breakdown' && simpleSource.value && !detailedItems.value.length)
 })
 // A new category starts with a pending value: accepting it as is (zero) is a valid save.
 const hasPendingValue = computed(() => draftItems.value.some((item) => item.valuePending))
@@ -425,10 +429,10 @@ const draftTotal = computed(() => {
     )
     return expensePlanningAnnualAmount(untouched) + continuePreview.value.annual.total
   }
-  if (!simpleItem.value) return breakdownAwareAnnual(activeItems.value)
+  if (!simpleSource.value) return breakdownAwareAnnual(activeItems.value)
   const detailed = activeItems.value.filter((item) => item.entryMode === 'detailed')
-  if (!detailed.length) return expensePlanningAnnualAmount([simpleItem.value])
-  return calculateExpenseBreakdown(simpleItem.value, detailed).annual.total
+  if (!detailed.length) return expensePlanningAnnualAmount([simpleSource.value])
+  return calculateExpenseBreakdown(simpleSource.value, detailed).annual.total
 })
 
 watch(
@@ -594,7 +598,7 @@ function toggleExpanded(subcategoryId) {
 function toggleSubcategory(subcategory, selected) {
   if (selected) {
     // Estimates of a breakdown come from the category estimate: they inherit its ownership.
-    const source = simpleItem.value || residualSource.value
+    const source = simpleSource.value || residualSource.value
     draftItems.value.push(createDraftItem(subcategory.id, true, source))
   } else {
     const removed = new Set(
@@ -814,7 +818,7 @@ async function save() {
         ...(item._clientId ? { clientId: item._clientId } : {}),
       })),
       categoryBreakdownSourceId:
-        simpleItem.value && rootView.value === 'breakdown' ? simpleItem.value.id : null,
+        simpleSource.value && rootView.value === 'breakdown' ? simpleSource.value.id : null,
       subcategoryBreakdowns: [...subcategoryBreakdowns.value].map(([sourceId, clientIds]) => ({
         sourceId,
         clientIds,
