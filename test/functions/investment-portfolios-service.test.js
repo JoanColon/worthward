@@ -64,7 +64,7 @@ describe('investment portfolio synchronization', () => {
         data: expect.objectContaining({
           currentValue: 27693.16,
           'detail.portfolio': expect.objectContaining({
-            schemaVersion: 4,
+            schemaVersion: 5,
             spreadsheetId: 'sheet_123',
           }),
         }),
@@ -263,7 +263,11 @@ describe('investment portfolio synchronization', () => {
         : {
             ok: true,
             text: async () =>
-              url.searchParams.get('sheet') === 'Dividends' ? dividendsCsv() : portfolioCsv(),
+              url.searchParams.get('sheet') === 'Dividends' ?
+                dividendsCsv() :
+                url.searchParams.get('sheet') === 'Deposits' ?
+                  depositsCsv() :
+                  portfolioCsv(),
           },
     )
 
@@ -282,6 +286,70 @@ describe('investment portfolio synchronization', () => {
     expect(result.warnings).toContainEqual(
       expect.objectContaining({ scope: 'summary', code: 'source_unavailable' }),
     )
+  })
+
+  it('keeps the last valid Deposits when reading them fails but replaces them with an empty sheet', async () => {
+    const run = async (depositsResponse, portfolio = canonicalPortfolio({ refreshAfter: 0 })) => {
+      const { firestore } = createFirestore({ portfolio, currentValue: 1000 })
+      const fetchSpreadsheet = vi.fn(async (url) =>
+        url.searchParams.get('sheet') === 'Deposits' ?
+          depositsResponse :
+          { ok: true, text: async () => sheetResponse(url) },
+      )
+      return syncInvestmentPortfolio(
+        firestore,
+        { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+        fetchSpreadsheet,
+        () => 10_000,
+      )
+    }
+    const headerOnly = 'Date,Type,"Amount \n(base currency)"'
+
+    const failed = await run({ ok: false, status: 503, text: async () => '' })
+    expect(failed.deposits).toEqual(normalizedDeposits())
+    expect(failed.warnings).toContainEqual(
+      expect.objectContaining({ scope: 'deposits', code: 'source_unavailable' }),
+    )
+
+    const empty = await run({ ok: true, text: async () => headerOnly })
+    expect(empty.deposits).toEqual([])
+    expect(empty.status).toBe('success')
+
+    const otherDocument = await run(
+      { ok: false, status: 503, text: async () => '' },
+      { ...canonicalPortfolio({ refreshAfter: 0 }), spreadsheetId: 'another_sheet' },
+    )
+    expect(otherDocument.deposits).toEqual([])
+    expect(otherDocument.dividends).toEqual(normalizedDividends())
+  })
+
+  it('queries the four template sheets with their header row and ranges', async () => {
+    const { firestore } = createFirestore({
+      portfolio: canonicalPortfolio({ refreshAfter: 0 }),
+      currentValue: 1000,
+    })
+    const fetchSpreadsheet = sheetFetch()
+    await syncInvestmentPortfolio(
+      firestore,
+      { workspaceId: 'workspace-a', userId: 'member-a', assetId: 'investment-a', force: true },
+      fetchSpreadsheet,
+      () => 10_000,
+    )
+    const queries = fetchSpreadsheet.mock.calls.map(([url]) => [
+      url.searchParams.get('sheet'),
+      url.searchParams.get('range'),
+      url.searchParams.get('headers'),
+    ])
+    expect(queries).toEqual(
+      expect.arrayContaining([
+        ['Portfolio', null, '1'],
+        ['Summary', null, '0'],
+        ['Summary', 'A1:B5', '0'],
+        ['Dividends', 'A1:F', '1'],
+        ['Deposits', 'A1:C', '1'],
+      ]),
+    )
+    expect(queries).toHaveLength(5)
   })
 
   it('keeps portfolio data available when the Dividends tab is missing or malformed', async () => {
@@ -304,7 +372,12 @@ describe('investment portfolio synchronization', () => {
       () => 10_000,
     )
 
-    expect(result).toMatchObject({ status: 'partial', dividends: [] })
+    // A failed history read keeps the last valid history of the same document.
+    expect(result).toMatchObject({
+      status: 'partial',
+      dividends: normalizedDividends(),
+      deposits: normalizedDeposits(),
+    })
     expect(result.warnings).toContainEqual(
       expect.objectContaining({ scope: 'dividends', code: 'source_unavailable' }),
     )
@@ -815,20 +888,24 @@ function canonicalPortfolio({
   sync = {},
 } = {}) {
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     source: 'google_sheets',
     spreadsheetId: 'sheet_123',
     spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet_123/edit',
     summary: {
       baseCurrency: 'EUR',
+      portfolioName: 'Main portfolio',
+      netContributions: 900,
       totalPortfolioValue: 1000,
       totalDividendsReceived: 125,
+      averageTaxPercent: 20,
       annualDividendIncome: 100,
     },
     cache: {
-      schemaVersion: 4,
+      schemaVersion: 5,
       holdings: normalizedHoldings(),
       dividends: normalizedDividends(),
+      deposits: normalizedDeposits(),
       lastCheckedAt: 1_000,
       dataUpdatedAt: 1_000,
       refreshAfter,
@@ -887,8 +964,34 @@ function sheetFetch({
         ? summaryCsv('EUR', portfolioValue, grossDividends, netDividends)
         : url.searchParams.get('sheet') === 'Dividends'
           ? dividendsCsv()
-          : portfolioBody || portfolioCsv(),
+          : url.searchParams.get('sheet') === 'Deposits'
+            ? depositsCsv()
+            : portfolioBody || portfolioCsv(),
   }))
+}
+
+function sheetResponse(url) {
+  const sheet = url.searchParams.get('sheet')
+  return sheet === 'Summary' ?
+    summaryCsv('EUR', '1.000', '125', '100') :
+    sheet === 'Dividends' ?
+      dividendsCsv() :
+      sheet === 'Deposits' ?
+        depositsCsv() :
+        portfolioCsv()
+}
+
+function depositsCsv() {
+  return [
+    ['Date', 'Type', 'Amount \n(base currency)'],
+    ['01/01/2026', 'Deposit', '1.000,00'],
+  ]
+    .map((row) => row.map(csvCell).join(','))
+    .join('\r\n')
+}
+
+function normalizedDeposits() {
+  return [{ id: 'deposit-0', date: '2026-01-01', type: 'deposit', amountBase: 1000 }]
 }
 
 function dividendsCsv() {
@@ -940,8 +1043,11 @@ function portfolioCsv() {
 function summaryCsv(currency, portfolioValue, grossDividends, netDividends) {
   return [
     ['Base currency', currency],
+    ['Portfolio name', 'Main portfolio'],
+    ['Net contributions', '900'],
     ['Total Portofolio Value', portfolioValue],
     ['Total dividends received', grossDividends],
+    ['Average % of taxes', '20%'],
     ['Net dividends received', netDividends],
   ]
     .map((row) => row.map(csvCell).join(','))

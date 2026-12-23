@@ -474,7 +474,7 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 
 const templateCopyUrl =
-  'https://docs.google.com/spreadsheets/d/1YZKLerZRbcNDryHZs-Zs5YeybJKSGVEoyb_4bKpnysg/copy'
+  'https://docs.google.com/spreadsheets/d/1Aa2KFXI2ztdnL4SAxglvVQ8-ddfKum9GF-KGmf2xk4U/copy'
 
 const $q = useQuasar()
 const { t } = useI18n()

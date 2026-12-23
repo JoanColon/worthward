@@ -2902,6 +2902,8 @@ export default {
     },
     quickEdit: {
       label: 'Edit category estimate, currently {value}',
+      allMembersOnly: 'Select all members to edit this value. Shares are set per member.',
+      customSchedule: 'This estimate has a custom schedule. Open the category to edit it.',
       inputLabel: 'Expense amount',
       editLabel: 'Edit {category}, currently {value}',
       invalid: 'Enter a valid amount of zero or more',
@@ -2942,6 +2944,14 @@ export default {
         quarterly: 'Quarterly',
         yearly: 'Yearly',
         irregular: 'Irregular',
+      },
+      disabledReason: {
+        subcategory: 'Choose a subcategory to save.',
+        name: 'Enter an expense name to save.',
+        amount: 'Enter an expected amount of zero or more to save.',
+        allocation: 'The monthly amounts must add up to the annual total. Check the Monthly tab.',
+        settings: 'Complete the classification in the Settings tab.',
+        ownership: 'The ownership split must be valid. Check the Settings tab.',
       },
       scheduleSummaries: {
         custom: 'Custom monthly amounts',

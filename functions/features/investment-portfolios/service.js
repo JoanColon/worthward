@@ -14,6 +14,7 @@ import { madridToday, readOpenMonthSources } from '../financial-years/service.js
 import { writeOpenMonth } from '../financial-model/open-month.js'
 import {
   PORTFOLIO_SCHEMA,
+  normalizeDeposits,
   normalizeDividends,
   normalizeInvestmentPortfolio,
   parseCsv,
@@ -175,7 +176,7 @@ async function synchronizeInvestmentPortfolio(
       .get()
     const linkedIncomeDocuments = eligibleLinkedIncomeDocuments(linkedIncomeSnapshot)
     const imported = await fetchInvestmentPortfolioSource(spreadsheetId, fetchImpl)
-    const normalized = mergeInvestmentPortfolio(imported, existingPortfolio)
+    const normalized = mergeInvestmentPortfolio(imported, existingPortfolio, spreadsheetId)
     if (!Number.isFinite(normalized.summary.totalPortfolioValue)) {
       throw new Error('The Google Sheet did not provide a valid portfolio value')
     }
@@ -185,6 +186,7 @@ async function synchronizeInvestmentPortfolio(
       JSON.stringify({
         holdings: normalized.holdings,
         dividends: normalized.dividends,
+        deposits: normalized.deposits,
         warnings,
       }),
       'utf8',
@@ -213,7 +215,9 @@ async function synchronizeInvestmentPortfolio(
         dateInFinancialTimeZone(new Date(previousObservedAt)) !==
           dateInFinancialTimeZone(new Date(now)))
     let sections = []
-    const contentChanged = summaryChanged || holdingsChanged || dividendsChanged
+    const depositsChanged = !sameValue(existingPortfolio?.cache?.deposits, normalized.deposits)
+    const contentChanged =
+      summaryChanged || holdingsChanged || dividendsChanged || depositsChanged
     const importedPortfolio = {
       schemaVersion: PORTFOLIO_SCHEMA.version,
       source: 'google_sheets',
@@ -224,6 +228,7 @@ async function synchronizeInvestmentPortfolio(
         schemaVersion: PORTFOLIO_SCHEMA.version,
         holdings: normalized.holdings,
         dividends: normalized.dividends,
+        deposits: normalized.deposits,
         warnings,
         warningCount,
         lastCheckedAt: now,
@@ -580,67 +585,52 @@ function sameDocumentVersions(before, after) {
 }
 
 /**
- * Downloads and normalizes the required portfolio and summary sheets.
+ * Downloads and normalizes the Portfolio, Summary, Dividends and Deposits sheets. A history sheet
+ * that cannot be read is reported as `null` (unknown), never as an empty history.
  */
 async function fetchInvestmentPortfolioSource(spreadsheetId, fetchImpl) {
   const requestId = Date.now()
-  const portfolioUrl = googleSheetQueryUrl(spreadsheetId, {
-    tqx: 'out:csv',
-    sheet: PORTFOLIO_SCHEMA.sheets.portfolio,
-    _: requestId,
-  })
-  const summaryUrl = googleSheetQueryUrl(spreadsheetId, {
-    tqx: 'out:csv',
-    sheet: PORTFOLIO_SCHEMA.sheets.summary,
-    _: requestId,
-  })
-  const dividendsUrl = googleSheetQueryUrl(spreadsheetId, {
-    tqx: 'out:csv',
-    sheet: PORTFOLIO_SCHEMA.sheets.dividends,
-    range: 'A3:F',
-    _: requestId,
-  })
+  const query = (parameters) =>
+    googleSheetQueryUrl(spreadsheetId, { tqx: 'out:csv', _: requestId, ...parameters })
+  const sheets = PORTFOLIO_SCHEMA.sheets
+  const portfolioUrl = query({ sheet: sheets.portfolio, headers: 1 })
+  // GViz infers one type per column and drops the minority type (the currency and name text next
+  // to numbers). `headers=0` keeps every label; a second, text-only range recovers the identity.
+  const summaryUrl = query({ sheet: sheets.summary, headers: 0 })
+  const identityUrl = query({ sheet: sheets.summary, headers: 0, range: 'A1:B5' })
+  const dividendsUrl = query({ sheet: sheets.dividends, headers: 1, range: 'A1:F' })
+  const depositsUrl = query({ sheet: sheets.deposits, headers: 1, range: 'A1:C' })
   let lastError
   for (let attempt = 0; attempt < SHEET_READ_ATTEMPTS; attempt += 1) {
     try {
-      const [portfolioResult, summaryResult, dividendsResult] = await Promise.allSettled([
-        fetchGoogleSheet(portfolioUrl, fetchImpl, 1_000_000, 'Portfolio'),
-        fetchGoogleSheet(summaryUrl, fetchImpl, 100_000, 'Summary'),
-        fetchGoogleSheet(dividendsUrl, fetchImpl, 1_000_000, 'Dividends'),
-      ])
+      const [portfolioResult, summaryResult, identityResult, dividendsResult, depositsResult] =
+        await Promise.allSettled([
+          fetchGoogleSheet(portfolioUrl, fetchImpl, 1_000_000, 'Portfolio'),
+          fetchGoogleSheet(summaryUrl, fetchImpl, 100_000, 'Summary'),
+          fetchGoogleSheet(identityUrl, fetchImpl, 100_000, 'Summary'),
+          fetchGoogleSheet(dividendsUrl, fetchImpl, 1_000_000, 'Dividends'),
+          fetchGoogleSheet(depositsUrl, fetchImpl, 1_000_000, 'Deposits'),
+        ])
       if (portfolioResult.status === 'rejected') throw portfolioResult.reason
-      let normalizedDividends = { dividends: [], warnings: [] }
-      let dividendsReadError =
-        dividendsResult.status === 'rejected' ? dividendsResult.reason : null
-      if (dividendsResult.status === 'fulfilled') {
-        try {
-          normalizedDividends = normalizeDividends(parseCsv(dividendsResult.value), {
-            collectWarnings: true,
-          })
-        } catch (error) {
-          dividendsReadError = error
-        }
-      }
-      const normalized = normalizeInvestmentPortfolio(
-        parseCsv(portfolioResult.value),
-        summaryResult.status === 'fulfilled' ? parseCsv(summaryResult.value) : [],
+      const dividends = readHistorySheet(dividendsResult, normalizeDividends, 'dividends', 'Dividends')
+      const deposits = readHistorySheet(depositsResult, normalizeDeposits, 'deposits', 'Deposits')
+      const summaryRows = [
+        ...(summaryResult.status === 'fulfilled' ? parseCsv(summaryResult.value) : []),
+        ...(identityResult.status === 'fulfilled' ? parseCsv(identityResult.value) : []),
+      ]
+      const normalized = normalizeInvestmentPortfolio(parseCsv(portfolioResult.value), summaryRows)
+      normalized.dividends = dividends.items
+      normalized.deposits = deposits.items
+      normalized.warnings.push(...dividends.warnings, ...deposits.warnings)
+      const summaryFailure = [summaryResult, identityResult].find(
+        (result) => result.status === 'rejected',
       )
-      normalized.dividends = normalizedDividends.dividends
-      normalized.warnings.push(...normalizedDividends.warnings)
-      if (summaryResult.status === 'rejected') {
+      if (summaryFailure) {
         normalized.warnings.unshift({
           scope: 'summary',
           field: 'summary',
           code: 'source_unavailable',
-          message: summaryResult.reason?.message || 'The Summary tab could not be read',
-        })
-      }
-      if (dividendsReadError) {
-        normalized.warnings.push({
-          scope: 'dividends',
-          field: 'dividends',
-          code: 'source_unavailable',
-          message: dividendsReadError?.message || 'The Dividends tab could not be read',
+          message: summaryFailure.reason?.message || 'The Summary tab could not be read',
         })
       }
       return normalized
@@ -653,12 +643,52 @@ async function fetchInvestmentPortfolioSource(spreadsheetId, fetchImpl) {
 }
 
 /**
+ * Normalizes one history sheet. `items` is null when the sheet could not be read or parsed, so
+ * the merge keeps the last valid history; an empty sheet yields a legitimate empty array.
+ */
+function readHistorySheet(result, normalize, scope, label) {
+  let failure = result.status === 'rejected' ? result.reason : null
+  if (!failure) {
+    try {
+      const { [scope]: items, warnings } = normalize(parseCsv(result.value), {
+        collectWarnings: true,
+      })
+      return { items, warnings }
+    } catch (error) {
+      failure = error
+    }
+  }
+  return {
+    items: null,
+    warnings: [
+      {
+        scope,
+        field: scope,
+        code: 'source_unavailable',
+        message: failure?.message || `The ${label} tab could not be read`,
+      },
+    ],
+  }
+}
+
+/**
  * Merges investment portfolio without discarding valid existing data.
  */
-function mergeInvestmentPortfolio(imported, existingPortfolio) {
+function mergeInvestmentPortfolio(imported, connectedPortfolio, spreadsheetId) {
+  // Previous data only fills gaps of the same Google document, never of another connection.
+  const existingPortfolio =
+    connectedPortfolio?.spreadsheetId === spreadsheetId ? connectedPortfolio : null
   const previousSummary = existingPortfolio?.summary || {}
   const summary = Object.fromEntries(
-    ['baseCurrency', 'totalPortfolioValue', 'totalDividendsReceived', 'annualDividendIncome'].map(
+    [
+      'baseCurrency',
+      'portfolioName',
+      'netContributions',
+      'totalPortfolioValue',
+      'totalDividendsReceived',
+      'averageTaxPercent',
+      'annualDividendIncome',
+    ].map(
       (field) => [field, validImportedValue(imported.summary?.[field]) ? imported.summary[field] : previousSummary[field] ?? null],
     ),
   )
@@ -674,7 +704,15 @@ function mergeInvestmentPortfolio(imported, existingPortfolio) {
       ]),
     )
   })
-  return { ...imported, summary, holdings, dividends: imported.dividends || [] }
+  const history = (items, previous) =>
+    Array.isArray(items) ? items : Array.isArray(previous) ? previous : []
+  return {
+    ...imported,
+    summary,
+    holdings,
+    dividends: history(imported.dividends, existingPortfolio?.cache?.dividends),
+    deposits: history(imported.deposits, existingPortfolio?.cache?.deposits),
+  }
 }
 
 /**
@@ -741,6 +779,7 @@ function portfolioCacheIsFresh(portfolio, now = Date.now()) {
     portfolio?.cache?.schemaVersion === PORTFOLIO_SCHEMA.version &&
     Array.isArray(portfolio.cache.holdings) &&
     Array.isArray(portfolio.cache.dividends) &&
+    Array.isArray(portfolio.cache.deposits) &&
     Number(portfolio.cache.refreshAfter) > Number(now),
   )
 }
@@ -757,6 +796,7 @@ function portfolioResult(portfolio, currentValue, cacheStatus, extra = {}) {
     summary: portfolio.summary,
     holdings: portfolio.cache.holdings,
     dividends: portfolio.cache.dividends,
+    deposits: portfolio.cache.deposits,
     cacheStatus,
     status: warningCount ? 'partial' : 'success',
     warnings,

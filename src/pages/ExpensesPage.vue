@@ -93,6 +93,7 @@
                 :formatted-value="formatCurrency(amount(categoryAnnualValue(category.id)))"
                 :saving="isCategorySaving(category.id)"
                 :disabled="readOnly || !canQuickEdit(category.id)"
+                :disabled-reason="quickEditBlockedReason(category.id)"
                 :confirm-unchanged="simpleExpense(category.id)?.valuePending"
                 :aria-label="
                   t('expenses.quickEdit.editLabel', {
@@ -421,6 +422,15 @@ function canQuickEdit(categoryId) {
   const expense = simpleExpense(categoryId)
   const editableScope = selectedMemberId.value === 'all' || memberIds.value.length === 1
   return editableScope && Boolean(expense) && !describeExpenseQuickEstimate(expense)?.custom
+}
+
+// Read-only workspaces explain themselves elsewhere; this covers the cases that look arbitrary.
+function quickEditBlockedReason(categoryId) {
+  if (readOnly.value || canQuickEdit(categoryId)) return ''
+  if (!(selectedMemberId.value === 'all' || memberIds.value.length === 1)) {
+    return t('expenses.quickEdit.allMembersOnly')
+  }
+  return t('expenses.quickEdit.customSchedule')
 }
 
 function isCategorySaving(categoryId) {

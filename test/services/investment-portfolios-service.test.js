@@ -42,12 +42,13 @@ describe('investment portfolio client validation', () => {
 
   it('reads a normalized portfolio cache and evaluates its TTL', () => {
     const portfolio = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       summary: { baseCurrency: 'EUR' },
       cache: {
-        schemaVersion: 4,
+        schemaVersion: 5,
         holdings: [{ ticker: 'VWCE' }],
         dividends: [{ date: '2025-01-01', grossBase: 10 }],
+        deposits: [{ date: '2025-01-01', type: 'deposit', amountBase: 10 }],
         lastCheckedAt: 100,
         refreshAfter: 200,
       },
@@ -61,11 +62,11 @@ describe('investment portfolio client validation', () => {
   })
 
   it('ignores invalid caches and legacy projection flags', () => {
-    expect(investmentPortfolioCache({ schemaVersion: 4, cache: { schemaVersion: 4 } })).toBeNull()
+    expect(investmentPortfolioCache({ schemaVersion: 5, cache: { schemaVersion: 5 } })).toBeNull()
     const legacy = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       summary: {},
-      cache: { schemaVersion: 4, holdings: [], dividends: [], refreshAfter: 200 },
+      cache: { schemaVersion: 5, holdings: [], dividends: [], deposits: [], refreshAfter: 200 },
       sync: { financialProjectionDirty: true },
     }
     expect(investmentPortfolioCacheIsFresh(legacy, 100)).toBe(true)

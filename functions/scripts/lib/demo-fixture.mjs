@@ -885,37 +885,53 @@ function portfolioDetail(value, dividendsByYear, dividendPayments) {
     }),
   ]
   const dividendRows = [['Date', 'Ticker', 'Gross local', 'Currency', 'FX to base', 'Gross base']]
-  let received = 0
   for (const { year, month } of dividendPayments) {
     const yearAmount = dividendsByYear[year]
     for (const holding of HOLDINGS.filter(({ yield: y }) => y >= 1)) {
       const share = annualDividends[HOLDINGS.indexOf(holding)] / annualTotal
       const gross = money((yearAmount * share) / 4)
       if (gross <= 0) continue
-      received += gross
       dividendRows.push([
         `${year}-${pad(month)}-10`, holding.ticker, String(gross), holding.currency, '1', String(gross),
       ])
     }
   }
+  const netDividends = dividendsByYear[LAST_YEAR]
+  const grossDividends = Math.max(money(annualTotal), netDividends)
+  // One yearly deposit plus a withdrawal; Net contributions is their sum, as in the template.
+  const yearlyDeposit = money((value * 0.8) / (LAST_YEAR - FIRST_YEAR + 1))
+  const depositRows = [
+    ['Date', 'Type', 'Amount (base currency)'],
+    ...Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, index) => [
+      `${FIRST_YEAR + index}-01-15`, 'Deposit', String(yearlyDeposit),
+    ]),
+    [`${LAST_YEAR}-03-01`, 'Withdrawal', '-500'],
+  ]
+  const netContributions = money(
+    depositRows.slice(1).reduce((sum, [, , amount]) => sum + Number(amount), 0),
+  )
   const summaryRows = [
     ['Base currency', 'EUR'],
-    ['Portfolio value', String(money(value))],
-    ['Dividends received', String(money(received))],
-    ['Net dividends received', String(dividendsByYear[LAST_YEAR])],
+    ['Portfolio name', 'Demo portfolio'],
+    ['Net contributions', String(netContributions)],
+    ['Total Portfolio Value', String(money(value))],
+    ['Total dividends received', String(grossDividends)],
+    ['Average % of taxes', String(money((1 - netDividends / grossDividends) * 100))],
+    ['Net dividends received', String(netDividends)],
   ]
-  const normalized = normalizeInvestmentPortfolio(rows, summaryRows, dividendRows)
+  const normalized = normalizeInvestmentPortfolio(rows, summaryRows, dividendRows, depositRows)
   const observedAt = Date.parse(`${DEMO_REFERENCE_DATE}T08:30:00.000Z`)
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     source: 'google_sheets',
     spreadsheetId: SPREADSHEET_ID,
     spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}`,
     summary: normalized.summary,
     cache: {
-      schemaVersion: 4,
+      schemaVersion: 5,
       holdings: normalized.holdings,
       dividends: normalized.dividends,
+      deposits: normalized.deposits,
       warnings: normalized.warnings,
       warningCount: normalized.warnings.length,
       lastCheckedAt: observedAt,

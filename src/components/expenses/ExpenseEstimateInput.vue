@@ -11,6 +11,8 @@
           hide-bottom-space
           :prefix="currencySymbol"
           :disable="disabled || quick.custom"
+          :error="blank"
+          :error-message="t('expenses.quickEdit.invalid')"
           :aria-label="t('expenses.quickEstimate.amount')"
           @update:model-value="setAmount"
         />
@@ -94,6 +96,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit'])
 const { t } = useI18n()
 const unit = ref('monthly')
+// The amount field holds something that is not a valid amount.
+const blank = ref(false)
 const distributionId = useId()
 
 const quick = computed(
@@ -129,6 +133,8 @@ watch(
 
 function setAmount(value) {
   const amount = normalizeNonNegativeMoneyOrNull(value)
+  // An empty or invalid entry keeps the stored amount: say so instead of looking accepted.
+  blank.value = amount === null
   if (amount === null) return
   if (unit.value === 'monthly') {
     update(

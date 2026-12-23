@@ -401,8 +401,11 @@ continúan mutándose mediante callable.
 - `detail.mortgage`: modelo de préstamo (principal, tipo, plazo, fecha, cuota y `balanceAnchor`) de
   cualquier categoría con `loan` en la taxonomía de Liabilities, no solo `mortgage`. Las categorías sin
   `loan` (tarjeta) no admiten `detail`.
-- portfolio de inversión: configuración Google Sheets, summary, cache v3, holdings, dividendos,
-  warnings y tiempos de refresco.
+- portfolio de inversión: configuración Google Sheets, summary, cache v5, holdings, dividendos,
+  aportaciones (`deposits`: `deposit`/`withdrawal` con `amountBase` firmado; los ids `deposit-n` son
+  de fila importada, no identifican operaciones), warnings y tiempos de refresco. Un historial que
+  no se pudo leer conserva el último válido del mismo documento (`spreadsheetId`); una hoja vacía lo
+  vacía; conectar otro documento no reutiliza datos del anterior.
 
 Los modelos avanzados requieren Pro para mutar o reanudarse. Un modelo existente no concede
 derechos y no se borra al expirar Pro. La operación limitada de cambio a manual está autorizada en

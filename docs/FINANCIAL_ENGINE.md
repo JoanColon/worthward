@@ -316,10 +316,23 @@ sobrevive a cambios de importe, incluido un cero temporal. Sin distribución exp
 uniformemente (nunca en enero). Una distribución mensual importada en el futuro sustituiría solo el
 origen de la distribución, no el del importe anual.
 
-La Function descarga y normaliza Portfolio, Summary y Dividends. El cache v3 contiene holdings,
-dividendos, summary, warnings y tiempos numéricos de refresco. `valuationObservedAt` solo avanza
+La Function consulta cuatro hojas por GViz/CSV: Portfolio (cabecera en la fila 1), Summary,
+Dividends (`A1:F`) y Deposits (`A1:C`, cabecera en la fila 1; `deposit` positivo, `withdrawal`
+negativo, un signo incoherente se avisa y no se corrige). `CompanyData` y `Transactions` son internas
+del template y el FIFO se calcula en la hoja. GViz infiere un tipo por columna y descarta el texto
+de una columna numérica, por eso Summary se lee con `headers=0` más una consulta de texto
+`A1:B5` para moneda y nombre. Summary se reconoce por etiqueta
+(columna A) y aporta `baseCurrency`, `portfolioName` (descriptivo, no renombra el asset),
+`netContributions` (depósitos menos retiradas, puede ser negativo), `totalPortfolioValue`,
+`totalDividendsReceived` (estimación anual bruta, no cobros históricos), `averageTaxPercent`
+(0–100, `20%` se guarda como `20`) y `annualDividendIncome` (estimación anual neta). Solo el valor
+y el dividendo neto se sincronizan con el asset y el ingreso; `netContributions` no se vincula a
+Income, Expenses, Savings ni Assets. El cache v5 contiene holdings,
+dividendos, aportaciones, summary, warnings y tiempos numéricos de refresco. `valuationObservedAt` solo avanza
 cuando Summary aporta una valoración válida; `lastCheckedAt` también registra comprobaciones
-parciales. La valoración sincronizada puede actualizar la posición; los dividendos históricos
+parciales. Los números ambiguos se leen así: `0,125` es 0,125 (un cero inicial no admite
+agrupación), `(12,50)` es negativo y `1.234` sigue siendo 1234; con un único separador y tres
+decimales distintos de cero inicial la hoja debe formatear con otra precisión. La valoración sincronizada puede actualizar la posición; los dividendos históricos
 alimentan sus métricas sin convertirse en una segunda posición de activo.
 
 Una sincronización exige Pro y autoridad `model` antes de la lectura externa y vuelve a comprobar

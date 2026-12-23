@@ -245,6 +245,7 @@
         :submit-label="submitLabel"
         :saving="saving"
         :submit-disabled="!formValid"
+        :submit-disabled-reason="invalidReason"
         :show-submit="!readOnly && !expense?.archived"
         @cancel="cancel"
       >
@@ -528,11 +529,24 @@ const monthlyScheduleSummary = computed(() => {
   }
   return t(`expenses.form.scheduleSummaries.${frequency.value}`)
 })
+// Why "Save" is blocked, in the order the form asks for things; empty while it can be saved.
+const invalidReason = computed(() => {
+  const reasons = [
+    [!subcategoryId.value, 'subcategory'],
+    [!itemName.value.trim(), 'name'],
+    [!normalizedEstimate.value, 'amount'],
+    [allocationIncomplete.value, 'allocation'],
+    [!EXPENSE_NECESSITIES.includes(necessity.value) || !normalizedAttributes.value, 'settings'],
+    [!ownershipValid.value, 'ownership'],
+  ]
+  const [, key] = reasons.find(([blocked]) => blocked) || []
+  return key ? t(`expenses.form.disabledReason.${key}`) : ''
+})
 const formValid = computed(
   () =>
     EXPENSE_NECESSITIES.includes(necessity.value) &&
     Boolean(subcategoryId.value) &&
-    (estimateIdentity.value || Boolean(itemName.value.trim())) &&
+    Boolean(itemName.value.trim()) &&
     Boolean(normalizedEstimate.value) &&
     Boolean(normalizedAttributes.value) &&
     !allocationIncomplete.value &&
@@ -658,11 +672,7 @@ function applyMortgagePayment(mortgage) {
 function submit() {
   if (props.readOnly || props.expense?.archived) return
   // Reveal the tab that holds the first invalid section, wherever the invalid field is.
-  if (
-    !subcategoryId.value ||
-    (!estimateIdentity.value && !itemName.value.trim()) ||
-    !normalizedEstimate.value
-  ) {
+  if (!subcategoryId.value || !itemName.value.trim() || !normalizedEstimate.value) {
     tab.value = 'overview'
   } else if (allocationIncomplete.value) tab.value = 'monthly'
   else if (!normalizedAttributes.value || !ownershipValid.value) tab.value = 'settings'

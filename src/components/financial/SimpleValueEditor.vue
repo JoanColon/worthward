@@ -12,6 +12,14 @@
     :confirm-unchanged="confirmUnchanged"
     @save="emit('save', $event)"
   >
+    <q-tooltip
+      v-if="disabled && disabledReason"
+      anchor="top middle"
+      self="bottom middle"
+      max-width="18rem"
+    >
+      {{ disabledReason }}
+    </q-tooltip>
     <q-spinner v-if="saving" color="primary" size="1.1rem" />
     <template v-else>
       <span>{{ formattedValue }}</span>
@@ -30,6 +38,8 @@ defineProps({
   formattedValue: { type: String, required: true },
   saving: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
+  // Why editing is unavailable, shown as a tooltip while `disabled`.
+  disabledReason: { type: String, default: '' },
   ariaLabel: { type: String, default: '' },
   inputLabel: { type: String, default: '' },
   inputSuffix: { type: String, default: '' },

@@ -199,6 +199,47 @@ describe('expense planning transaction', () => {
     expect(isEmptyUnclassified(planned)).toBe(false)
   })
 
+  it('breaks a template simple category (valuePending) into a yearly subcategory estimate', async () => {
+    const db = fixture([item('original', 0, { valuePending: true })])
+    const yearly = { amount: 1000, frequency: 'yearly' }
+    const estimate = { ...known(0, { itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', estimate: yearly, monthlyAmounts: buildAnnualExpenseSchedule(1000, 'spread') }), clientId: 'restaurants' }
+    const result = await db.configure([item('original', 0, { valuePending: true }), estimate], { categoryBreakdownSourceId: 'original' })
+    expect(result.expenses.find(({ subcategoryId }) => subcategoryId === 'restaurants_takeaway')).toMatchObject({ estimate: yearly })
+  })
+
+  it('continues a breakdown with subcategory estimates that stay the Unclassified of their subcategory', async () => {
+    const db = fixture([item()])
+    await db.mutate('breakdownExpense', { expected: db.expected(), items: [known(100)] }, 'original')
+    const estimate = known(50, { itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', subcategoryId: 'coffee_snacks' })
+    await db.mutate('breakdownExpense', { expected: db.expected(), items: [estimate] }, 'original')
+    const created = db.expenses().find(({ subcategoryId }) => subcategoryId === 'coffee_snacks')
+    expect(created).toMatchObject({ itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', entryMode: 'detailed' })
+    // An ordinary item keeps being an ordinary item.
+    const ordinary = db.expenses().find(({ subcategoryId }) => subcategoryId === 'restaurants_takeaway')
+    expect(ordinary.isUnclassified).toBeUndefined()
+  })
+
+  it('continues a breakdown with a subcategory planned at zero and keeps the remainder untouched', async () => {
+    const db = fixture([item()])
+    await db.mutate('breakdownExpense', { expected: db.expected(), items: [known(100)] }, 'original')
+    const remainingBefore = db.expenses().find(({ id }) => id === 'original').monthlyAmounts
+    const zero = known(0, { itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', subcategoryId: 'coffee_snacks', plannedAtZero: true })
+    await db.mutate('breakdownExpense', { expected: db.expected(), items: [zero] }, 'original')
+    const created = db.expenses().find(({ subcategoryId }) => subcategoryId === 'coffee_snacks')
+    expect(created).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'subcategory', plannedAtZero: true, estimate: { amount: 0 } })
+    expect(isEmptyUnclassified(created)).toBe(false)
+    expect(db.expenses().find(({ id }) => id === 'original').monthlyAmounts).toEqual(remainingBefore)
+  })
+
+  it('rejects a breakdown that would leave two Unclassified estimates in one subcategory', async () => {
+    const db = fixture([item()])
+    const estimate = (amount) => known(amount, { itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory', subcategoryId: 'coffee_snacks' })
+    await db.mutate('breakdownExpense', { expected: db.expected(), items: [estimate(50)] }, 'original')
+    await expect(
+      db.mutate('breakdownExpense', { expected: db.expected(), items: [estimate(20)] }, 'original'),
+    ).rejects.toThrow(/more than one subcategory Unclassified/)
+  })
+
   it('creates an item directly from a zero category without persisting an intermediate estimate', async () => {
     const db = fixture([item('original', 0)])
     const result = await db.configure(

@@ -375,9 +375,8 @@ const reusedUnclassified = computed(() =>
     ? draftItems.value.find((item) => itemKey(item) === reusedUnclassifiedKey.value) || null
     : null,
 )
-const newItems = computed(() =>
-  activeItems.value.filter((item) => item._new && !isEmptyEstimate(item)),
-)
+// Estimates selected and left at zero are explicit plans: they are saved like any other new item.
+const newItems = computed(() => activeItems.value.filter((item) => item._new))
 const residualSource = computed(() =>
   props.operation === 'continue'
     ? activeItems.value.find((item) => !item._new && isCategoryResidual(item))
@@ -801,7 +800,13 @@ async function save() {
       await expenses.planMutation(
         props.workspaceId,
         'breakdownExpense',
-        { expected: baseline.value, items: newItems.value.map(sanitizedItem) },
+        {
+          expected: baseline.value,
+          items: newItems.value.map((item) => ({
+            ...sanitizedItem(item),
+            ...(isEmptyEstimate(item) ? { plannedAtZero: true } : {}),
+          })),
+        },
         residualSource.value.id,
       )
       emit('saved')

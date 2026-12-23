@@ -2,6 +2,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import {
   asResidual,
+  UNCLASSIFIED_NAME,
   breakdownBlockReason,
   categoryPreviewState,
   samePreviewState,
@@ -356,15 +357,23 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         if (!samePreviewState(planning?.expected, state)) throw new Error('stale-preview')
         if (!Array.isArray(planning?.items) || !planning.items.length || planning.items.length > 100) throw new Error('Add at least one known expense')
         const knownItems = planning.items.map((entry) => {
+          // A subcategory estimate is that subcategory's own Unclassified, not a named item: it keeps
+          // its structure. Every other new item is ordinary and never inherits the source's.
+          const isSubcategoryEstimate = entry.isUnclassified === true && entry.unclassifiedLevel === 'subcategory'
+          const structure = { isUnclassified: undefined, unclassifiedLevel: undefined }
+          if (isSubcategoryEstimate) Object.assign(structure, { itemName: UNCLASSIFIED_NAME, isUnclassified: true, unclassifiedLevel: 'subcategory' })
           // New items take their own classification or their subcategory default, never the source's.
           const validated = validatedCanonicalItem('expenses', { ...cleanItem(source), ...entry,
             categoryId: source.categoryId, entryMode: 'detailed', necessity: entry.necessity,
             ownership: source.ownership,
-            archived: undefined, isUnclassified: undefined, unclassifiedLevel: undefined, liabilityId: null,
+            archived: undefined, liabilityId: null,
+            ...structure,
           })
           delete validated.archived
-          delete validated.isUnclassified
-          delete validated.unclassifiedLevel
+          if (!isSubcategoryEstimate) {
+            delete validated.isUnclassified
+            delete validated.unclassifiedLevel
+          }
           delete validated.valuePending
           const candidate = plannedExpense(validated)
           assertOwnershipMembers(candidate.ownership, workspace.memberIds)
@@ -402,6 +411,14 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       if (operation === 'breakdownExpense') delete data.valuePending
       nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
       writes.push({ ref: itemsRef.doc(itemId), data })
+      if (operation === 'breakdownExpense') {
+        // Same structural contract as the category configuration: one Unclassified per subcategory.
+        const activeItems = nextItems.filter(
+          (candidate) => candidate.categoryId === source.categoryId && !candidate.archived && !isEmptyUnclassified(candidate),
+        )
+        const [violation] = expenseCategoryViolations(activeItems)
+        if (violation) throw new Error(`Invalid expense structure: ${violation}`)
+      }
     }
     assertModelItemLimit(otherModelItems, items.length, nextItems.length)
     const open = applyModelToOpenMonth(openMonthBase, {

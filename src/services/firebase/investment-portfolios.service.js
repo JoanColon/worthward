@@ -6,7 +6,7 @@ const updatePortfolio = httpsCallable(functions, 'updateInvestmentPortfolio')
 const syncPortfolioSheet = httpsCallable(functions, 'readInvestmentPortfolioSheet')
 const syncWorkspacePortfolios = httpsCallable(functions, 'syncWorkspaceInvestmentPortfolios')
 const spreadsheetPath = /^\/spreadsheets(?:\/u\/\d+)?\/d\/[A-Za-z0-9_-]+(?:\/|$)/
-const PORTFOLIO_SCHEMA_VERSION = 4
+const PORTFOLIO_SCHEMA_VERSION = 5
 
 export function isGoogleSheetsUrl(value) {
   try {
@@ -56,7 +56,12 @@ export function investmentPortfolioCache(portfolio) {
   ) {
     return null
   }
-  if (!Array.isArray(cache.holdings) || !Array.isArray(cache.dividends) || !portfolio?.summary) {
+  if (
+    !Array.isArray(cache.holdings) ||
+    !Array.isArray(cache.dividends) ||
+    !Array.isArray(cache.deposits) ||
+    !portfolio?.summary
+  ) {
     return null
   }
   return { summary: portfolio.summary, ...cache }
