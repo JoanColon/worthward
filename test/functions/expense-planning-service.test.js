@@ -113,6 +113,12 @@ describe('expense planning transaction', () => {
     expect(db.preferences().enabledSubcategories).toEqual(['food_unclassified'])
   })
 
+  it('does not treat an explicitly planned zero subcategory as empty', () => {
+    const planned = { isUnclassified: true, estimate: { amount: 0, frequency: 'monthly' }, monthlyAmounts: Object.fromEntries(['january','february','march','april','may','june','july','august','september','october','november','december'].map((m) => [m, 0])) }
+    expect(isEmptyUnclassified(planned)).toBe(true)
+    expect(isEmptyUnclassified({ ...planned, plannedAtZero: true })).toBe(false)
+  })
+
   it('keeps a zero-budget Unclassified after breaking down the whole estimate and reuses it', async () => {
     const db = fixture([item('original', 120)])
     await db.breakdown([known(120)])

@@ -45,6 +45,16 @@ export function normalizeExpenseEstimateModel(estimate) {
   return normalized
 }
 
+/**
+ * Estimate persisted for the expense form's choices. `spread` (an even yearly distribution) and
+ * `irregular` are form modes, not calendar months: they never reach `startMonth`.
+ */
+export function formExpenseEstimate(amount, frequency, startMonth) {
+  if (frequency === 'yearly' && startMonth === 'irregular') return { amount, frequency: 'irregular' }
+  if (frequency === 'yearly' && startMonth === 'spread') return { amount, frequency }
+  return { amount, frequency, startMonth }
+}
+
 /** Calculates the annual amount represented by an expense estimate. */
 export function calculateAnnualExpenseAmount(estimate) {
   const normalized = normalizeExpenseEstimateModel(estimate)
@@ -92,11 +102,17 @@ export function describeExpenseQuickEstimate(expense, preferredUnit = null) {
   }
   const inferredUnit = isUniform && expense?.estimate?.frequency === 'monthly' ? 'monthly' : 'yearly'
   const unit = preferredUnit || inferredUnit
+  // A zero amount carries no payment month in its schedule: the estimate's start month holds it.
+  const zeroPaymentMonth =
+    annualAmount === 0 && expense?.estimate?.frequency === 'yearly' &&
+    CALENDAR_MONTH_IDS.includes(expense.estimate.startMonth)
+      ? expense.estimate.startMonth
+      : null
   return {
     unit,
     amount: unit === 'monthly' ? roundMoneyOrZero(annualAmount / 12) : annualAmount,
     annualAmount,
-    distribution: isSpread ? 'spread' : paymentMonth,
+    distribution: zeroPaymentMonth || (isSpread ? 'spread' : paymentMonth),
     custom: !isUniform && !isSpread && !paymentMonth,
     uniform: isUniform,
   }

@@ -2916,7 +2916,6 @@ export default {
       subcategory: 'Subcategory',
       itemName: 'Item name',
       expenseName: 'Expense name',
-      expenseNamePlaceholder: 'e.g. Mortgage payment',
       notes: 'Notes (optional)',
       notesPlaceholder: 'Add any useful details',
       amount: 'Expected amount',

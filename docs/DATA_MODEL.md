@@ -210,6 +210,7 @@ de su categoría. `unclassifiedLevel` es obligatorio en todo Unclassified (el de
 incluye. La regla estructural es única (`unclassifiedStructureViolation`) y la comparten
 `contractViolations` (`functions/shared/expenses/contract.js`, fixtures y normalización) y la
 escritura en Functions, que rechaza —sin corregir— un documento nuevo o editado que la incumpla. Un Unclassified a cero sigue existiendo, se reutiliza al asignarle presupuesto y no
+se lista, salvo que lleve `plannedAtZero: true` (subcategoría que el usuario planificó explícitamente a cero); no
 admite un segundo ítem en su subcategoría. Un archivado tiene estimación y calendario a cero. Las identidades con
 tracking o revisión no pueden eliminarse.
 

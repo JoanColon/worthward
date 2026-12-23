@@ -63,7 +63,11 @@
         <p v-if="!subcategoryItemOperation" class="app-body config-intro">
           {{ t('expenses.planning.simpleEstimateHelp') }}
         </p>
-        <h3 ref="breakdownStart" class="app-section-label config-label">
+        <h3
+          v-if="!subcategoryItemOperation"
+          ref="breakdownStart"
+          class="app-section-label config-label"
+        >
           {{ t('expenses.planning.selectSubcategories') }}
         </h3>
         <div class="config-list">
@@ -244,7 +248,7 @@
             type="submit"
             :label="t('expenses.planning.saveChanges')"
             :loading="saving"
-            :disable="readOnly || !dirty || !canSave"
+            :disable="readOnly || !canPersist"
           />
         </div>
       </template>
@@ -350,6 +354,9 @@ const visibleSubcategories = computed(() => {
   const selectable = (category.value?.suggestions || []).filter(
     ({ id }) => id !== unclassifiedSubcategoryId(props.categoryId),
   )
+  // Breaking down one subcategory shows only that subcategory.
+  if (subcategoryItemOperation.value)
+    return selectable.filter(({ id }) => id === props.subcategoryId)
   return additiveOperation.value
     ? selectable.filter(
         ({ id }) => !activeItems.value.some((item) => !item._new && item.subcategoryId === id),
@@ -405,9 +412,12 @@ const canSave = computed(() => {
     const preview = continuePreview.value
     return Boolean(preview) && (preview.annual.delta <= 0 || confirmedIncrease.value)
   }
-  if (props.operation === 'add') return newItems.value.length > 0
+  if (props.operation === 'add') return activeItems.value.some((item) => item._new)
   return !(rootView.value === 'breakdown' && simpleItem.value && !detailedItems.value.length)
 })
+// A new category starts with a pending value: accepting it as is (zero) is a valid save.
+const hasPendingValue = computed(() => draftItems.value.some((item) => item.valuePending))
+const canPersist = computed(() => (dirty.value || hasPendingValue.value) && canSave.value)
 const draftTotal = computed(() => {
   if (continuePreview.value) {
     const untouched = activeItems.value.filter(
@@ -603,10 +613,19 @@ function toggleSubcategory(subcategory, selected) {
   dirty.value = true
 }
 
-/** `source`: the estimate this item is allocated from; it keeps the source's ownership. */
+/**
+ * `source`: the estimate this item is allocated from; it keeps the source's ownership and its
+ * frequency and distribution (an even yearly spread, a payment month), with the amount at zero.
+ */
 function createDraftItem(subcategoryId, estimateOnly = false, source = null) {
   const suggestion = category.value.suggestions.find((item) => item.id === subcategoryId)
-  const estimate = { amount: 0, frequency: suggestion?.defaults.frequency || 'monthly' }
+  const estimate = source?.estimate
+    ? {
+        amount: 0,
+        frequency: source.estimate.frequency,
+        ...(source.estimate.startMonth ? { startMonth: source.estimate.startMonth } : {}),
+      }
+    : { amount: 0, frequency: suggestion?.defaults.frequency || 'monthly' }
   return {
     _clientId: `draft-${++temporaryId}`,
     _new: true,
@@ -770,7 +789,7 @@ function submit() {
 }
 
 async function save() {
-  if (saving.value || props.readOnly || !dirty.value || !canSave.value) return
+  if (saving.value || props.readOnly || !canPersist.value) return
   saving.value = true
   try {
     if (props.operation === 'continue') {
@@ -788,12 +807,12 @@ async function save() {
     await expenses.planMutation(props.workspaceId, 'saveExpenseCategoryConfiguration', {
       categoryId: props.categoryId,
       expected: baseline.value,
-      items: draftItems.value
-        .filter((item) => !isEmptyEstimate(item))
-        .map((item) => ({
-          ...sanitizedItem(item),
-          ...(item._clientId ? { clientId: item._clientId } : {}),
-        })),
+      items: draftItems.value.map((item) => ({
+        ...sanitizedItem(item),
+        // A selected subcategory left at zero is an explicit plan, not a placeholder.
+        ...(isEmptyEstimate(item) ? { plannedAtZero: true } : {}),
+        ...(item._clientId ? { clientId: item._clientId } : {}),
+      })),
       categoryBreakdownSourceId:
         simpleItem.value && rootView.value === 'breakdown' ? simpleItem.value.id : null,
       subcategoryBreakdowns: [...subcategoryBreakdowns.value].map(([sourceId, clientIds]) => ({

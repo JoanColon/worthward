@@ -12,10 +12,11 @@ export function expensePlanningAnnualAmount(items, memberId = 'all', fromMonth =
 
 /**
  * Unclassified with nothing planned. A visual criterion only: the item still exists, stays
- * eligible for tracking and is reused when the user assigns it a budget again.
+ * eligible for tracking and is reused when the user assigns it a budget again. A subcategory the
+ * user explicitly planned at zero (`plannedAtZero`) is not empty: it stays listed.
  */
 export function isEmptyUnclassified(item) {
-  return item?.isUnclassified === true && item.estimate?.amount === 0 &&
+  return item?.isUnclassified === true && item.plannedAtZero !== true && item.estimate?.amount === 0 &&
     Boolean(normalizeMonthlyExpenseSchedule(item.monthlyAmounts)) &&
     Object.values(item.monthlyAmounts).every((amount) => amount === 0)
 }

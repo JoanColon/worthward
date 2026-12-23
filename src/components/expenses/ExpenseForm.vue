@@ -47,7 +47,6 @@
             outlined
             :dense="$q.screen.lt.sm"
             hide-bottom-space
-            :placeholder="t('expenses.form.expenseNamePlaceholder')"
             :rules="[
               (value) => Boolean(value?.trim()) || t('expenses.validation.itemNameRequired'),
             ]"
@@ -69,7 +68,10 @@
               hide-bottom-space
               :prefix="currencySymbol"
               :disable="managedByMortgage"
-              :rules="[(value) => value >= 0 || t('expenses.validation.amount')]"
+              :rules="[
+                (value) =>
+                  (value !== '' && value !== null && value >= 0) || t('expenses.validation.amount'),
+              ]"
             />
           </div>
           <div class="dialog-field">
@@ -289,6 +291,7 @@ import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
 import { defaultExpenseNecessity } from '@/config/expense-categories'
 import {
+  formExpenseEstimate,
   EXPENSE_NECESSITIES,
   EXPENSE_RECURRENCES,
   EXPENSE_VARIABILITIES,
@@ -466,7 +469,9 @@ const monthSelectorLabel = computed(() =>
     : t('expenses.form.startingMonth'),
 )
 const normalizedEstimate = computed(() =>
-  normalizeExpenseEstimateModel(persistedEstimate(amount.value, frequency.value, startMonth.value)),
+  normalizeExpenseEstimateModel(
+    formExpenseEstimate(amount.value, frequency.value, startMonth.value),
+  ),
 )
 const submitLabel = computed(() => {
   if (props.draftMode) return t('common.done')
@@ -504,7 +509,7 @@ const projectedGroupTotal = computed(() =>
 const baselineSchedule = computed(
   () =>
     normalizedEstimate.value &&
-    baselineFor(persistedEstimate(amount.value, frequency.value, startMonth.value)),
+    baselineFor(formExpenseEstimate(amount.value, frequency.value, startMonth.value)),
 )
 const hasCustomMonthlySchedule = computed(() => {
   const schedule = normalizeMonthlyExpenseSchedule(monthlyAmounts.value)
@@ -527,7 +532,7 @@ const formValid = computed(
   () =>
     EXPENSE_NECESSITIES.includes(necessity.value) &&
     Boolean(subcategoryId.value) &&
-    Boolean(itemName.value.trim()) &&
+    (estimateIdentity.value || Boolean(itemName.value.trim())) &&
     Boolean(normalizedEstimate.value) &&
     Boolean(normalizedAttributes.value) &&
     !allocationIncomplete.value &&
@@ -543,8 +548,8 @@ watch(
     if (seeding) return
     monthlyAmounts.value = updateMonthlyExpenseSchedule(
       monthlyAmounts.value,
-      persistedEstimate(previousAmount, previousFrequency, previousStartMonth),
-      persistedEstimate(nextAmount, nextFrequency, nextStartMonth),
+      formExpenseEstimate(previousAmount, previousFrequency, previousStartMonth),
+      formExpenseEstimate(nextAmount, nextFrequency, nextStartMonth),
       baselineFor,
     )
     if (nextFrequency !== 'yearly' && [SPREAD, IRREGULAR].includes(nextStartMonth)) {
@@ -604,14 +609,10 @@ function openLinked(row) {
   router.push(linkedItemLocation(String(route.params.workspaceId), row.section, row.item))
 }
 
-// Maps the form's yearly distribution to the persisted estimate.
-function persistedEstimate(value, unit, month) {
-  if (unit === 'yearly' && month === IRREGULAR) return { amount: value, frequency: 'irregular' }
-  return { amount: value, frequency: unit, startMonth: month }
-}
-
 function baselineFor({ amount: value, frequency: unit, startMonth: month }) {
-  if (month === SPREAD && unit === 'yearly') return buildAnnualExpenseSchedule(value, SPREAD)
+  if (unit === 'yearly' && (!month || month === SPREAD)) {
+    return buildAnnualExpenseSchedule(value, SPREAD)
+  }
   if ([SPREAD, IRREGULAR].includes(month)) month = 'january'
   return buildMonthlyExpenseSchedule({ amount: value, frequency: unit, startMonth: month })
 }
@@ -657,7 +658,11 @@ function applyMortgagePayment(mortgage) {
 function submit() {
   if (props.readOnly || props.expense?.archived) return
   // Reveal the tab that holds the first invalid section, wherever the invalid field is.
-  if (!subcategoryId.value || !itemName.value.trim() || !normalizedEstimate.value) {
+  if (
+    !subcategoryId.value ||
+    (!estimateIdentity.value && !itemName.value.trim()) ||
+    !normalizedEstimate.value
+  ) {
     tab.value = 'overview'
   } else if (allocationIncomplete.value) tab.value = 'monthly'
   else if (!normalizedAttributes.value || !ownershipValid.value) tab.value = 'settings'
