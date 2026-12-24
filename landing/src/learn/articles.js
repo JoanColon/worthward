@@ -267,8 +267,8 @@ export const LEARN_ARTICLES = [
     about: ['Pay yourself first', 'Savings rate', 'Lifestyle inflation'],
     simulator: {
       name: 'Monthly savings calculator',
-      purpose: 'Compare a savings target with the amount a monthly budget can actually support.',
-      outputs: ['monthly savings capacity', 'the actual savings rate', 'accumulated savings'],
+      purpose: 'See how a target savings rate translates into monthly and accumulated savings.',
+      outputs: ['the monthly savings target', 'the annual savings target', 'accumulated savings'],
     },
     sources: [
       {

@@ -1943,7 +1943,7 @@ const strategyOutcomes = computed(() => {
     outcomes.at(-1).badgeResult = outcomes.at(-1).result
   }
 
-  if (hasStrategyDebts.value && allocation.value.debt > 0) {
+  if (hasStrategyDebts.value) {
     const id = 'debt_free'
     const payoff = strategyDebtPayoff.value
     const monthlyDebtContribution = monthlyFor(allocation.value.debt)
@@ -1988,7 +1988,7 @@ const strategyOutcomes = computed(() => {
         monthlyDebtContribution <= 0
           ? t('whatIf.strategy.noExtraDebtReduction')
           : t('whatIf.strategy.modeledDebtResult', { date: formatMonthYear(payoff.allPaidDate) }),
-      status: monthlyDebtContribution <= 0 ? 'negative' : repaidInHorizon ? 'positive' : 'progress',
+      status: repaidInHorizon ? 'positive' : 'progress',
     })
     outcomes.at(-1).badgeResult =
       monthlyDebtContribution > 0 && repaidInHorizon

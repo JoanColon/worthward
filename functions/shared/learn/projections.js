@@ -15,19 +15,14 @@ export function compoundInterestProjection({ initial, monthlyContribution, annua
   return { balance, totalContributions, growth: balance - totalContributions, balances, contributions }
 }
 
-export function savingsCapacityProjection({ income, essential, other, targetRate, years }) {
-  const capacity = income - essential - other
-  const affordable = Math.max(0, capacity)
-  const target = income * targetRate / 100
+export function savingsTargetProjection({ income, targetRate, years }) {
+  const monthlySavings = (income * targetRate) / 100
+  const annualSavings = monthlySavings * 12
   return {
-    capacity,
-    actualRate: income ? capacity / income * 100 : null,
-    accumulated: affordable * years * 12,
-    target,
-    targetGap: Math.max(0, target - capacity),
-    surplus: Math.max(0, capacity - target),
-    affordableSeries: Array.from({ length: years + 1 }, (_, year) => affordable * 12 * year),
-    targetSeries: Array.from({ length: years + 1 }, (_, year) => target * 12 * year),
+    monthlySavings,
+    annualSavings,
+    accumulated: annualSavings * years,
+    series: Array.from({ length: years + 1 }, (_, year) => annualSavings * year),
   }
 }
 
@@ -41,11 +36,11 @@ export function withdrawalSequenceProjection({ portfolio, annualNeed, annualRetu
       const withdrawal = annualNeed * (1 + inflation / 100) ** (year - 1)
       if (value < withdrawal && depletedYear === null) depletedYear = year
       value = Math.max(0, value - withdrawal)
-      const shock = downturn === 'early'
-        ? year === 1 ? -20 : year === 2 ? 20 : 0
-        : downturn === 'late'
-          ? year === years - 1 ? -20 : year === years ? 20 : 0
-          : 0
+      const shock = downturn === 'early' ?
+        year === 1 ? -20 : year === 2 ? 20 : 0 :
+        downturn === 'late' ?
+          year === years - 1 ? -20 : year === years ? 20 : 0 :
+          0
       value *= 1 + (annualReturn + shock) / 100
       nominal.push(value)
     }

@@ -44,7 +44,7 @@ import { useSimulatorFields } from '../../learn/useSimulatorFields.js'
 import { buildLineChart, formatAmount } from '../../learn/simulator.js'
 import {
   compoundInterestProjection,
-  savingsCapacityProjection,
+  savingsTargetProjection,
   withdrawalSequenceProjection,
 } from '../../../../functions/shared/learn/projections.js'
 
@@ -90,8 +90,6 @@ const definitions = {
     slug: 'pay-yourself-first',
     fields: [
       { key: 'income', label: 'Monthly net income', min: 0, max: 10000, step: 100, value: 2500 },
-      { key: 'essential', label: 'Essential expenses', min: 0, max: 8000, step: 25, value: 1500 },
-      { key: 'other', label: 'Other expenses', min: 0, max: 8000, step: 25, value: 625 },
       { key: 'rate', label: 'Target savings rate', min: 0, max: 60, step: 1, value: 15, unit: '%' },
       {
         key: 'years',
@@ -106,15 +104,15 @@ const definitions = {
     ],
     title: 'Make your future part of the budget',
     lead: [
-      'Set income, planned spending and a target savings rate. See what the budget can actually support.',
+      'Set your monthly net income, target savings rate and time horizon. See how repeated savings add up.',
     ],
     tries: [
-      'Increase income and spending by the same amount.',
-      'Raise the target without changing expenses.',
-      'Reduce other spending by 50.',
+      'Compare a 10% and 20% savings rate.',
+      'Increase income without changing the target rate.',
+      'Extend the time horizon by ten years.',
     ],
     disclaimer:
-      'Constant income and expenses; no investment returns, inflation or taxes beyond the net-income input.',
+      'Constant net income and savings rate; no investment returns or inflation. This is a target, not a check that the remaining budget covers your expenses.',
   },
   freedom: {
     slug: '4-percent-rule',
@@ -207,10 +205,8 @@ const result = computed(() =>
         years: form.values.years,
       })
     : props.kind === 'savings'
-      ? savingsCapacityProjection({
+      ? savingsTargetProjection({
           income: form.values.income,
-          essential: form.values.essential,
-          other: form.values.other,
           targetRate: form.values.rate,
           years: form.values.years,
         })
@@ -226,7 +222,7 @@ const series = computed(() =>
   props.kind === 'compound'
     ? [result.value.balances, result.value.contributions]
     : props.kind === 'savings'
-      ? [result.value.affordableSeries, result.value.targetSeries]
+      ? [result.value.series]
       : [result.value[scenario.value].real],
 )
 const legend = computed(() =>
@@ -237,10 +233,7 @@ const legend = computed(() =>
           ['Total balance', 'line-primary'],
           ['Contributions', 'line-success'],
         ]
-      : [
-          ['Affordable savings', 'line-primary'],
-          ['Target savings', 'line-success'],
-        ]
+      : [['Target savings', 'line-primary']]
   ).map(([label, className]) => ({ label, className })),
 )
 const chart = (size) =>
@@ -265,12 +258,8 @@ const kpis = computed(() =>
       ].map(([label, value]) => ({ label, value: formatAmount(value) }))
     : props.kind === 'savings'
       ? [
-          { label: 'Monthly savings capacity', value: formatAmount(result.value.capacity) },
-          {
-            label: 'Actual savings rate',
-            value:
-              result.value.actualRate === null ? '—' : `${result.value.actualRate.toFixed(1)}%`,
-          },
+          { label: 'Monthly savings target', value: formatAmount(result.value.monthlySavings) },
+          { label: 'Annual savings target', value: formatAmount(result.value.annualSavings) },
           { label: 'Accumulated savings', value: formatAmount(result.value.accumulated) },
         ]
       : [
@@ -298,9 +287,7 @@ const insight = computed(() =>
   props.kind === 'compound'
     ? `Over ${form.values.years} years, modeled growth is ${formatAmount(result.value.growth)}.`
     : props.kind === 'savings'
-      ? result.value.targetGap
-        ? `The target is ${formatAmount(result.value.targetGap)} per month above this budget's capacity.`
-        : `This budget supports the target with ${formatAmount(result.value.surplus)} additional monthly capacity.`
+      ? `Saving ${form.values.rate}% of ${formatAmount(form.values.income)} means setting aside ${formatAmount(result.value.monthlySavings)} each month.`
       : `At year ${form.values.years}, the ${scenarioOptions.find(({ value }) => value === scenario.value).label.toLowerCase()} scenario leaves a real balance of ${formatAmount(result.value[scenario.value].real.at(-1))}.`,
 )
 
