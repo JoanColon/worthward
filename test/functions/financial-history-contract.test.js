@@ -10,7 +10,7 @@ import { correctHistoricalItem } from '../../functions/shared/positions/history-
 import { buildAnnualPlan } from '../../functions/shared/positions/annual-plan.js'
 import { buildHistoryView } from '@/domain/financial/history-explorer'
 import { buildProgressSeries } from '@/domain/financial/history'
-import { investableWealthAt } from '@/domain/financial/investable-wealth'
+import { availableWealthAt } from '../../functions/shared/positions/available-wealth.js'
 import {
   calculateLiabilityProgress,
   calculateMilestoneProgress,
@@ -517,20 +517,23 @@ describe('asset reclassification', () => {
   })
 })
 
+// Freedom is Available Wealth, gross: it reads the recorded assets of each month and no liability.
+// The mortgage links therefore never move it; only the recorded classification of the assets does.
 describe('historical Financial Freedom', () => {
   const series = (workspace, memberId = 'all') =>
     Object.fromEntries(
       buildProgressSeries(workspace.years(), { memberId }).map((point) => [
         point.period,
-        point.investableWealth,
+        point.availableWealth,
       ]),
     )
 
-  it('keeps 200k in 2025 and reports 241k once the home is a rental', async () => {
+  it('keeps 200k in 2025 and reports 345k once the home is a rental', async () => {
     const workspace = createWorkspace()
     expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 200_000 })
     await workspace.reclassify('home', 'rental_property')
-    expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 241_000 })
+    // 200,000 portfolio + the 145,000 home, now an investment property; the mortgage is not subtracted.
+    expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 345_000 })
   })
 
   it('does not move when the mortgage is unlinked today', async () => {
@@ -541,23 +544,23 @@ describe('historical Financial Freedom', () => {
       itemId: 'home',
       item: { ...workspace.doc('modelAssets/home'), mortgageLiabilityId: null },
     })
-    expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 96_000 })
+    expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 200_000 })
   })
 
   it('does not move when the home is deleted today', async () => {
     const workspace = createWorkspace()
     await workspace.mutate({ section: 'assets', operation: 'delete', itemId: 'home' })
-    expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 96_000 })
+    expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 200_000 })
   })
 
   it('does not move when the mortgage is deleted today', async () => {
     const workspace = createWorkspace()
     await workspace.mutate({ section: 'liabilities', operation: 'delete', itemId: 'loan' })
     expect(series(workspace)).toEqual({ '2025-12': 200_000, '2026-12': 200_000 })
-    expect(investableWealthAt(workspace.years()[0], '12')).toBe(200_000)
+    expect(availableWealthAt(workspace.years()[0], '12')).toBe(200_000)
   })
 
-  it('excludes each member’s recorded share of the mortgage', () => {
+  it('splits the assets by each member’s recorded share', () => {
     const model = initialModel()
     model.modelAssets.portfolio.ownership = shared
     const workspace = createWorkspace(model)
@@ -582,7 +585,7 @@ describe('historical Financial Freedom', () => {
       calculateMilestoneProgress({ financialYear, financialHistory, month: '12' }).find(
         ({ family }) => family === 'freedom',
       ).currentValue
-    const expected = 241_000 / 6_000
+    const expected = 345_000 / 6_000
     expect(freedom(plan)).toBeCloseTo(expected)
     expect(freedom(plan, createWorkspace().years())).toBeCloseTo(expected)
   })

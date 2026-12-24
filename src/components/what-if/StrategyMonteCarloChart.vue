@@ -21,6 +21,8 @@ const props = defineProps({
   points: { type: Array, required: true },
   deterministicValues: { type: Array, required: true },
   ariaLabel: { type: String, required: true },
+  // Calendar year of month 0; the current financial year unless a retirement starts later.
+  startYear: { type: Number, default: null },
 })
 
 const { t } = useI18n()
@@ -42,7 +44,13 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  () => [props.points, props.deterministicValues, props.ariaLabel, workspaceCurrency.value],
+  () => [
+    props.points,
+    props.deterministicValues,
+    props.ariaLabel,
+    props.startYear,
+    workspaceCurrency.value,
+  ],
   () => nextTick(renderChart),
 )
 
@@ -102,7 +110,7 @@ function tooltipHtml(index, startYear) {
 
 function renderChart() {
   if (!chart) return
-  const startYear = currentFinancialYear()
+  const startYear = props.startYear ?? currentFinancialYear()
   const years = props.points.map(({ month }) => calendarYearAtMonth(startYear, month))
   const names = {
     outer: t('whatIf.strategy.monteCarlo.outerBand'),

@@ -5,7 +5,7 @@ import {
   financialYearMonthValue,
 } from '../../../functions/shared/positions/annual-projection.js'
 import { positionHistoryDocuments } from '@/domain/financial/history'
-import { investableWealthAt } from '@/domain/financial/investable-wealth'
+import { availableWealthAt } from '../../../functions/shared/positions/available-wealth.js'
 import { moneyForOwnershipScope } from '../../../functions/shared/core/ownership.js'
 import {
   calculateFundedYears,
@@ -45,7 +45,7 @@ export function calculateMilestoneProgress({
   )
   const annualCostOfLife = financialYearFlowValue(financialYear, 'expenses', memberId)
   const cash = financialYearMonthCategoryValue(financialYear, month, 'assets', 'cash', memberId)
-  const freedomAssets = investableWealthAt(financialYear, month, { memberId })
+  const freedomAssets = availableWealthAt(financialYear, month, { memberId })
   const netWorth = financialYearMonthValue(financialYear, month, 'netWorth', memberId)
   const safetyMonths = calculateSafetyCoverageMonths(cash, annualCostOfLife)
   const fundedYears = calculateFundedYears(freedomAssets, annualCostOfLife)

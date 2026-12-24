@@ -11,7 +11,7 @@ import {
   calculateFundedYears,
   calculateSavingsCapacity,
 } from '../../../functions/shared/positions/metrics.js'
-import { investableWealthAt } from './investable-wealth'
+import { availableWealthAt } from '../../../functions/shared/positions/available-wealth.js'
 
 const OBSERVED_STATUSES = new Set(['closed', 'current'])
 const FLOW_STATUSES = new Set(['closed', 'current', 'projected'])
@@ -167,7 +167,7 @@ export function buildProgressSeries(
     const income = annualFinancialYear
       ? financialYearAvailableIncomeValue(annualFinancialYear, memberId)
       : null
-    const investableWealth = investableWealthAt(history, month, { memberId })
+    const availableWealth = availableWealthAt(history, month, { memberId })
 
     return {
       period,
@@ -191,8 +191,8 @@ export function buildProgressSeries(
       costOfLife,
       income,
       savingsCapacity: annualFinancialYear ? calculateSavingsCapacity(income, costOfLife) : null,
-      investableWealth,
-      yearsFunded: annualFinancialYear ? calculateFundedYears(investableWealth, costOfLife) : null,
+      availableWealth,
+      yearsFunded: annualFinancialYear ? calculateFundedYears(availableWealth, costOfLife) : null,
     }
   })
 }

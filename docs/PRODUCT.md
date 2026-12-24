@@ -84,6 +84,12 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   ocurre con las cuotas una vez canceladas todas: se ahorran (Cost of Life baja y el dinero va a Cash
   e inversión) o se siguen gastando (Cost of Life no cambia). Por defecto se siguen gastando.
 - **Progress:** historia financiera, métricas y milestones.
+- **Financial Freedom:** años de Cost of Life cubiertos por **Available Wealth** = Cash + Investments +
+  inmuebles de inversión (alquiler, terreno y otros), en bruto. No resta deudas: sus cuotas ya están
+  en el Cost of Life y las gestiona Settings → Debt payments. Excluye la vivienda habitual y Business
+  equity. No es patrimonio neto ni liquidez inmediata, ni garantiza un valor realizable. Net Worth
+  conserva su definición neta. Ver
+  [decisión](DECISIONS.md#financial-freedom--available-wealth-bruto).
 - **Worthward Learn (app):** contenido contextual en Cash, inversiones e hipotecas; no aparece en
   todas las rutas.
 - **Worthward Learn (web pública):** biblioteca editorial en `/learn/` de la landing, sin registro,

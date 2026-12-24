@@ -389,6 +389,48 @@ no sustituyen este registro.
   inflación estocástica y fase de retiradas quedan fuera de alcance. Ver
   [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#monte-carlo).
 
+### Financial Freedom — Available Wealth bruto
+
+- **Estado:** aprobada (2026-12-24); implementación en curso según
+  [`plans/active/unify-freedom-available-wealth.md`](plans/active/unify-freedom-available-wealth.md).
+  Hasta que termine la fase 3 de ese plan, el código aún resta pasivos.
+- **Decisión:** Freedom deja de usar patrimonio invertible neto. Pasa a
+  `Available Wealth = Cash + Investments + Rental property + Land + Other investment real estate` y
+  `Financial Freedom (years funded) = Available Wealth / annual Cost of Life`. No se descuenta ningún
+  pasivo (hipotecas de inmuebles de inversión, préstamos y tarjetas incluidos). Se mantienen los
+  mismos activos elegibles que ya contaba Freedom: la vivienda habitual y Business equity siguen
+  fuera, y no se amplían categorías.
+- **Motivo:** las cuotas de deuda ya son salidas de caja dentro del Cost of Life y la estrategia ya
+  modela su amortización y el destino de las cuotas liberadas (Settings → Debt payments). Restar
+  además el saldo mezclaba la deuda descontada con las cuotas presentes en el denominador. El
+  usuario no se supone liquidando todos sus pasivos al vivir de sus activos.
+- **Cash:** sigue contando (ya lo hacía). Es un activo que da libertad; en una jubilación crece a su
+  retorno de Settings, así que una cartera con mucho Cash lo hace visible en el gráfico de
+  Retirement. No hay interruptor «incluir cash»: quien lo considere fondo de emergencia sobrescribe
+  el Starting portfolio. El mismo Cash cuenta también en Safety, como hasta ahora.
+- **Simplificación documentada:** Available Wealth es patrimonio bruto monetizable, no patrimonio
+  neto, ni liquidez inmediata ni valor realizable garantizado. No modela la venta de activos no
+  líquidos, la cancelación de hipotecas al vender, costes ni impuestos.
+- **Retirement Sustainability:** su Starting portfolio vinculado es exactamente el Available Wealth
+  nominal que Freedom proyecta en el mes de transición, con el mismo Cost of Life. Los pagos de deuda
+  siguen dentro del gasto; no se vuelven a restar del capital.
+- **Consecuencia:**
+  - Net Worth (assets − liabilities), Debt, pasivos, pagos de deuda, flujos e históricos no cambian.
+  - Como Available Wealth = neto + pasivos descontados, es siempre ≥ el valor anterior: ningún logro
+    Freedom `achieved` deja de cumplirse ni se borra. Algunos usuarios cruzarán el umbral y recibirán
+    un logro `pending` al abrir la app. No se reescriben periodos cerrados ni se persisten
+    indicadores derivados, así que no hay migración de datos.
+  - La proyección determinista y Monte Carlo leen el mismo Available Wealth bruto de cada mes; el
+    ajuste «principal amortizado» desaparece de Freedom. Amortizar principal no aumenta Available
+    Wealth; las cuotas liberadas que se ahorran sí, porque van a Cash o inversión.
+  - Debt payments: la reducción de Cost of Life en modo `save` sale de las cuotas del modelo de deuda,
+    sin comprobar que estuvieran en los gastos registrados. No se reconcilia ni se corrigen datos;
+    Settings → Debt payments avisa de la limitación.
+  - La copia de la fórmula neta de `demo-fixture.mjs` queda pendiente de actualizar (solo afecta al
+    demo).
+- **Contrato:** [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#métricas-base) y
+  [`PRODUCT.md`](PRODUCT.md).
+
 ### Quick start — Estructura configurada frente a datos proporcionados
 
 - **Decisión (2026-12-19):** los ceros de plantilla llevan `valuePending: true` en su ítem; guardar el
@@ -410,6 +452,22 @@ no sustituyen este registro.
 - **Consecuencia:** sin compatibilidad de lectura. Los datos anteriores se migran una vez con un
   mapeo revisado por el usuario
   ([procedimiento](operations/SNAPSHOT_CONTRACT_MIGRATION.md)). No se persisten indicadores derivados.
+
+### Retirement sustainability — hipótesis transitoria sobre Available Wealth
+
+- **Estado:** aceptada.
+- **Decisión:** Freedom ofrece una vista «Retirement sustainability» que retira de la cartera
+  Available Wealth del año de retiro elegido. Los parámetros son transitorios (memoria de sesión por
+  workspace, miembro y escenario), nunca se escriben en Firestore. Cada campo monetario sigue la
+  proyección salvo que el usuario lo fije; «Use projection» lo vuelve a enlazar.
+- **Convenciones:** el retiro empieza el 1 de enero del año elegido; duración 20/30/40/50 años;
+  estrategia fija (regla del 4 %) o porcentaje de la cartera; tasa 1–8 % en pasos de 0,25.
+- **Supuestos explícitos:** el inmueble de inversión se trata como retirable de forma proporcional y
+  crece con el retorno de escenario de `realEstate`; las deudas no se liquidan; los otros ingresos no
+  duplican los rendimientos de la cartera.
+- **Contrato:** `docs/FINANCIAL_ENGINE.md` § Retirement sustainability. Learn y landing no cambian
+  todavía; `withdrawalSequenceProjection` seguirá siendo una segunda implementación hasta una tarea
+  Learn posterior.
 
 ## Decisiones pendientes
 

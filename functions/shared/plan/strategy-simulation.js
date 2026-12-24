@@ -13,6 +13,7 @@ import {
   compoundGrowthFactorForMonths,
   effectiveMonthlyRateFromAnnualPercent,
 } from '../core/rates.js'
+import { INVESTMENT_REAL_ESTATE_SUBCATEGORY_IDS } from '../positions/available-wealth.js'
 import { buildDebtPayoffPlan } from './debt-payoff-plan.js'
 import { investmentTypeDefinitions, normalizeStrategyForOptions } from './what-if.js'
 
@@ -25,11 +26,10 @@ const INVESTMENT_ASSET_TYPES = Object.freeze({
   investment_other: 'other',
 })
 
-const REAL_ESTATE_ASSET_TYPES = Object.freeze({
-  rental_property: 'realEstate',
-  land: 'realEstate',
-  real_estate_other: 'realEstate',
-})
+// The investment real estate of Available Wealth, from its single classifier.
+const REAL_ESTATE_ASSET_TYPES = Object.freeze(
+  Object.fromEntries(INVESTMENT_REAL_ESTATE_SUBCATEGORY_IDS.map((id) => [id, 'realEstate'])),
+)
 
 /** Whether a Real estate subcategory is an investment property, which Your Strategy projects. */
 export function isStrategyRealEstateSubcategory(subcategoryId) {
@@ -219,13 +219,12 @@ export function simulateAllocationStrategy(options = {}) {
 }
 
 /**
- * Principal repaid by a debt plan up to a projection month, for the debts `include` accepts (all by
- * default). Beyond the plan's horizon the last value is kept.
+ * Principal repaid by a debt plan up to a projection month. Beyond the plan's horizon the last value
+ * is kept.
  */
-export function debtPlanReductionAtMonth(debtPlan, month, include = () => true) {
+export function debtPlanReductionAtMonth(debtPlan, month) {
   let total = 0
-  for (const [id, debt] of Object.entries(debtPlan?.debts || {})) {
-    if (!include(id)) continue
+  for (const debt of Object.values(debtPlan?.debts || {})) {
     const { reductions } = debt
     total += reductions[Math.min(Math.max(0, month), reductions.length - 1)] || 0
   }
@@ -378,7 +377,9 @@ export function walkStrategyAssetPath(
   let cashContributions = 0
   let cashGrowth = 0
   let investmentContributions = 0
+  let freedomInvestmentContributions = 0
   let debtContributions = 0
+  const freedomMixShare = freedomShareOfInvestmentMix(investmentMix)
   const assetShare = allocation.cash + allocation.invest
   const freedCashRatio = assetShare > 0 ? allocation.cash / assetShare : 1
   const constantFactors = growthFactorsForMonth ?
@@ -425,6 +426,7 @@ export function walkStrategyAssetPath(
     distributeInvestmentContribution(contributionBalances, investmentMix, investmentContribution)
     cashContributions += cashContribution
     investmentContributions += investmentContribution
+    freedomInvestmentContributions += investmentContribution * freedomMixShare
     debtContributions += debtContribution
 
     onMonth(month, cash, balances, contributionBalances)
@@ -439,6 +441,7 @@ export function walkStrategyAssetPath(
     cashContributions,
     cashGrowth,
     investmentContributions,
+    freedomInvestmentContributions,
     debtContributions,
   }
 }
@@ -498,6 +501,10 @@ export function projectStrategyAssetPath(inputs = {}) {
     cashContributions: money(path.cashContributions),
     cashGrowth: money(path.cashGrowth),
     investmentContributions: money(path.investmentContributions),
+    // What was added to Cash and to the investments Freedom counts (Business equity is not one).
+    availableWealthContributions: money(
+      path.cashContributions + path.freedomInvestmentContributions,
+    ),
     contributions: assetContributions,
     // Cash interest is `cashGrowth`; this is the growth of the investments alone, so that
     // initial + contributions + growth equals the final value of each side.
@@ -653,44 +660,12 @@ export function calculateInflationAdjustedCoverage({
 }
 
 /**
- * Projects net investable wealth from the canonical current value while applying the simulated
- * change in gross investable assets and the principal repaid on the liabilities Freedom counts
- * (`liabilityReduction`, see `projectFreedomLiabilityReductions`). This keeps the projection's
- * month zero aligned with the current Freedom calculation.
+ * Available Wealth of a projection point: the Cash and the Freedom investments of that month, gross.
+ * No liability is subtracted and repaying principal does not raise it; installments that are saved
+ * do, because they go to Cash or investments. Month 0 equals `availableWealthAt` of the snapshot.
  */
-export function calculateProjectedNetInvestableWealth({
-  currentNetInvestableWealth = 0,
-  currentGrossInvestableWealth = 0,
-  projectedGrossInvestableWealth = 0,
-  liabilityReduction = 0,
-} = {}) {
-  return money(
-    Math.max(
-      0,
-      Number(currentNetInvestableWealth || 0) +
-        Number(projectedGrossInvestableWealth || 0) -
-        Number(currentGrossInvestableWealth || 0) +
-        Math.max(0, Number(liabilityReduction) || 0),
-    ),
-  )
-}
-
-/**
- * Principal repaid, month by month, on the debts of `debtPlan` that count towards Freedom.
- * `include(id)` says which ones do: the primary-home mortgage does not, so repaying it improves net
- * worth but never Freedom. The regular installments are already part of Cost of Life; the extra
- * payments come out of Cash and investments, so the plan is the same one that moved them.
- * `reductions[month]` is cumulative, starts at 0 and has `months + 1` entries.
- */
-export function projectFreedomLiabilityReductions({
-  debtPlan = null,
-  include = () => true,
-  months = 0,
-} = {}) {
-  const horizon = Math.max(0, Math.round(Number(months) || 0))
-  return Array.from({ length: horizon + 1 }, (_, month) =>
-    debtPlanReductionAtMonth(debtPlan, month, include),
-  )
+export function availableWealthOfPoint({ cash = 0, investableValue = 0 } = {}) {
+  return money(Math.max(0, (Number(cash) || 0) + (Number(investableValue) || 0)))
 }
 
 /**
@@ -700,31 +675,21 @@ export function projectFreedomLiabilityReductions({
  */
 export function findCoverageTargetMonth({
   monthlyPoints = [],
-  currentNetInvestableWealth = 0,
-  currentGrossInvestableWealth = 0,
   currentPeriodCost = 0,
   annualInflationPercent = 0,
   target = 0,
-  liabilityReductions = [],
   periodCosts = [],
 } = {}) {
   if (!(Number(currentPeriodCost) > 0) || !(Number(target) > 0)) return null
-  const reached = monthlyPoints.find(({ month, cash, investableValue }) => {
-    const projectedValue = calculateProjectedNetInvestableWealth({
-      currentNetInvestableWealth,
-      currentGrossInvestableWealth,
-      projectedGrossInvestableWealth: Number(cash || 0) + Number(investableValue || 0),
-      liabilityReduction: liabilityReductions[month],
-    })
-    return (
+  const reached = monthlyPoints.find(
+    (point) =>
       calculateInflationAdjustedCoverage({
-        projectedValue,
-        currentPeriodCost: periodCosts[month] ?? currentPeriodCost,
+        projectedValue: availableWealthOfPoint(point),
+        currentPeriodCost: periodCosts[point.month] ?? currentPeriodCost,
         annualInflationPercent,
-        month,
-      }) >= target
-    )
-  })
+        month: point.month,
+      }) >= target,
+  )
   return reached?.month ?? null
 }
 
@@ -753,6 +718,19 @@ function normalizedStartingBalances(input = {}) {
       (type) => [type, Math.max(0, Number(input?.[type]) || 0)],
     ),
   )
+}
+
+/**
+ * Share of an investment contribution that ends up in the types Freedom counts. It reads the mix the
+ * same way `distributeInvestmentContribution` spreads the money (allocation / 100 of each type).
+ */
+function freedomShareOfInvestmentMix(mix) {
+  const entries = Object.entries(mix || {}).filter(([, value]) => Number(value?.allocation) > 0)
+  // Without a mix the contribution goes to the stock market, as `distributeInvestmentContribution` does.
+  const targets = entries.length ? entries : [['stockMarket', { allocation: 100 }]]
+  return targets
+    .filter(([type]) => FREEDOM_INVESTMENT_TYPES.includes(type))
+    .reduce((sum, [, value]) => sum + Number(value.allocation) / 100, 0)
 }
 
 /**

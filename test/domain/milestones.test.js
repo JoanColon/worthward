@@ -41,7 +41,9 @@ describe('milestones', () => {
       reached: false,
     })
     const freedom = milestone(progress, 'freedom_5_years')
-    expect(freedom.currentValue).toBeCloseTo(70_000 / 12_000)
+    // Freedom reads gross Available Wealth: 30,000 + 60,000, with the 20,000 mortgage not subtracted
+    // (Net Worth above still is net: 70,000).
+    expect(freedom.currentValue).toBeCloseTo(90_000 / 12_000)
     expect(freedom).toMatchObject({ progress: 1, reached: true })
   })
 

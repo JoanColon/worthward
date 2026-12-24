@@ -15,7 +15,7 @@ import {
   calculateInflationAdjustedCoverage,
   calculateInflationFactorAtMonth,
   calculatePresentValue,
-  calculateProjectedNetInvestableWealth,
+  availableWealthOfPoint,
   deterministicInvestmentGrowthFactor,
   findCoverageTargetMonth,
   strategyMonthlyCosts,
@@ -79,7 +79,7 @@ function fillStandardNormals(random, target) {
  * reshuffle the random numbers of the others. Correlations between types can later be introduced
  * by transforming `shocks` (for example with a Cholesky factor) before they are applied.
  */
-function createGrowthSampler(inputs, volatilities, random) {
+export function createGrowthSampler(inputs, volatilities, random) {
   const assets = investmentTypeDefinitions.map(({ id }) => {
     // Same interpretation of the stored return as the deterministic engine.
     const annualReturn = normalizeAnnualPercent(
@@ -116,7 +116,7 @@ export function percentileOfSorted(sorted, percentile) {
   return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower)
 }
 
-function percentileMap(sorted, percentiles) {
+export function percentileMap(sorted, percentiles) {
   return Object.fromEntries(
     percentiles.map((percentile) => [`p${percentile}`, money(percentileOfSorted(sorted, percentile))]),
   )
@@ -153,7 +153,7 @@ function aggregateYears(valuesBySample, sampledMonths, inflationAnnualPercent) {
   })
 }
 
-function assertFiniteInputs(inputs) {
+export function assertFiniteInputs(inputs) {
   const values = {
     cash: inputs.startingPosition?.cash ?? 0,
     ...inputs.startingPosition?.investmentBalances,
@@ -173,8 +173,8 @@ function assertFiniteInputs(inputs) {
 /**
  * Runs the simulation. Accepts the same options as `simulateAllocationStrategy`, plus:
  *
- * - `freedomContext`: `{ currentNetInvestableWealth, currentPeriodCost, target, liabilityReductions }` as used by the
- *   deterministic Freedom outcome. Freedom metrics are omitted without a positive cost and target.
+ * - `freedomContext`: `{ currentPeriodCost, target }` as used by the deterministic Freedom outcome,
+ *   which reads the same gross Available Wealth of every month. Freedom metrics are omitted without a positive cost and target.
  * - `netWorthContext`: `{ fixedValues }` from `calculateStrategyNetWorthFixedValues` over the
  *   monthly points of the deterministic projection. Adds the Net Worth distribution; without it
  *   `netWorth` is null.
@@ -218,8 +218,7 @@ export function simulateMonteCarlo({
 
   const hasFreedom =
     Number(freedomContext?.currentPeriodCost) > 0 &&
-    Number(freedomContext?.target) > 0 &&
-    Number.isFinite(Number(freedomContext?.currentNetInvestableWealth))
+    Number(freedomContext?.target) > 0
   // Reused by every trajectory: the canonical Freedom functions read rounded monthly points.
   const freedomPoints = hasFreedom ?
     Array.from({ length: months + 1 }, (_, month) => ({ month, cash: 0, investableValue: 0 })) :
@@ -275,15 +274,8 @@ export function simulateMonteCarlo({
     }
 
     if (freedomPoints) {
-      const wealth = {
-        currentNetInvestableWealth: freedomContext.currentNetInvestableWealth,
-        currentGrossInvestableWealth: freedomPoints[0].cash + freedomPoints[0].investableValue,
-      }
-      const liabilityReductions = freedomContext.liabilityReductions || []
       const reachedMonth = findCoverageTargetMonth({
-        ...wealth,
         monthlyPoints: freedomPoints,
-        liabilityReductions,
         periodCosts,
         currentPeriodCost: freedomContext.currentPeriodCost,
         annualInflationPercent: inputs.inflationAnnualPercent,
@@ -295,11 +287,7 @@ export function simulateMonteCarlo({
       }
       const finalPoint = freedomPoints[months]
       const coverage = calculateInflationAdjustedCoverage({
-        projectedValue: calculateProjectedNetInvestableWealth({
-          ...wealth,
-          projectedGrossInvestableWealth: finalPoint.cash + finalPoint.investableValue,
-          liabilityReduction: liabilityReductions[months],
-        }),
+        projectedValue: availableWealthOfPoint(finalPoint),
         currentPeriodCost: periodCosts[months] ?? freedomContext.currentPeriodCost,
         annualInflationPercent: inputs.inflationAnnualPercent,
         month: months,

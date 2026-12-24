@@ -466,8 +466,10 @@ describe('financial history series', () => {
         costOfLife: 12_000,
         income: 30_000,
         savingsCapacity: 18_000,
-        investableWealth: 5_000,
-        yearsFunded: 5 / 12,
+        // 5,000 cash + 40,000 investments + 20,000 rental. The 60,000 mortgage is not subtracted:
+        // Available Wealth is gross, while netWorth above stays net.
+        availableWealth: 65_000,
+        yearsFunded: 65 / 12,
       },
     ])
   })
@@ -545,7 +547,7 @@ describe('financial history series', () => {
         costOfLife: 12_000,
         income: 36_000,
         savingsCapacity: 24_000,
-        investableWealth: 24_000,
+        availableWealth: 24_000,
         yearsFunded: 2,
       }),
     ])

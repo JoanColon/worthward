@@ -7,7 +7,7 @@
 // The open month is completed from the current model, which is exactly what it describes. Nothing
 // else is touched: no amount, ID, status or `updatedAt` (the month close reads that timestamp).
 import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
-import { investableWealthAt } from '../../../src/domain/financial/investable-wealth.js'
+import { availableWealthAt } from '../../shared/positions/available-wealth.js'
 import { getAssetCategory } from '../../shared/assets/categories.js'
 import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
 import { MODULE_STATUSES } from '../../shared/core/module-status.js'
@@ -399,8 +399,10 @@ function monthLinkProblems(period, month) {
 }
 
 /**
- * Net investable wealth of every recorded month as the app shows it today (mortgages excluded by
- * the current links) and as it will show it with `years` migrated.
+ * Available Wealth of every recorded month as the app shows it today and as it will show it with
+ * `years` migrated. Since 2026-12-24 Freedom is gross (no liability is subtracted), so the mortgage
+ * links no longer change it and this comparison only covers assets; the script was run earlier with
+ * the net definition.
  */
 export function freedomComparison(years, migratedYears, model) {
   const currentHomeMortgages = Object.values(model.assets)
@@ -433,8 +435,8 @@ export function freedomComparison(years, migratedYears, model) {
     }
     return {
       period,
-      today: investableWealthAt(asToday, key),
-      migrated: investableWealthAt(migratedYears[year], key),
+      today: availableWealthAt(asToday, key),
+      migrated: availableWealthAt(migratedYears[year], key),
     }
   })
 }

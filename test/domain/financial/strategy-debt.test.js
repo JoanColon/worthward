@@ -124,10 +124,8 @@ describe('Your Strategy debt allocation', () => {
     expect(result.years.at(-1).nominal.p50).toBeCloseTo(deterministic.investmentValue, 2)
   })
 
-  it('does not count principal repayment as investable wealth for Freedom', () => {
+  it('does not count principal repayment as Available Wealth for Freedom', () => {
     const wealth = {
-      currentNetInvestableWealth: 0,
-      currentGrossInvestableWealth: 0,
       currentPeriodCost: 12_000,
       target: 0.5,
     }
@@ -222,8 +220,6 @@ describe('Your Strategy installments of repaid debts', () => {
 
   it('moves the Freedom month earlier because Cost of Life is lower', () => {
     const wealth = {
-      currentNetInvestableWealth: 0,
-      currentGrossInvestableWealth: 0,
       currentPeriodCost: 12_000,
       target: 0.9,
     }

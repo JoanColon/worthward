@@ -44,10 +44,11 @@ export function calculateSafetyCoverageMonths(cash, annualExpenses) {
 }
 
 /**
- * Calculates how many years of annual cost of life can be funded by investable wealth.
+ * Calculates how many years of annual cost of life can be funded by Available Wealth (gross, see
+ * `positions/available-wealth.js`).
  * Returns null without a positive cost of life (undefined, not 0 years).
  */
-export function calculateFundedYears(investableWealth, annualExpenses) {
+export function calculateFundedYears(availableWealth, annualExpenses) {
   const cost = Number(annualExpenses) || 0
-  return cost > 0 ? Math.max(0, (Number(investableWealth) || 0) / cost) : null
+  return cost > 0 ? Math.max(0, (Number(availableWealth) || 0) / cost) : null
 }

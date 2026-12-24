@@ -1172,7 +1172,7 @@ export default {
         label: 'Financial freedom',
         title: 'Cost of Life covered',
         note: 'This historical measure uses the annual Cost of Life model for each year and assumes no future returns.',
-        chartAria: 'History of years funded by investable wealth.',
+        chartAria: 'History of years funded by Available Wealth.',
       },
       composition: {
         label: 'Wealth composition',
@@ -1304,13 +1304,13 @@ export default {
     freedom: {
       title: 'Your financial freedom',
       description: 'The real impact of your progress: how much of your life is already funded.',
-      investableWealth: 'Investable wealth',
+      availableWealth: 'Available wealth',
       annualCost: 'Annual Cost of Life',
       yearsFunded: 'Years funded',
       calculationNote:
-        'Years funded equals net investable wealth divided by annual Cost of Life. It does not assume future market returns.',
+        'Years funded equals Available Wealth divided by annual Cost of Life. Available Wealth is gross: it does not subtract your debts, whose payments are already part of your Cost of Life. It does not assume future market returns.',
       infoTitle: 'How Years funded works',
-      infoFormula: 'Years funded = net investable wealth ÷ annual Cost of Life',
+      infoFormula: 'Years funded = Available Wealth ÷ annual Cost of Life',
     },
   },
   whatIf: {
@@ -1406,8 +1406,6 @@ export default {
         'Part of this projection could not be calculated. Review the loan or property model before relying on the result.',
       savingsDeficitWarning:
         'Your spending exceeds your available income by {amount} per month. The projection assumes you save nothing and does not cover that shortfall, so it is not sustainable with your current budget.',
-      freedomLiabilitiesNotModeled:
-        'Some debts have no amortization model, so Financial Freedom assumes their balance does not shrink. Add a loan model to project their repayment.',
       scenario: 'Saved scenario',
       newScenario: 'New scenario',
       scenarioName: 'Scenario name',
@@ -1446,7 +1444,140 @@ export default {
       viewProjectionDetails: 'View projection details',
       projectionDetails: 'Projection details',
       cashDetails: 'Emergency fund projection',
-      investmentDetails: 'Investment projection',
+      freedomDetails: 'Available Wealth projection',
+      freedomChartAria:
+        'Projected Available Wealth over time: cash, investments and investment real estate, before any debt.',
+      projectedAvailableWealthAtHorizon: 'Projected Available Wealth in {years} years',
+      freedomView: {
+        label: 'Freedom view',
+        years: 'Years funded',
+        retirement: 'Retirement sustainability',
+      },
+      retirement: {
+        parameters: 'Retirement assumptions',
+        year: 'Retirement year',
+        yearSource: {
+          today: 'Today: your Available Wealth already funds your Cost of Life.',
+          milestone: 'The year your projection reaches your Freedom target.',
+          horizon: 'The end of your projection: the Freedom target is not reached before.',
+        },
+        useDefault: 'Use suggested year',
+        duration: 'Duration',
+        strategy: 'Withdrawal strategy',
+        strategyFixed: 'Fixed',
+        strategyPercentage: 'Percentage',
+        strategyHelp: {
+          fixed:
+            'The classic 4% rule at a 4% rate: withdraws the rate on the starting portfolio in year 1 and raises that amount with inflation every year.',
+          percentage: 'Withdraws the rate on the portfolio you have at the start of each year.',
+        },
+        rateInitial: 'Initial withdrawal rate',
+        rateAnnual: 'Annual withdrawal rate',
+        rateLabel: 'Withdrawal rate (%)',
+        rateInvalid: 'Enter a rate between 1% and 8%.',
+        startingPortfolio: 'Starting portfolio',
+        startingPortfolioHelp: 'Available Wealth at the start of retirement.',
+        annualCost: 'Annual Cost of Life',
+        annualCostHelp: 'Your Cost of Life projected to the retirement year, with inflation.',
+        otherIncome: 'Other annual income',
+        otherIncomeHelp:
+          'Pensions or rent you will receive besides withdrawals. Do not include income your portfolio already produces.',
+        useProjection: 'Use projection',
+        composition: 'Cash {cash} · Investments {investments} · Real estate {realEstate}',
+        compositionEmpty: 'No portfolio at that date.',
+        reset: 'Reset',
+        resetAll: 'Reset to projection',
+        warningTitles: {
+          debtPending: 'Outstanding debt',
+          realEstate: 'Real estate assumptions',
+          highCash: 'High cash share',
+          zeroPortfolio: 'No portfolio',
+          zeroCost: 'No Cost of Life',
+        },
+        warnings: {
+          debtPending:
+            'You still have debts at that date. They are not repaid or subtracted: if they are not in your Cost of Life, the result is optimistic.',
+          realEstate:
+            'The portfolio includes real estate. It is treated as if it could be withdrawn proportionally, which ignores selling costs and taxes.',
+          highCash:
+            'A large share of the portfolio is cash, so it grows slowly and withdrawals consume it faster.',
+          zeroPortfolio: 'There is no portfolio to withdraw from at that date.',
+          zeroCost: 'Your Cost of Life is zero, so every year is trivially funded.',
+        },
+        unavailable: {
+          invalid: 'Enter a valid year.',
+          past: 'That year has already passed. Choose the current year or a later one.',
+          beyondProjection: 'That year is beyond the 50 years the projection can reach.',
+        },
+        chart: {
+          portfolio: 'Available wealth',
+          cost: 'Cost of Life',
+          income: 'Available income',
+          view: {
+            label: 'Chart view',
+            income: 'Income & expenses',
+            coverage: 'Coverage',
+            portfolio: 'Available wealth',
+          },
+          coverage: 'Coverage',
+          tooltip: {
+            income: 'Available income',
+            cost: 'Cost of Life',
+            surplus: 'Surplus',
+            deficit: 'Deficit',
+            coverage: 'Cost-of-life coverage',
+            portfolio: 'Available wealth at the start of the year',
+            finalPortfolio: 'Available wealth at the end of retirement',
+          },
+          aria: 'Retirement projection: portfolio, Cost of Life and available income by year.',
+          ariaSummary:
+            'Retirement from {start} for {years} years: Cost of Life is covered in {funded} of them.',
+        },
+        kpi: {
+          initialIncome: 'Initial annual income',
+          coverage: '{value} of Cost of Life',
+          coverageNotApplicable: 'No Cost of Life',
+          yearsFunded: 'Years fully funded',
+          yearsFundedValue: '{funded} of {total}',
+          yearsFundedNote: 'Income covers Cost of Life',
+          firstGap: 'First funding gap',
+          noGap: 'None',
+          finalShortfall: 'Last year short by {value}',
+          finalSurplus: 'Last year surplus {value}',
+          closing: 'Final portfolio',
+          depleted: 'Depleted in {year}',
+        },
+        monteCarlo: {
+          action: 'Monte Carlo',
+          title: 'Retirement Monte Carlo',
+          subtitle: '{scenario} · retirement {year} · {years} years · {count} simulations',
+          description:
+            'Each simulation grows your portfolio until the retirement year with random returns and then withdraws from it. A simulation succeeds if your available income covers your Cost of Life in every year of retirement.',
+          successTitle: 'Probability that every year is funded',
+          successNote: 'Across {years} years of retirement',
+          finalLow: 'Final portfolio · weak (P10)',
+          finalMedian: 'Final portfolio · median',
+          finalHigh: 'Final portfolio · strong (P90)',
+          chartAria:
+            'Range of simulated portfolio values during retirement, with the median and the deterministic projection',
+          chartNote:
+            'The bands show the portfolio at the start of each year, in the money of that year. A percentile line is not a path any single simulation followed.',
+          firstGap: 'First funding gap (median of simulations that fail)',
+          firstGapValue: '{year} · {share} of simulations',
+          yearsFunded: 'Average years fully funded',
+          depleted: 'Portfolio depleted before the end',
+          starting: 'Portfolio at retirement (P10 · median · P90)',
+          startingRange: '{low} · {median} · {high}',
+          assumptionLinked:
+            'The starting portfolio is not fixed: each simulation retires with the portfolio its own random returns produced.',
+          assumptionFixed:
+            'The starting portfolio is the one you set. Returns are random only during retirement.',
+          assumptionSuccess:
+            'Cost of Life, other income and withdrawals follow the same rules as the deterministic projection; only investment returns are random.',
+          assumptionLimits:
+            'Taxes, fees, selling costs of real estate, sequence of spending changes and debts are not simulated. It is not a forecast.',
+        },
+      },
       debtDetails: 'Debt payoff projection',
       netWorthDetails: 'Net worth projection',
       strategyVsCurrent: 'Your strategy vs. your current path.',
@@ -1611,6 +1742,8 @@ export default {
           'Choose what happens to the money you pay on your debts once every debt with a repayment model has been repaid.',
         noDebts:
           'None of your debts has a repayment model yet, so this setting does not change your projection.',
+        saveNote:
+          'The installments come from your repayment models. If one of them is not recorded in your expenses, it was never part of your Cost of Life, and saving it would lower a cost you do not have. Check that your expenses include them.',
         save: {
           label: 'Save it',
           description:
@@ -1739,8 +1872,8 @@ export default {
         '{value} projected cash against a {target} inflation-adjusted target, covering {months} months of future Cost of Life.',
       projectedNetWorth: '{value} projected net worth at the end of this strategy.',
       projectedDebtBalance: '{name}: {value} projected balance after extra repayments.',
-      estimatedReachYears: 'Estimated to be reached in {years} years',
-      estimatedReachMonths: 'Estimated to be reached in {months} months',
+      estimatedReachYears: 'Milestone to be reached in {years} years',
+      estimatedReachMonths: 'Milestone to be reached in {months} months',
       notReachedInHorizon: 'Not reached within the {years}-year projection',
       noExtraSavingsAllocated: 'No extra savings allocated to this target',
       noExtraDebtReduction: 'No extra savings allocated — no extra reduction expected',
@@ -1755,10 +1888,10 @@ export default {
         'Freedom estimates how many years of your future, inflation-adjusted Cost of Life could be funded by assets that can be invested, sold, or used to generate income.',
       freedomInfoIncludedTitle: 'Included',
       freedomInfoIncluded:
-        'Cash, brokerage accounts, pensions, bonds, crypto, precious metals, other investments, rental property, land, and other non-primary real estate. Mortgages on included properties and other non-home debts are deducted.',
+        'Cash, brokerage accounts, pensions, bonds, crypto, precious metals, other investments, rental property, land, and other non-primary real estate, at their full value. Debts are not deducted: their payments are already part of your Cost of Life.',
       freedomInfoExcludedTitle: 'Not included',
       freedomInfoExcluded:
-        'Your primary home, its linked mortgage, business equity, vehicles, collectibles, and other valuables.',
+        'Your primary home, business equity, vehicles, collectibles, and other valuables. Freedom is not your net worth and does not assume that selling assets is free of costs or taxes.',
     },
     errors: {
       loadTitle: 'We could not load What If',
@@ -1825,10 +1958,10 @@ export default {
       },
       freedom: {
         title: 'Freedom',
-        description: 'Years funded by net investable wealth.',
+        description: 'Years funded by Available Wealth.',
         shortDescription: 'Build financial flexibility.',
         infoTitle: 'Why Freedom matters',
-        info: 'Freedom divides your net investable wealth by your current annual Cost of Life. It includes cash, financial investments, and non-primary real estate; deducts mortgages on included properties and other non-home debt; and excludes your primary home, its linked mortgage, business equity, vehicles, collectibles, and other personal valuables. Reaching 25 years funded is equivalent to an initial 4% withdrawal rate—a planning guideline, not a guarantee.',
+        info: 'Freedom divides your Available Wealth by your current annual Cost of Life. Available Wealth is gross: it includes cash, financial investments, and non-primary real estate, and it does not subtract any debt, because debt payments are already part of your Cost of Life. It excludes your primary home, business equity, vehicles, collectibles, and other personal valuables. It is not your net worth, it is not immediately liquid, and selling assets could involve costs and taxes. Reaching 25 years funded is equivalent to an initial 4% withdrawal rate—a planning guideline, not a guarantee.',
       },
     },
     descriptions: {
@@ -1840,7 +1973,7 @@ export default {
       debt_student_free: 'Pay off your student loans.',
       debt_mortgage_free: 'Pay off your mortgage.',
       debt_free: 'Clear all debt.',
-      freedom: 'Fund {target} years with net investable wealth.',
+      freedom: 'Fund {target} years with Available Wealth.',
     },
     items: {
       safety_1_month: '1 month of safety',

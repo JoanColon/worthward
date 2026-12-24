@@ -10,7 +10,7 @@ import {
   calculateInflationAdjustedCoverage,
   calculateInflationFactorAtMonth,
   calculatePresentValue,
-  calculateProjectedNetInvestableWealth,
+  availableWealthOfPoint,
   calculateStrategyNetWorthFixedValues,
   calculateStrategyNetWorthProjection,
   findCoverageTargetMonth,
@@ -53,7 +53,6 @@ function options({
 }
 
 const freedomContext = {
-  currentNetInvestableWealth: 110000,
   currentPeriodCost: 30000,
   target: 10,
 }
@@ -358,26 +357,16 @@ describe('Monte Carlo: invalid parameters', () => {
 describe('Monte Carlo: Freedom', () => {
   function deterministicFreedom(input, context) {
     const { monthlyPoints } = simulateAllocationStrategy(input).strategy
-    const wealth = {
-      currentNetInvestableWealth: context.currentNetInvestableWealth,
-      currentGrossInvestableWealth: monthlyPoints[0].cash + monthlyPoints[0].investableValue,
-    }
     const final = monthlyPoints.at(-1)
     return {
       reachedMonth: findCoverageTargetMonth({
-        ...wealth,
         monthlyPoints,
-        liabilityReductions: context.liabilityReductions,
         currentPeriodCost: context.currentPeriodCost,
         annualInflationPercent: input.scenario.inflationAnnualPercent,
         target: context.target,
       }),
       coverage: calculateInflationAdjustedCoverage({
-        projectedValue: calculateProjectedNetInvestableWealth({
-          ...wealth,
-          projectedGrossInvestableWealth: final.cash + final.investableValue,
-          liabilityReduction: context.liabilityReductions?.at(-1),
-        }),
+        projectedValue: availableWealthOfPoint(final),
         currentPeriodCost: context.currentPeriodCost,
         annualInflationPercent: input.scenario.inflationAnnualPercent,
         month: final.month,
@@ -405,18 +394,16 @@ describe('Monte Carlo: Freedom', () => {
     },
   )
 
-  it('matches the deterministic engine when counted liabilities are repaid', () => {
-    const input = options({ volatilities: zeroVolatility, horizonYears: 20 })
-    const months = 240
-    const liabilityReductions = Array.from({ length: months + 1 }, (_, month) =>
-      Math.min(60000, month * 500),
-    )
-    const context = { ...freedomContext, target: 10, liabilityReductions }
+  it('matches the deterministic engine when debts are repaid, without counting the principal', () => {
+    const input = {
+      ...options({ volatilities: zeroVolatility, horizonYears: 10 }),
+      debts: [{ id: 'loan', balance: 20_000, annualInterestRate: 0, monthlyPayment: 1_000 }],
+    }
+    input.scenario = { ...input.scenario, allocation: { cash: 20, invest: 60, debt: 20 } }
+    const context = { ...freedomContext, target: 6 }
     const expected = deterministicFreedom(input, context)
-    const without = deterministicFreedom(input, { ...context, liabilityReductions: undefined })
     const { freedom } = run({ ...input, freedomContext: context }, { simulations: 10 })
 
-    expect(expected.coverage).toBeGreaterThan(without.coverage)
     expect(freedom.medianReachedMonth).toBe(expected.reachedMonth)
     expect(freedom.coverage.p50).toBe(expected.coverage)
   })
@@ -435,23 +422,14 @@ describe('Monte Carlo: Freedom', () => {
     const { strategy, monthlyCosts, debtPlan } = simulateAllocationStrategy(input)
     expect(debtPlan.allPaidMonth).not.toBeNull()
     expect(monthlyCosts.at(-1)).toBeLessThan(monthlyCosts[0])
-    const first = strategy.monthlyPoints[0]
-    const wealth = {
-      currentNetInvestableWealth: context.currentNetInvestableWealth,
-      currentGrossInvestableWealth: first.cash + first.investableValue,
-    }
     const final = strategy.monthlyPoints.at(-1)
     const coverage = calculateInflationAdjustedCoverage({
-      projectedValue: calculateProjectedNetInvestableWealth({
-        ...wealth,
-        projectedGrossInvestableWealth: final.cash + final.investableValue,
-      }),
+      projectedValue: availableWealthOfPoint(final),
       currentPeriodCost: monthlyCosts.at(-1) * 12,
       annualInflationPercent: input.scenario.inflationAnnualPercent,
       month: final.month,
     })
     const reachedMonth = findCoverageTargetMonth({
-      ...wealth,
       monthlyPoints: strategy.monthlyPoints,
       periodCosts: monthlyCosts.map((cost) => cost * 12),
       currentPeriodCost: context.currentPeriodCost,
@@ -475,7 +453,6 @@ describe('Monte Carlo: Freedom', () => {
           volatilities: { crypto: 70 },
         }),
         freedomContext: {
-          currentNetInvestableWealth: 200000,
           currentPeriodCost: 30000,
           target: 12,
         },

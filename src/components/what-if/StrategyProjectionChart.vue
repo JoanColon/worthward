@@ -12,7 +12,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { ACCENT_COLORS, CHART_COLORS } from '@/config/chart-theme'
 import { currentFinancialYear } from '../../../functions/shared/positions/annual-projection.js'
 import { calendarYearAtMonth } from '@/utils/chart-time-axis'
-import { formatCurrency, workspaceCurrency } from '@/utils/formatters'
+import { formatCurrency, formatMonthYear, workspaceCurrency } from '@/utils/formatters'
 
 use([LineChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -24,6 +24,8 @@ const props = defineProps({
   baselineLabel: { type: String, default: '' },
   strategyLabel: { type: String, default: '' },
   ariaLabel: { type: String, default: '' },
+  // Valuation date (YYYY-MM-DD): the tooltip names the month each point really is.
+  asOfDate: { type: String, default: '' },
 })
 
 const { t } = useI18n()
@@ -41,7 +43,9 @@ const breakdownSeriesTypes = computed(() =>
 let chart = null
 let resizeObserver = null
 
+// Cash only appears when the points carry it (Available Wealth); the investment charts never do.
 const INVESTMENT_TYPES = [
+  { id: 'cash', color: ACCENT_COLORS.teal, labelKey: 'whatIf.strategy.netWorthBreakdown.cash' },
   { id: 'stockMarket', color: CHART_COLORS.primary },
   { id: 'realEstate', color: CHART_COLORS.successDark },
   { id: 'fixedIncome', color: CHART_COLORS.purple },
@@ -67,6 +71,7 @@ watch(
     props.strategyPoints,
     props.baselinePoints,
     props.mode,
+    props.asOfDate,
     props.breakdownTypes,
     props.baselineLabel,
     props.strategyLabel,
@@ -76,6 +81,15 @@ watch(
   () => nextTick(renderChart),
   { deep: true },
 )
+
+// A yearly point is `month` months after the valuation date, so it is not January of its year.
+function pointLabel(index, fallback) {
+  const month = props.strategyPoints[index]?.month
+  const asOf = /^(\d{4})-(\d{2})/.exec(props.asOfDate)
+  if (!asOf || month == null) return fallback
+  const date = new Date(Date.UTC(Number(asOf[1]), Number(asOf[2]) - 1 + month, 1))
+  return formatMonthYear(date.toISOString().slice(0, 10))
+}
 
 function renderChart() {
   if (!chart) return
@@ -113,7 +127,7 @@ function renderChart() {
         borderWidth: 0,
         textStyle: { color: CHART_COLORS.inverse },
         formatter: (points) =>
-          `<strong>${points[0]?.axisValue || startYear}</strong><br/>${points
+          `<strong>${pointLabel(points[0]?.dataIndex, points[0]?.axisValue || startYear)}</strong><br/>${points
             .map(
               ({ marker, seriesName, data }) => `${marker}${seriesName}: ${formatCurrency(data)}`,
             )
@@ -174,8 +188,8 @@ function totalChartSeries() {
 }
 
 function breakdownChartSeries() {
-  return breakdownSeriesTypes.value.map(({ id, color, label }) => ({
-    name: label || t(`plan.investments.${id}`),
+  return breakdownSeriesTypes.value.map(({ id, color, label, labelKey }) => ({
+    name: label || t(labelKey || `plan.investments.${id}`),
     type: 'line',
     data: props.strategyPoints.map((point) => point.breakdown?.[id] || 0),
     smooth: 0.2,

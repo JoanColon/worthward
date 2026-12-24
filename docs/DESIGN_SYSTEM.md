@@ -495,7 +495,8 @@ pero su label solo adopta el estado activo cuando la ruta actual es Tracker.
 - **Available income** es ingreso disponible; **savings capacity** es lo restante tras Cost of Life.
 - **Net worth** es assets menos liabilities.
 - **Wealth creation** describe el cambio; **wealth composition**, la composición.
-- **Financial freedom** usa años de Cost of Life cubiertos por riqueza invertible.
+- **Financial freedom** usa años de Cost of Life cubiertos por **Available Wealth** (patrimonio bruto,
+  sin descontar deudas; no es patrimonio neto ni liquidez inmediata).
 - Categorías: **Cash & savings**, **Investments** y **Debt**.
 
 Todo texto visible usa Vue I18n. La interfaz actual solo contiene `en-US`. Una regla de ESLint (`vue/no-bare-strings-in-template`, en `eslint.config.js`) falla ante texto o atributos visibles literales en plantillas `.vue`; `/design-system` queda exenta y solo se admiten cifras, símbolos y la `G` de marca de Google. El texto con valores enriquecidos usa `<i18n-t>` con slots.

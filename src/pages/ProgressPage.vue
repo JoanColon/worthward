@@ -601,8 +601,8 @@ const breakdownItems = computed(() => {
     return [
       valueItem(
         'investable',
-        t('progress.freedom.investableWealth'),
-        endPoint.value.investableWealth,
+        t('progress.freedom.availableWealth'),
+        endPoint.value.availableWealth,
         CHART_COLORS.purple,
         'account_balance_wallet',
       ),
@@ -745,7 +745,6 @@ function signedYears(value) {
 .progress-shell {
   @include financial-shell(analytical);
 }
-
 
 .progress-tabs {
   display: grid;

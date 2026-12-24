@@ -28,14 +28,24 @@ savings capacity = available income - Cost of Life
 savings rate = savings capacity / available income
 Cost of Life ratio = Cost of Life / available income
 safety months = cash / (annual Cost of Life / 12)
-funded years = investable wealth / annual Cost of Life
+funded years = Available Wealth / annual Cost of Life
 ```
 
 Un denominador no positivo devuelve `null` (métrica indefinida, mostrada como "—"), distinto de un
 cero real con denominador válido. La disponibilidad de cada indicador según los módulos conocidos
 vive en `src/domain/financial/data-availability.js`
-([plan](plans/active/progressive-financial-setup.md)). Net worth compara posiciones de la misma fecha. Investable wealth no incluye
-automáticamente todos los activos: usa el selector canónico del dominio.
+([plan](plans/active/progressive-financial-setup.md)). Net worth compara posiciones de la misma fecha.
+
+**Available Wealth** (numerador de Freedom) = Cash + Investments + Rental property + Land + Other
+investment real estate, en bruto: no se descuenta ningún pasivo (tampoco hipotecas de inmuebles de
+inversión, préstamos ni tarjetas). La vivienda habitual y Business equity quedan fuera. Es patrimonio
+bruto monetizable, no patrimonio neto, ni liquidez inmediata, ni valor realizable garantizado: no
+modela la venta de activos no líquidos, la cancelación de hipotecas, costes ni impuestos. Las cuotas
+de deuda son salidas de caja del Cost of Life, no una deducción del capital, y el cálculo no asume que
+el usuario liquide sus pasivos. Una estimación Simple de Real estate se guarda como
+`real_estate_other` y cuenta como inmueble de inversión. Sale de un único clasificador de dominio
+compartido por el estado, el historial, la proyección y Monte Carlo (ver
+[decisión](DECISIONS.md#financial-freedom--available-wealth-bruto)).
 
 ## Income
 
@@ -267,8 +277,7 @@ página de detalle y gestión modelo/manual. Lo que varía por categoría se dec
 `functions/shared/liabilities/categories.js` (`loan`): qué gasto puede ser su cuota y qué activo puede
 financiar. La deuda de tarjeta es revolving: saldo manual, sin modelo ni links. Donde esta
 documentación dice «hipoteca» hablando del modelo, el saldo gestionado o la cuota, aplica a todos los
-préstamos; patrimonio invertible y equity inmobiliario siguen siendo específicos de hipotecas
-vinculadas a inmuebles.
+préstamos; el equity inmobiliario sigue siendo específico de hipotecas vinculadas a inmuebles.
 
 Implementación: `functions/shared/liabilities/mortgage.js` y
 `src/domain/financial/mortgage-liability-adapter.js`.
@@ -293,11 +302,9 @@ Vínculo y automatización son capas distintas (`functions/shared/financial-link
 la automatización efectiva reescribe el importe de la cuota o aplica el calendario de pagos
 (`effectiveExpenseMonth`); un gasto vinculado de forma manual conserva sus importes y su distribución
 aunque la hipoteca tenga modelo, y una automatización pausada por pérdida de Pro no sobrescribe nada.
-La exclusión de la hipoteca de la vivienda habitual del patrimonio invertible depende únicamente de
-`mortgageLiabilityId` en un `primary_home` (no de modelo, sync ni entitlement); la hipoteca de
-cualquier otro inmueble sí resta. `investableWealthAt` lee clasificación, vínculo y saldo del propio
-mes: el histórico usa lo registrado en cada mes y Your Strategy, el plan en memoria del modelo
-vigente.
+Available Wealth no resta ninguna hipoteca, así que el vínculo `mortgageLiabilityId` ya no
+interviene en Freedom. `availableWealthAt` (`functions/shared/positions/available-wealth.js`) lee clasificación y valor del propio mes: el histórico
+usa lo registrado en cada mes y Your Strategy, el plan en memoria del modelo vigente.
 
 La página de detalle de un préstamo trabaja con el saldo efectivo (`withEffectiveLiability`), no con
 el persistido: el formulario, las proyecciones y el `balanceAnchor` que guarda una edición parten del
@@ -415,15 +422,20 @@ es la única implementación de la regla:
     denominador de Freedom de cada mes. El ahorro liberado es constante en euros, y el Cost of Life se
     expresa en euros de hoy y se inflaciona como el resto.
   - La línea base de Your Strategy (sin ahorro) usa siempre `spend`.
-- Amortizar principal no cuenta como patrimonio invertible para Freedom.
+- Amortizar principal no aumenta Available Wealth para Freedom.
+- Limitación de `save`: `installmentTotal` suma las cuotas del modelo de deuda (ya escaladas por
+  ownership y scope) y `resolveFreedInstallments` las limita a Cost of Life, pero la estrategia solo
+  ve el total de gastos y no puede comprobar que la cuota estuviera registrada en ellos. Si no lo
+  estaba, el Cost of Life proyectado baja por una cuota que nunca incluyó. No se reconcilia ni se
+  corrigen datos del usuario: Settings → Debt payments avisa de esta limitación.
 - Net Worth proyectado resta el principal amortizado por `buildDebtPayoffPlan`
   (`calculateStrategyNetWorthProjection`); los pasivos fuera del plan conservan su saldo.
-- Freedom proyectado = Freedom actual + variación de Cash e inversión + principal amortizado de las
-  deudas del plan que Freedom cuenta (`projectFreedomLiabilityReductions`). La hipoteca vinculada a la
-  vivienda principal no es una de ellas: amortizarla mejora Net Worth, no Freedom. Los pasivos que
-  Freedom cuenta y el plan no amortiza (sin modelo) mantienen su saldo y Your Strategy avisa de ello,
-  salvo las tarjetas de crédito, que se excluyen por definición. El punto de partida es
-  `investableWealthAt` exacto, sin recortar un déficit.
+- Freedom proyectado = Available Wealth proyectado de cada mes (`cash + investableValue` de la
+  recurrencia de activos) / Cost of Life de ese mes, con la inflación aplicada una vez. No hay ajuste
+  por principal amortizado ni por pasivos: amortizar una deuda mejora Net Worth, no Freedom. El mes 0
+  coincide con `availableWealthAt` del snapshot real, por scope y ownership. Your Strategy sigue
+  avisando de las deudas pendientes, de las cuotas que pueden faltar en Cost of Life y de que el
+  cálculo no supone liquidarlas.
 
 El indicador de cuotas mensuales de las deudas modeladas
 (`calculateModeledMonthlyLiabilityPayments`) suma solo las deudas con saldo efectivo positivo: una
@@ -487,6 +499,45 @@ resultado de What If usa esos defaults y la proyección de Your Strategy
 (`simulateAllocationStrategy`) usa todos los parámetros del escenario activo. La capacidad de ahorro
 simulada de What If sí alimenta a Strategy; el sentido inverso no existe.
 
+### Retirement sustainability
+
+Hipótesis transitoria dentro de Freedom (no se persiste). Motor canónico en
+`functions/shared/plan/retirement-withdrawals.js` (`retirementYearStep`, `projectRetirement`,
+`summarizeRetirement`); la fecha de inicio y la cartera inicial salen de
+`functions/shared/plan/retirement-start.js`; el ensamblado con los valores enlazados o manuales está en
+`src/domain/financial/retirement-plan.js`.
+
+- Las tasas se expresan en porcentaje (`4` = 4 %). El año de retiro es un año natural que empieza el
+  1 de enero; el mes de la proyección es `(año − añoActual)·12 + (1 − mesActual)`, máximo 600 meses.
+- Cartera inicial = Available Wealth del punto proyectado de ese mes (cash + inversiones + inmuebles de
+  inversión, sin restar deudas). Coste anual = Cost of Life proyectado con inflación en ese punto. Los
+  importes son nominales del año de cada fila.
+- Cada año: retirada planificada = `fixed`: cartera inicial · tasa · inflación acumulada;
+  `percentage`: saldo de apertura · tasa. Retirada real = `min(saldo, max(0, planificada))`, repartida
+  proporcionalmente entre clases (cash, stockMarket, realEstate, fixedIncome, crypto, other); después
+  crece cada clase. Renta disponible = retirada + otros ingresos (inflados); el año está financiado si
+  `renta ≥ coste` (tolerancia 1e-6).
+- Una cartera manual conserva la composición de la proyección (`scaleRetirementBalances`); si la
+  proyección no tiene cartera usa el mix de inversión y, si no, `stockMarket`.
+- Las deudas no se liquidan ni se restan en la transición: solo generan un aviso. Todo `realEstate`
+  crece con el retorno de escenario de ese tipo (no con la curva del modelo de valoración).
+- Cash, tasas e inflación vienen de la misma configuración de escenario de Your Strategy.
+- Monte Carlo de la jubilación: `functions/shared/plan/retirement-monte-carlo.js`
+  (`simulateRetirementMonteCarlo`), ejecutado en el mismo worker con `kind: 'retirement'`. Cada
+  trayectoria camina la acumulación canónica (`walkStrategyAssetPath`) hasta el mes de retiro y aplica
+  `retirementYearStep`; solo los rendimientos de inversión son aleatorios (doce choques mensuales se
+  componen en el factor anual; el coste, otros ingresos y el cash son deterministas).
+- Aleatoriedad: cada trayectoria tiene dos streams propios (acumulación y retiro) derivados de
+  `seed`, `run` y el stream; cambiar la duración o la estrategia no altera la acumulación ni las
+  trayectorias vecinas. Con la cartera enlazada cada trayectoria retira con la cartera que generó; con
+  una cartera manual todas parten de ella con la composición escalada.
+- Éxito: todos los años cumplen `renta disponible ≥ coste` (misma regla `funded`). Resultado:
+  probabilidad de éxito, años financiados medios, probabilidad de agotar la cartera, año del primer
+  hueco (mediana entre las que fallan), cartera inicial y final (P10/P50/P90) y percentiles de la
+  cartera al inicio de cada año. Con volatilidad cero coincide con la proyección determinista.
+- Coste medido (Node, 10 000 simulaciones): retiro hoy 30 años ≈ 1,7 s; en 10 años 30 años ≈ 3,2 s;
+  en 50 años durante 50 años ≈ 7,8 s (siempre en el worker).
+
 ### Monte Carlo
 
 Implementación: `functions/shared/plan/monte-carlo.js`.
@@ -530,9 +581,9 @@ siguen el plan determinista (mismos `calculateStrategyNetWorthProjection` y `deb
 percentiles y media por año, nominal y real, igual que las inversiones. Con volatilidad cero coincide
 con el Net Worth determinista (±1 céntimo por redondeo de componentes).
 
-**Freedom.** Por trayectoria (con `liabilityReductions` en `freedomContext`, calculadas una vez porque la deuda es determinista) se aplican `calculateProjectedNetInvestableWealth`,
-`calculateInflationAdjustedCoverage` y `findCoverageTargetMonth` con el mismo contexto que el outcome
-determinista, incluidos Cash y `FREEDOM_INVESTMENT_TYPES` (Business equity no cuenta). Se distinguen
+**Freedom.** Por trayectoria se aplican `calculateInflationAdjustedCoverage` y
+`findCoverageTargetMonth` sobre el Available Wealth bruto proyectado (Cash y `FREEDOM_INVESTMENT_TYPES`;
+Business equity no cuenta), con el mismo contexto que el outcome determinista. Se distinguen
 la probabilidad de alcanzar el objetivo en algún mes del horizonte y la de cumplirlo en el mes final.
 Sin milestone aplicable o sin Cost of Life positivo se omiten estas métricas. No se modifica ninguna
 milestone.

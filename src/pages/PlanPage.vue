@@ -147,10 +147,7 @@ import {
   extractPositionLiabilities,
   modeledLiabilitiesForPositions,
 } from '@/domain/financial/calculation-context'
-import {
-  buildFreedomProjectionContext,
-  buildStrategySimulation,
-} from '@/domain/financial/strategy-projection'
+import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
 import {
   calculateDebtPayoffImpact,
   calculateStrategyDebtPayoff,
@@ -164,7 +161,7 @@ import {
 } from '../../functions/shared/positions/annual-projection.js'
 import {
   calculateInflationAdjustedCoverage,
-  calculateProjectedNetInvestableWealth,
+  availableWealthOfPoint,
   findLatestObservedPositionMonth,
   simulateAllocationStrategy,
   buildStrategyStartingPosition,
@@ -349,23 +346,10 @@ const strategySummary = computed(() => {
   const freedom = freedomMilestones.find(({ reached }) => !reached) || freedomMilestones.at(-1)
   let fundedYears = null
   if (freedom) {
-    const initialPoint = strategy.monthlyPoints[0]
     const finalPoint = strategy.points.at(-1)
     const horizonMonths = activeScenario.value.horizonYears * 12
-    const { currentNetInvestableWealth, liabilityReductions } = buildFreedomProjectionContext({
-      financialYear: financialYear.value,
-      month: positionMonth.value,
-      memberId: selectedMemberId.value,
-      debtPlan: projection.value.debtPlan,
-      horizonMonths,
-    })
     fundedYears = calculateInflationAdjustedCoverage({
-      projectedValue: calculateProjectedNetInvestableWealth({
-        currentNetInvestableWealth,
-        currentGrossInvestableWealth: initialPoint.cash + initialPoint.investableValue,
-        projectedGrossInvestableWealth: finalPoint.cash + finalPoint.investableValue,
-        liabilityReduction: liabilityReductions.at(-1),
-      }),
+      projectedValue: availableWealthOfPoint(finalPoint),
       // Cost of Life of the last month: it drops once every debt is repaid if the scenario saves them.
       currentPeriodCost: projection.value.monthlyCosts.at(-1) * 12,
       annualInflationPercent: activeScenario.value.inflationAnnualPercent,

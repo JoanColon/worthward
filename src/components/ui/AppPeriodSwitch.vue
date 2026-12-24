@@ -75,7 +75,8 @@ function select(value) {
 button {
   appearance: none;
   display: inline-flex;
-  flex: 1;
+  // Grows to fill the switch but never shrinks below its label.
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
   min-width: var(--segmented-option-min-width);
