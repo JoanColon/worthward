@@ -7,6 +7,9 @@ import AmortizationArticle from '../pages/learn/AmortizationArticle.vue'
 import EarlyRepaymentArticle from '../pages/learn/EarlyRepaymentArticle.vue'
 import StocksVsBondsArticle from '../pages/learn/StocksVsBondsArticle.vue'
 import BondPricesArticle from '../pages/learn/BondPricesArticle.vue'
+import CompoundInterestArticle from '../pages/learn/CompoundInterestArticle.vue'
+import PayYourselfFirstArticle from '../pages/learn/PayYourselfFirstArticle.vue'
+import FourPercentRuleArticle from '../pages/learn/FourPercentRuleArticle.vue'
 
 export const routes = [
   { path: '/', component: LandingPage },
@@ -17,6 +20,9 @@ export const routes = [
   { path: '/learn/mortgage-early-repayment/', component: EarlyRepaymentArticle },
   { path: '/learn/stocks-vs-bonds/', component: StocksVsBondsArticle },
   { path: '/learn/bond-prices-interest-rates/', component: BondPricesArticle },
+  { path: '/learn/compound-interest/', component: CompoundInterestArticle },
+  { path: '/learn/pay-yourself-first/', component: PayYourselfFirstArticle },
+  { path: '/learn/4-percent-rule/', component: FourPercentRuleArticle },
   { path: '/pricing/', component: ContentPage, props: { section: 'pricing' } },
   {
     path: '/how-to/getting-started/',

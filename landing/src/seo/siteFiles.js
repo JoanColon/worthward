@@ -42,7 +42,7 @@ export function buildLlmsTxt() {
       `## ${category.title}\n\n${category.articles
         .map(
           (article) =>
-            `- [${article.title}](${site}${articlePath(article)}): ${article.description} Includes the ${article.simulator.name.toLowerCase()}.`,
+            `- [${article.title}](${site}${articlePath(article)}): ${article.subtitle} ${article.description} Includes the ${article.simulator.name.toLowerCase()}.`,
         )
         .join('\n')}`,
   )

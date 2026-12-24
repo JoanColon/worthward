@@ -47,6 +47,10 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
+  "../functions/shared/learn/projections.js": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
   "../functions/shared/liabilities/mortgage.js": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
@@ -291,6 +295,10 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
+  "src/components/learn/NewLearnSimulator.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
   "src/components/learn/StocksVsBondsSimulator.vue": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
@@ -383,7 +391,15 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
+  "src/pages/learn/CompoundInterestArticle.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
   "src/pages/learn/EarlyRepaymentArticle.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/FourPercentRuleArticle.vue": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
@@ -392,6 +408,10 @@
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],
   "src/pages/learn/LearnIndexPage.vue": [
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
+    "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
+  ],
+  "src/pages/learn/PayYourselfFirstArticle.vue": [
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ-D-x-0Q06.woff2",
     "/assets/flUhRq6tzZclQEJ-Vdg-IuiaDsNa-OUIwM9U8.woff"
   ],

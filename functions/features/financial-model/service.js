@@ -261,7 +261,10 @@ async function mutateFinancialModel(
     const linkPatches = {}
 
     if (operation === 'create') {
-      const categoryItems = existingItems.filter((candidate) => candidate.categoryId === requestedItem.categoryId)
+      // Archived items never decide the active structure of the category.
+      const categoryItems = existingItems.filter(
+        (candidate) => candidate.categoryId === requestedItem.categoryId && !candidate.archived,
+      )
       if (categoryItems.some((candidate) => candidate.entryMode === 'simple')) {
         throw new Error('Break down the category estimate before adding items')
       }

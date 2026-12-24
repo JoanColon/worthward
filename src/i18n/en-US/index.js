@@ -2751,6 +2751,21 @@ export default {
       selectSubcategories: 'Choose subcategories',
       simpleEstimateHelp:
         'Start with a simple estimate or leave the amount at zero. You can refine the amount, payment schedule and item breakdown later.',
+      breakdownTracking: {
+        block: {
+          title: 'Breakdown unavailable',
+          message:
+            'This expense is currently using tracked expenses in your Monthly Summary. Select Planned only and save your changes before continuing with the breakdown.',
+          action: 'Go to Monthly Summary',
+        },
+        warn: {
+          title: 'Existing tracked expenses',
+          message: 'This expense has tracked records for the current month.',
+          detail:
+            'These records will remain under Unclassified after the breakdown. Review your Monthly Summary to avoid counting both the existing tracked expenses and the newly allocated planned expenses.',
+          action: 'Continue breakdown',
+        },
+      },
       breakdownIntoSubcategories: 'Break down into subcategories',
       breakdownIntoItems: 'Break down into items',
       itemsTitle: 'Items',

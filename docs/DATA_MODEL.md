@@ -247,7 +247,8 @@ Es server-owned: `configureExpenseTracking` dentro de `mutateFinancialModel` mod
 de forma aditiva/transaccional, sin reemplazar preferencias concurrentes. Solo modifica
 preferencias: activar exige un ítem elegible ya existente en Planning (total simple, detallado o
 Unclassified, aunque su presupuesto sea cero) y nunca crea ítems, categorías ni desgloses; desactivar
-siempre es posible. `breakdownExpense` no toca preferencias. No se persiste elegibilidad por ítem.
+siempre es posible. `breakdownExpense` no toca preferencias y rechaza, sin escrituras, un origen con decisión `tracked` o
+`combined` en el mes abierto (ver `DECISIONS.md`). No se persiste elegibilidad por ítem.
 
 `workspaces/{id}/expenseTracking/{YYYY-MM}` usa exclusivamente `schemaVersion: 2`, `entries`,
 `reconciliation` y auditoría. Cada registro conserva `id`, `itemId`, importe, fecha, notas y ownership.

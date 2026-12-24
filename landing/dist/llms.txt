@@ -6,17 +6,26 @@ Guides explain a concept in plain language, show numbered examples and end with 
 
 ## Financial Foundations
 
-- [Inflation & purchasing power](https://worthwardapp.com/learn/inflation/): Understand how inflation affects the real value of your savings. Explore nominal value, purchasing power and cash interest with an interactive inflation calculator. Includes the interactive inflation calculator.
+- [You're getting poorer without noticing.](https://worthwardapp.com/learn/inflation/): Inflation and purchasing power explained — with an interactive calculator. Understand how inflation affects the real value of your savings. Explore nominal value, purchasing power and cash interest with an interactive inflation calculator. Includes the interactive inflation calculator.
+- [Money makes money. And then it makes more.](https://worthwardapp.com/learn/compound-interest/): Compound interest explained — with an interactive calculator. Learn how compound interest, regular contributions and time shape your savings. Compare deposits and growth with an interactive compound interest calculator. Includes the interactive compound interest calculator.
+
+## Saving & Budgeting
+
+- [Pay yourself first, you idiot!](https://worthwardapp.com/learn/pay-yourself-first/): How a savings rate and a simple habit can change your financial future. Understand the pay-yourself-first method, how to calculate a savings rate and how lifestyle inflation affects your savings. Explore a monthly savings calculator. Includes the monthly savings calculator.
 
 ## Debt & Borrowing
 
-- [Mortgage amortization: how your payments work](https://worthwardapp.com/learn/mortgage-amortization/): Understand how principal and interest change over a fixed-rate mortgage. Explore monthly payments, outstanding debt and total interest with an interactive amortization calculator. Includes the mortgage amortization calculator.
-- [Early mortgage repayment: lower payment or shorter term?](https://worthwardapp.com/learn/mortgage-early-repayment/): Compare reducing monthly payments with shortening a mortgage term after a lump-sum overpayment. Explore interest savings, remaining duration and monthly cash flow. Includes the early mortgage repayment calculator.
+- [Where does your mortgage payment actually go?](https://worthwardapp.com/learn/mortgage-amortization/): Mortgage amortization explained — principal, interest and your monthly payment. Understand how principal and interest change over a fixed-rate mortgage. Explore monthly payments, outstanding debt and total interest with an interactive amortization calculator. Includes the mortgage amortization calculator.
+- [Pay less every month or get out of debt sooner?](https://worthwardapp.com/learn/mortgage-early-repayment/): Early mortgage repayment explained — lower monthly payment versus shorter loan term. Compare reducing monthly payments with shortening a mortgage term after a lump-sum overpayment. Explore interest savings, remaining duration and monthly cash flow. Includes the early mortgage repayment calculator.
 
 ## Investing
 
-- [Stocks vs bonds: how returns really work](https://worthwardapp.com/learn/stocks-vs-bonds/): Understand how stocks and bonds generate returns from prices, dividends, coupons and reinvestment. Compare both investment mechanisms interactively. Includes the stocks vs bonds return simulator.
-- [Bond prices and interest rates: why they move in opposite directions](https://worthwardapp.com/learn/bond-prices-interest-rates/): Understand bond prices, coupon rates, current yield and yield to maturity. Explore how changes in required yields affect a fixed-coupon bond’s theoretical price. Includes the bond price and interest rate simulator.
+- [Own a business or lend it money?](https://worthwardapp.com/learn/stocks-vs-bonds/): Stocks vs bonds explained — how prices, dividends, coupons and reinvestment shape returns. Understand how stocks and bonds generate returns from prices, dividends, coupons and reinvestment. Compare both investment mechanisms interactively. Includes the stocks vs bonds return simulator.
+- [Why do bonds lose value when interest rates rise?](https://worthwardapp.com/learn/bond-prices-interest-rates/): Bond pricing, coupon rates and yield to maturity explained — with an interactive simulator. Understand bond prices, coupon rates, current yield and yield to maturity. Explore how changes in required yields affect a fixed-coupon bond’s theoretical price. Includes the bond price and interest rate simulator.
+
+## Retirement & Financial Independence
+
+- [How much money do you need to never work again?](https://worthwardapp.com/learn/4-percent-rule/): The 4% rule, the 25x rule and financial freedom — explained. Understand the 4% and 3% withdrawal rules, the 25x rule, financial independence and retirement risk. Compare portfolio targets and hypothetical withdrawal paths. Includes the financial independence calculator.
 
 ## About
 

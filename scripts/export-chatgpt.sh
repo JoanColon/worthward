@@ -42,7 +42,7 @@ stage_dir() {
   done
 }
 
-for d in src functions test docs; do
+for d in src functions landing test docs; do
   rm -rf "$STAGE"; mkdir -p "$STAGE"
   stage_dir "$d"
   (cd "$STAGE" && zip -q -r -X "$OUT/$d.zip" "$d")
@@ -55,7 +55,7 @@ done
 
 # Validación de los ZIP.
 fail=0
-for d in src functions test docs; do
+for d in src functions landing test docs; do
   z="$OUT/$d.zip"
   unzip -tq "$z" >/dev/null || { echo "ZIP corrupto: $z" >&2; fail=1; continue; }
   listing="$(unzip -Z1 "$z")"
@@ -67,8 +67,9 @@ for d in src functions test docs; do
   fi
   [ -n "$listing" ] || { echo "ERROR: $d.zip vacío" >&2; fail=1; }
 done
+fn_listing="$(unzip -Z1 "$OUT/functions.zip")"
 for need in functions/package.json functions/package-lock.json; do
-  unzip -Z1 "$OUT/functions.zip" | grep -qx "$need" || { echo "ERROR: functions.zip no contiene $need" >&2; fail=1; }
+  grep -qxF "$need" <<<"$fn_listing" || { echo "ERROR: functions.zip no contiene $need" >&2; fail=1; }
 done
 [ "$fail" -eq 0 ] || { echo "Exportación abortada; destino sin cambios." >&2; exit 1; }
 
@@ -79,6 +80,6 @@ cp -p "$OUT"/* "$DEST"/
 
 echo "Exportación completada en $DEST:"
 ls -lh "$DEST"
-for d in src functions test docs; do printf '%s.zip: %s archivos\n' "$d" "$(unzip -Z1 "$DEST/$d.zip" | grep -vc '/$')"; done
+for d in src functions landing test docs; do printf '%s.zip: %s archivos\n' "$d" "$(unzip -Z1 "$DEST/$d.zip" | grep -vc '/$')"; done
 
 if [ "$(uname)" = "Darwin" ] && [ -z "${NO_OPEN:-}" ]; then open "$DEST"; fi

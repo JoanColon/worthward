@@ -7,7 +7,7 @@ import {
   categoryPreviewState,
   samePreviewState,
 } from '../../shared/core/breakdown.js'
-import { expenseCategoryViolations } from '../../shared/expenses/contract.js'
+import { BREAKDOWN_GATE, expenseBreakdownGateForSources } from '../../shared/expenses/breakdown-gate.js'
 import { isExpenseTrackingEligible } from '../../shared/expenses/tracker-ux.js'
 import {
   defaultExpenseNecessity,
@@ -26,6 +26,7 @@ import { applyModelToOpenMonth } from '../financial-years/projection.js'
 import { dateInFinancialTimeZone } from '../../shared/core/dates.js'
 import { CALENDAR_MONTH_IDS } from '../../shared/core/calendar-months.js'
 import {
+  assertExpenseCategoryFinalState,
   assertOwnershipMembers,
   cleanItem,
   plannedExpense,
@@ -114,6 +115,12 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       today,
       workspaceEntitlement: workspace.entitlement,
     })
+    // Checked against the open month read in this transaction, so a concurrent Tracker change retries it.
+    const assertBreakdownAllowed = (sourceIds) => {
+      if (expenseBreakdownGateForSources(sourceIds, trackingSnapshot.data()) === BREAKDOWN_GATE.block) {
+        throw new Error('breakdown-blocked-by-tracking')
+      }
+    }
     let nextItems = [...items]
     const writes = []
     let preview = null
@@ -135,6 +142,21 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
             !isEmptyUnclassified(candidate),
         )
         if (activeItems.length) throw new Error('This category already exists')
+        // A residual hidden at zero is still the category's structure: show it again, create nothing.
+        const hiddenResiduals = items.filter(
+          (candidate) =>
+            candidate.categoryId === category.id && !candidate.archived && candidate.isUnclassified === true,
+        )
+        if (hiddenResiduals.length) {
+          for (const residual of hiddenResiduals) {
+            const { id, ...current } = residual
+            const data = { ...current, ...withAuditFields({ ...cleanItem(residual), plannedAtZero: true }, userId, false) }
+            writes.push({ ref: itemsRef.doc(id), data })
+            nextItems = nextItems.map((candidate) => candidate.id === id ? { id, ...data } : candidate)
+          }
+          config.categories[category.id] = { enabled: true }
+          continue
+        }
         const estimate = { amount: 0, frequency: 'monthly' }
         const expense = validatedCanonicalItem('expenses', {
           categoryId: category.id, subcategoryId: unclassifiedSubcategoryId(category.id),
@@ -178,6 +200,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         ...(planning.categoryBreakdownSourceId ? [planning.categoryBreakdownSourceId] : []),
         ...(planning.subcategoryBreakdowns || []).map(({ sourceId }) => sourceId),
       ])
+      assertBreakdownAllowed([...structuralSourceIds])
       const draftEntries = planning.items.map((entry) => {
         const existing = entry.id ? existingById.get(entry.id) : null
         if (entry.id && !existing) throw new Error('Expense not found')
@@ -215,6 +238,10 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         synchronizeExpenseCandidate('expenses', expense, liabilities, existing, workspace)
         return { id: entry.id || null, clientId: entry.clientId || null, existing, expense }
       })
+      const draftLiabilityIds = draftEntries.map(({ expense }) => expense.liabilityId).filter(Boolean)
+      if (new Set(draftLiabilityIds).size !== draftLiabilityIds.length) {
+        throw new Error('This mortgage is already linked to another expense')
+      }
       const unclassifiedId = unclassifiedSubcategoryId(category.id)
       if (draftEntries.some(({ existing, expense }) => !existing && expense.subcategoryId === unclassifiedId) &&
         categoryItems.some((candidate) => candidate.subcategoryId === unclassifiedId)) {
@@ -307,17 +334,10 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         }
       }
 
-      const activeDrafts = draftEntries.filter(
-        ({ expense }) => !expense.archived && !isEmptyUnclassified(expense),
+      assertExpenseCategoryFinalState(
+        draftEntries.map(({ expense }) => ({ ...expense, categoryId: category.id })),
+        category.id,
       )
-      const [structureViolation] = expenseCategoryViolations(activeDrafts.map(({ expense }) => expense))
-      if (structureViolation) {
-        throw new Error(
-          structureViolation.startsWith('a simple') ?
-            'A simple category cannot contain detailed expenses' :
-            `Invalid expense structure: ${structureViolation}`,
-        )
-      }
 
       const committedCategoryItems = []
       for (const entry of draftEntries) {
@@ -355,6 +375,7 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
         }
         const state = categoryPreviewState(items.filter((candidate) => candidate.categoryId === source.categoryId), config)
         if (!samePreviewState(planning?.expected, state)) throw new Error('stale-preview')
+        assertBreakdownAllowed([source.id])
         if (!Array.isArray(planning?.items) || !planning.items.length || planning.items.length > 100) throw new Error('Add at least one known expense')
         const knownItems = planning.items.map((entry) => {
           // A subcategory estimate is that subcategory's own Unclassified, not a named item: it keeps
@@ -411,13 +432,14 @@ async function mutateExpensePlanning(firestore, { workspaceId, userId, operation
       if (operation === 'breakdownExpense') delete data.valuePending
       nextItems = nextItems.map((candidate) => candidate.id === itemId ? { id: itemId, ...data } : candidate)
       writes.push({ ref: itemsRef.doc(itemId), data })
-      if (operation === 'breakdownExpense') {
-        // Same structural contract as the category configuration: one Unclassified per subcategory.
-        const activeItems = nextItems.filter(
-          (candidate) => candidate.categoryId === source.categoryId && !candidate.archived && !isEmptyUnclassified(candidate),
+      // Same structural contract as the category configuration, over the state the operation leaves.
+      if (operation === 'breakdownExpense') assertExpenseCategoryFinalState(nextItems, source.categoryId)
+      if (operation === 'restoreExpense') {
+        assertExpenseCategoryFinalState(
+          nextItems,
+          source.categoryId,
+          'This expense cannot be restored because the category already contains an active expense structure.',
         )
-        const [violation] = expenseCategoryViolations(activeItems)
-        if (violation) throw new Error(`Invalid expense structure: ${violation}`)
       }
     }
     assertModelItemLimit(otherModelItems, items.length, nextItems.length)

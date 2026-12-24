@@ -89,6 +89,7 @@ export function articleGraph(article) {
       '@type': 'Article',
       '@id': `${url}#article`,
       headline: article.title,
+      alternativeHeadline: article.subtitle,
       description: article.description,
       url,
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },

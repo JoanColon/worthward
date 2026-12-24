@@ -214,18 +214,18 @@
 
         <BreakdownSummary
           v-model:confirmed="confirmedIncrease"
-          :detail="operation === 'continue' && Boolean(residualSource)"
+          :detail="Boolean(breakdownReview)"
           :remaining-row="unallocatedAnnual > 0 && !reusedUnclassified"
-          :original="residualSource ? itemAnnual(residualSource) : 0"
-          :allocated="continuePreview?.annual.allocated || 0"
-          :remaining="unallocatedAnnual"
-          :delta="continuePreview?.annual.delta || 0"
+          :original="breakdownReview?.original || 0"
+          :allocated="breakdownReview?.allocated || 0"
+          :remaining="breakdownReview ? breakdownReview.remaining : unallocatedAnnual"
+          :delta="breakdownReview?.delta || 0"
           :total="draftTotal"
           :allocated-label="t('expenses.planning.allocated')"
           :unchanged-text="t('expenses.planning.unchanged')"
           :increase-text="
             t('expenses.planning.increase', {
-              amount: formatCurrency(continuePreview?.annual.delta || 0),
+              amount: formatCurrency(breakdownReview?.delta || 0),
             })
           "
           :disabled="saving"
@@ -253,6 +253,17 @@
         </div>
       </template>
     </AppFormDialog>
+
+    <AppConfirmDialog
+      v-model="gateDialog"
+      :title="t(`expenses.planning.breakdownTracking.${gate}.title`)"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t(`expenses.planning.breakdownTracking.${gate}.action`)"
+      @confirm="confirmGate"
+    >
+      <p>{{ t(`expenses.planning.breakdownTracking.${gate}.message`) }}</p>
+      <p v-if="gate === 'warn'">{{ t('expenses.planning.breakdownTracking.warn.detail') }}</p>
+    </AppConfirmDialog>
   </q-dialog>
 </template>
 
@@ -261,6 +272,8 @@ import { simpleCategoryItem, UNCLASSIFIED_NAME } from '../../../functions/shared
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
+import { useRouter } from 'vue-router'
+import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import BreakdownSummary from '@/components/financial/BreakdownSummary.vue'
 import ExpenseEstimateInput from './ExpenseEstimateInput.vue'
@@ -271,6 +284,12 @@ import {
   unclassifiedSubcategoryId,
 } from '@/config/expense-categories'
 import { useExpensesStore } from '@/stores/expenses-store'
+import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
+import { dateInFinancialTimeZone } from '../../../functions/shared/core/dates.js'
+import {
+  BREAKDOWN_GATE,
+  expenseBreakdownGateForSources,
+} from '../../../functions/shared/expenses/breakdown-gate.js'
 import { formatCurrency } from '@/utils/formatters'
 import {
   cloneOwnershipAllocation,
@@ -302,6 +321,11 @@ const emit = defineEmits(['update:modelValue', 'saved'])
 const { t } = useI18n()
 const $q = useQuasar()
 const expenses = useExpensesStore()
+const trackingStore = useExpenseTrackingStore()
+const router = useRouter()
+// Tracker state of the breakdown sources: 'block' sends the user to Monthly Summary, 'warn' asks first.
+const gateDialog = ref(false)
+const gate = ref(BREAKDOWN_GATE.warn)
 const view = ref('simple')
 const rootView = ref('simple')
 const draftItems = ref([])
@@ -410,11 +434,38 @@ const canReturnToSimple = computed(
     startedFromSimple.value &&
     !draftItems.value.some((item) => item._new && item.entryMode === 'detailed'),
 )
-const canSave = computed(() => {
-  if (props.operation === 'continue') {
-    const preview = continuePreview.value
-    return Boolean(preview) && (preview.annual.delta <= 0 || confirmedIncrease.value)
+/**
+ * One review per breakdown operation, always against its own scope: the category residual
+ * (Continue), the simple estimate (initial breakdown) or the subcategory sources being consumed.
+ * Same canonical preview the backend applies; null while nothing is allocated yet.
+ */
+const breakdownReview = computed(() => {
+  const previews = []
+  if (continuePreview.value) previews.push(continuePreview.value.annual)
+  else if (simpleSource.value && rootView.value === 'breakdown' && detailedItems.value.length) {
+    previews.push(calculateExpenseBreakdown(simpleSource.value, detailedItems.value).annual)
   }
+  for (const [sourceId, clientIds] of subcategoryBreakdowns.value) {
+    const source = draftItems.value.find((item) => item.id === sourceId)
+    const allocated = draftItems.value.filter((item) => clientIds.includes(item._clientId))
+    if (source && allocated.length)
+      previews.push(calculateExpenseBreakdown(source, allocated).annual)
+  }
+  if (!previews.length) return null
+  const sum = (key) => previews.reduce((total, annual) => total + annual[key], 0)
+  return {
+    original: sum('original'),
+    allocated: sum('allocated'),
+    remaining: sum('remaining'),
+    delta: sum('delta'),
+  }
+})
+const canSave = computed(() => {
+  const review = breakdownReview.value
+  if (props.operation === 'continue') {
+    return Boolean(review) && (review.delta <= 0 || confirmedIncrease.value)
+  }
+  if (review && review.delta > 0 && !confirmedIncrease.value) return false
   if (props.operation === 'add') return activeItems.value.some((item) => item._new)
   return !(rootView.value === 'breakdown' && simpleSource.value && !detailedItems.value.length)
 })
@@ -435,7 +486,7 @@ const draftTotal = computed(() => {
 })
 
 watch(
-  () => continuePreview.value?.annual.delta,
+  () => breakdownReview.value?.delta,
   () => {
     confirmedIncrease.value = false
   },
@@ -791,10 +842,43 @@ function submit() {
   if (view.value === rootView.value) save()
 }
 
-async function save() {
+// Items this save consumes as breakdown sources (the backend enforces the same set).
+function breakdownSourceIds() {
+  if (props.operation === 'continue') return [residualSource.value.id]
+  return [
+    ...(simpleSource.value && rootView.value === 'breakdown' ? [simpleSource.value.id] : []),
+    ...subcategoryBreakdowns.value.keys(),
+  ]
+}
+
+async function confirmGate() {
+  if (gate.value === BREAKDOWN_GATE.block) {
+    const workspaceId = props.workspaceId
+    close()
+    await router.push({
+      name: 'expense-tracker',
+      params: { workspaceId },
+      query: { view: 'review' },
+    })
+    return
+  }
+  await save(true)
+}
+
+async function save(gateConfirmed = false) {
   if (saving.value || props.readOnly || !canPersist.value) return
   saving.value = true
   try {
+    const sourceIds = breakdownSourceIds()
+    if (sourceIds.length && !gateConfirmed) {
+      await trackingStore.load(props.workspaceId, dateInFinancialTimeZone().slice(0, 7))
+      const result = expenseBreakdownGateForSources(sourceIds, trackingStore.month)
+      if (result !== BREAKDOWN_GATE.allow) {
+        gate.value = result
+        gateDialog.value = true
+        return
+      }
+    }
     if (props.operation === 'continue') {
       // Only new items are sent: the residual is consumed by the existing breakdown operation.
       await expenses.planMutation(

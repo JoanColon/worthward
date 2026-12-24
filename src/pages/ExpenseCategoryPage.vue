@@ -173,6 +173,7 @@
                         <q-item
                           v-if="canContinueBreakdown(subcategory)"
                           clickable
+                          :disable="!breakdownScope"
                           v-close-popup
                           @click="openConfiguration('', 'continue')"
                         >
@@ -180,10 +181,14 @@
                           <q-item-section>{{
                             t('expenses.planning.continueBreakdown')
                           }}</q-item-section>
+                          <q-tooltip v-if="!breakdownScope">{{
+                            t('breakdown.allScopeOnly')
+                          }}</q-tooltip>
                         </q-item>
                         <q-item
                           v-if="canContinueSubcategory(subcategory)"
                           clickable
+                          :disable="!breakdownScope"
                           v-close-popup
                           @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
                         >
@@ -193,6 +198,9 @@
                               ? t('expenses.planning.breakdownIntoItems')
                               : t('expenses.planning.continueBreakdown')
                           }}</q-item-section>
+                          <q-tooltip v-if="!breakdownScope">{{
+                            t('breakdown.allScopeOnly')
+                          }}</q-tooltip>
                         </q-item>
                         <q-item
                           v-if="
@@ -251,6 +259,7 @@
                           <q-item
                             v-if="canContinueBreakdown(subcategory)"
                             clickable
+                            :disable="!breakdownScope"
                             v-close-popup
                             @click="openConfiguration('', 'continue')"
                           >
@@ -258,10 +267,14 @@
                             <q-item-section>{{
                               t('expenses.planning.continueBreakdown')
                             }}</q-item-section>
+                            <q-tooltip v-if="!breakdownScope">{{
+                              t('breakdown.allScopeOnly')
+                            }}</q-tooltip>
                           </q-item>
                           <q-item
                             v-if="canContinueSubcategory(subcategory)"
                             clickable
+                            :disable="!breakdownScope"
                             v-close-popup
                             @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
                           >
@@ -269,6 +282,9 @@
                             <q-item-section>{{
                               t('expenses.planning.continueBreakdown')
                             }}</q-item-section>
+                            <q-tooltip v-if="!breakdownScope">{{
+                              t('breakdown.allScopeOnly')
+                            }}</q-tooltip>
                           </q-item>
                           <q-item
                             v-if="!readOnly"
@@ -360,16 +376,18 @@
             v-if="categorySimple && !readOnly"
             type="button"
             class="financial-list__add"
+            :disabled="!breakdownScope"
             @click="openConfiguration('breakdown')"
           >
             <q-icon name="call_split" /><span>{{ t('expenses.planning.breakdown') }}</span>
+            <q-tooltip v-if="!breakdownScope">{{ t('breakdown.allScopeOnly') }}</q-tooltip>
           </button>
           <button
             v-else-if="
               !categorySimple &&
               !readOnly &&
               availableSubcategories.length &&
-              !allExpenses.some((item) => item.entryMode === 'simple')
+              !allExpenses.some((item) => item.entryMode === 'simple' && !item.archived)
             "
             type="button"
             class="financial-list__add"
@@ -501,6 +519,10 @@ const liabilitiesStore = useLiabilitiesStore()
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
   useWorkspaceContext()
+// A breakdown acts on the whole expense: with several members it needs the all-members scope.
+const breakdownScope = computed(
+  () => selectedMemberId.value === 'all' || memberIds.value.length === 1,
+)
 const amountHeading = computed(() =>
   isMonthly.value ? t('expenses.overview.monthlyAmount') : t('expenses.overview.annualAmount'),
 )

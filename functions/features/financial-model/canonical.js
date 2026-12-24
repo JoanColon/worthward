@@ -8,7 +8,7 @@ import {
   supportsLoanModel,
 } from '../../shared/liabilities/categories.js'
 import { itemStructureViolation } from '../../shared/core/breakdown.js'
-import { expenseStructureViolation } from '../../shared/expenses/contract.js'
+import { expenseCategoryViolations, expenseStructureViolation } from '../../shared/expenses/contract.js'
 import { classifiedExpense, getExpenseSubcategory } from '../../shared/expenses/categories.js'
 import {
   EXPENSE_FREQUENCIES,
@@ -375,6 +375,22 @@ function plannedExpense(expense, previous = null) {
   return classified
 }
 
+/**
+ * Final state of one category after a mutation. Zero residuals count: being hidden is a display
+ * matter, not a structural one. Archived items never decide the active structure.
+ */
+function assertExpenseCategoryFinalState(items, categoryId, message = null) {
+  const active = items.filter((item) => item.categoryId === categoryId && !item.archived)
+  const [violation] = expenseCategoryViolations(active)
+  if (!violation) return
+  if (message) throw new Error(message)
+  throw new Error(
+    violation.startsWith('a simple') ?
+      'A simple category cannot contain detailed expenses' :
+      `Invalid expense structure: ${violation}`,
+  )
+}
+
 function cleanItem(item) {
   const clean = { ...item }
   delete clean.id
@@ -482,4 +498,4 @@ function isOptionalCanonicalId(value) {
   )
 }
 
-export { assertOwnershipMembers, cleanItem, isOptionalCanonicalId, plannedExpense, validatedCanonicalItem }
+export { assertExpenseCategoryFinalState, assertOwnershipMembers, cleanItem, isOptionalCanonicalId, plannedExpense, validatedCanonicalItem }

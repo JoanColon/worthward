@@ -138,11 +138,15 @@
                     <q-item
                       v-if="simpleExpense(category.id) && !readOnly"
                       clickable
+                      :disable="!breakdownScope"
                       v-close-popup
                       @click.stop="configureCategory(category.id, 'breakdown')"
                     >
                       <q-item-section avatar><q-icon name="account_tree" /></q-item-section>
                       <q-item-section>{{ t('expenses.planning.breakdown') }}</q-item-section>
+                      <q-tooltip v-if="!breakdownScope">{{
+                        t('breakdown.allScopeOnly')
+                      }}</q-tooltip>
                     </q-item>
                     <q-item
                       v-if="!readOnly"
@@ -415,8 +419,14 @@ function categoryItems(categoryId) {
 }
 
 function simpleExpense(categoryId) {
-  return simpleCategoryItem(categoryItems(categoryId))
+  // Archived items never decide the active structure of a category.
+  return simpleCategoryItem(categoryItems(categoryId).filter((item) => !item.archived))
 }
+
+// A breakdown acts on the whole expense: with several members it needs the all-members scope.
+const breakdownScope = computed(
+  () => selectedMemberId.value === 'all' || memberIds.value.length === 1,
+)
 
 function canQuickEdit(categoryId) {
   const expense = simpleExpense(categoryId)

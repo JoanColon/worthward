@@ -154,20 +154,9 @@ function setAmount(value) {
   )
 }
 
+// The unit only changes how the amount is shown: the monthly schedule stays untouched.
 function setUnit(value) {
-  if (!props.compact) {
-    unit.value = value
-    return
-  }
-  const annualAmount = quick.value.annualAmount
   unit.value = value
-  if (value === 'monthly') {
-    const estimate = { amount: annualAmount / 12, frequency: 'monthly' }
-    update(estimate, buildMonthlyExpenseSchedule(estimate))
-    return
-  }
-  const estimate = { amount: annualAmount, frequency: 'yearly' }
-  update(estimate, buildAnnualExpenseSchedule(annualAmount, 'spread'))
 }
 
 function setDistribution(distribution) {

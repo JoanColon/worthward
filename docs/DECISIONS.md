@@ -183,6 +183,30 @@ no sustituyen este registro.
   limpieza de `estimateStatus`: un Unclassified sin nivel se rechaza.
 - **Breakdown:** el ítem simple conserva su ID y pasa a Unclassified; las nuevas subcategorías no
   se activan automáticamente. Los registros no se redistribuyen.
+- **Estructura final de la categoría:** existir, estar activo y verse son cosas distintas.
+  `isEmptyUnclassified` solo decide la visibilidad; un residual activo a cero sigue contando para la
+  unicidad (uno de categoría y uno por subcategoría) y los ítems archivados nunca determinan la
+  estructura activa. Create, setup/Add category, `saveExpenseCategoryConfiguration`, breakdown y
+  `restoreExpense` validan el estado resultante con `assertExpenseCategoryFinalState`; Restore
+  incompatible se rechaza sin escrituras ("This expense cannot be restored because the category
+  already contains an active expense structure"). Añadir una categoría que solo conserva un residual
+  oculto a cero lo reactiva (`plannedAtZero`) sin crear ningún ítem. Dos borradores no pueden
+  vincularse al mismo préstamo. Los datos ya duplicados no se migran: fallarán al guardar esa categoría.
+- **Presentación y calendario:** cambiar la unidad €/mes–€/año solo cambia la vista; el calendario
+  mensual (`monthlyAmounts`) es la fuente de verdad y solo cambia al editar importe o distribución.
+- **Incrementos y scope:** todo breakdown (inicial, de subcategoría y Continue) muestra el mismo
+  resumen en su ámbito y exige confirmar si el presupuesto sube; con varios miembros el breakdown
+  solo se ofrece con scope all (restricción de UI, no autorización).
+- **Breakdown y reconciliación del mes abierto:** el origen conserva decisión y registros, pero queda
+  con modelo 0, así que `tracked` o `combined` sumarían lo registrado a los ítems nuevos (Food
+  600 €/450 € tracked pasaría a 1.050 €). `expenseBreakdownGate`
+  (`functions/shared/expenses/breakdown-gate.js`) decide: decisión `tracked`/`combined` (también con
+  cero explícito) bloquea; registros del mes abierto con `model` o sin decisión avisan y exigen
+  confirmación; en otro caso se permite. Solo cuenta el mes abierto. Rige para `breakdownExpense` y
+  para las fuentes de `saveExpenseCategoryConfiguration` (categoría y subcategoría), y el servidor lo
+  comprueba con el Tracker leído en la misma transacción (`breakdown-blocked-by-tracking`). No cambia
+  ninguna decisión: el usuario pasa a Planned en Monthly Summary y guarda. Tras el breakdown, el
+  usuario puede volver a elegir `tracked` en el residual (limitación aceptada; el aviso lo advierte).
 
 ### ALIEA — Configuración progresiva y breakdown unificados
 

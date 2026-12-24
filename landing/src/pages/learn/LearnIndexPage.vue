@@ -25,9 +25,13 @@
           </summary>
           <ul>
             <li v-for="article in category.articles" :key="article.slug">
-              <a :href="articlePath(article)"
-                >{{ article.title }} <span aria-hidden="true">→</span></a
-              >
+              <a :href="articlePath(article)">
+                <span
+                  ><strong>{{ article.title }}</strong
+                  ><small>{{ article.subtitle }}</small></span
+                >
+                <span aria-hidden="true">→</span>
+              </a>
             </li>
           </ul>
         </details>

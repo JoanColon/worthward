@@ -1,6 +1,5 @@
 import { categoryStructureViolations, itemStructureViolation } from '../core/breakdown.js'
 import { unclassifiedSubcategoryId } from './categories.js'
-import { isEmptyUnclassified } from './planning.js'
 
 const LEGACY_FIELDS = ['isRemainingEstimate', 'remainingEstimateLevel']
 /**
@@ -16,7 +15,7 @@ export const expenseStructureViolation = (data) =>
 export function expenseCategoryViolations(activeItems) {
   const violations = categoryStructureViolations(activeItems)
   const subcategories = activeItems
-    .filter((item) => item.unclassifiedLevel === 'subcategory' && !isEmptyUnclassified(item))
+    .filter((item) => item.unclassifiedLevel === 'subcategory')
     .map(({ subcategoryId }) => subcategoryId)
   if (new Set(subcategories).size < subcategories.length) {
     violations.push('more than one subcategory Unclassified in a subcategory')

@@ -197,6 +197,9 @@ importe efectivo de ese ítem y mes sin cambiar la estimación fuente o futura:
 | Add both    | `combined` | planificado + registrado |
 | Use planned | `model`    | planificado              |
 
+Un breakdown no reasigna registros ni decisiones: el origen sigue siendo el residual con ambos, por lo
+que `breakdown-gate.js` bloquea el breakdown de un origen `tracked`/`combined` en el mes abierto.
+
 Una única función `reconcileExpenseItems` calcula importes y ownership tanto en build como en
 `applyTrackingMonth`. Sin decisión se aplica modelo; `tracked` sin entradas aplica cero explícito,
 mientras que la ausencia de registros con otra decisión mantiene `actual: null`. La decisión no es

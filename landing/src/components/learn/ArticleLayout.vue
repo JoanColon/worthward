@@ -9,6 +9,7 @@
             <a :href="`/learn/#${category.slug}`">{{ category.title }}</a>
           </nav>
           <h1>{{ article.title }}</h1>
+          <p class="learn-subtitle">{{ article.subtitle }}</p>
           <p v-for="paragraph in article.intro" :key="paragraph" class="learn-intro">
             {{ paragraph }}
           </p>
@@ -59,7 +60,10 @@
             <h2>Continue learning</h2>
             <ul>
               <li v-for="item in related" :key="item.slug">
-                <a class="learn-link" :href="articlePath(item)">{{ item.title }}</a>
+                <a class="learn-related" :href="articlePath(item)">
+                  <strong>{{ item.title }}</strong
+                  ><span>{{ item.subtitle }}</span>
+                </a>
               </li>
             </ul>
           </section>
@@ -90,7 +94,7 @@ const related = LEARN_ARTICLES.filter(
 )
 
 usePageHead({
-  title: `${props.article.title} | ${BRAND.learnName}`,
+  title: `${props.article.seoTitle} | ${BRAND.learnName}`,
   description: props.article.description,
   url: articleUrl(props.article),
   type: 'article',

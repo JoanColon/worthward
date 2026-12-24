@@ -90,7 +90,7 @@ describe('expense planning transaction', () => {
   it('breaks down a tracked simple category keeping its ID, preferences, records and decisions', async () => {
     const db = fixture([item()])
     await db.mutate('configureExpenseTracking', { subcategoryId: 'food_unclassified', enabled: true })
-    const tracking = { schemaVersion: 2, entries: [{ id: 'entry', itemId: 'original', amount: 150, ownership, date: new Date('2026-07-01') }], reconciliation: { original: { decision: 'tracked' } } }
+    const tracking = { schemaVersion: 2, entries: [{ id: 'entry', itemId: 'original', amount: 150, ownership, date: new Date('2026-07-01') }], reconciliation: { original: { decision: 'model' } } }
     db.putTracking(tracking)
     const before = db.year()
     await db.mutate('breakdownExpense', { expected: db.expected(), items: [known()] }, 'original')
@@ -450,6 +450,163 @@ describe('expense planning transaction', () => {
     }
   })
 
+  describe('breakdown against the open month Tracker reconciliation', () => {
+    const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
+    const entry = { id: 'entry', itemId: 'original', amount: 450, ownership, date: new Date('2026-07-01') }
+    const trackingMonth = (decision, entries = [entry]) => ({
+      schemaVersion: 2, entries, reconciliation: decision ? { original: { decision } } : {},
+    })
+    const food = () => fixture([item('original', 600)])
+    const attempts = (db) => ({
+      breakdown: () => db.breakdown([known(200)]),
+      category: () => db.configure([item('original', 600), { ...known(200), clientId: 'new' }], { categoryBreakdownSourceId: 'original' }),
+    })
+
+    it.each([['tracked'], ['combined']])('rejects every breakdown route of a source reconciled as %s without writing', async (decision) => {
+      const db = food()
+      db.putTracking(trackingMonth(decision))
+      const before = structuredClone(db.year())
+      for (const run of Object.values(attempts(db))) {
+        await expect(run()).rejects.toThrow('breakdown-blocked-by-tracking')
+      }
+      expect(db.commits).toHaveLength(0)
+      expect(db.year()).toEqual(before)
+      expect(db.expenses()).toHaveLength(1)
+    })
+
+    it('rejects an explicit tracked zero without records', async () => {
+      const db = food()
+      db.putTracking(trackingMonth('tracked', []))
+      await expect(db.breakdown([known(200)])).rejects.toThrow('breakdown-blocked-by-tracking')
+      expect(db.commits).toHaveLength(0)
+    })
+
+    it('rejects the subcategory and Continue breakdown of a tracked residual', async () => {
+      const db = fixture([
+        item('general', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'restaurants_takeaway', isUnclassified: true, unclassifiedLevel: 'subcategory', ...yearly(600) }),
+      ])
+      db.putTracking({ schemaVersion: 2, entries: [], reconciliation: { general: { decision: 'combined' } } })
+      await expect(db.configure(
+        [...db.expenses(), { ...known(0, { itemName: 'Delivery', ...yearly(400) }), clientId: 'delivery' }],
+        { subcategoryBreakdowns: [{ sourceId: 'general', clientIds: ['delivery'] }] },
+      )).rejects.toThrow('breakdown-blocked-by-tracking')
+      expect(db.commits).toHaveLength(0)
+
+      const residual = fixture([item('original', 0, { entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category', ...yearly(600) })])
+      residual.putTracking(trackingMonth('tracked'))
+      await expect(residual.breakdown([known(0, yearly(100))])).rejects.toThrow('breakdown-blocked-by-tracking')
+      expect(residual.commits).toHaveLength(0)
+    })
+
+    it('does not block ordinary saves of a tracked item that is not a breakdown source', async () => {
+      const db = food()
+      db.putTracking(trackingMonth('tracked'))
+      await db.configure([item('original', 500)])
+      expect(db.expenses()[0].estimate.amount).toBe(500)
+    })
+
+    it.each([
+      ['model with records', trackingMonth('model')],
+      ['no decision with records', trackingMonth(null)],
+      ['model without records', trackingMonth('model', [])],
+      ['Tracker without a document', null],
+    ])('allows a breakdown with %s', async (_label, tracking) => {
+      const db = food()
+      if (tracking) db.putTracking(tracking)
+      await db.breakdown([known(200)])
+      expect(db.expenses()).toHaveLength(2)
+    })
+
+    it('ignores records and decisions of other months', async () => {
+      const db = food()
+      db.putTracking({ schemaVersion: 2, entries: [entry], reconciliation: { original: { decision: 'tracked' } } })
+      db.moveTrackingTo('2026-06')
+      await db.breakdown([known(200)])
+      expect(db.expenses()).toHaveLength(2)
+    })
+
+    it('reproduces Food 600: blocked while tracked, then keeps 600 and the records after switching to Planned', async () => {
+      const db = food()
+      db.putTracking(trackingMonth('tracked'))
+      await expect(db.breakdown([known(200)])).rejects.toThrow('breakdown-blocked-by-tracking')
+      const monthlyBefore = db.expenses().reduce((sum, { monthlyAmounts }) => sum + monthlyAmounts.july, 0)
+      expect(monthlyBefore).toBe(600)
+
+      const planned = trackingMonth('model')
+      db.putTracking(planned)
+      const closed = structuredClone(db.year().months['06'])
+      await db.breakdown([known(200, { itemName: 'Restaurants' })])
+
+      const items = db.expenses()
+      expect(items.reduce((sum, { monthlyAmounts }) => sum + monthlyAmounts.july, 0)).toBe(600)
+      expect(items.find(({ id }) => id === 'original')).toMatchObject({ isUnclassified: true, unclassifiedLevel: 'category' })
+      expect(db.getTracking()).toEqual(planned)
+      expect(db.year().months['06']).toEqual(closed)
+    })
+
+    it('rejects when Tracker changed to tracked between the user check and the transaction', async () => {
+      const db = food()
+      db.putTracking(trackingMonth('model'))
+      const request = db.breakdown([known(200)])
+      db.putTracking(trackingMonth('tracked'))
+      await expect(request).rejects.toThrow('breakdown-blocked-by-tracking')
+      expect(db.commits).toHaveLength(0)
+      expect(db.expenses()).toHaveLength(1)
+    })
+  })
+
+  describe('category structure after archive, restore and re-add', () => {
+    const yearly = (amount) => ({ estimate: { amount, frequency: 'yearly' }, monthlyAmounts: buildAnnualExpenseSchedule(amount) })
+    const hiddenResidual = (id = 'residual') =>
+      item(id, 0, { entryMode: 'detailed', isUnclassified: true, unclassifiedLevel: 'category', itemName: 'Unclassified' })
+
+    it('rejects restoring a simple total next to a re-added one without writing', async () => {
+      const db = fixture([item('original', 600)])
+      await db.mutate('archiveExpense', null, 'original')
+      const unarchivedFood = db.expenses().find(({ id }) => id === 'original')
+      expect(unarchivedFood.archived).toBe(true)
+      await db.mutate('addExpenseCategory', { categoryIds: ['food'] })
+      const before = structuredClone(db.expenses())
+      const commits = db.commits.length
+      await expect(db.mutate('restoreExpense', null, 'original')).rejects.toThrow('already contains an active expense structure')
+      expect(db.commits).toHaveLength(commits)
+      expect(db.expenses()).toEqual(before)
+    })
+
+    it('restores without conflict keeping the ID at zero', async () => {
+      const db = fixture([item('original', 600)])
+      await db.mutate('archiveExpense', null, 'original')
+      await db.mutate('restoreExpense', null, 'original')
+      const restored = db.expenses().find(({ id }) => id === 'original')
+      expect(restored.archived).toBeUndefined()
+      expect(restored.estimate.amount).toBe(0)
+    })
+
+    it('shows a hidden zero residual again on re-add instead of creating another item', async () => {
+      const db = fixture([hiddenResidual()])
+      expect(isEmptyUnclassified(db.expenses()[0])).toBe(true)
+      await db.mutate('addExpenseCategory', { categoryIds: ['food'] })
+      expect(db.expenses()).toHaveLength(1)
+      expect(db.expenses()[0]).toMatchObject({ id: 'residual', isUnclassified: true, plannedAtZero: true })
+      expect(isEmptyUnclassified(db.expenses()[0])).toBe(false)
+    })
+
+    it('counts zero residuals when rejecting duplicate subcategory Unclassified', async () => {
+      const zero = item('zero', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory' })
+      const db = fixture([zero, item('a', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Delivery', ...yearly(100) })])
+      const duplicate = { ...known(0, { itemName: 'Unclassified', isUnclassified: true, unclassifiedLevel: 'subcategory' }), clientId: 'duplicate' }
+      await expect(db.configure([...db.expenses(), duplicate])).rejects.toThrow()
+      expect(db.commits).toHaveLength(0)
+    })
+
+    it('rejects a restore that would put a simple total beside detailed items', async () => {
+      const db = fixture([item('original', 600), item('detail', 0, { entryMode: 'detailed', subcategoryId: 'restaurants_takeaway', itemName: 'Delivery', ...yearly(100) })])
+      db.putItem(item('original', 0, { archived: true }))
+      await expect(db.mutate('restoreExpense', null, 'original')).rejects.toThrow('already contains an active expense structure')
+      expect(db.commits).toHaveLength(0)
+    })
+  })
+
   it('rejects a stale category configuration without partial writes', async () => {
     const db = fixture([item()])
     const expected = db.expected()
@@ -753,6 +910,7 @@ function fixture(initialItems, { setup = true, counts = {} } = {}) {
     putItem: ({ id, ...data }) => records.set(`${root}/modelExpenses/${id}`, data),
     putConfig: (data) => records.set(`${root}/modelConfig/expenses`, data),
     putTracking: (data) => records.set(`${root}/expenseTracking/2026-07`, data),
+    moveTrackingTo: (period) => { const data = records.get(`${root}/expenseTracking/2026-07`); records.delete(`${root}/expenseTracking/2026-07`); records.set(`${root}/expenseTracking/${period}`, data) },
     getTracking: () => records.get(`${root}/expenseTracking/2026-07`),
     preferences: () => records.get(`${root}/modelConfig/expenseTracking`),
     mutate: (operation, planning, itemId) => mutateFinancialModel(firestore, { workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses', operation, planning, itemId }),

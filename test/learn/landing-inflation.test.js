@@ -73,8 +73,10 @@ describe('public inflation simulator', () => {
   it('lists only categories with published articles', () => {
     expect(publishedCategories().map(({ slug }) => slug)).toEqual([
       'financial-foundations',
+      'saving-and-budgeting',
       'debt-and-borrowing',
       'investing',
+      'retirement-and-financial-independence',
     ])
   })
 })
