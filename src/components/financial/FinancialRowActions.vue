@@ -13,7 +13,7 @@
     <q-menu anchor="bottom right" self="top right">
       <q-list dense class="financial-row-actions">
         <template v-for="(group, index) in groups" :key="group.id">
-          <q-separator v-if="index > 0" />
+          <q-separator v-if="index > 0 && groups[index - 1].id === 'subcategory'" />
           <q-item
             v-for="action in group.actions"
             :key="action.id"
@@ -47,13 +47,15 @@ import { useI18n } from 'vue-i18n'
  */
 const props = defineProps({
   name: { type: String, required: true },
-  // [{ id, label, icon, group: 'view' | 'structure' | 'removal', tone?, disabled?, caption? }]
+  // [{ id, label, icon, group: 'subcategory' | 'view' | 'structure' | 'removal', tone?, disabled?, caption? }]
   actions: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['select'])
 const { t } = useI18n()
 
-const GROUPS = ['view', 'structure', 'removal']
+// `subcategory` holds what acts on a grouping row, ahead of the actions of the item it shows and
+// apart from them by a separator. The rest act on the same element and share one block.
+const GROUPS = ['subcategory', 'view', 'structure', 'removal']
 const groups = computed(() =>
   GROUPS.map((id) => ({
     id,

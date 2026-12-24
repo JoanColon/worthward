@@ -63,6 +63,15 @@ describe('FinancialRowActions', () => {
     expect(groups.map(({ id }) => id)).toEqual(['view', 'structure', 'removal'])
   })
 
+  it('puts the actions of a grouping row ahead of those of its item', () => {
+    const groups = groupsOf([
+      { id: 'edit', group: 'view' },
+      { id: 'add', group: 'subcategory' },
+      { id: 'delete', group: 'removal' },
+    ])
+    expect(groups.map(({ id }) => id)).toEqual(['subcategory', 'view', 'removal'])
+  })
+
   it('renders no group, and therefore no menu, without actions', () => {
     expect(groupsOf([])).toEqual([])
     expect(groupsOf([{ id: 'x', group: 'removal' }]).map(({ id }) => id)).toEqual(['removal'])

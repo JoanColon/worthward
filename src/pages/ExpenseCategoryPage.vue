@@ -662,7 +662,7 @@ function subcategoryActions(subcategory) {
         'continue',
         t('expenses.planning.continueBreakdown'),
         'call_split',
-        'structure',
+        'subcategory',
         breakdownBlocked(),
       ),
     )
@@ -675,18 +675,18 @@ function subcategoryActions(subcategory) {
           ? t('expenses.planning.breakdownIntoItems')
           : t('expenses.planning.continueBreakdown'),
         'call_split',
-        'structure',
+        'subcategory',
         breakdownBlocked(),
       ),
     )
   }
   if (!categoryResidual(subcategory) && !(canContinueSubcategory(subcategory) && single)) {
-    actions.push(action('add', t('expenses.planning.addItem'), 'add', 'structure'))
+    actions.push(action('add', t('expenses.planning.addItem'), 'add', 'subcategory'))
   }
   if (single) actions.push(...removalActions(single))
   else {
     actions.push(
-      action('deleteSubcategory', t('common.deleteSubcategory'), 'delete_outline', 'removal', {
+      action('deleteSubcategory', t('common.deleteSubcategory'), 'delete_outline', 'subcategory', {
         tone: 'negative',
       }),
     )

@@ -263,7 +263,10 @@ accesibilidad) y emite el id elegido; la página decide qué acciones existen, s
 confirmación y la mutación. Sin acciones no renderiza menú. `FinancialCategoryRow` lo usa en el nivel 1
 de Assets, Liabilities, Income y Expenses.
 
-Orden común, con separador entre grupos: **visualización y edición** (View details, Edit estimate,
+Orden común; el único separador divide las acciones de agrupación de las del ítem, porque el resto
+actúa sobre el mismo elemento y forma un bloque (Delete se distingue por su color `negative`). Una fila de subcategoría abre con sus acciones de
+agrupación (Add item, Break down into items, Continue breakdown) y, tras un separador, las del ítem
+que muestra; después: **visualización y edición** (View details, Edit estimate,
 Edit details, Open model), **estructura** (Add item, Break down, Continue breakdown, Restore item) y
 **retirada** (Archive item, después Delete). Delete usa siempre `negative`; Archive es neutro. La
 etiqueta nombra el alcance: Delete category, Delete subcategory (solo subcategorías con varios ítems;
