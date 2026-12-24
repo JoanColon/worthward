@@ -6,7 +6,6 @@
       :draft="editing.draft"
       :accept="acceptDraft"
       :cancel="() => (editing = null)"
-      :remove="() => removeDraft(editing.draft?._clientId)"
     />
     <AppFormDialog
       v-else
@@ -33,14 +32,26 @@
               }}<template v-if="periodic"> / {{ t('dashboard.year') }}</template></span
             >
           </span>
-          <q-btn
-            flat
-            round
-            icon="edit"
-            :aria-label="t('common.edit')"
-            :disable="saving"
-            @click="editing = { draft }"
-          />
+          <span class="config-item__actions">
+            <q-btn
+              flat
+              round
+              icon="edit"
+              :aria-label="t('common.edit')"
+              :disable="saving"
+              @click="editing = { draft }"
+            />
+            <q-btn
+              flat
+              round
+              icon="close"
+              :aria-label="t('common.removeFromBreakdown')"
+              :disable="saving"
+              @click="removeDraft(draft._clientId)"
+            >
+              <q-tooltip>{{ t('common.removeFromBreakdown') }}</q-tooltip>
+            </q-btn>
+          </span>
         </div>
         <div class="config-item-actions">
           <q-btn

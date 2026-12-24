@@ -230,45 +230,17 @@
             @validity="ownershipValid = $event"
           />
         </div>
-
-        <p v-if="showsLifecycleActions" class="app-caption financial-form-lifecycle">
-          {{
-            t(expense.archived ? 'expenses.planning.restoreCopy' : 'expenses.planning.archiveCopy')
-          }}
-          {{ t('expenses.planning.deleteHint') }}
-        </p>
       </section>
     </fieldset>
     <template #actions>
       <FinancialFormFooter
-        :menu-name="formTitle"
         :submit-label="submitLabel"
         :saving="saving"
         :submit-disabled="!formValid"
         :submit-disabled-reason="invalidReason"
         :show-submit="!readOnly && !expense?.archived"
         @cancel="cancel"
-      >
-        <template v-if="showsLifecycleActions" #menu>
-          <q-item
-            clickable
-            v-close-popup
-            :disable="Boolean(expense.liabilityId)"
-            @click="$emit(expense.archived ? 'restore' : 'archive')"
-          >
-            <q-item-section avatar
-              ><q-icon :name="expense.archived ? 'unarchive' : 'archive'"
-            /></q-item-section>
-            <q-item-section>{{
-              t(expense.archived ? 'expenses.planning.restore' : 'expenses.planning.archive')
-            }}</q-item-section>
-          </q-item>
-          <q-item clickable v-close-popup class="text-negative" @click="$emit('delete')">
-            <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-            <q-item-section>{{ t('common.delete') }}</q-item-section>
-          </q-item>
-        </template>
-      </FinancialFormFooter>
+      />
     </template>
   </AppFormDialog>
 </template>
@@ -338,7 +310,7 @@ const props = defineProps({
   // Draft item not yet accepted into the configurator: titled as a new expense.
   creating: Boolean,
 })
-const emit = defineEmits(['save', 'cancel', 'delete', 'archive', 'restore'])
+const emit = defineEmits(['save', 'cancel'])
 const { t } = useI18n()
 const tab = ref('overview')
 // Residual and simple estimates keep their stored name and ID but never show them.
@@ -365,11 +337,6 @@ const contextSubtitle = computed(() => {
   if (props.expense?.isUnclassified) parts.push(t('expenses.planning.unclassified'))
   return parts.filter(Boolean).join(' · ')
 })
-// Archive/Restore and Delete live at the footer start, as Delete does in IncomeForm; grouped in
-// the shared row menu because both labels do not fit next to Cancel and Save (560 px dialog).
-const showsLifecycleActions = computed(
-  () => Boolean(props.expense) && !props.readOnly && !props.draftMode,
-)
 const formLocked = computed(
   () => props.readOnly || props.saving || props.expense?.archived === true,
 )

@@ -317,6 +317,21 @@ no sustituyen este registro.
   preservar. `refreshFinancialYearTrackingMonth` se elimina por no tener consumidores. La edición
   directa de Assets, Liabilities, Income o gasto planificado histórico pertenece a Progress.
 
+### ALIE — Acciones de gestión en el menú de la fila y `deleteSubcategory`
+
+- **Estado:** implementado.
+- **Decisión:** las acciones de gestión de un elemento persistido (Edit, Break down, Archive, Restore,
+  Delete) viven en el menú de su fila, con un orden y una disposición comunes; los formularios solo
+  conservan Cancel y Save. Archive se confirma siempre. Retirar un ítem de un borrador es
+  «Remove from breakdown», distinto de Delete. Detalle en `DESIGN_SYSTEM.md` (Acciones de gestión).
+- **Expenses:** Unclassified se trata como un ítem normal (Archive y Delete incluidos); el backend ya
+  rechaza el borrado con tracking o revisión y el archivado de gastos vinculados a hipoteca.
+- **`deleteSubcategory`:** nueva operación de Expenses, simétrica a `deleteCategory` y con sus mismas
+  validaciones, que borra también los ítems archivados de la subcategoría (ver `DATA_MODEL.md`). En una
+  fila de un único ítem solo se ofrece Delete item.
+- **Excepción conocida:** en el detalle de una categoría simple de Expenses, Delete actúa sobre la
+  categoría entera (como ya hacía el formulario) y se etiqueta «Delete category».
+
 ### Contratos persistidos — Retirada de retrocompatibilidades
 
 - **Estado:** implementado tras la auditoría de datos de producción (2026-12-07).

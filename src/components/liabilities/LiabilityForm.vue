@@ -103,21 +103,13 @@
     </div>
     <template #actions>
       <FinancialFormFooter
-        :menu-name="liability ? t('liabilities.form.editTitle') : t(category.addLabelKey)"
         :submit-label="
           liability ? t('liabilities.form.saveChanges') : t('liabilities.form.addLiabilityAction')
         "
         :saving="saving || submitting"
         :submit-disabled="!ownershipValid"
         @cancel="cancel"
-      >
-        <template v-if="liability && canDelete" #menu>
-          <q-item clickable v-close-popup class="text-negative" @click="$emit('delete')">
-            <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-            <q-item-section>{{ t('common.delete') }}</q-item-section>
-          </q-item>
-        </template>
-      </FinancialFormFooter>
+      />
     </template>
   </AppFormDialog>
 </template>
@@ -150,13 +142,12 @@ const props = defineProps({
   saving: { type: Boolean, default: false },
   managementState: { type: String, default: '' },
   canResumeModel: { type: Boolean, default: false },
-  canDelete: { type: Boolean, default: true },
   workspaceEntitlement: { type: Object, default: null },
   // A breakdown draft: links and ownership are inherited from the source item.
   draft: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['save', 'cancel', 'delete', 'switch-manual', 'resume-model'])
+const emit = defineEmits(['save', 'cancel', 'switch-manual', 'resume-model'])
 const { t } = useI18n()
 // A Simple total stands for the whole category: it cannot be linked or defined by a model.
 const linkable = computed(() => !props.draft && props.liability?.entryMode !== 'simple')

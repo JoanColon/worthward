@@ -139,14 +139,28 @@
                           >{{ formatCurrency(itemAnnual(item)) }} / {{ t('dashboard.year') }}</span
                         >
                       </span>
-                      <q-btn
-                        flat
-                        round
-                        icon="edit"
-                        :aria-label="t('common.edit')"
-                        :disable="saving"
-                        @click="openForm(item, 'item')"
-                      />
+                      <span class="config-item__actions">
+                        <q-btn
+                          flat
+                          round
+                          icon="edit"
+                          :aria-label="t('common.edit')"
+                          :disable="saving"
+                          @click="openForm(item, 'item')"
+                        />
+                        <!-- Only an unsaved item can leave the draft; saved ones are managed from their row. -->
+                        <q-btn
+                          v-if="item._new"
+                          flat
+                          round
+                          icon="close"
+                          :aria-label="t('common.removeFromBreakdown')"
+                          :disable="saving || readOnly"
+                          @click="removeDraftItems([item._clientId])"
+                        >
+                          <q-tooltip>{{ t('common.removeFromBreakdown') }}</q-tooltip>
+                        </q-btn>
+                      </span>
                     </div>
                     <div
                       v-if="subcategoryRemaining(subcategory.id) !== null"
@@ -651,18 +665,24 @@ function toggleSubcategory(subcategory, selected) {
     const source = simpleSource.value || residualSource.value
     draftItems.value.push(createDraftItem(subcategory.id, true, source))
   } else {
-    const removed = new Set(
+    removeDraftItems(
       draftItems.value
         .filter((item) => item.subcategoryId === subcategory.id && item._new)
         .map((item) => item._clientId),
     )
-    draftItems.value = draftItems.value.filter((item) => !removed.has(item._clientId))
-    for (const [sourceId, clientIds] of subcategoryBreakdowns.value) {
-      const kept = clientIds.filter((id) => !removed.has(id))
-      if (kept.length) subcategoryBreakdowns.value.set(sourceId, kept)
-      else subcategoryBreakdowns.value.delete(sourceId)
-    }
     if (expandedSubcategoryId.value === subcategory.id) expandedSubcategoryId.value = ''
+  }
+  dirty.value = true
+}
+
+/** Takes unsaved items out of the local draft; the residual and the preview derive from it. */
+function removeDraftItems(clientIds) {
+  const removed = new Set(clientIds)
+  draftItems.value = draftItems.value.filter((item) => !(item._new && removed.has(item._clientId)))
+  for (const [sourceId, ids] of subcategoryBreakdowns.value) {
+    const kept = ids.filter((id) => !removed.has(id))
+    if (kept.length) subcategoryBreakdowns.value.set(sourceId, kept)
+    else subcategoryBreakdowns.value.delete(sourceId)
   }
   dirty.value = true
 }

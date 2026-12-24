@@ -93,25 +93,11 @@
                 <strong>{{ formatCurrency(amount(itemAnnualValue(categorySimple))) }}</strong>
               </span>
               <span class="expense-plan__menu" @click.stop @keyup.stop>
-                <q-btn
-                  flat
-                  round
-                  dense
-                  icon="more_vert"
-                  class="financial-list__menu q-ml-sm"
-                  :aria-label="t('common.moreActions', { name: t(category.nameKey) })"
-                >
-                  <q-menu>
-                    <q-list dense>
-                      <q-item clickable v-close-popup @click="edit(categorySimple)">
-                        <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                        <q-item-section>{{
-                          t('expenses.categoryDetail.editEstimate')
-                        }}</q-item-section>
-                      </q-item>
-                    </q-list>
-                  </q-menu>
-                </q-btn>
+                <FinancialRowActions
+                  :name="t(category.nameKey)"
+                  :actions="simpleActions()"
+                  @select="runSimpleAction"
+                />
               </span>
             </div>
           </div>
@@ -148,76 +134,11 @@
                   <strong>{{ formatCurrency(amount(subcategory.annualValue)) }}</strong>
                 </span>
                 <span class="expense-plan__menu" @click.stop @keyup.stop>
-                  <q-btn
-                    v-if="hasRowMenu(subcategory)"
-                    flat
-                    round
-                    dense
-                    icon="more_vert"
-                    class="financial-list__menu q-ml-sm"
-                    :aria-label="t('common.moreActions', { name: subcategory.name })"
-                  >
-                    <q-menu>
-                      <q-list dense>
-                        <q-item
-                          v-if="!readOnly"
-                          clickable
-                          v-close-popup
-                          @click="edit(subcategory.items[0])"
-                        >
-                          <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                          <q-item-section>{{
-                            t('expenses.categoryDetail.editEstimate')
-                          }}</q-item-section>
-                        </q-item>
-                        <q-item
-                          v-if="canContinueBreakdown(subcategory)"
-                          clickable
-                          :disable="!breakdownScope"
-                          v-close-popup
-                          @click="openConfiguration('', 'continue')"
-                        >
-                          <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                          <q-item-section>{{
-                            t('expenses.planning.continueBreakdown')
-                          }}</q-item-section>
-                          <q-tooltip v-if="!breakdownScope">{{
-                            t('breakdown.allScopeOnly')
-                          }}</q-tooltip>
-                        </q-item>
-                        <q-item
-                          v-if="canContinueSubcategory(subcategory)"
-                          clickable
-                          :disable="!breakdownScope"
-                          v-close-popup
-                          @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
-                        >
-                          <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                          <q-item-section>{{
-                            subcategory.items.length === 1
-                              ? t('expenses.planning.breakdownIntoItems')
-                              : t('expenses.planning.continueBreakdown')
-                          }}</q-item-section>
-                          <q-tooltip v-if="!breakdownScope">{{
-                            t('breakdown.allScopeOnly')
-                          }}</q-tooltip>
-                        </q-item>
-                        <q-item
-                          v-if="
-                            !readOnly &&
-                            !categoryResidual(subcategory) &&
-                            !(canContinueSubcategory(subcategory) && subcategory.items.length === 1)
-                          "
-                          clickable
-                          v-close-popup
-                          @click="addExpense(subcategory.id)"
-                        >
-                          <q-item-section avatar><q-icon name="add" /></q-item-section>
-                          <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
-                        </q-item>
-                      </q-list>
-                    </q-menu>
-                  </q-btn>
+                  <FinancialRowActions
+                    :name="subcategory.name"
+                    :actions="subcategoryActions(subcategory)"
+                    @select="runSubcategoryAction(subcategory, $event)"
+                  />
                 </span>
               </div>
 
@@ -245,59 +166,11 @@
                     <strong>{{ formatCurrency(amount(subcategory.annualValue)) }}</strong>
                   </span>
                   <span class="expense-plan__menu" @click.stop @keyup.stop>
-                    <q-btn
-                      v-if="hasRowMenu(subcategory)"
-                      flat
-                      round
-                      dense
-                      icon="more_vert"
-                      class="financial-list__menu q-ml-sm"
-                      :aria-label="t('common.moreActions', { name: subcategory.name })"
-                    >
-                      <q-menu>
-                        <q-list dense>
-                          <q-item
-                            v-if="canContinueBreakdown(subcategory)"
-                            clickable
-                            :disable="!breakdownScope"
-                            v-close-popup
-                            @click="openConfiguration('', 'continue')"
-                          >
-                            <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                            <q-item-section>{{
-                              t('expenses.planning.continueBreakdown')
-                            }}</q-item-section>
-                            <q-tooltip v-if="!breakdownScope">{{
-                              t('breakdown.allScopeOnly')
-                            }}</q-tooltip>
-                          </q-item>
-                          <q-item
-                            v-if="canContinueSubcategory(subcategory)"
-                            clickable
-                            :disable="!breakdownScope"
-                            v-close-popup
-                            @click="openConfiguration('', 'breakdownSubcategory', subcategory.id)"
-                          >
-                            <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                            <q-item-section>{{
-                              t('expenses.planning.continueBreakdown')
-                            }}</q-item-section>
-                            <q-tooltip v-if="!breakdownScope">{{
-                              t('breakdown.allScopeOnly')
-                            }}</q-tooltip>
-                          </q-item>
-                          <q-item
-                            v-if="!readOnly"
-                            clickable
-                            v-close-popup
-                            @click="addExpense(subcategory.id)"
-                          >
-                            <q-item-section avatar><q-icon name="add" /></q-item-section>
-                            <q-item-section>{{ t('expenses.planning.addItem') }}</q-item-section>
-                          </q-item>
-                        </q-list>
-                      </q-menu>
-                    </q-btn>
+                    <FinancialRowActions
+                      :name="subcategory.name"
+                      :actions="subcategoryActions(subcategory)"
+                      @select="runSubcategoryAction(subcategory, $event)"
+                    />
                   </span>
                 </template>
                 <div
@@ -316,6 +189,13 @@
                   <span aria-hidden="true" />
                   <span class="financial-list__amount">
                     <strong>{{ formatCurrency(amount(itemAnnualValue(item))) }}</strong>
+                  </span>
+                  <span class="expense-plan__menu" @click.stop @keyup.stop>
+                    <FinancialRowActions
+                      :name="visibleItemName(item, subcategory.name)"
+                      :actions="itemActions(item)"
+                      @select="runItemAction(item, $event)"
+                    />
                   </span>
                 </div>
               </q-expansion-item>
@@ -358,16 +238,14 @@
                   <strong>{{ item.itemName }}</strong>
                 </span>
                 <span aria-hidden="true" />
-                <q-btn
-                  v-if="!readOnly"
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  :label="t('expenses.planning.restore')"
-                  @click.stop="requestLifecycle(item, 'restoreExpense')"
-                  @keydown.stop
-                />
+                <span aria-hidden="true" />
+                <span class="expense-plan__menu" @click.stop @keyup.stop>
+                  <FinancialRowActions
+                    :name="item.itemName"
+                    :actions="archivedActions()"
+                    @select="runItemAction(item, $event)"
+                  />
+                </span>
               </div>
             </q-expansion-item>
           </div>
@@ -426,11 +304,8 @@
         :sibling-expenses="
           activeExpenses.filter((item) => item.subcategoryId === addingSubcategoryId)
         "
-        @archive="requestLifecycle(editingExpense, 'archiveExpense')"
-        @restore="requestLifecycle(editingExpense, 'restoreExpense')"
         @save="saveExpense"
         @cancel="closeExpenseDialog"
-        @delete="requestDelete(editingExpense)"
       />
     </q-dialog>
 
@@ -457,15 +332,22 @@
     />
 
     <AppConfirmDialog
-      v-model="deleteDialog"
-      :title="t('expenses.delete.title')"
-      :message="
-        t('expenses.delete.description', {
-          name: deletingExpense?.itemName || '',
-        })
-      "
+      v-model="deleteSubcategoryDialog"
+      :title="t('expenses.deleteSubcategory.title')"
+      :message="deleteSubcategoryMessage"
       :cancel-label="t('common.cancel')"
-      :confirm-label="t('common.delete')"
+      :confirm-label="t('common.deleteSubcategory')"
+      confirm-color="negative"
+      :loading="formSaving"
+      @confirm="deleteSubcategory"
+    />
+
+    <AppConfirmDialog
+      v-model="deleteDialog"
+      :title="deletingCategory ? t('expenses.deleteCategory.title') : t('expenses.delete.title')"
+      :message="deleteMessage"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="deletingCategory ? t('common.deleteCategory') : t('common.deleteItem')"
       confirm-color="negative"
       :loading="formSaving"
       @confirm="deleteExpense"
@@ -488,6 +370,8 @@ import { useRoute, useRouter } from 'vue-router'
 import ExpenseForm from '@/components/expenses/ExpenseForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
+import { expenseLifecycleMessage } from '@/composables/useExpenseLifecycleMessage'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { getExpenseCategory, unclassifiedSubcategoryId } from '@/config/expense-categories'
 import { expenseTrackingCategories } from '@/config/expense-tracking-categories'
@@ -503,7 +387,6 @@ import {
   expensePlanningAnnualAmount,
   isEmptyUnclassified,
 } from '../../functions/shared/expenses/planning.js'
-import { CALENDAR_MONTH_IDS } from '../../functions/shared/core/calendar-months.js'
 import { calculateAnnualExpenseScheduleAmount } from '../../functions/shared/expenses/calculations.js'
 import { financialCategoryColor } from '@/config/chart-theme'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
@@ -536,6 +419,8 @@ const expenseDialog = ref(false)
 const editingExpense = ref(null)
 const deletingExpense = ref(null)
 const deleteDialog = ref(false)
+const deleteSubcategoryDialog = ref(false)
+const deletingSubcategory = ref(null)
 const formSaving = ref(false)
 const addingSubcategoryId = ref(null)
 const lifecycleDialog = ref(false)
@@ -573,24 +458,28 @@ const itemWarning = computed(() => {
       })
     : ''
 })
-const lifecycleMessage = computed(() => {
-  const item = lifecycleItem.value
-  const monthIndex =
-    Number(
-      new Intl.DateTimeFormat('en', { month: '2-digit', timeZone: 'Europe/Madrid' }).format(
-        new Date(),
-      ),
-    ) - 1
-  const amount = CALENDAR_MONTH_IDS.slice(monthIndex).reduce(
-    (sum, month) => sum + (item?.monthlyAmounts?.[month] || 0),
-    0,
-  )
-  return lifecycleOperation.value === 'archiveExpense'
-    ? t('expenses.planning.archiveConfirmation') +
-        ' ' +
-        t('expenses.planning.currentFutureImpact', { amount: formatCurrency(amount) })
-    : t('expenses.planning.restoreCopy')
+const deleteSubcategoryMessage = computed(() => {
+  const subcategory = deletingSubcategory.value
+  if (!subcategory) return ''
+  const archived = archivedExpenses.value.filter(
+    (item) => item.subcategoryId === subcategory.id,
+  ).length
+  return t('expenses.deleteSubcategory.description', {
+    name: subcategory.name,
+    active: subcategory.items.length,
+    archived,
+  })
 })
+// Deleting the simple estimate removes the whole category, as on the Expenses overview.
+const deletingCategory = computed(() => deletingExpense.value?.entryMode === 'simple')
+const deleteMessage = computed(() =>
+  deletingCategory.value
+    ? t('expenses.deleteCategory.description', { name: t(category.value?.nameKey || '') })
+    : t('expenses.delete.description', { name: deletingExpense.value?.itemName || '' }),
+)
+const lifecycleMessage = computed(() =>
+  expenseLifecycleMessage(t, lifecycleOperation.value, lifecycleItem.value),
+)
 const pageLoading = computed(
   () => preparing.value || expensesStore.loading || liabilitiesStore.loading,
 )
@@ -712,9 +601,124 @@ function canContinueSubcategory(row) {
   )
 }
 
-// Planning row actions modify the current model and require editing rights.
-function hasRowMenu() {
-  return !readOnly.value
+// Row actions modify the current model and require editing rights: read-only gets no menus.
+function action(id, label, icon, group, extra = {}) {
+  return { id, label, icon, group, ...extra }
+}
+function breakdownBlocked() {
+  return breakdownScope.value ? {} : { disabled: true, caption: t('breakdown.allScopeOnly') }
+}
+function removalActions(item) {
+  return [
+    action('archive', t('common.archiveItem'), 'archive', 'removal', {
+      disabled: Boolean(item.liabilityId),
+    }),
+    action('delete', t('common.deleteItem'), 'delete_outline', 'removal', { tone: 'negative' }),
+  ]
+}
+function simpleActions() {
+  if (readOnly.value || !categorySimple.value) return []
+  return [
+    action('edit', t('common.editEstimate'), 'edit', 'view'),
+    action(
+      'breakdown',
+      t('expenses.planning.breakdown'),
+      'call_split',
+      'structure',
+      breakdownBlocked(),
+    ),
+    action('archive', t('common.archiveItem'), 'archive', 'removal', {
+      disabled: Boolean(categorySimple.value.liabilityId),
+    }),
+    action('delete', t('common.deleteCategory'), 'delete_outline', 'removal', {
+      tone: 'negative',
+    }),
+  ]
+}
+function runSimpleAction(id) {
+  const item = categorySimple.value
+  if (id === 'edit') edit(item)
+  else if (id === 'breakdown') openConfiguration('breakdown')
+  else if (id === 'archive') requestLifecycle(item, 'archiveExpense')
+  else if (id === 'delete') requestDelete(item)
+}
+function subcategoryActions(subcategory) {
+  if (readOnly.value) return []
+  const single = subcategory.items.length === 1 ? subcategory.items[0] : null
+  const actions = []
+  if (single) {
+    actions.push(
+      action(
+        'edit',
+        single.isUnclassified ? t('common.editEstimate') : t('common.editDetails'),
+        'edit',
+        'view',
+      ),
+    )
+  }
+  if (canContinueBreakdown(subcategory)) {
+    actions.push(
+      action(
+        'continue',
+        t('expenses.planning.continueBreakdown'),
+        'call_split',
+        'structure',
+        breakdownBlocked(),
+      ),
+    )
+  }
+  if (canContinueSubcategory(subcategory)) {
+    actions.push(
+      action(
+        'continueSubcategory',
+        single
+          ? t('expenses.planning.breakdownIntoItems')
+          : t('expenses.planning.continueBreakdown'),
+        'call_split',
+        'structure',
+        breakdownBlocked(),
+      ),
+    )
+  }
+  if (!categoryResidual(subcategory) && !(canContinueSubcategory(subcategory) && single)) {
+    actions.push(action('add', t('expenses.planning.addItem'), 'add', 'structure'))
+  }
+  if (single) actions.push(...removalActions(single))
+  else {
+    actions.push(
+      action('deleteSubcategory', t('common.deleteSubcategory'), 'delete_outline', 'removal', {
+        tone: 'negative',
+      }),
+    )
+  }
+  return actions
+}
+function runSubcategoryAction(subcategory, id) {
+  const single = subcategory.items.length === 1 ? subcategory.items[0] : null
+  if (id === 'edit') edit(single)
+  else if (id === 'continue') openConfiguration('', 'continue')
+  else if (id === 'continueSubcategory')
+    openConfiguration('', 'breakdownSubcategory', subcategory.id)
+  else if (id === 'add') addExpense(subcategory.id)
+  else if (id === 'deleteSubcategory') requestDeleteSubcategory(subcategory)
+  else if (single) runItemAction(single, id)
+}
+function itemActions(item) {
+  if (readOnly.value) return []
+  return [action('edit', t('common.editDetails'), 'edit', 'view'), ...removalActions(item)]
+}
+function archivedActions() {
+  if (readOnly.value) return []
+  return [
+    action('restore', t('common.restoreItem'), 'unarchive', 'structure'),
+    action('delete', t('common.deleteItem'), 'delete_outline', 'removal', { tone: 'negative' }),
+  ]
+}
+function runItemAction(item, id) {
+  if (id === 'edit') edit(item)
+  else if (id === 'archive') requestLifecycle(item, 'archiveExpense')
+  else if (id === 'restore') requestLifecycle(item, 'restoreExpense')
+  else if (id === 'delete') requestDelete(item)
 }
 
 // A simple estimate is stored with the category's i18n key as its name; never show the key.
@@ -845,6 +849,27 @@ async function deleteExpense() {
     deletingExpense.value = null
     closeExpenseDialog()
     if (deletingSimple) await router.replace(expensesRoute.value)
+  }
+}
+function requestDeleteSubcategory(subcategory) {
+  if (readOnly.value) return
+  deletingSubcategory.value = subcategory
+  deleteSubcategoryDialog.value = true
+}
+async function deleteSubcategory() {
+  if (!deletingSubcategory.value || formSaving.value) return
+  formSaving.value = true
+  const saved = await persist(() =>
+    expensesStore.deleteSubcategory(
+      workspaceId.value,
+      categoryId.value,
+      deletingSubcategory.value.id,
+    ),
+  )
+  formSaving.value = false
+  if (saved) {
+    deleteSubcategoryDialog.value = false
+    deletingSubcategory.value = null
   }
 }
 function cancelDeleteExpense() {

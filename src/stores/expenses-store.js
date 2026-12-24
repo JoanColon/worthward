@@ -5,6 +5,7 @@ import {
   createExpense as createExpenseDocument,
   deleteExpense as deleteExpenseDocument,
   deleteExpenseCategory as deleteExpenseCategoryDocuments,
+  deleteExpenseSubcategory as deleteExpenseSubcategoryDocuments,
   updateExpense as updateExpenseDocument,
 } from '@/services/firebase/expenses.service'
 import { mutateExpensePlanning } from '@/services/firebase/financial-model-mutations.service'
@@ -96,6 +97,17 @@ export const useExpensesStore = defineStore('expenses', () => {
     expensesByCategory.value = nextItems
   }
 
+  async function deleteSubcategory(workspaceId, categoryId, subcategoryId) {
+    await deleteExpenseSubcategoryDocuments(workspaceId, categoryId, subcategoryId)
+    if (!isCurrentWorkspace(workspaceId)) return
+    expensesByCategory.value = {
+      ...expensesByCategory.value,
+      [categoryId]: itemsForCategory(categoryId).filter(
+        (candidate) => candidate.subcategoryId !== subcategoryId,
+      ),
+    }
+  }
+
   function itemsForCategory(categoryId) {
     return expensesByCategory.value[categoryId] || []
   }
@@ -174,6 +186,7 @@ export const useExpensesStore = defineStore('expenses', () => {
     editExpense,
     deleteExpense,
     deleteCategory,
+    deleteSubcategory,
     itemsForCategory,
     reset,
   }

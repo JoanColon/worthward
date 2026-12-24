@@ -93,6 +93,7 @@ function financialModelMutationInput(data = {}, userId) {
     itemId: data.itemId,
     item: data.item,
     categoryId: data.categoryId,
+    subcategoryId: data.subcategoryId,
     relations: data.relations,
     valueSource: data.valueSource,
     resumeMode: data.resumeMode,
@@ -115,6 +116,7 @@ async function mutateFinancialModel(
     itemId = null,
     item = null,
     categoryId = null,
+    subcategoryId = null,
     relations = null,
     valueSource = null,
     resumeMode = null,
@@ -128,7 +130,7 @@ async function mutateFinancialModel(
   assertText(userId, 'Authentication is required')
   const definition = sectionDefinitions[section]
   if (!definition) throw new Error('A valid financial section is required')
-  if (!['create', 'update', 'delete', 'deleteCategory', 'setValueSource', 'breakdownItem', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration', ...CATEGORY_OPERATIONS].includes(operation)) {
+  if (!['create', 'update', 'delete', 'deleteCategory', 'deleteSubcategory', 'setValueSource', 'breakdownItem', 'setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration', ...CATEGORY_OPERATIONS].includes(operation)) {
     throw new Error('A valid model operation is required')
   }
   if (['setupExpenses', 'addExpenseCategory', 'breakdownExpense', 'archiveExpense', 'restoreExpense', 'configureExpenseTracking', 'saveExpenseCategoryConfiguration'].includes(operation)) {
@@ -138,6 +140,9 @@ async function mutateFinancialModel(
 
   if (CATEGORY_OPERATIONS.includes(operation)) {
     assertCategoryOperationSection(section)
+  }
+  if (operation === 'deleteSubcategory' && section !== 'expenses') {
+    throw new Error('Only expense subcategories can be deleted')
   }
   const today = dateInFinancialTimeZone()
   const year = Number(today.slice(0, 4))
@@ -197,7 +202,7 @@ async function mutateFinancialModel(
     const expensesConfigReference = workspaceReference.collection('modelConfig').doc('expenses')
     // Deleting expenses must find any record ever made for them; everything else only needs the
     // records of the open month.
-    const removesExpenses = section === 'expenses' && ['delete', 'deleteCategory'].includes(operation)
+    const removesExpenses = section === 'expenses' && ['delete', 'deleteCategory', 'deleteSubcategory'].includes(operation)
     const trackingReference = workspaceReference.collection('expenseTracking')
     const [
       itemsSnapshot,
@@ -592,6 +597,31 @@ async function mutateFinancialModel(
       response = { categoryId }
     }
 
+    if (operation === 'deleteSubcategory') {
+      assertText(categoryId, 'An expense category is required')
+      assertText(subcategoryId, 'An expense subcategory is required')
+      // Active and archived items of the subcategory go together; any tracking history blocks all.
+      const subcategoryItems = existingItems.filter(
+        (candidate) => candidate.categoryId === categoryId && candidate.subcategoryId === subcategoryId,
+      )
+      if (!subcategoryItems.length) throw new Error('Expense subcategory not found')
+      assertExpenseItemsUnreferenced(subcategoryItems, trackingSnapshot)
+      assertAdvancedModelDeletionAccess(workspace, subcategoryItems)
+      assertDeleteCategoryWriteLimit(
+        section,
+        subcategoryItems,
+        linkedIncomeSnapshot,
+        new Set(subcategoryItems.map(({ id }) => id)),
+        linkedAssetsSnapshot,
+        linkedExpensesSnapshot,
+      )
+      const removedIds = new Set(subcategoryItems.map(({ id }) => id))
+      nextItems = existingItems.filter((candidate) => !removedIds.has(candidate.id))
+      subcategoryItems.forEach((candidate) => transaction.delete(itemsReference.doc(candidate.id)))
+      removeTrackingPreferences(transaction, trackingConfigReference, [subcategoryId], userId)
+      response = { categoryId, subcategoryId }
+    }
+
     if (CATEGORY_OPERATIONS.includes(operation)) {
       const nextCategories = categoryConfigurationFor(section, config.categories, categories)
       // A category enabled for the first time starts as a Simple total of zero, like Expenses.
@@ -753,7 +783,7 @@ function updatedSubcategoryId(section, previous, item) {
  * Returns the document reference appropriate for create, update, or delete.
  */
 function resolveItemReference(itemsReference, operation, itemId) {
-  if (operation === 'deleteCategory' || CATEGORY_OPERATIONS.includes(operation)) return null
+  if (operation === 'deleteCategory' || operation === 'deleteSubcategory' || CATEGORY_OPERATIONS.includes(operation)) return null
   if (operation === 'create') {
     return itemsReference.doc()
   }

@@ -134,7 +134,6 @@
         :workspace-entitlement="workspace?.entitlement"
         @save="saveItem"
         @cancel="closeItemDialog"
-        @delete="deleteFromItemDialog"
       />
     </q-dialog>
     <IncomeBreakdownDialog
@@ -164,7 +163,7 @@
         })
       "
       :cancel-label="t('common.cancel')"
-      :confirm-label="t('common.delete')"
+      :confirm-label="t('common.deleteCategory')"
       confirm-color="negative"
       :loading="saving"
       @confirm="deleteCategory"
@@ -425,13 +424,6 @@ async function saveItem(payload) {
     ),
   )
   if (saved) closeItemDialog()
-}
-
-function deleteFromItemDialog() {
-  const category = editingCategory.value
-  itemDialog.value = false
-  editingItem.value = null
-  requestCategoryDelete(category)
 }
 
 async function persist(action) {

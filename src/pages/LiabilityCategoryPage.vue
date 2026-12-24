@@ -70,66 +70,11 @@
             <span class="financial-list__amount">
               <strong>{{ formatCurrency(liability.scopedValue) }}</strong>
             </span>
-            <q-btn
-              v-if="!readOnly || liabilityRowIsInteractive(liability)"
-              flat
-              round
-              dense
-              icon="more_vert"
-              class="financial-list__menu"
-              :aria-label="t('liabilities.moreActions', { name: liability.itemName })"
-              @click.stop
-            >
-              <q-menu anchor="bottom right" self="top right">
-                <q-list dense class="position-menu">
-                  <q-item v-if="!readOnly" clickable v-close-popup @click="edit(liability)"
-                    ><q-item-section avatar><q-icon name="edit" /></q-item-section
-                    ><q-item-section>{{ t('liabilities.editDetails') }}</q-item-section></q-item
-                  >
-                  <q-item
-                    v-if="breakdown.status(liability)"
-                    clickable
-                    v-close-popup
-                    :disable="breakdown.status(liability) !== 'ready'"
-                    @click="breakdown.begin(liability)"
-                  >
-                    <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                    <q-item-section>
-                      <span>{{
-                        liability.isUnclassified
-                          ? t('liabilities.breakdown.continue')
-                          : t('breakdown.action')
-                      }}</span>
-                      <q-item-label v-if="breakdown.status(liability) !== 'ready'" caption>{{
-                        breakdown.blockedText(liability)
-                      }}</q-item-label>
-                    </q-item-section>
-                  </q-item>
-                  <q-item
-                    v-if="
-                      isLoanCategory &&
-                      liability.entryMode !== 'simple' &&
-                      !liability.isUnclassified
-                    "
-                    clickable
-                    v-close-popup
-                    @click="openModel(liability)"
-                  >
-                    <q-item-section avatar><q-icon name="account_tree" /></q-item-section>
-                    <q-item-section>{{ t('liabilities.model') }}</q-item-section>
-                  </q-item>
-                  <q-item
-                    v-if="canDeleteItem(liability)"
-                    clickable
-                    v-close-popup
-                    class="text-negative"
-                    @click="requestDelete(liability)"
-                    ><q-item-section avatar><q-icon name="delete_outline" /></q-item-section
-                    ><q-item-section>{{ t('common.delete') }}</q-item-section></q-item
-                  >
-                </q-list>
-              </q-menu>
-            </q-btn>
+            <FinancialRowActions
+              :name="liability.itemName"
+              :actions="rowActions(liability)"
+              @select="runRowAction(liability, $event)"
+            />
           </article>
           <button
             v-if="!readOnly && simpleLiability"
@@ -165,11 +110,9 @@
         :saving="formSaving"
         :management-state="editingManagementState"
         :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
-        :can-delete="canDeleteItem(editingLiability)"
         :workspace-entitlement="workspace?.entitlement"
         @save="saveLiability"
         @cancel="closeLiabilityDialog"
-        @delete="requestDelete(editingLiability)"
         @switch-manual="confirmSwitchManual = true"
         @resume-model="resumeMortgageDialog = true"
       />
@@ -250,10 +193,8 @@
       :title="t('liabilities.delete.title')"
       :message="t('liabilities.delete.description', { name: deletingLiability?.itemName })"
       :cancel-label="t('common.cancel')"
-      :confirm-label="t('common.delete')"
+      :confirm-label="t('common.deleteItem')"
       confirm-color="negative"
-      confirm-first
-      actions-align="between"
       persistent
       :loading="formSaving"
       @confirm="deleteLiability"
@@ -274,6 +215,7 @@ import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDia
 import LiabilityForm from '@/components/liabilities/LiabilityForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import { getLiabilityCategory } from '@/config/liability-categories'
@@ -345,6 +287,49 @@ const editingManagementState = computed(() => {
     now: entitlementsStore.now,
   })
 })
+function rowActions(liability) {
+  const actions = []
+  if (!readOnly.value) {
+    actions.push({ id: 'edit', label: t('common.editDetails'), icon: 'edit', group: 'view' })
+  }
+  if (isLoanCategory.value && liability.entryMode !== 'simple' && !liability.isUnclassified) {
+    actions.push({
+      id: 'model',
+      label: t('liabilities.model'),
+      icon: 'account_tree',
+      group: 'view',
+    })
+  }
+  const status = breakdown.status(liability)
+  if (status) {
+    actions.push({
+      id: 'breakdown',
+      label: liability.isUnclassified ? t('liabilities.breakdown.continue') : t('breakdown.action'),
+      icon: 'call_split',
+      group: 'structure',
+      disabled: status !== 'ready',
+      caption: status !== 'ready' ? breakdown.blockedText(liability) : '',
+    })
+  }
+  if (canDeleteItem(liability)) {
+    actions.push({
+      id: 'delete',
+      label: t('common.deleteItem'),
+      icon: 'delete_outline',
+      group: 'removal',
+      tone: 'negative',
+    })
+  }
+  return actions
+}
+
+function runRowAction(liability, id) {
+  if (id === 'edit') edit(liability)
+  else if (id === 'model') openModel(liability)
+  else if (id === 'breakdown') breakdown.begin(liability)
+  else if (id === 'delete') requestDelete(liability)
+}
+
 function canDeleteItem(liability) {
   return Boolean(
     liability &&

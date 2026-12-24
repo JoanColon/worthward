@@ -29,6 +29,15 @@ export async function deleteFinancialModelCategory(workspaceId, section, categor
   return call({ workspaceId, section, operation: 'deleteCategory', categoryId })
 }
 
+export async function deleteFinancialModelSubcategory(
+  workspaceId,
+  section,
+  categoryId,
+  subcategoryId,
+) {
+  return call({ workspaceId, section, operation: 'deleteSubcategory', categoryId, subcategoryId })
+}
+
 export async function setFinancialModelValueSource(
   workspaceId,
   section,

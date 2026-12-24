@@ -260,10 +260,6 @@
   }
 }
 
-.financial-form-lifecycle {
-  margin: var(--space-5) 0 0;
-}
-
 @media (max-width: bp.$xs-max) {
   .financial-form-grid {
     grid-template-columns: 1fr;

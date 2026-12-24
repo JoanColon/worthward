@@ -76,47 +76,11 @@
             <span class="financial-list__amount">
               <strong>{{ formatCurrency(amount(item.scopedValue)) }}</strong>
             </span>
-            <q-btn
-              v-if="!readOnly"
-              flat
-              round
-              dense
-              icon="more_vert"
-              class="financial-list__menu"
-              :aria-label="t('common.moreActions', { name: incomeDisplayName(item) })"
-              @click.stop
-              ><q-menu
-                ><q-list dense
-                  ><q-item v-if="!readOnly" clickable v-close-popup @click="edit(item)"
-                    ><q-item-section avatar><q-icon name="edit" /></q-item-section
-                    ><q-item-section>{{ t('income.editDetails') }}</q-item-section></q-item
-                  ><q-item
-                    v-if="breakdown.status(item)"
-                    clickable
-                    v-close-popup
-                    :disable="breakdown.status(item) !== 'ready'"
-                    @click="breakdown.begin(item)"
-                    ><q-item-section avatar><q-icon name="call_split" /></q-item-section
-                    ><q-item-section
-                      ><span>{{
-                        item.isUnclassified ? t('income.breakdown.continue') : t('breakdown.action')
-                      }}</span
-                      ><q-item-label v-if="breakdown.status(item) !== 'ready'" caption>{{
-                        breakdown.blockedText(item)
-                      }}</q-item-label></q-item-section
-                    ></q-item
-                  ><q-item
-                    v-if="!readOnly"
-                    clickable
-                    v-close-popup
-                    class="text-negative"
-                    @click="requestDelete(item)"
-                    ><q-item-section avatar><q-icon name="delete_outline" /></q-item-section
-                    ><q-item-section>{{ t('common.delete') }}</q-item-section></q-item
-                  ></q-list
-                ></q-menu
-              ></q-btn
-            >
+            <FinancialRowActions
+              :name="incomeDisplayName(item)"
+              :actions="rowActions(item)"
+              @select="runRowAction(item, $event)"
+            />
           </article>
           <button
             v-if="!readOnly && simpleItem"
@@ -152,7 +116,6 @@
         :saving="formSaving"
         @save="saveIncome"
         @cancel="closeIncomeDialog"
-        @delete="requestDelete(editingIncome)"
     /></q-dialog>
     <IncomeBreakdownDialog
       v-if="category"
@@ -169,11 +132,8 @@
       :title="t('income.delete.title')"
       :message="t('income.delete.description', { name: incomeDisplayName(deletingIncome) })"
       :cancel-label="t('common.cancel')"
-      :confirm-label="t('common.delete')"
+      :confirm-label="t('common.deleteItem')"
       confirm-color="negative"
-      confirm-first
-      confirm-flat
-      actions-align="between"
       :loading="formSaving"
       @confirm="deleteIncome"
     />
@@ -192,6 +152,7 @@ import IncomeBreakdownDialog from '@/components/income/IncomeBreakdownDialog.vue
 import IncomeForm from '@/components/income/IncomeForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
@@ -391,6 +352,36 @@ async function saveIncome(payload) {
   formSaving.value = false
   if (saved) closeIncomeDialog()
 }
+function rowActions(item) {
+  if (readOnly.value) return []
+  const actions = [{ id: 'edit', label: t('common.editDetails'), icon: 'edit', group: 'view' }]
+  const status = breakdown.status(item)
+  if (status) {
+    actions.push({
+      id: 'breakdown',
+      label: item.isUnclassified ? t('income.breakdown.continue') : t('breakdown.action'),
+      icon: 'call_split',
+      group: 'structure',
+      disabled: status !== 'ready',
+      caption: status !== 'ready' ? breakdown.blockedText(item) : '',
+    })
+  }
+  actions.push({
+    id: 'delete',
+    label: t('common.deleteItem'),
+    icon: 'delete_outline',
+    group: 'removal',
+    tone: 'negative',
+  })
+  return actions
+}
+
+function runRowAction(item, id) {
+  if (id === 'edit') edit(item)
+  else if (id === 'breakdown') breakdown.begin(item)
+  else if (id === 'delete') requestDelete(item)
+}
+
 function requestDelete(item) {
   if (!item) return
   deletingIncome.value = item

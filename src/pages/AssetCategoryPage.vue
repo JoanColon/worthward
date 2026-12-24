@@ -79,58 +79,11 @@
               <strong>{{ formatCurrency(asset.scopedValue) }}</strong>
             </span>
 
-            <q-btn
-              v-if="!readOnly || hasModel(asset)"
-              flat
-              round
-              dense
-              icon="more_vert"
-              class="financial-list__menu"
-              :aria-label="t('assets.moreActions', { name: assetDisplayName(asset) })"
-              @click.stop
-            >
-              <q-menu anchor="bottom right" self="top right">
-                <q-list dense class="position-menu">
-                  <q-item v-if="!readOnly" clickable v-close-popup @click="edit(asset)">
-                    <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                    <q-item-section>{{ t('assets.editDetails') }}</q-item-section>
-                  </q-item>
-                  <q-item
-                    v-if="breakdown.status(asset)"
-                    clickable
-                    v-close-popup
-                    :disable="breakdown.status(asset) !== 'ready'"
-                    @click="breakdown.begin(asset)"
-                  >
-                    <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-                    <q-item-section>
-                      <span>{{
-                        asset.isUnclassified
-                          ? t('assets.breakdown.continue')
-                          : t('breakdown.action')
-                      }}</span>
-                      <q-item-label v-if="breakdown.status(asset) !== 'ready'" caption>{{
-                        breakdown.blockedText(asset)
-                      }}</q-item-label>
-                    </q-item-section>
-                  </q-item>
-                  <q-item v-if="hasModel(asset)" clickable v-close-popup @click="openModel(asset)">
-                    <q-item-section avatar><q-icon name="account_tree" /></q-item-section>
-                    <q-item-section>{{ t('assets.model') }}</q-item-section>
-                  </q-item>
-                  <q-item
-                    v-if="canDeleteItem(asset)"
-                    clickable
-                    v-close-popup
-                    class="text-negative"
-                    @click="requestDelete(asset)"
-                  >
-                    <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-                    <q-item-section>{{ t('common.delete') }}</q-item-section>
-                  </q-item>
-                </q-list>
-              </q-menu>
-            </q-btn>
+            <FinancialRowActions
+              :name="assetDisplayName(asset)"
+              :actions="rowActions(asset)"
+              @select="runRowAction(asset, $event)"
+            />
           </article>
 
           <button
@@ -170,11 +123,9 @@
         :saving="formSaving"
         :management-state="editingManagementState"
         :can-resume-model="workspaceHasPro && editingManagementState === 'manual'"
-        :can-delete="canDeleteItem(editingAsset)"
         :workspace-entitlement="workspace?.entitlement"
         @save="saveAsset"
         @cancel="closeAssetDialog"
-        @delete="requestDelete(editingAsset)"
         @switch-manual="confirmSwitchManual = true"
         @resume-model="confirmResumeModel = true"
       />
@@ -217,11 +168,8 @@
       :title="t('assets.delete.title')"
       :message="t('assets.delete.description', { name: assetDisplayName(deletingAsset) })"
       :cancel-label="t('common.cancel')"
-      :confirm-label="t('common.delete')"
+      :confirm-label="t('common.deleteItem')"
       confirm-color="negative"
-      confirm-first
-      confirm-flat
-      actions-align="between"
       :loading="formSaving"
       @confirm="deleteAsset"
     />
@@ -241,6 +189,7 @@ import PositionBreakdownDialog from '@/components/financial/PositionBreakdownDia
 import AssetForm from '@/components/assets/AssetForm.vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import { getAssetCategory } from '@/config/asset-categories'
@@ -309,6 +258,44 @@ const editingManagementState = computed(() => {
     now: entitlementsStore.now,
   })
 })
+function rowActions(asset) {
+  const actions = []
+  if (!readOnly.value) {
+    actions.push({ id: 'edit', label: t('common.editDetails'), icon: 'edit', group: 'view' })
+  }
+  if (hasModel(asset)) {
+    actions.push({ id: 'model', label: t('assets.model'), icon: 'account_tree', group: 'view' })
+  }
+  const status = breakdown.status(asset)
+  if (status) {
+    actions.push({
+      id: 'breakdown',
+      label: asset.isUnclassified ? t('assets.breakdown.continue') : t('breakdown.action'),
+      icon: 'call_split',
+      group: 'structure',
+      disabled: status !== 'ready',
+      caption: status !== 'ready' ? breakdown.blockedText(asset) : '',
+    })
+  }
+  if (canDeleteItem(asset)) {
+    actions.push({
+      id: 'delete',
+      label: t('common.deleteItem'),
+      icon: 'delete_outline',
+      group: 'removal',
+      tone: 'negative',
+    })
+  }
+  return actions
+}
+
+function runRowAction(asset, id) {
+  if (id === 'edit') edit(asset)
+  else if (id === 'model') openModel(asset)
+  else if (id === 'breakdown') breakdown.begin(asset)
+  else if (id === 'delete') requestDelete(asset)
+}
+
 function canDeleteItem(asset) {
   return Boolean(
     asset && !readOnly.value && (workspaceHasPro.value || !financialItemHasAdvancedDetail(asset)),

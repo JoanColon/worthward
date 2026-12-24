@@ -978,6 +978,65 @@ describe('atomic financial model mutations', () => {
     expect(writes).toEqual([])
   })
 
+  describe('deleteSubcategory', () => {
+    const expense = (id, subcategoryId, extra = {}) => ({
+      id, categoryId: 'housing', subcategoryId, itemName: id, notes: '', entryMode: 'detailed',
+      estimate: { amount: 10, frequency: 'monthly' }, monthlyAmounts: monthlyAmounts(10),
+      variability: 'fixed', recurrence: 'recurring', necessity: 'essential', ownership, ...extra,
+    })
+    const input = (subcategoryId = 'utilities') => ({
+      workspaceId: 'workspace-a', userId: 'member-a', section: 'expenses',
+      operation: 'deleteSubcategory', categoryId: 'housing', subcategoryId,
+    })
+    const deletedPaths = (writes) => writes.filter(({ deleted }) => deleted).map(({ path }) => path)
+
+    it('deletes active, archived and residual items of the subcategory only', async () => {
+      const items = [
+        expense('active', 'utilities'),
+        expense('archived', 'utilities', { archived: true }),
+        expense('residual', 'utilities', { isUnclassified: true, unclassifiedLevel: 'subcategory' }),
+        expense('other', 'home_services'),
+        expense('category-residual', 'housing_unclassified', { isUnclassified: true, unclassifiedLevel: 'category' }),
+      ]
+      const { firestore, writes } = createFirestore({ section: 'expenses', collection: 'modelExpenses', category: 'housing', items })
+      const result = await mutateFinancialModel(firestore, input())
+      expect(deletedPaths(writes).sort()).toEqual([
+        'workspaces/workspace-a/modelExpenses/active',
+        'workspaces/workspace-a/modelExpenses/archived',
+        'workspaces/workspace-a/modelExpenses/residual',
+      ])
+      expect(result).toMatchObject({ categoryId: 'housing', subcategoryId: 'utilities' })
+      expect(writes.some(({ path }) => path.endsWith('/financialYears/' + currentYear()))).toBe(true)
+    })
+
+    it('rejects the whole subcategory when a single item has tracking history', async () => {
+      const items = [expense('clean', 'utilities'), expense('tracked', 'utilities')]
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing', items,
+        tracking: [{ id: `${currentYear()}-01`, entries: [{ itemId: 'tracked' }], reconciliation: {} }],
+      })
+      await expect(mutateFinancialModel(firestore, input())).rejects.toThrow('tracking history')
+      expect(writes).toEqual([])
+    })
+
+    it('rejects an unknown subcategory and non-expense sections', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'expenses', collection: 'modelExpenses', category: 'housing', items: [expense('a', 'utilities')],
+      })
+      await expect(mutateFinancialModel(firestore, input('missing'))).rejects.toThrow('not found')
+      await expect(
+        mutateFinancialModel(firestore, { ...input(), section: 'assets' }),
+      ).rejects.toThrow('Only expense subcategories')
+      expect(writes).toEqual([])
+    })
+
+    it('passes the subcategory through the callable input', () => {
+      expect(
+        financialModelMutationInput({ workspaceId: 'w', operation: 'deleteSubcategory', subcategoryId: 'utilities' }, 'u'),
+      ).toMatchObject({ subcategoryId: 'utilities' })
+    })
+  })
+
   it('includes linked income writes when validating an asset category deletion', async () => {
     const items = Array.from({ length: 250 }, (_, index) => ({
       id: `investment-${index}`,
@@ -2156,6 +2215,7 @@ function createFirestore({
   linkedLiabilities = [],
   linkedExpenses = [],
   counts = {},
+  tracking = [],
   financialYear: initialFinancialYear = null,
   withoutFinancialYear = false,
   entitlement = { tier: 'pro', expiresAt: new Date(Date.now() + 86_400_000) },
@@ -2235,7 +2295,7 @@ function createFirestore({
         })),
       }
     }
-    if (target.path === 'workspaces/workspace-a/expenseTracking') return querySnapshot([])
+    if (target.path === 'workspaces/workspace-a/expenseTracking') return querySnapshot(tracking)
     if (target.path.startsWith(`workspaces/workspace-a/${collection}/`)) {
       const id = target.path.split('/').at(-1)
       return documentSnapshot(items.find((item) => item.id === id) || null)

@@ -133,15 +133,13 @@
               <strong>€{{ Math.round(entry.value).toLocaleString('en-US') }}</strong>
               <small>/ year</small>
             </span>
-            <q-btn
-              flat
-              round
-              dense
-              icon="more_vert"
-              class="financial-list__menu"
-              aria-label="More"
+            <FinancialRowActions
+              :name="entry.name"
+              :actions="rowActionsDemo"
+              @select="lastRowAction = $event"
             />
           </div>
+          <p class="app-caption">Last row action: {{ lastRowAction || 'none' }}</p>
         </section>
 
         <h2 class="app-section-title">Source selection list</h2>
@@ -458,6 +456,7 @@ import FinancialCategoryOverviewCard from '@/components/financial/FinancialCateg
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import InvestmentLearnChart from '@/components/learn/InvestmentLearnChart.vue'
@@ -548,6 +547,20 @@ const sampleError = ref('')
 const sampleToggle = ref(true)
 const sampleRadio = ref('a')
 const confirmOpen = ref(false)
+const lastRowAction = ref('')
+// One row menu for every level: view/edit, structure, then removal (Archive neutral, Delete negative).
+const rowActionsDemo = [
+  { id: 'edit', label: 'Edit details', icon: 'edit', group: 'view' },
+  { id: 'breakdown', label: 'Break down', icon: 'call_split', group: 'structure' },
+  { id: 'archive', label: 'Archive item', icon: 'archive', group: 'removal' },
+  {
+    id: 'delete',
+    label: 'Delete item',
+    icon: 'delete_outline',
+    group: 'removal',
+    tone: 'negative',
+  },
+]
 const sheetOpen = ref(false)
 const chartSeries = [
   {

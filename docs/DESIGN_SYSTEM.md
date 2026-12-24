@@ -236,8 +236,8 @@ la misma estructura y respetar `--app-visual-viewport-height`.
 Los formularios ALIE (AssetForm, LiabilityForm, IncomeForm, ExpenseForm) comparten patrón, con
 ExpenseForm como referencia: tabs Overview · Settings (Assets, Liabilities) u Overview · Monthly ·
 Settings (Income, Expenses); header con título y subtítulo categoría · subcategoría (el selector solo
-aparece cuando hay elección real); footer `FinancialFormFooter` (menú `more_vert` con acciones
-secundarias, Cancel y Add/Save changes). Las clases `.financial-form-*`
+aparece cuando hay elección real); footer `FinancialFormFooter` (solo Cancel y Add/Save changes: las
+acciones de gestión viven en la fila, ver «Acciones de gestión»). Las clases `.financial-form-*`
 (`css/components/_financial-form.scss`) y `MonthlyAmountsTable` son la única fuente de layout; una
 tab con asignación incompleta muestra el indicador `alert`.
 
@@ -248,11 +248,33 @@ Lo aplica una única regla global en `_quasar-overrides.scss`; los componentes n
 ni radio propios para mobile. La **pantalla completa** (`maximized`) queda para los editores de
 categorías, la tabla de amortización y los accesos rápidos. Desde `sm`, Quasar limita los diálogos no
 maximizados a `max-width: 560px`, salvo que la card declare `max-width`.
-El footer agrupa a la
-izquierda las acciones secundarias o destructivas (Delete en IncomeForm); cuando hay más de una, se
-agrupan en el menú contextual `more_vert` de las filas para no partir el footer. Cancel es `outline` y
-las acciones principales van en `.primary-actions`. Los avisos neutros dentro de formularios (modelo
+El footer solo contiene Cancel (`outline`) y la acción principal, agrupadas en `.primary-actions`; no
+lleva Delete, Archive ni Restore. Los avisos neutros dentro de formularios (modelo
 vinculado, calendario pendiente) usan el mixin `form-notice`.
+
+### Acciones de gestión
+
+Toda acción de gestión de un elemento persistido (editar, desglosar, archivar, restaurar, eliminar)
+vive en el menú `more_vert` de **su propia fila**, no en el formulario ni en botones sueltos. Pulsar la
+fila abre o consulta, el chevron expande, el importe editable hace quick edit y el menú gestiona; el
+menú no activa el click de la fila ni expande el grupo. `FinancialRowActions`
+(`components/financial/`) solo presenta (orden, iconos, separadores, `disabled` con motivo,
+accesibilidad) y emite el id elegido; la página decide qué acciones existen, sus restricciones, la
+confirmación y la mutación. Sin acciones no renderiza menú. `FinancialCategoryRow` lo usa en el nivel 1
+de Assets, Liabilities, Income y Expenses.
+
+Orden común, con separador entre grupos: **visualización y edición** (View details, Edit estimate,
+Edit details, Open model), **estructura** (Add item, Break down, Continue breakdown, Restore item) y
+**retirada** (Archive item, después Delete). Delete usa siempre `negative`; Archive es neutro. La
+etiqueta nombra el alcance: Delete category, Delete subcategory (solo subcategorías con varios ítems;
+una fila de un único ítem ofrece Delete item) y Delete item. Un Unclassified es un ítem más. Los
+ítems archivados de Expenses ofrecen Restore item y Delete item desde su menú.
+
+Archive, Restore y Delete se confirman siempre con `AppConfirmDialog` con su disposición por defecto
+(Cancel a la izquierda, acción a la derecha, Delete `negative`); no se usan `confirm-first`,
+`confirm-flat` ni `actions-align` en ALIE. Archive y Restore reutilizan `expenseLifecycleMessage`.
+El backend sigue decidiendo si un gasto puede borrarse (tracking, revisión, vínculos); el motivo se
+muestra con los patrones de error existentes y Delete nunca se convierte en Archive.
 
 ### Borradores y descarte
 
@@ -260,8 +282,10 @@ Un borrador local (formularios ALIE, configurador de Expenses, `BreakdownDialog`
 categorías) se descarta sin pedir confirmación: Cancel, la X, volver atrás y navegar a un ítem
 vinculado cierran y desechan los cambios, y Save es la única acción que persiste. No se añaden
 diálogos «Discard changes?», guards de cambios sin guardar ni comprobaciones de estado sucio para
-decidir si cerrar. Solo se confirma una operación destructiva sobre datos ya persistidos (Delete de un
-ítem o categoría, desactivar una categoría con datos). Un borrador no debe depender de que el usuario
+decidir si cerrar. Solo se confirma una operación sobre datos ya persistidos (Delete de un
+ítem, subcategoría o categoría, Archive, desactivar una categoría con datos). Retirar un ítem nuevo de un
+borrador de breakdown no es un Delete: es una acción directa «Remove from breakdown» (icono `close`
+con tooltip y etiqueta), sin confirmación ni escritura, y solo existe para ítems aún no guardados. Un borrador no debe depender de que el usuario
 recuerde confirmarlo: si su pérdida resulta costosa, el diseño correcto es acotarlo, no advertirlo.
 
 ### Breakdown y estimación simple de A/L/I

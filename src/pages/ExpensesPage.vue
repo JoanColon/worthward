@@ -68,25 +68,22 @@
             <span>{{ amountHeading }}</span>
           </div>
           <div class="financial-list__rows">
-            <div
+            <FinancialCategoryRow
               v-for="category in enabledCategories"
               :key="category.id"
-              class="financial-list__row"
-              :style="{ '--financial-list-item-accent': expenseCategoryColor(category.id) }"
-              role="link"
-              tabindex="0"
-              @click="openCategoryOrExpense(category.id)"
-              @keydown.enter.self="openCategoryOrExpense(category.id)"
-              @keydown.space.self.prevent="openCategoryOrExpense(category.id)"
+              :category="category"
+              :accent="expenseCategoryColor(category.id)"
+              :status="categoryStatus(category.id)"
+              :simple="Boolean(simpleExpense(category.id))"
+              :breakdown-ready="breakdownScope"
+              :breakdown-blocked-text="t('breakdown.allScopeOnly')"
+              archivable
+              :read-only="readOnly"
+              @open="openCategoryOrExpense(category.id)"
+              @breakdown="configureCategory(category.id, 'breakdown')"
+              @archive="requestArchive(simpleExpense(category.id))"
+              @delete="requestDelete(category)"
             >
-              <div class="financial-list__main">
-                <span class="financial-list__icon"><q-icon :name="category.icon" /></span>
-                <span class="financial-list__copy">
-                  <strong>{{ t(category.nameKey) }}</strong>
-                  <small>{{ categoryStatus(category.id) }}</small>
-                </span>
-              </div>
-
               <SimpleValueEditor
                 v-if="simpleExpense(category.id)"
                 :value="categoryAnnualValue(category.id)"
@@ -110,58 +107,7 @@
               <span v-else class="financial-list__amount">
                 <strong>{{ formatCurrency(amount(categoryAnnualValue(category.id))) }}</strong>
               </span>
-
-              <q-btn
-                flat
-                round
-                dense
-                icon="more_vert"
-                class="financial-list__menu"
-                :aria-label="t('common.moreActions', { name: t(category.nameKey) })"
-                @click.stop
-              >
-                <q-menu>
-                  <q-list dense>
-                    <q-item
-                      v-if="simpleExpense(category.id)"
-                      clickable
-                      v-close-popup
-                      @click.stop="edit(simpleExpense(category.id))"
-                    >
-                      <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                      <q-item-section>{{ t('expenses.form.editTitle') }}</q-item-section>
-                    </q-item>
-                    <q-item v-else clickable v-close-popup @click="openCategory(category.id)">
-                      <q-item-section avatar><q-icon name="visibility" /></q-item-section>
-                      <q-item-section>{{ t('expenses.overview.viewDetails') }}</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="simpleExpense(category.id) && !readOnly"
-                      clickable
-                      :disable="!breakdownScope"
-                      v-close-popup
-                      @click.stop="configureCategory(category.id, 'breakdown')"
-                    >
-                      <q-item-section avatar><q-icon name="account_tree" /></q-item-section>
-                      <q-item-section>{{ t('expenses.planning.breakdown') }}</q-item-section>
-                      <q-tooltip v-if="!breakdownScope">{{
-                        t('breakdown.allScopeOnly')
-                      }}</q-tooltip>
-                    </q-item>
-                    <q-item
-                      v-if="!readOnly"
-                      clickable
-                      v-close-popup
-                      class="text-negative"
-                      @click="requestDelete(category)"
-                    >
-                      <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-                      <q-item-section>{{ t('common.delete') }}</q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-menu>
-              </q-btn>
-            </div>
+            </FinancialCategoryRow>
           </div>
 
           <button
@@ -196,11 +142,8 @@
         :saving="saving"
         :read-only="readOnly"
         :workspace-entitlement="workspace?.entitlement"
-        @archive="saveSimpleLifecycle('archiveExpense')"
-        @restore="saveSimpleLifecycle('restoreExpense')"
         @save="saveExpense"
         @cancel="closeExpenseDialog"
-        @delete="requestDelete(editingCategory)"
       />
     </q-dialog>
 
@@ -227,6 +170,16 @@
     </q-dialog>
 
     <AppConfirmDialog
+      v-model="archiveDialog"
+      :title="t('expenses.planning.archive')"
+      :message="archiveMessage"
+      :cancel-label="t('common.cancel')"
+      :confirm-label="t('expenses.planning.archive')"
+      :loading="saving"
+      @confirm="archiveExpense"
+    />
+
+    <AppConfirmDialog
       v-model="deleteDialog"
       :title="t('expenses.deleteCategory.title')"
       :message="
@@ -235,7 +188,7 @@
         })
       "
       :cancel-label="t('common.cancel')"
-      :confirm-label="t('common.delete')"
+      :confirm-label="t('common.deleteCategory')"
       confirm-color="negative"
       :loading="saving"
       @confirm="deleteCategory"
@@ -254,6 +207,8 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ExpensePlanSetup from '@/components/expenses/ExpensePlanSetup.vue'
+import FinancialCategoryRow from '@/components/financial/FinancialCategoryRow.vue'
+import { expenseLifecycleMessage } from '@/composables/useExpenseLifecycleMessage'
 import SimpleValueEditor from '@/components/financial/SimpleValueEditor.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
 import { simpleCategoryItem } from '../../functions/shared/core/breakdown.js'
@@ -293,6 +248,8 @@ const configurationView = ref('')
 const expenseDialog = ref(false)
 const editingExpense = ref(null)
 const deleteDialog = ref(false)
+const archiveDialog = ref(false)
+const archivingExpense = ref(null)
 const deletingCategory = ref(null)
 const { period, isMonthly, periodOptions, amount } = useFlowPeriod()
 const { workspaceId, readOnly, workspace, members, memberIds, selectedMemberId } =
@@ -424,6 +381,9 @@ function simpleExpense(categoryId) {
 }
 
 // A breakdown acts on the whole expense: with several members it needs the all-members scope.
+const archiveMessage = computed(() =>
+  expenseLifecycleMessage(t, 'archiveExpense', archivingExpense.value),
+)
 const breakdownScope = computed(
   () => selectedMemberId.value === 'all' || memberIds.value.length === 1,
 )
@@ -528,12 +488,26 @@ async function saveExpense(payload) {
   if (saved) closeExpenseDialog()
 }
 
-async function saveSimpleLifecycle(operation) {
-  if (!editingExpense.value) return
+function requestArchive(expense) {
+  if (!expense || readOnly.value) return
+  archivingExpense.value = expense
+  archiveDialog.value = true
+}
+
+async function archiveExpense() {
+  if (!archivingExpense.value) return
   const saved = await runSaving(() =>
-    expensesStore.planMutation(workspaceId.value, operation, null, editingExpense.value.id),
+    expensesStore.planMutation(
+      workspaceId.value,
+      'archiveExpense',
+      null,
+      archivingExpense.value.id,
+    ),
   )
-  if (saved) closeExpenseDialog()
+  if (saved) {
+    archiveDialog.value = false
+    archivingExpense.value = null
+  }
 }
 
 function openCategory(categoryId) {

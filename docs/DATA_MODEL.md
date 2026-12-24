@@ -214,6 +214,13 @@ se lista, salvo que lleve `plannedAtZero: true` (subcategoría que el usuario pl
 admite un segundo ítem en su subcategoría. Un archivado tiene estimación y calendario a cero. Las identidades con
 tracking o revisión no pueden eliminarse.
 
+`deleteSubcategory` (`mutateFinancialModel`, solo Expenses) elimina de una categoría todos los ítems con
+un `subcategoryId` —activos, archivados y el Unclassified de esa subcategoría—, retira su preferencia
+de tracking y actualiza el mes abierto en la misma transacción. No toca el Unclassified de categoría
+(otra subcategoría), otras subcategorías ni la configuración de la categoría. Aplica las mismas
+validaciones que `deleteCategory`: si un solo ítem tiene tracking o revisión se rechaza el conjunto sin
+escrituras parciales, y respeta el acceso a modelos avanzados y el límite de escrituras.
+
 `modelConfig/expenses` es server-owned: onboarding y alta de categorías pasan por
 `mutateFinancialModel`. El onboarding crea a cero únicamente las categorías seleccionadas. La
 configuración completa de una categoría se confirma mediante `saveExpenseCategoryConfiguration`:

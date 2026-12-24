@@ -415,19 +415,11 @@
     </fieldset>
     <template #actions>
       <FinancialFormFooter
-        :menu-name="income ? t('income.form.editTitle') : t(category.addLabelKey)"
         :submit-label="income ? t('income.form.saveChanges') : t('income.form.addIncomeAction')"
         :saving="saving"
         :submit-disabled="!formValid"
         @cancel="cancel"
-      >
-        <template v-if="income" #menu>
-          <q-item clickable v-close-popup class="text-negative" @click="$emit('delete')">
-            <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-            <q-item-section>{{ t('common.delete') }}</q-item-section>
-          </q-item>
-        </template>
-      </FinancialFormFooter>
+      />
     </template>
   </AppFormDialog>
 
@@ -502,7 +494,7 @@ const props = defineProps({
   // A breakdown draft: ownership, links and the dividend share are inherited from the source.
   draft: { type: Boolean, default: false },
 })
-const emit = defineEmits(['save', 'cancel', 'delete'])
+const emit = defineEmits(['save', 'cancel'])
 const { t } = useI18n()
 // A Simple total stands for the whole category: it cannot be linked or defined by a model.
 const linkable = computed(() => !props.draft && props.income?.entryMode !== 'simple')

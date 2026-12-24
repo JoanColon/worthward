@@ -11,6 +11,14 @@ export default {
     close: 'Close',
     continue: 'Continue',
     delete: 'Delete',
+    deleteCategory: 'Delete category',
+    deleteSubcategory: 'Delete subcategory',
+    deleteItem: 'Delete item',
+    archiveItem: 'Archive item',
+    restoreItem: 'Restore item',
+    editEstimate: 'Edit estimate',
+    editDetails: 'Edit details',
+    removeFromBreakdown: 'Remove from breakdown',
     viewDetails: 'View details',
     done: 'Done',
     edit: 'Edit',
@@ -2796,7 +2804,6 @@ export default {
       reviewChanges: 'Review changes',
       estimateWarning:
         'You already have an estimate of {amount} per year. If your new item is included in this estimate, adjust the existing amount to avoid counting it twice.',
-      archiveCopy: 'Stop future expenses and keep your history.',
       archive: 'Archive item',
       archiveConfirmation:
         'This item’s active estimate will be set to zero and it will be hidden from new tracking entries. Previous months and recorded expenses will be kept. Review the impact on the current month before confirming.',
@@ -2806,8 +2813,6 @@ export default {
       restore: 'Restore item',
       restoreCopy:
         'This item will be restored with a zero estimate. Your history stays unchanged. Set a new estimate when you are ready.',
-      deleteHint:
-        'Delete is only available for mistakes without tracking records, reviews or financial links. Otherwise, archive the item.',
     },
     redesign: {
       reviewed: 'Reviewed',
@@ -2984,11 +2989,18 @@ export default {
     },
     delete: {
       title: 'Delete expense?',
-      description: 'This will permanently delete {name}.',
+      description:
+        'This will permanently delete {name}. Closed months keep their history. Delete is only available for mistakes without tracking records, reviews or financial links; otherwise, archive the item.',
+    },
+    deleteSubcategory: {
+      title: 'Delete subcategory?',
+      description:
+        'This will permanently delete {name}: {active} active and {archived} archived items. The category total will decrease. Closed months keep their history. Delete is only available when none of them has tracking records, reviews or financial links.',
     },
     deleteCategory: {
       title: 'Delete category?',
-      description: 'This will delete {name} and every expense inside it.',
+      description:
+        'This will delete {name} and every expense inside it. Closed months keep their history. Delete is only available when none of them has tracking records, reviews or financial links.',
     },
     validation: {
       typeRequired: 'Choose an expense type',

@@ -133,7 +133,8 @@ por periodo, `max(0, original − asignado)`, con doce periodos en flujos y uno 
 (`calculatePositionBreakdown`, un valor por posición) solo adaptan sus documentos a vectores. El valor
 de una categoría de A/L es siempre la suma de sus ítems: no existe un valor de categoría fuera de ellos,
 de modo que una categoría sin ítems vale cero y borrar el último ítem no recupera una estimación
-anterior. En Income el calendario se obtiene de `calculation`; el residual se guarda como el
+anterior. Borrar el Unclassified de una categoría, o una subcategoría entera (`deleteSubcategory`),
+reduce el total de la categoría a la suma de los ítems que permanecen; no se redistribuye. En Income el calendario se obtiene de `calculation`; el residual se guarda como el
 `recurring` anual más simple que reproduce ese calendario (reparto uniforme o `irregular` con los
 importes exactos), y conserva el `disposablePercentage` del origen y el de los ítems nuevos de un
 dividendo.

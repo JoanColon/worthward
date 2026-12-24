@@ -19,70 +19,65 @@
     <!-- The value editor differs per section. -->
     <slot />
 
-    <q-btn
-      flat
-      round
-      dense
-      icon="more_vert"
-      class="financial-list__menu"
-      :aria-label="t('common.moreActions', { name: t(category.nameKey) })"
-      @click.stop
-    >
-      <q-menu anchor="bottom right" self="top right">
-        <q-list dense class="category-menu">
-          <q-item v-if="simple && !readOnly" clickable v-close-popup @click="emit('open')">
-            <q-item-section avatar><q-icon name="edit" /></q-item-section>
-            <q-item-section>{{ t('common.edit') }}</q-item-section>
-          </q-item>
-          <q-item
-            v-if="simple"
-            clickable
-            v-close-popup
-            :disable="!breakdownReady"
-            @click="emit('breakdown')"
-          >
-            <q-item-section avatar><q-icon name="call_split" /></q-item-section>
-            <q-item-section>{{ t('breakdown.action') }}</q-item-section>
-          </q-item>
-          <q-item v-else clickable v-close-popup @click="emit('open')">
-            <q-item-section avatar><q-icon name="visibility" /></q-item-section>
-            <q-item-section>{{ t('common.viewDetails') }}</q-item-section>
-          </q-item>
-          <q-item
-            v-if="!readOnly"
-            clickable
-            v-close-popup
-            class="text-negative"
-            @click="emit('delete')"
-          >
-            <q-item-section avatar><q-icon name="delete_outline" /></q-item-section>
-            <q-item-section>{{ t('common.delete') }}</q-item-section>
-          </q-item>
-        </q-list>
-      </q-menu>
-    </q-btn>
+    <FinancialRowActions :name="t(category.nameKey)" :actions="actions" @select="onSelect" />
   </div>
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
 
-/** Level 1 row shared by Assets, Liabilities and Income; the page owns every decision. */
-defineProps({
+/** Level 1 row shared by Assets, Liabilities, Income and Expenses; the page owns every decision. */
+const props = defineProps({
   category: { type: Object, required: true },
   accent: { type: String, required: true },
   status: { type: String, default: '' },
   // The category holds a Simple total, which can be edited or broken down.
   simple: Boolean,
   breakdownReady: Boolean,
+  // Why breakdown is unavailable, shown under the action while it is disabled.
+  breakdownBlockedText: { type: String, default: '' },
+  // Expenses only: a simple estimate can also be archived.
+  archivable: Boolean,
   readOnly: Boolean,
 })
-const emit = defineEmits(['open', 'breakdown', 'delete'])
+const emit = defineEmits(['open', 'breakdown', 'archive', 'delete'])
 const { t } = useI18n()
-</script>
 
-<style scoped lang="scss">
-.category-menu {
-  min-width: 10rem;
+const actions = computed(() => {
+  const list = []
+  if (props.simple && !props.readOnly) {
+    list.push({ id: 'open', label: t('common.editEstimate'), icon: 'edit', group: 'view' })
+  } else {
+    list.push({ id: 'open', label: t('common.viewDetails'), icon: 'visibility', group: 'view' })
+  }
+  if (props.simple && !props.readOnly) {
+    list.push({
+      id: 'breakdown',
+      label: t('breakdown.action'),
+      icon: 'call_split',
+      group: 'structure',
+      disabled: !props.breakdownReady,
+      caption: !props.breakdownReady ? props.breakdownBlockedText : '',
+    })
+  }
+  if (props.simple && props.archivable && !props.readOnly) {
+    list.push({ id: 'archive', label: t('common.archiveItem'), icon: 'archive', group: 'removal' })
+  }
+  if (!props.readOnly) {
+    list.push({
+      id: 'delete',
+      label: t('common.deleteCategory'),
+      icon: 'delete_outline',
+      group: 'removal',
+      tone: 'negative',
+    })
+  }
+  return list
+})
+
+function onSelect(id) {
+  emit(id)
 }
-</style>
+</script>

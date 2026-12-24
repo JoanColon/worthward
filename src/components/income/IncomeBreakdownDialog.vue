@@ -9,7 +9,7 @@
     @update:model-value="$emit('update:modelValue', $event)"
     @save="$emit('save', $event)"
   >
-    <template #form="{ draft, accept, cancel, remove }">
+    <template #form="{ draft, accept, cancel }">
       <IncomeForm
         :category="category"
         :income="draft"
@@ -19,7 +19,6 @@
         draft
         @save="accept"
         @cancel="cancel"
-        @delete="remove"
       />
     </template>
   </BreakdownDialog>

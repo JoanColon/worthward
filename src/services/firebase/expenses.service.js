@@ -13,6 +13,7 @@ import {
   createFinancialModelItem,
   deleteFinancialModelCategory,
   deleteFinancialModelItem,
+  deleteFinancialModelSubcategory,
   updateFinancialModelItem,
 } from '@/services/firebase/financial-model-mutations.service'
 import { normalizeOptionalId } from '@/utils/normalize'
@@ -33,6 +34,10 @@ export async function deleteExpense(workspaceId, expenseId) {
 
 export async function deleteExpenseCategory(workspaceId, categoryId) {
   await deleteFinancialModelCategory(workspaceId, 'expenses', categoryId)
+}
+
+export async function deleteExpenseSubcategory(workspaceId, categoryId, subcategoryId) {
+  await deleteFinancialModelSubcategory(workspaceId, 'expenses', categoryId, subcategoryId)
 }
 
 function normalizeExpenseItem(expense) {

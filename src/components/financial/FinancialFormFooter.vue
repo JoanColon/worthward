@@ -1,16 +1,4 @@
 <template>
-  <q-btn
-    v-if="$slots.menu"
-    flat
-    round
-    icon="more_vert"
-    :aria-label="t('common.moreActions', { name: menuName })"
-    :disable="saving"
-  >
-    <q-menu>
-      <q-list dense><slot name="menu" /></q-list>
-    </q-menu>
-  </q-btn>
   <div class="primary-actions">
     <q-btn outline no-caps :label="t('common.cancel')" :disable="saving" @click="emit('cancel')" />
     <span v-if="showSubmit" class="submit-action" :class="{ 'is-blocked': blockedReason }">
@@ -35,7 +23,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const props = defineProps({
-  menuName: { type: String, default: '' },
   submitLabel: { type: String, required: true },
   saving: Boolean,
   submitDisabled: Boolean,
