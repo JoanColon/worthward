@@ -2,6 +2,11 @@
 # yarn lockfile v1
 
 
+"@capacitor-community/in-app-review@^8.0.0":
+  version "8.0.0"
+  resolved "https://registry.yarnpkg.com/@capacitor-community/in-app-review/-/in-app-review-8.0.0.tgz#5b643a7397ed2677fba4b4ab42a7d087956d7e6b"
+  integrity sha512-AYpEkIjdv27WGS3hnlc7xAQ1BhaBvD2svgQBfHF4P2Olw1N6a7MSCOQC6O4SuxmdBdJ2fM6uFeo1jyNjKLtIPw==
+
 "@capacitor-firebase/app-check@^8.7.0":
   version "8.7.0"
   resolved "https://registry.yarnpkg.com/@capacitor-firebase/app-check/-/app-check-8.7.0.tgz#0dde0c2ba97c30170d0fbf8026b858ba70377064"
@@ -52,6 +57,11 @@
   integrity sha512-UEb9crRuqEAe2Iu2eGOEuQ8rLQxpwg7ZZIpl17UJoytEpnV1e4oXXW0K7yYS2NsCOGmJjyLeKjNlgG7tkAoX8g==
   dependencies:
     tslib "^2.1.0"
+
+"@capacitor/share@^8.0.0":
+  version "8.0.4"
+  resolved "https://registry.yarnpkg.com/@capacitor/share/-/share-8.0.4.tgz#857bb566939775bf0ae372cec9205155b8a2c0d0"
+  integrity sha512-ylDnqKDdCPI/1oOVPDw9kXC513L86GpW14JIx1MZHpM8uQdNWEVL+POSd9CyySgeUuDBPDHO/8tFJVC73rKHDQ==
 
 "@capacitor/splash-screen@^8.0.2":
   version "8.0.2"

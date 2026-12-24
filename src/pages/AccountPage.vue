@@ -39,16 +39,26 @@
             <h2 class="app-card-title">{{ t('account.websiteTitle') }}</h2>
             <p class="app-card-subtitle">{{ t('account.websiteDescription') }}</p>
           </div>
-          <q-btn
-            outline
-            no-caps
-            color="primary"
-            icon="language"
-            :label="websiteLabel"
-            :href="BRAND.websiteUrl"
-            target="_blank"
-            rel="noopener"
-          />
+          <div class="account-website-actions">
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              icon="language"
+              :label="websiteLabel"
+              :href="BRAND.websiteUrl"
+              target="_blank"
+              rel="noopener"
+            />
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              icon="share"
+              :label="t('account.shareApp')"
+              @click="shareWorthward"
+            />
+          </div>
         </q-card-section>
       </q-card>
 
@@ -91,6 +101,7 @@ import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import ProSection from '@/components/account/ProSection.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import { BRAND } from '@/config/brand'
+import { shareApp } from '@/services/share-app'
 import { deleteAccount } from '@/services/firebase/account.service'
 
 const privacyUrl = new URL('/privacy/', BRAND.websiteUrl).href
@@ -116,6 +127,20 @@ const router = useRouter()
 const confirmingDelete = ref(false)
 const deleting = ref(false)
 
+async function shareWorthward() {
+  try {
+    const result = await shareApp({
+      title: t('account.shareTitle'),
+      text: t('account.shareMessage'),
+    })
+    if (result === 'copied') {
+      $q.notify({ type: 'positive', message: t('account.shareCopied'), position: 'top' })
+    }
+  } catch {
+    $q.notify({ type: 'negative', message: t('account.shareError'), position: 'top' })
+  }
+}
+
 async function removeAccount() {
   deleting.value = true
   try {
@@ -132,6 +157,8 @@ async function removeAccount() {
 </script>
 
 <style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
 .account-page {
   padding: clamp(1.25rem, 3vw, 3rem);
 }
@@ -161,6 +188,18 @@ async function removeAccount() {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+.account-website-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.75rem;
+}
+@media (max-width: bp.$xs-max) {
+  .account-website-actions {
+    grid-auto-flow: row;
+    width: 100%;
+  }
 }
 .danger-card {
   border-color: rgba(193, 38, 38, 0.35);

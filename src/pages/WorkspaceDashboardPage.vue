@@ -121,6 +121,7 @@ import {
   defaultStrategyScenario,
 } from '../../functions/shared/plan/what-if.js'
 import { authUser } from '@/services/auth'
+import { requestReviewIfDue } from '@/services/in-app-review'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useExpensesStore } from '@/stores/expenses-store'
 import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
@@ -573,6 +574,20 @@ watch(
   ([id, hasPro], previous = []) => {
     const [previousId, previousHasPro] = previous
     void loadDashboard(id, hasPro, id === previousId && hasPro !== previousHasPro)
+  },
+  { immediate: true },
+)
+
+// Positive milestone for the in-app review prompt: the first closed month of the workspace.
+const hasClosedMonth = computed(() =>
+  historyDocuments.value.some((document) =>
+    Object.values(document?.months || {}).some((month) => month?.positionStatus === 'closed'),
+  ),
+)
+watch(
+  hasClosedMonth,
+  (reached) => {
+    if (reached) void requestReviewIfDue({ workspaceId: workspaceId.value })
   },
   { immediate: true },
 )

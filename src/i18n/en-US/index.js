@@ -719,8 +719,14 @@ export default {
     privacyDescription: 'What data we collect, why, and your rights over it.',
     termsOfUse: 'Terms of use',
     termsDescription: 'The rules for using Worthward and its subscriptions.',
-    websiteTitle: 'Worthward on the web',
-    websiteDescription: 'Guides, articles and plans, all on our website.',
+    websiteTitle: 'Explore and share',
+    websiteDescription:
+      'Read our guides and articles, or share Worthward with someone who would like it.',
+    shareApp: 'Share the app',
+    shareTitle: 'Worthward',
+    shareMessage: 'Take a look at Worthward, my personal and shared finance workspace.',
+    shareCopied: 'Link copied to the clipboard.',
+    shareError: 'The link could not be shared. Please try again.',
     deleteTitle: 'Delete account',
     deleteDescription:
       'Permanently delete the workspaces you own, shared ones included, with all their data, plus your subscription records and sign-in account. Google Play subscriptions must be cancelled separately.',
@@ -1086,14 +1092,6 @@ export default {
     perYear: '/ year',
     actionsTitle: 'What would you like to do?',
     periodSelector: 'Savings capacity period',
-    info: {
-      action: 'How Plan works',
-      title: 'How Plan works',
-      description:
-        'Plan starts with your available income and subtracts your current Cost of Life to calculate how much money you can put toward your goals.',
-      strategy:
-        'Your current plan uses the active strategy saved for this workspace. Changes made in Your Strategy appear here automatically.',
-    },
     whatIf: {
       eyebrow: 'What if',
       title: 'What If',
@@ -1101,7 +1099,7 @@ export default {
       description: 'See the impact of saving a bit more each month.',
       action: 'Explore scenarios',
       cashMilestone: 'Cash milestone',
-      additionalInvestments: 'Additional investments in {years} years',
+      additionalInvestments: 'Additional investments in {years}y',
       debtFreeSooner: 'Debt-free sooner',
     },
     strategy: {
@@ -1515,8 +1513,6 @@ export default {
       reachIn: 'Reach in',
       allocatedMonthly: 'Allocated / month',
       emergencyFundTarget: 'Emergency fund target',
-      projectionDisclaimer:
-        'Projections are illustrative estimates based on your data and assumptions, not guarantees or financial advice. Real results will differ. Taxes and fees are not included.',
       debtInfoAction: 'About extra debt repayments',
       debtInfoTitle: 'About extra debt repayments',
       debtDisclaimer:
@@ -1634,7 +1630,7 @@ export default {
       projectedCashAgainstTarget: '{value} projected cash against a {target} target.',
       editAllocationFor: 'Edit {title} allocation',
       projectedCashLabel: 'Projected cash',
-      fundedYearsLabel: 'Inflation-adjusted years funded',
+      fundedYearsLabel: 'Years funded',
       investmentReturnsLabel: 'Investment returns',
       monteCarlo: {
         action: 'Monte Carlo',

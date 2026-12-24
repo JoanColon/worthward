@@ -24,17 +24,6 @@
           :back-label="t('navigation.backToWorkspaceHome')"
           :back-to="homeRoute"
         >
-          <template #title-action>
-            <q-btn
-              flat
-              round
-              dense
-              icon="info_outline"
-              color="grey-7"
-              :aria-label="t('plan.info.action')"
-              @click="infoOpen = true"
-            />
-          </template>
           <template #actions>
             <div class="plan-capacity">
               <span class="app-caption">{{
@@ -69,6 +58,7 @@
                 <h2 class="app-card-title">{{ t('plan.whatIf.title') }}</h2>
                 <p class="app-card-subtitle">{{ t('plan.whatIf.tagline') }}</p>
               </div>
+              <q-icon class="plan-action__arrow" name="arrow_forward" aria-hidden="true" />
             </header>
             <div class="plan-action__result">
               <span class="app-caption">{{ t('whatIf.result.label') }}</span>
@@ -76,7 +66,7 @@
                 <strong class="app-kpi-value-secondary app-tone-positive"
                   >+{{ formatCurrency(simulation.extraSavings) }}</strong
                 >
-                <span class="app-caption">{{ t('whatIf.perMonth') }}</span>
+                <span class="app-caption plan-action__per-month">{{ t('whatIf.perMonth') }}</span>
               </p>
             </div>
             <div class="plan-action__details">
@@ -103,6 +93,7 @@
                 <h2 class="app-card-title">{{ t('plan.strategy.title') }}</h2>
                 <p class="app-card-subtitle">{{ t('plan.strategy.tagline') }}</p>
               </div>
+              <q-icon class="plan-action__arrow" name="arrow_forward" aria-hidden="true" />
             </header>
             <template v-if="workspaceHasPro">
               <div class="plan-action__result">
@@ -138,21 +129,13 @@
             </span>
           </router-link>
         </section>
-        <p class="app-caption">{{ t('plan.projectionDisclaimer') }}</p>
+        <p class="app-caption plan-disclaimer">{{ t('plan.projectionDisclaimer') }}</p>
       </template>
     </main>
-
-    <AppBottomSheet v-model="infoOpen" :title="t('plan.info.title')">
-      <div class="app-info-copy">
-        <p>{{ t('plan.info.description') }}</p>
-        <p>{{ t('plan.info.strategy') }}</p>
-      </div>
-    </AppBottomSheet>
   </q-page>
 </template>
 
 <script setup>
-import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -223,7 +206,6 @@ const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
 const entitlementsStore = useEntitlementsStore()
 const { workspaceId, workspace, selectedMemberId } = useWorkspaceContext()
-const infoOpen = ref(false)
 const pageError = ref(null)
 
 const workspaceHasPro = computed(() =>
@@ -717,9 +699,61 @@ function debtOutcome(payoff, hasDebt) {
   gap: 0.75rem;
 }
 
+.plan-action__arrow {
+  display: none;
+}
+.plan-disclaimer {
+  margin: var(--page-section-gap) 0 0;
+}
+
+// Mobile: compact cards so the whole page fits one screen without scrolling.
 @media (max-width: bp.$xs-max) {
   .plan-capacity {
     justify-items: start;
+  }
+  .plan-actions {
+    grid-auto-rows: 1fr;
+    gap: var(--space-3);
+  }
+  .plan-action,
+  .plan-action__locked {
+    grid-row: auto;
+    grid-template-rows: auto auto 1fr;
+  }
+  .plan-action__header {
+    align-items: flex-start;
+  }
+  .plan-action__copy {
+    flex: 1;
+  }
+  .plan-action__arrow {
+    display: block;
+    align-self: center;
+    color: var(--color-primary);
+  }
+  .plan-action__cta,
+  .plan-action__per-month,
+  .plan-action__outcomes .cash {
+    display: none;
+  }
+  .plan-action__result,
+  .plan-action__details,
+  .plan-action__locked {
+    margin-top: var(--space-3);
+  }
+  .plan-action__details {
+    padding-top: var(--space-3);
+  }
+  .plan-action__outcomes {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  // The cash outcome is hidden, so the divider goes between the visible outcomes only.
+  .plan-action__outcomes li:not(.cash) ~ li:not(.cash) {
+    margin-left: var(--space-3);
+    padding-left: var(--space-3);
+    border-left: 1px solid var(--color-line);
   }
 }
 

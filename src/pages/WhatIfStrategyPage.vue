@@ -473,7 +473,6 @@
             />
           </AppCard>
         </div>
-        <p class="app-caption">{{ t('whatIf.strategy.projectionDisclaimer') }}</p>
       </template>
     </main>
 

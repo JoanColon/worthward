@@ -7,12 +7,14 @@
     "bundle:android": "cd android && ./gradlew bundleRelease"
   },
   "dependencies": {
+    "@capacitor-community/in-app-review": "^8.0.0",
     "@capacitor-firebase/app-check": "^8.7.0",
     "@capacitor-firebase/authentication": "^8.0.0",
     "@capacitor/android": "^8.0.0",
     "@capacitor/app": "^8.0.0",
     "@capacitor/cli": "^8.0.0",
     "@capacitor/core": "^8.0.0",
+    "@capacitor/share": "^8.0.0",
     "@capacitor/splash-screen": "^8.0.2",
     "@capgo/native-purchases": "^8.9.16"
   }
