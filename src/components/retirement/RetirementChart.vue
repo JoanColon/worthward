@@ -144,13 +144,13 @@ function incomeSeries() {
     band('deficit', deficit, CHART_COLORS.danger, 'gap'),
     line(
       'income',
-      t('whatIf.strategy.retirement.chart.income'),
+      t('retirement.chart.income'),
       points.map(({ year, income }) => [year, income]),
       CHART_COLORS.success,
     ),
     line(
       'cost',
-      t('whatIf.strategy.retirement.chart.cost'),
+      t('retirement.chart.cost'),
       points.map(({ year, cost }) => [year, cost]),
       CHART_COLORS.mutedLight,
     ),
@@ -162,9 +162,7 @@ function portfolioSeries() {
     ...props.rows.map((row, index) => [props.startYear + index, row.openingPortfolio]),
     [endYear.value, props.rows.at(-1)?.closingPortfolio ?? 0],
   ]
-  return [
-    line('portfolio', t('whatIf.strategy.retirement.chart.portfolio'), data, CHART_COLORS.primary),
-  ]
+  return [line('portfolio', t('retirement.chart.portfolio'), data, CHART_COLORS.primary)]
 }
 
 const COVERAGE_FULLY_FUNDED = 100
@@ -201,86 +199,80 @@ function coverageSeries() {
   const last = data.length - 1
   const lastValue = data[last]?.[1]
   return [
-    line(
-      'coverage',
-      t('whatIf.strategy.retirement.chart.coverage'),
-      data,
-      CHART_COLORS.successDark,
-      {
-        // The first and last years carry a dot and a label; the rest of the line has no symbols.
-        showSymbol: true,
-        symbol: 'circle',
-        symbolSize: (_value, { dataIndex }) => (dataIndex === 0 || dataIndex === last ? 7 : 0),
-        data: data.map((point, index) => {
-          if (index === last) {
-            return {
-              value: point,
-              label: {
-                show: true,
-                position: 'top',
-                align: 'right',
-                distance: 12,
-                offset: [-8, 0],
-                formatter: `${Math.round(lastValue)}%`,
-                color: CHART_COLORS.successDark,
-                fontWeight: 700,
-                fontSize: 14,
-              },
-            }
+    line('coverage', t('retirement.chart.coverage'), data, CHART_COLORS.successDark, {
+      // The first and last years carry a dot and a label; the rest of the line has no symbols.
+      showSymbol: true,
+      symbol: 'circle',
+      symbolSize: (_value, { dataIndex }) => (dataIndex === 0 || dataIndex === last ? 7 : 0),
+      data: data.map((point, index) => {
+        if (index === last) {
+          return {
+            value: point,
+            label: {
+              show: true,
+              position: 'top',
+              align: 'right',
+              distance: 12,
+              offset: [-8, 0],
+              formatter: `${Math.round(lastValue)}%`,
+              color: CHART_COLORS.successDark,
+              fontWeight: 700,
+              fontSize: 14,
+            },
           }
-          if (index === 0) {
-            return {
-              value: point,
-              label: {
-                show: true,
-                position: 'top',
-                align: 'left',
-                distance: 12,
-                offset: [8, 0],
-                formatter: t('whatIf.strategy.retirement.chart.income'),
-                color: CHART_COLORS.successDark,
-                fontSize: 12,
-              },
-            }
+        }
+        if (index === 0) {
+          return {
+            value: point,
+            label: {
+              show: true,
+              position: 'top',
+              align: 'left',
+              distance: 12,
+              offset: [8, 0],
+              formatter: t('retirement.chart.income'),
+              color: CHART_COLORS.successDark,
+              fontSize: 12,
+            },
           }
-          return point
-        }),
-        markArea: {
-          silent: true,
-          data: [
-            [
-              {
-                yAxis: COVERAGE_FULLY_FUNDED,
-                itemStyle: { color: CHART_COLORS.success, opacity: 0.07 },
-              },
-              { yAxis: max },
-            ],
-            [
-              { yAxis: min, itemStyle: { color: CHART_COLORS.danger, opacity: 0.07 } },
-              { yAxis: COVERAGE_FULLY_FUNDED },
-            ],
-          ],
-        },
-        markLine: {
-          silent: true,
-          symbol: 'none',
-          lineStyle: { type: 'dashed', color: CHART_COLORS.mutedLight, width: 2 },
-          data: [
+        }
+        return point
+      }),
+      markArea: {
+        silent: true,
+        data: [
+          [
             {
               yAxis: COVERAGE_FULLY_FUNDED,
-              label: {
-                formatter: t('whatIf.strategy.retirement.chart.cost'),
-                position: 'insideStartTop',
-                distance: 8,
-                padding: [0, 0, 0, 8],
-                color: CHART_COLORS.copy,
-                fontSize: 12,
-              },
+              itemStyle: { color: CHART_COLORS.success, opacity: 0.07 },
             },
+            { yAxis: max },
           ],
-        },
+          [
+            { yAxis: min, itemStyle: { color: CHART_COLORS.danger, opacity: 0.07 } },
+            { yAxis: COVERAGE_FULLY_FUNDED },
+          ],
+        ],
       },
-    ),
+      markLine: {
+        silent: true,
+        symbol: 'none',
+        lineStyle: { type: 'dashed', color: CHART_COLORS.mutedLight, width: 2 },
+        data: [
+          {
+            yAxis: COVERAGE_FULLY_FUNDED,
+            label: {
+              formatter: t('retirement.chart.cost'),
+              position: 'insideStartTop',
+              distance: 8,
+              padding: [0, 0, 0, 8],
+              color: CHART_COLORS.copy,
+              fontSize: 12,
+            },
+          },
+        ],
+      },
+    }),
   ]
 }
 
@@ -292,18 +284,18 @@ function tooltipHtml(axisValue) {
     if (value == null) return ''
     const label =
       year >= endYear.value
-        ? t('whatIf.strategy.retirement.chart.tooltip.finalPortfolio')
-        : t('whatIf.strategy.retirement.chart.tooltip.portfolio')
+        ? t('retirement.chart.tooltip.finalPortfolio')
+        : t('retirement.chart.tooltip.portfolio')
     return `<strong>${year}</strong><br/>${label}: <strong>${formatCurrency(value)}</strong>`
   }
   const row = rowAtYear(year)
   if (!row) return ''
   const gap = row.availableIncome - row.cost
-  const tooltip = 'whatIf.strategy.retirement.chart.tooltip'
+  const tooltip = 'retirement.chart.tooltip'
   const coverage =
     row.cost > 0
       ? formatPercentage((row.availableIncome / row.cost) * 100, 0)
-      : t('whatIf.strategy.retirement.kpi.coverageNotApplicable')
+      : t('retirement.kpi.coverageNotApplicable')
   return [
     `<strong>${year}</strong>`,
     `${t(`${tooltip}.income`)}: <strong>${formatCurrency(row.availableIncome)}</strong>`,
@@ -322,17 +314,12 @@ function renderChart() {
       animationDuration: 350,
       aria: {
         enabled: true,
-        label: { description: props.ariaLabel || t('whatIf.strategy.retirement.chart.aria') },
+        label: { description: props.ariaLabel || t('retirement.chart.aria') },
       },
       grid: { top: 50, right: 18, bottom: 28, left: 62 },
       legend: {
         show: income,
-        data: income
-          ? [
-              t('whatIf.strategy.retirement.chart.income'),
-              t('whatIf.strategy.retirement.chart.cost'),
-            ]
-          : [],
+        data: income ? [t('retirement.chart.income'), t('retirement.chart.cost')] : [],
         top: 4,
         left: 8,
         itemWidth: 18,

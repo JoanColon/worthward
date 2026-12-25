@@ -46,7 +46,13 @@ const activeItem = computed(() => {
   if (FINANCIAL_MODEL_ROUTE_NAMES.includes(name)) return 'model'
   if (name === 'expense-tracker') return 'tracker'
   if (name === 'progress' || name === 'achievements') return 'progress'
-  if (name === 'plan' || name === 'what-if' || name === 'what-if-strategy') return 'plan'
+  if (
+    name === 'plan' ||
+    name === 'what-if' ||
+    name === 'what-if-strategy' ||
+    name === 'what-if-retirement'
+  )
+    return 'plan'
   return null
 })
 

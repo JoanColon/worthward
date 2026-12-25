@@ -15,6 +15,7 @@ describe('Pro feature routes', () => {
     'cash-model',
     'mortgage-detail',
     'what-if-strategy',
+    'what-if-retirement',
   ])('marks %s as a visually gated Pro feature', (routeName) => {
     expect(routeByName.get(routeName)?.meta?.requiresPro).toBe(true)
   })

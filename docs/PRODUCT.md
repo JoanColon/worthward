@@ -71,6 +71,14 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Expenses:** modelo de gastos y clasificaciones financieras.
 - **Expense Tracker:** registro mensual y Monthly Summary.
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
+- **Retirement Sustainability:** tercera sección de Plan (`/what-if/retirement`), con página propia y
+  Pro como Your Strategy. Responde cuánto tiempo puede sostener el patrimonio una jubilación: Settings
+  (escenario de acumulación, hipótesis de jubilación y, de solo lectura, las hipótesis financieras del
+  escenario), Projected outcomes y Retirement projection con Monte Carlo. El escenario de acumulación
+  se elige en la propia página entre los de Your Strategy sin cambiar el escenario activo; las
+  hipótesis financieras solo se editan en Your Strategy. Los parámetros de jubilación son transitorios
+  (memoria de sesión por workspace, miembro y escenario). Contrato en
+  [FINANCIAL_ENGINE.md](FINANCIAL_ENGINE.md#retirement-sustainability).
 - **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro. Incluye una
   simulación Monte Carlo que complementa la proyección determinista con la distribución del valor
   futuro y la probabilidad de cumplir la milestone Freedom. La vista de origen decide qué se simula,

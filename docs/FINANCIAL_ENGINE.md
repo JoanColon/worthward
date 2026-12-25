@@ -501,7 +501,7 @@ simulada de What If sí alimenta a Strategy; el sentido inverso no existe.
 
 ### Retirement sustainability
 
-Hipótesis transitoria dentro de Freedom (no se persiste). Motor canónico en
+Hipótesis transitoria con página propia en Plan (no se persiste). Motor canónico en
 `functions/shared/plan/retirement-withdrawals.js` (`retirementYearStep`, `projectRetirement`,
 `summarizeRetirement`); la fecha de inicio y la cartera inicial salen de
 `functions/shared/plan/retirement-start.js`; el ensamblado con los valores enlazados o manuales está en
@@ -521,7 +521,8 @@ Hipótesis transitoria dentro de Freedom (no se persiste). Motor canónico en
   proyección no tiene cartera usa el mix de inversión y, si no, `stockMarket`.
 - Las deudas no se liquidan ni se restan en la transición: solo generan un aviso. Todo `realEstate`
   crece con el retorno de escenario de ese tipo (no con la curva del modelo de valoración).
-- Cash, tasas e inflación vienen de la misma configuración de escenario de Your Strategy.
+- Cash, tasas e inflación vienen del escenario de acumulación elegido, de Your Strategy, sin copia
+  editable en Retirement.
 - Monte Carlo de la jubilación: `functions/shared/plan/retirement-monte-carlo.js`
   (`simulateRetirementMonteCarlo`), ejecutado en el mismo worker con `kind: 'retirement'`. Cada
   trayectoria camina la acumulación canónica (`walkStrategyAssetPath`) hasta el mes de retiro y aplica

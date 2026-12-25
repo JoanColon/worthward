@@ -417,6 +417,7 @@ const activeNavigationNode = computed(() => {
     plan: 'plan',
     'what-if': 'plan',
     'what-if-strategy': 'plan',
+    'what-if-retirement': 'plan',
     progress: 'progress',
     achievements: 'progress',
     setup: 'setup',

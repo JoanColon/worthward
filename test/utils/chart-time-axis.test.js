@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { calendarYearAtMonth, calendarYearTickIndices } from '@/utils/chart-time-axis'
+import {
+  calendarYearAtMonth,
+  calendarYearTickIndices,
+  projectionMonthDate,
+} from '@/utils/chart-time-axis'
 
 describe('chart time axis', () => {
   it('converts projection months into calendar years', () => {
     expect(calendarYearAtMonth(2026, 0)).toBe(2026)
     expect(calendarYearAtMonth(2026, 12)).toBe(2027)
     expect(calendarYearAtMonth(2026, 360)).toBe(2056)
+  })
+
+  it('names the month a projection point really is', () => {
+    expect(projectionMonthDate('2026-12-25', 0)).toBe('2026-12-01')
+    expect(projectionMonthDate('2026-12-25', 120)).toBe('2036-12-01')
+    expect(projectionMonthDate('2026-12-25', 109)).toBe('2036-01-01')
+    expect(projectionMonthDate('2026-03-01', 14)).toBe('2027-05-01')
+    expect(projectionMonthDate('', 12)).toBeNull()
+    expect(projectionMonthDate('2026-12-25', Number.NaN)).toBeNull()
   })
 
   it('distributes labels across a dated timeline even when it does not start in January', () => {

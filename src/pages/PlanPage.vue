@@ -128,6 +128,63 @@
               {{ t('plan.strategy.action') }} <q-icon name="arrow_forward" />
             </span>
           </router-link>
+
+          <router-link
+            :to="{ name: 'what-if-retirement', params: { workspaceId } }"
+            class="plan-action plan-action--retirement"
+          >
+            <header class="plan-action__header">
+              <span class="plan-action__icon" aria-hidden="true"
+                ><q-icon name="beach_access"
+              /></span>
+              <div class="plan-action__copy">
+                <h2 class="app-card-title">{{ t('plan.retirement.title') }}</h2>
+                <p class="app-card-subtitle">{{ t('plan.retirement.tagline') }}</p>
+              </div>
+              <q-icon class="plan-action__arrow" name="arrow_forward" aria-hidden="true" />
+            </header>
+            <template v-if="workspaceHasPro && retirementSummary">
+              <div class="plan-action__result">
+                <span class="app-caption">{{ t('retirement.kpi.yearsFunded') }}</span>
+                <p>
+                  <strong class="app-kpi-value-secondary">{{
+                    t('retirement.kpi.yearsFundedValue', {
+                      funded: retirementSummary.yearsFullyFunded,
+                      total: retirementSummary.totalYears,
+                    })
+                  }}</strong>
+                </p>
+              </div>
+              <div class="plan-action__details">
+                <ul class="plan-action__outcomes">
+                  <li>
+                    <q-icon name="payments" aria-hidden="true" />
+                    <span class="app-caption">{{ t('retirement.kpi.initialIncome') }}</span>
+                    <strong class="app-row-title">{{
+                      formatCurrency(retirementSummary.initialAvailableIncome)
+                    }}</strong>
+                  </li>
+                  <li>
+                    <q-icon name="savings" aria-hidden="true" />
+                    <span class="app-caption">{{ t('retirement.kpi.closing') }}</span>
+                    <strong class="app-row-title">{{
+                      formatCurrency(retirementSummary.closingPortfolio)
+                    }}</strong>
+                  </li>
+                </ul>
+              </div>
+            </template>
+            <div v-else-if="!workspaceHasPro" class="plan-action__locked">
+              <span class="plan-action__icon" aria-hidden="true"><q-icon name="lock" /></span>
+              <div class="plan-action__copy">
+                <strong class="app-row-title">{{ t('pro.gate.title') }}</strong>
+                <p class="app-card-subtitle">{{ t('pro.gate.description') }}</p>
+              </div>
+            </div>
+            <span class="plan-action__cta">
+              {{ t('plan.retirement.action') }} <q-icon name="arrow_forward" />
+            </span>
+          </router-link>
         </section>
         <p class="app-caption plan-disclaimer">{{ t('plan.projectionDisclaimer') }}</p>
       </template>
@@ -179,6 +236,7 @@ import {
 } from '../../functions/shared/plan/what-if.js'
 import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import { useFinancialModel } from '@/composables/useFinancialModel'
+import { useRetirementPlan } from '@/composables/useRetirementPlan'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
@@ -413,6 +471,15 @@ const whatIfOutcomes = computed(() => [
     result: debtOutcome(whatIfDebtPayoff.value, Boolean(whatIfDebtModel.value)),
   },
 ])
+// Retirement Sustainability of the active scenario, with the same hypotheses its page opens with.
+const { plan: retirementPlan } = useRetirementPlan({
+  scenario: () => activeScenario.value,
+  translate: t,
+  enabled: () => workspaceHasPro.value && !loading.value && !error.value,
+})
+const retirementSummary = computed(() =>
+  retirementPlan.value?.status === 'ready' ? retirementPlan.value.result.summary : null,
+)
 const strategyOutcomes = computed(() => {
   const payoffDate = strategyDebtPayoff.value.allPaidDate
   const hasPayoffDate = allocation.value.debt > 0 && debtAvailable.value && payoffDate
@@ -541,11 +608,11 @@ function debtOutcome(payoff, hasDebt) {
 }
 .plan-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--page-section-gap);
   margin-top: var(--page-section-gap);
 }
-// Both cards share four row tracks (header, result, details, CTA) so their
+// The cards share four row tracks (header, result, details, CTA) so their
 // sections align even when a tagline or an outcome wraps.
 .plan-action {
   @include dashboard-card;
@@ -595,6 +662,10 @@ function debtOutcome(payoff, hasDebt) {
 .plan-action--strategy .plan-action__header .plan-action__icon {
   background: var(--color-purple-soft);
   color: var(--color-purple);
+}
+.plan-action--retirement .plan-action__header .plan-action__icon {
+  background: var(--color-green-soft);
+  color: var(--color-success);
 }
 .plan-action__result,
 .plan-action__details,

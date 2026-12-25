@@ -1,3 +1,16 @@
+/**
+ * ISO date (first day of the month) of the projection point `month` months after `asOfDate`
+ * (YYYY-MM-DD), or null without a valid date. A yearly point is not January of its year: it is the
+ * valuation month, `month` months later.
+ */
+export function projectionMonthDate(asOfDate, month) {
+  const asOf = /^(\d{4})-(\d{2})/.exec(asOfDate || '')
+  const offset = Number(month)
+  if (!asOf || !Number.isFinite(offset)) return null
+  const date = new Date(Date.UTC(Number(asOf[1]), Number(asOf[2]) - 1 + offset, 1))
+  return date.toISOString().slice(0, 10)
+}
+
 export function calendarYearAtMonth(startYear, month) {
   return Number(startYear) + Math.floor(Math.max(0, Number(month) || 0) / 12)
 }

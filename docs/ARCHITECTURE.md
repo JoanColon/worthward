@@ -154,10 +154,21 @@ registros se corrigen en la vista Record, no en una segunda vía de escritura.
 Se ejecuta íntegramente en el cliente, en un Web Worker (`src/workers/monte-carlo.worker.js`), sin
 Cloud Functions ni APIs externas. El cálculo es `functions/shared/plan/monte-carlo.js`, que reutiliza
 la recurrencia mensual `walkStrategyAssetPath` y las funciones de Freedom de
-`strategy-simulation.js`. `WhatIfStrategyPage` construye un único input para la proyección
-determinista y para Monte Carlo; `useMonteCarloSimulation` gestiona ejecución bajo demanda,
+`strategy-simulation.js`. `useStrategyProjection(scenario)` construye un único input para la
+proyección determinista y para Monte Carlo de cualquier escenario de Your Strategy (lo consumen
+`WhatIfStrategyPage` y `RetirementPage`, sin depender del estado de la página); `useMonteCarloSimulation` gestiona ejecución bajo demanda,
 cancelación y reutilización en memoria, con workspace y miembro dentro de la clave de invalidación.
 La UI vive en `StrategyMonteCarloDialog` y `StrategyMonteCarloChart`, cargados de forma diferida.
+
+### Retirement Sustainability
+
+Página propia (`RetirementPage`, ruta `what-if-retirement`, `requiresPro`) con componentes en
+`src/components/retirement/`. `useRetirementPlan(scenario)` ensambla el plan (proyección del
+escenario con `useStrategyProjection`, estado transitorio de `useRetirementPlanState` y
+`buildRetirementPlan`) y los inputs de Monte Carlo; Plan lo reutiliza para su card. El escenario de
+acumulación es local a la página y nunca se persiste; las hipótesis financieras se leen del escenario
+sin segunda configuración. El motor está en `functions/shared/plan/retirement-*.js` y no depende de la
+UI. Monte Carlo reutiliza `useMonteCarloSimulation` y el mismo worker (`kind: 'retirement'`).
 
 ### Escrituras directas controladas por Rules
 

@@ -267,21 +267,13 @@
               <div class="desktop-projection-heading">
                 <div class="desktop-projection-title">
                   <h2 class="app-card-title">{{ t('whatIf.strategy.freedomDetails') }}</h2>
-                  <AppPeriodSwitch
-                    v-model="freedomView"
-                    variant="compact"
-                    :options="freedomViewOptions"
-                    :aria-label="t('whatIf.strategy.freedomView.label')"
-                  />
                 </div>
                 <div class="desktop-projection-controls desktop-projection-controls--wrap">
-                  <template v-if="freedomView === 'years'">
-                    <StrategyHorizonSwitch
-                      :model-value="activeScenario.horizonYears"
-                      @update:model-value="updateScenario({ horizonYears: $event })"
-                    />
-                    <StrategyProjectionViewSwitch v-model="projectionChartMode" />
-                  </template>
+                  <StrategyHorizonSwitch
+                    :model-value="activeScenario.horizonYears"
+                    @update:model-value="updateScenario({ horizonYears: $event })"
+                  />
+                  <StrategyProjectionViewSwitch v-model="projectionChartMode" />
                   <q-btn
                     outline
                     dense
@@ -291,57 +283,13 @@
                     icon="insights"
                     class="monte-carlo-action"
                     :label="t('whatIf.strategy.monteCarlo.action')"
-                    :disable="freedomView === 'retirement' && retirementPlan?.status !== 'ready'"
-                    @click="
-                      freedomView === 'years'
-                        ? openMonteCarlo('investments')
-                        : openRetirementMonteCarlo()
-                    "
+                    @click="openMonteCarlo('investments')"
                   />
                 </div>
               </div>
 
-              <StrategyRetirementPanel
-                v-if="freedomView === 'retirement' && retirementPlan?.status === 'ready'"
-                :plan="retirementPlan"
-                :state="retirementState"
-                @update="updateRetirement"
-                @reset-field="resetRetirementField"
-                @reset-all="resetRetirement"
-              />
-              <p
-                v-else-if="freedomView === 'retirement'"
-                class="app-caption retirement-unavailable"
-              >
-                {{
-                  t(`whatIf.strategy.retirement.unavailable.${retirementPlan?.reason || 'invalid'}`)
-                }}
-              </p>
-              <template v-if="freedomView === 'retirement' && retirementPlan?.status !== 'ready'">
-                <InlineValueEdit
-                  :value="retirementPlan?.year ?? 0"
-                  :label="t('whatIf.strategy.retirement.year')"
-                  :parse="parseRetirementYear"
-                  :step="1"
-                  inputmode="numeric"
-                  @save="updateRetirement({ retirementYear: $event })"
-                >
-                  <strong class="app-row-value">{{ retirementPlan?.year ?? '—' }}</strong>
-                  <q-icon name="edit" aria-hidden="true" />
-                </InlineValueEdit>
-                <q-btn
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  :label="t('whatIf.strategy.retirement.resetAll')"
-                  @click="resetRetirement"
-                />
-              </template>
-
               <StrategyProjectionChart
                 :as-of-date="projectionAsOfDate"
-                v-if="freedomView === 'years'"
                 :strategy-points="availableWealthProjectionPoints"
                 :baseline-points="baselineAvailableWealthProjectionPoints"
                 :mode="projectionChartMode"
@@ -350,10 +298,7 @@
                 :aria-label="t('whatIf.strategy.freedomChartAria')"
                 class="desktop-strategy-chart"
               />
-              <div
-                v-if="freedomView === 'years'"
-                class="result-breakdown desktop-result-breakdown four-values"
-              >
+              <div class="result-breakdown desktop-result-breakdown four-values">
                 <span class="projected-value-kpi">
                   <small class="app-caption">{{
                     t('whatIf.strategy.projectedAvailableWealthAtHorizon', {
@@ -841,16 +786,6 @@
       :deterministic-net-worth-points="netWorthPoints"
     />
 
-    <StrategyRetirementMonteCarloDialog
-      v-if="retirementMonteCarloMounted && retirementPlan?.status === 'ready'"
-      v-model="retirementMonteCarloOpen"
-      :inputs="retirementMonteCarloInputs"
-      :scenario-name="activeScenario.name"
-      :start-year="retirementPlan.year"
-      :years="retirementPlan.result.inputs.years"
-      :deterministic-values="retirementDeterministicPortfolio"
-    />
-
     <AppBottomSheet v-model="detailSheetOpen" width="56rem" :title="detailSheetTitle">
       <div class="projection-detail-sheet detail-sheet-content">
         <section v-if="detailSheetKind === 'cash'" class="detail-sheet-section">
@@ -913,126 +848,70 @@
           v-if="['freedom', 'projection'].includes(detailSheetKind)"
           class="detail-sheet-section"
         >
-          <div v-if="detailSheetKind === 'freedom'" class="freedom-view-row">
-            <AppPeriodSwitch
-              v-model="freedomView"
-              variant="compact"
-              :options="freedomViewOptions"
-              :aria-label="t('whatIf.strategy.freedomView.label')"
+          <div class="detail-projection-controls">
+            <StrategyHorizonSwitch
+              class="detail-horizon-options"
+              :model-value="activeScenario.horizonYears"
+              @update:model-value="updateScenario({ horizonYears: $event })"
             />
-          </div>
-          <template v-if="detailSheetKind === 'freedom' && freedomView === 'retirement'">
             <q-btn
-              v-if="retirementPlan?.status === 'ready'"
               outline
               no-caps
               no-wrap
               color="primary"
               icon="insights"
               :label="t('whatIf.strategy.monteCarlo.action')"
-              @click="openRetirementMonteCarlo"
+              @click="openMonteCarlo('investments')"
             />
-            <StrategyRetirementPanel
-              v-if="retirementPlan?.status === 'ready'"
-              :plan="retirementPlan"
-              :state="retirementState"
-              @update="updateRetirement"
-              @reset-field="resetRetirementField"
-              @reset-all="resetRetirement"
+            <StrategyProjectionViewSwitch
+              v-model="projectionChartMode"
+              class="detail-view-switch"
             />
-            <template v-else>
-              <p class="app-caption retirement-unavailable">
-                {{
-                  t(`whatIf.strategy.retirement.unavailable.${retirementPlan?.reason || 'invalid'}`)
-                }}
-              </p>
-              <InlineValueEdit
-                :value="retirementPlan?.year ?? 0"
-                :label="t('whatIf.strategy.retirement.year')"
-                :parse="parseRetirementYear"
-                :step="1"
-                inputmode="numeric"
-                @save="updateRetirement({ retirementYear: $event })"
-              >
-                <strong class="app-row-value">{{ retirementPlan?.year ?? '—' }}</strong>
-                <q-icon name="edit" aria-hidden="true" />
-              </InlineValueEdit>
-              <q-btn
-                flat
-                dense
-                no-caps
-                color="primary"
-                :label="t('whatIf.strategy.retirement.resetAll')"
-                @click="resetRetirement"
-              />
-            </template>
-          </template>
-          <template v-else>
-            <div class="detail-projection-controls">
-              <StrategyHorizonSwitch
-                class="detail-horizon-options"
-                :model-value="activeScenario.horizonYears"
-                @update:model-value="updateScenario({ horizonYears: $event })"
-              />
-              <q-btn
-                outline
-                no-caps
-                no-wrap
-                color="primary"
-                icon="insights"
-                :label="t('whatIf.strategy.monteCarlo.action')"
-                @click="openMonteCarlo('investments')"
-              />
-              <StrategyProjectionViewSwitch
-                v-model="projectionChartMode"
-                class="detail-view-switch"
-              />
-            </div>
-            <StrategyProjectionChart
-              :as-of-date="projectionAsOfDate"
-              :strategy-points="availableWealthProjectionPoints"
-              :baseline-points="baselineAvailableWealthProjectionPoints"
-              :mode="projectionChartMode"
-              :baseline-label="t('whatIf.strategy.currentPath')"
-              :strategy-label="t('whatIf.strategy.strategyPath')"
-              :aria-label="t('whatIf.strategy.freedomChartAria')"
-            />
-            <div class="result-breakdown four-values">
-              <span class="projected-value-kpi">
-                <small class="app-caption">{{
-                  t('whatIf.strategy.projectedAvailableWealthAtHorizon', {
-                    years: activeScenario.horizonYears,
-                  })
-                }}</small>
-                <strong class="app-row-value">{{
-                  formatCurrency(availableWealthSummary.projected)
-                }}</strong>
-                <small class="app-caption">{{
-                  t('whatIf.strategy.inTodaysMoney', {
-                    value: formatCurrency(availableWealthSummary.projectedReal),
-                  })
-                }}</small>
-              </span>
-              <span
-                ><small class="app-caption">{{ t('whatIf.strategy.startingValue') }}</small
-                ><strong class="app-row-value">{{
-                  formatCurrency(availableWealthSummary.starting)
-                }}</strong></span
-              >
-              <span
-                ><small class="app-caption">{{ t('whatIf.strategy.contributions') }}</small
-                ><strong class="app-row-value">{{
-                  formatCurrency(availableWealthSummary.contributions)
-                }}</strong></span
-              >
-              <span
-                ><small class="app-caption">{{ t('whatIf.strategy.growth') }}</small
-                ><strong class="app-row-value">{{
-                  formatCurrency(availableWealthSummary.growth)
-                }}</strong></span
-              >
-            </div>
-          </template>
+          </div>
+          <StrategyProjectionChart
+            :as-of-date="projectionAsOfDate"
+            :strategy-points="availableWealthProjectionPoints"
+            :baseline-points="baselineAvailableWealthProjectionPoints"
+            :mode="projectionChartMode"
+            :baseline-label="t('whatIf.strategy.currentPath')"
+            :strategy-label="t('whatIf.strategy.strategyPath')"
+            :aria-label="t('whatIf.strategy.freedomChartAria')"
+          />
+          <div class="result-breakdown four-values">
+            <span class="projected-value-kpi">
+              <small class="app-caption">{{
+                t('whatIf.strategy.projectedAvailableWealthAtHorizon', {
+                  years: activeScenario.horizonYears,
+                })
+              }}</small>
+              <strong class="app-row-value">{{
+                formatCurrency(availableWealthSummary.projected)
+              }}</strong>
+              <small class="app-caption">{{
+                t('whatIf.strategy.inTodaysMoney', {
+                  value: formatCurrency(availableWealthSummary.projectedReal),
+                })
+              }}</small>
+            </span>
+            <span
+              ><small class="app-caption">{{ t('whatIf.strategy.startingValue') }}</small
+              ><strong class="app-row-value">{{
+                formatCurrency(availableWealthSummary.starting)
+              }}</strong></span
+            >
+            <span
+              ><small class="app-caption">{{ t('whatIf.strategy.contributions') }}</small
+              ><strong class="app-row-value">{{
+                formatCurrency(availableWealthSummary.contributions)
+              }}</strong></span
+            >
+            <span
+              ><small class="app-caption">{{ t('whatIf.strategy.growth') }}</small
+              ><strong class="app-row-value">{{
+                formatCurrency(availableWealthSummary.growth)
+              }}</strong></span
+            >
+          </div>
         </section>
 
         <section v-if="detailSheetKind === 'netWorth'" class="detail-sheet-section">
@@ -1311,37 +1190,25 @@ import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vu
 import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vue'
 import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChart.vue'
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
-import StrategyRetirementPanel from '@/components/what-if/StrategyRetirementPanel.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
-import { useRetirementPlanState } from '@/composables/useRetirementPlanState'
-import { buildRetirementPlan } from '@/domain/financial/retirement-plan'
+import { useStrategyProjection } from '@/composables/useStrategyProjection'
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
-import { liabilityCategoryName } from '@/config/liability-categories'
-import {
-  buildStrategyCalculationContext,
-  extractPositionLiabilities,
-} from '@/domain/financial/calculation-context'
-import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
+import { buildStrategyCalculationContext } from '@/domain/financial/calculation-context'
 import { calculateStrategyDebtPayoff } from '@/domain/financial/debt-payoff'
 import {
   financialYearAvailableIncomeValue,
-  financialYearExpenseNecessityValue,
   financialYearFlowValue,
-  currentFinancialMonth,
 } from '../../functions/shared/positions/annual-projection.js'
 import {
   calculateInflationAdjustedCoverage,
   calculateInflationFactorAtMonth,
   availableWealthOfPoint,
-  findCoverageTargetMonth,
-  findLatestObservedPositionMonth,
   calculatePresentValue,
   simulateAllocationStrategy,
   calculateStrategyNetWorthFixedValues,
   calculateStrategyNetWorthProjection,
 } from '../../functions/shared/plan/strategy-simulation.js'
 import {
-  calculateSavingsCapacityScenario,
   defaultStrategyScenario,
   investmentTypeDefinitions,
   normalizeStrategyForOptions,
@@ -1349,7 +1216,6 @@ import {
   resolveCashAnnualReturnPercent,
   usesModelReturn,
 } from '../../functions/shared/plan/what-if.js'
-import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
 import { displayProgressPercent } from '../../functions/shared/progress/metrics.js'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useAssetsStore } from '@/stores/assets-store'
@@ -1357,12 +1223,9 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { ACCENT_COLORS } from '@/config/chart-theme'
 import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
-import { financialMonthForWorkspace, isDemoWorkspaceId } from '@/domain/access/demo-workspace'
+import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
 
-const StrategyRetirementMonteCarloDialog = defineAsyncComponent(
-  () => import('@/components/what-if/StrategyRetirementMonteCarloDialog.vue'),
-)
 const StrategyMonteCarloDialog = defineAsyncComponent(
   () => import('@/components/what-if/StrategyMonteCarloDialog.vue'),
 )
@@ -1414,7 +1277,6 @@ const periodShortLabel = computed(() =>
   t(capacityPeriod.value === 'annual' ? 'whatIf.perYearShort' : 'whatIf.perMonthShort'),
 )
 const config = computed(() => whatIfStore.config)
-const financialYear = computed(() => model.plan.value)
 const loading = computed(
   () =>
     model.isPending.value || assetsStore.loading || whatIfStore.loading || liabilitiesStore.loading,
@@ -1431,12 +1293,19 @@ const activeScenario = computed(
     config.value.scenarios.find(({ id }) => id === config.value.activeScenarioId) ||
     config.value.scenarios[0],
 )
-const positionMonth = computed(() =>
-  findLatestObservedPositionMonth(
-    financialYear.value,
-    financialMonthForWorkspace(workspaceId.value, currentFinancialMonth()),
-  ),
-)
+const {
+  financialYear,
+  positionMonth,
+  strategySimulation,
+  strategySimulationInput,
+  strategyDebts,
+  projection,
+  simulation,
+  currentMilestones,
+  freedomMilestone,
+  freedomContext,
+  freedomReachedMonth,
+} = useStrategyProjection({ scenario: () => activeScenario.value, translate: t })
 const calculationContext = computed(() =>
   buildStrategyCalculationContext({
     financialYear: financialYear.value,
@@ -1447,19 +1316,6 @@ const calculationContext = computed(() =>
   }),
 )
 const startingPosition = computed(() => calculationContext.value.startingPosition)
-const strategySimulation = computed(() =>
-  buildStrategySimulation({
-    financialYear: financialYear.value,
-    month: positionMonth.value,
-    memberId: selectedMemberId.value,
-    scenario: activeScenario.value,
-    cashAssets: assetsStore.itemsForCategory('cash'),
-    realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-    asOfDate: financialAsOfDate(workspaceId.value),
-    liabilityModels: liabilitiesStore.allItems,
-    resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-  }),
-)
 const suggestedCashAnnualReturnPercent = computed(
   () => strategySimulation.value.suggestedCashAnnualReturnPercent,
 )
@@ -1477,18 +1333,6 @@ const sheetCashAnnualReturnPercent = computed(() =>
 const effectiveCashAnnualReturnPercent = computed(
   () => strategySimulation.value.input.scenario.cashAnnualReturnPercent,
 )
-const simulation = computed(() =>
-  calculateSavingsCapacityScenario({
-    availableIncome: financialYearAvailableIncomeValue(financialYear.value, selectedMemberId.value),
-    costOfLife: financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
-    discretionary: financialYearExpenseNecessityValue(
-      financialYear.value,
-      'lifestyle',
-      selectedMemberId.value,
-    ),
-    reductionPercent: config.value.discretionaryReductionPercent,
-  }),
-)
 const annualIncome = computed(() =>
   financialYearAvailableIncomeValue(financialYear.value, selectedMemberId.value),
 )
@@ -1497,7 +1341,6 @@ const annualCostOfLife = computed(() =>
 )
 const annualSavings = computed(() => annualIncome.value - annualCostOfLife.value)
 const monthlySavings = computed(() => Math.max(0, simulation.value.currentSavingsCapacity))
-const strategyDebts = computed(() => strategySimulation.value.debts)
 const hasStrategyDebts = computed(() => strategyDebts.value.length > 0)
 const allocation = computed(() => strategySimulation.value.allocation)
 // The Settings sheet reads and edits the draft; the rest of the page keeps the persisted scenario.
@@ -1507,9 +1350,6 @@ const sheetAllocation = computed(() =>
     debt: hasStrategyDebts.value,
   }),
 )
-// Shared by the deterministic projection and Monte Carlo, so both run from the same inputs.
-const strategySimulationInput = computed(() => strategySimulation.value.input)
-const projection = computed(() => simulateAllocationStrategy(strategySimulationInput.value))
 // Valuation date of the projections: month 0 of every chart.
 const projectionAsOfDate = computed(() => financialAsOfDate(workspaceId.value))
 // The line without the strategy: nothing is saved, so repaid installments are not saved either.
@@ -1668,168 +1508,6 @@ const sheetMixOptions = computed(() =>
       icon: mixMeta[id].icon,
     })),
 )
-// Freedom starts from the current Financial Model: `financialYear` is the in-memory model plan,
-// which carries the current classification and mortgage links. Recorded history is never read.
-const currentMilestones = computed(() =>
-  calculateMilestoneProgress({
-    financialYear: financialYear.value,
-    month: positionMonth.value,
-    memberId: selectedMemberId.value,
-  }),
-)
-const freedomMilestone = computed(() => {
-  const relevant = currentMilestones.value.filter(
-    ({ family, relevant: applies }) => family === 'freedom' && applies,
-  )
-  return relevant.find(({ reached }) => !reached) || relevant.at(-1) || null
-})
-// Cost of Life and target of the Freedom milestone, shared by the deterministic Freedom outcome and
-// Monte Carlo. Both read the same gross Available Wealth of every projected month.
-const freedomContext = computed(() => {
-  if (!freedomMilestone.value) return null
-  const annualCost = simulation.value.monthlyCostOfLife * 12
-  return {
-    currentPeriodCost: annualCost,
-    target: freedomMilestone.value.target,
-  }
-})
-// Month in which the projection reaches the Freedom target; the default retirement year follows it.
-const freedomReachedMonth = computed(() => {
-  if (!freedomMilestone.value || !freedomContext.value) return null
-  return findCoverageTargetMonth({
-    monthlyPoints: projection.value.strategy.monthlyPoints,
-    currentPeriodCost: freedomContext.value.currentPeriodCost,
-    annualInflationPercent: activeScenario.value.inflationAnnualPercent,
-    target: freedomMilestone.value.target,
-    periodCosts: projection.value.monthlyCosts.map((cost) => cost * 12),
-  })
-})
-
-// Freedom view: how many years the wealth funds, or whether it sustains a retirement.
-const freedomView = ref('years')
-const freedomViewOptions = computed(() => [
-  { value: 'years', label: t('whatIf.strategy.freedomView.years') },
-  { value: 'retirement', label: t('whatIf.strategy.freedomView.retirement') },
-])
-const retirementScopeKey = () =>
-  `${workspaceId.value}|${selectedMemberId.value}|${activeScenario.value.id}`
-const {
-  state: retirementState,
-  update: updateRetirement,
-  resetField: resetRetirementField,
-  resetAll: resetRetirement,
-} = useRetirementPlanState(retirementScopeKey)
-
-// The projection up to `months`: the one on screen when it reaches that far, otherwise a longer one
-// run only for this hypothesis. The saved scenario never changes.
-function retirementProjectionUntil(months) {
-  const current = projection.value
-  if (current.strategy.monthlyPoints.length > months) {
-    return { monthlyPoints: current.strategy.monthlyPoints, debtPlan: current.debtPlan }
-  }
-  const longer = simulateAllocationStrategy({
-    ...strategySimulationInput.value,
-    scenario: {
-      ...strategySimulationInput.value.scenario,
-      horizonYears: Math.ceil((months + 1) / 12),
-    },
-  })
-  return { monthlyPoints: longer.strategy.monthlyPoints, debtPlan: longer.debtPlan }
-}
-const retirementLiabilities = computed(() => {
-  const present = extractPositionLiabilities(
-    financialYear.value,
-    positionMonth.value,
-    selectedMemberId.value,
-  )
-  const modeled = new Set(strategyDebts.value.map(({ id }) => id))
-  return {
-    present: present.length > 0,
-    allModeled: present.every(({ id }) => modeled.has(id)),
-  }
-})
-const retirementPlan = computed(() =>
-  freedomView.value === 'retirement'
-    ? buildRetirementPlan({
-        state: retirementState.value,
-        asOfDate: financialAsOfDate(workspaceId.value),
-        reachedMonth: freedomReachedMonth.value,
-        horizonYears: activeScenario.value.horizonYears,
-        projectionUntil: retirementProjectionUntil,
-        scenario: strategySimulationInput.value.scenario,
-        liabilities: retirementLiabilities.value,
-      })
-    : null,
-)
-function parseRetirementYear(raw) {
-  const value = raw === '' || raw === null ? NaN : Number(raw)
-  return Number.isInteger(value) ? value : null
-}
-// Monte Carlo of the whole cycle: the accumulation up to the retirement month and the withdrawals.
-// A user-set portfolio is fixed in every simulation; a linked one is what each simulation earns.
-const retirementMonteCarloMounted = ref(false)
-const retirementMonteCarloOpen = ref(false)
-function openRetirementMonteCarlo() {
-  retirementMonteCarloMounted.value = true
-  retirementMonteCarloOpen.value = true
-}
-// The dialog belongs to a ready retirement plan: leaving the view or an invalid year closes it.
-watch(
-  () => freedomView.value === 'retirement' && retirementPlan.value?.status === 'ready',
-  (available) => {
-    if (!available) retirementMonteCarloOpen.value = false
-  },
-)
-const retirementMonteCarloInputs = computed(() => {
-  const plan = retirementPlan.value
-  const { scenario, ...input } = strategySimulationInput.value
-  const {
-    annualCostAtRetirement,
-    annualOtherIncomeAtRetirement,
-    strategy,
-    withdrawalRatePercent,
-    inflationAnnualPercent,
-    years,
-  } = plan.result.inputs
-  return {
-    workspaceId: workspaceId.value,
-    memberId: selectedMemberId.value,
-    simulation: {
-      kind: 'retirement',
-      ...input,
-      // Only what the simulation reads: the horizon is the retirement month, not the saved one.
-      scenario: {
-        id: scenario.id,
-        allocation: scenario.allocation,
-        investmentMix: scenario.investmentMix,
-        investmentReturns: scenario.investmentReturns,
-        investmentVolatilities: scenario.investmentVolatilities,
-        cashAnnualReturnPercent: scenario.cashAnnualReturnPercent,
-        inflationAnnualPercent: scenario.inflationAnnualPercent,
-        freedDebtPayments: scenario.freedDebtPayments,
-      },
-      retirement: {
-        month: plan.month,
-        inputs: {
-          annualCostAtRetirement,
-          annualOtherIncomeAtRetirement,
-          strategy,
-          withdrawalRatePercent,
-          inflationAnnualPercent,
-          years,
-        },
-        balances: plan.linked.startingPortfolio ? null : plan.composition.balances,
-      },
-    },
-  }
-})
-const retirementDeterministicPortfolio = computed(() => {
-  const rows = retirementPlan.value?.result.years ?? []
-  return [
-    ...rows.map(({ openingPortfolio }) => openingPortfolio),
-    rows.at(-1)?.closingPortfolio ?? 0,
-  ]
-})
 const monteCarloFreedomTitle = computed(() =>
   freedomMilestone.value
     ? t('whatIf.strategy.freedomMilestoneTitle', { years: freedomMilestone.value.target })
@@ -2796,10 +2474,6 @@ function formatNumber(value) {
 }
 .desktop-projection-controls--wrap {
   flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.freedom-view-row {
-  display: flex;
   justify-content: flex-end;
 }
 .monte-carlo-action {

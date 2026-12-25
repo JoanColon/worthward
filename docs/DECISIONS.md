@@ -456,7 +456,7 @@ no sustituyen este registro.
 ### Retirement sustainability — hipótesis transitoria sobre Available Wealth
 
 - **Estado:** aceptada.
-- **Decisión:** Freedom ofrece una vista «Retirement sustainability» que retira de la cartera
+- **Decisión:** Retirement Sustainability es una sección independiente de Plan (antes una vista de Freedom, ya eliminada; fase 1 de su evolución a planificador de jubilación) que retira de la cartera
   Available Wealth del año de retiro elegido. Los parámetros son transitorios (memoria de sesión por
   workspace, miembro y escenario), nunca se escriben en Firestore. Cada campo monetario sigue la
   proyección salvo que el usuario lo fije; «Use projection» lo vuelve a enlazar.

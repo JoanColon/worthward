@@ -231,12 +231,13 @@ describe('buildStrategySimulation', () => {
     expect(input.debts).toEqual([])
   })
 
-  it.each(['WhatIfStrategyPage', 'PlanPage', 'WorkspaceDashboardPage'])(
-    '%s takes its simulation inputs from the shared builder',
-    (page) => {
-      const source = readFileSync(`src/pages/${page}.vue`, 'utf8')
-      expect(source).toMatch(/buildStrategySimulation\(/)
-      expect(source).not.toMatch(/simulateAllocationStrategy\(\{\s*startingPosition/)
-    },
-  )
+  it.each([
+    'composables/useStrategyProjection.js',
+    'pages/PlanPage.vue',
+    'pages/WorkspaceDashboardPage.vue',
+  ])('%s takes its simulation inputs from the shared builder', (file) => {
+    const source = readFileSync(`src/${file}`, 'utf8')
+    expect(source).toMatch(/buildStrategySimulation\(/)
+    expect(source).not.toMatch(/simulateAllocationStrategy\(\{\s*startingPosition/)
+  })
 })

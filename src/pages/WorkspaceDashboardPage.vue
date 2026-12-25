@@ -669,6 +669,12 @@ function generalQuickLinks() {
     quickLink('what-if-strategy', 'route', 'dashboard.quickLinks.destinations.strategy', [
       planGroup,
     ]),
+    quickLink(
+      'what-if-retirement',
+      'beach_access',
+      'dashboard.quickLinks.destinations.retirement',
+      [planGroup],
+    ),
     quickLink('setup', 'tune', 'navigation.setup', []),
   ]
 }

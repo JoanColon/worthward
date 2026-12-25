@@ -11,7 +11,7 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { ACCENT_COLORS, CHART_COLORS } from '@/config/chart-theme'
 import { currentFinancialYear } from '../../../functions/shared/positions/annual-projection.js'
-import { calendarYearAtMonth } from '@/utils/chart-time-axis'
+import { calendarYearAtMonth, projectionMonthDate } from '@/utils/chart-time-axis'
 import { formatCurrency, formatMonthYear, workspaceCurrency } from '@/utils/formatters'
 
 use([LineChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent, CanvasRenderer])
@@ -82,13 +82,10 @@ watch(
   { deep: true },
 )
 
-// A yearly point is `month` months after the valuation date, so it is not January of its year.
+// Names the month a yearly point really is, not just its year.
 function pointLabel(index, fallback) {
-  const month = props.strategyPoints[index]?.month
-  const asOf = /^(\d{4})-(\d{2})/.exec(props.asOfDate)
-  if (!asOf || month == null) return fallback
-  const date = new Date(Date.UTC(Number(asOf[1]), Number(asOf[2]) - 1 + month, 1))
-  return formatMonthYear(date.toISOString().slice(0, 10))
+  const date = projectionMonthDate(props.asOfDate, props.strategyPoints[index]?.month)
+  return date ? formatMonthYear(date) : fallback
 }
 
 function renderChart() {

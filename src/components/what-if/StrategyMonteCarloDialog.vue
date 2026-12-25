@@ -37,6 +37,7 @@
         <StrategyMonteCarloChart
           :points="chartPoints"
           :deterministic-values="deterministicValues"
+          :as-of-date="inputs.simulation.asOfDate"
           :aria-label="t(`whatIf.strategy.monteCarlo.chartAria.${measure}`)"
         />
         <p class="app-caption monte-carlo__note">

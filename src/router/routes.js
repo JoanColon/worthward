@@ -119,6 +119,12 @@ const routes = [
         component: () => import('@/pages/WhatIfStrategyPage.vue'),
       },
       {
+        path: 'workspaces/:workspaceId/what-if/retirement',
+        name: 'what-if-retirement',
+        meta: { requiresPro: true },
+        component: () => import('@/pages/RetirementPage.vue'),
+      },
+      {
         path: 'workspaces/:workspaceId/income',
         name: 'income',
         component: () => import('@/pages/IncomePage.vue'),

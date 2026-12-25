@@ -11,8 +11,13 @@ import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
 import { currentFinancialYear } from '../../../functions/shared/positions/annual-projection.js'
-import { calendarYearAtMonth } from '@/utils/chart-time-axis'
-import { formatCompactCurrency, formatCurrency, workspaceCurrency } from '@/utils/formatters'
+import { calendarYearAtMonth, projectionMonthDate } from '@/utils/chart-time-axis'
+import {
+  formatCompactCurrency,
+  formatCurrency,
+  formatMonthYear,
+  workspaceCurrency,
+} from '@/utils/formatters'
 
 use([LineChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
@@ -23,6 +28,8 @@ const props = defineProps({
   ariaLabel: { type: String, required: true },
   // Calendar year of month 0; the current financial year unless a retirement starts later.
   startYear: { type: Number, default: null },
+  // Valuation date (YYYY-MM-DD): the tooltip names the month each point really is.
+  asOfDate: { type: String, default: '' },
 })
 
 const { t } = useI18n()
@@ -49,6 +56,7 @@ watch(
     props.deterministicValues,
     props.ariaLabel,
     props.startYear,
+    props.asOfDate,
     workspaceCurrency.value,
   ],
   () => nextTick(renderChart),
@@ -105,7 +113,9 @@ function tooltipHtml(index, startYear) {
     ([key, value]) =>
       `${t(`whatIf.strategy.monteCarlo.tooltip.${key}`)}: <strong>${formatCurrency(value)}</strong>`,
   )
-  return [`<strong>${calendarYearAtMonth(startYear, point.month)}</strong>`, ...rows].join('<br/>')
+  const date = projectionMonthDate(props.asOfDate, point.month)
+  const title = date ? formatMonthYear(date) : calendarYearAtMonth(startYear, point.month)
+  return [`<strong>${title}</strong>`, ...rows].join('<br/>')
 }
 
 function renderChart() {
