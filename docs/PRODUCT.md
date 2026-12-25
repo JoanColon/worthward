@@ -72,12 +72,21 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Expense Tracker:** registro mensual y Monthly Summary.
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
 - **Retirement Sustainability:** tercera sección de Plan (`/what-if/retirement`), con página propia y
-  Pro como Your Strategy. Responde cuánto tiempo puede sostener el patrimonio una jubilación: Settings
-  (escenario de acumulación, hipótesis de jubilación y, de solo lectura, las hipótesis financieras del
-  escenario), Projected outcomes y Retirement projection con Monte Carlo. El escenario de acumulación
-  se elige en la propia página entre los de Your Strategy sin cambiar el escenario activo; las
-  hipótesis financieras solo se editan en Your Strategy. Los parámetros de jubilación son transitorios
-  (memoria de sesión por workspace, miembro y escenario). Contrato en
+  Pro como Your Strategy. Responde si el patrimonio financia la jubilación: gastos (Cost of Life y
+  cuotas de deuda) cubiertos con ingresos de jubilación (dividendos netos, alquileres, pensión, otros),
+  después ventas de la Investment portfolio y la Cash reserve; lo que no se cubre es Funding Shortfall.
+  Todos los importes son nominales (del dinero de cada año). La cabecera tiene el botón Financial assumptions (diálogo con las pestañas
+  Returns —apreciación, yield y total por clase, cash e inflación—, Taxes & cash —Capital gains tax
+  rate, Cost Basis o plusvalía latente estimados y destino del excedente— e Income —fuentes de
+  ingreso—; las ventas tributan solo por su plusvalía realizada). La página muestra una banda
+  determinista (años financiados, tasa de retirada media, cartera y cash finales), la proyección
+  (solo resultados: gráfico con el selector Income & Expenses / Investments & Cash), las Retirement
+  assumptions (escenario, año, duración, cartera, cash, Annual Cost of Life editable, Retirement
+  income agregado con acceso a la gestión de sus fuentes y slider Target annual withdrawal rate) y
+  «Detailed results» (totales con tasa de retirada inicial y máxima, desglose año a año con la
+  necesidad neta de financiación y «How it works»). El escenario de acumulación se elige en la
+  propia página sin cambiar el activo. Los parámetros son transitorios (memoria de sesión por
+  workspace, miembro y escenario). Contrato en
   [FINANCIAL_ENGINE.md](FINANCIAL_ENGINE.md#retirement-sustainability).
 - **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro. Incluye una
   simulación Monte Carlo que complementa la proyección determinista con la distribución del valor
@@ -91,6 +100,11 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
   ocurre con las cuotas una vez canceladas todas: se ahorran (Cost of Life baja y el dinero va a Cash
   e inversión) o se siguen gastando (Cost of Life no cambia). Por defecto se siguen gastando.
+  Los parámetros de cada tipo de inversión se muestran como Capital appreciation, Investment income
+  yield (dividend, rental o interest yield; hipótesis del escenario, no del Financial Model, que se muestra junto a su retorno) y Expected total return, que
+  es el total fijado: el yield no lo cambia. Las rentas que el modelo marca como disponibles ya
+  cuentan como ahorro, así que la proyección crece cada tipo con el retorno que queda tras ellas
+  (D-017).
 - **Progress:** historia financiera, métricas y milestones.
 - **Financial Freedom:** años de Cost of Life cubiertos por **Available Wealth** = Cash + Investments +
   inmuebles de inversión (alquiler, terreno y otros), en bruto. No resta deudas: sus cuotas ya están

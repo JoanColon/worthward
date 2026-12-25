@@ -156,19 +156,29 @@ Cloud Functions ni APIs externas. El cálculo es `functions/shared/plan/monte-ca
 la recurrencia mensual `walkStrategyAssetPath` y las funciones de Freedom de
 `strategy-simulation.js`. `useStrategyProjection(scenario)` construye un único input para la
 proyección determinista y para Monte Carlo de cualquier escenario de Your Strategy (lo consumen
-`WhatIfStrategyPage` y `RetirementPage`, sin depender del estado de la página); `useMonteCarloSimulation` gestiona ejecución bajo demanda,
+`WhatIfStrategyPage`, `RetirementPage` y `PlanPage`, sin depender del estado de la página); `useMonteCarloSimulation` gestiona ejecución bajo demanda,
 cancelación y reutilización en memoria, con workspace y miembro dentro de la clave de invalidación.
 La UI vive en `StrategyMonteCarloDialog` y `StrategyMonteCarloChart`, cargados de forma diferida.
+
+### Contrato de rentabilidad
+
+`buildStrategySimulation` es el único punto donde el Total Return de cada tipo pasa a Effective Return:
+lee las rentas vinculadas con `buildInvestmentIncomeReference` (`src/domain/financial/`) y aplica
+`resolveInvestmentReturns` (`functions/shared/plan/investment-returns.js`). Strategy, Plan, Home,
+Milestones y Monte Carlo reciben el mismo `input` y no recalculan nada; Retirement lee el Total y el
+yield de `returns`. Ver FINANCIAL_ENGINE § Contrato de rentabilidad.
 
 ### Retirement Sustainability
 
 Página propia (`RetirementPage`, ruta `what-if-retirement`, `requiresPro`) con componentes en
 `src/components/retirement/`. `useRetirementPlan(scenario)` ensambla el plan (proyección del
-escenario con `useStrategyProjection`, estado transitorio de `useRetirementPlanState` y
-`buildRetirementPlan`) y los inputs de Monte Carlo; Plan lo reutiliza para su card. El escenario de
-acumulación es local a la página y nunca se persiste; las hipótesis financieras se leen del escenario
-sin segunda configuración. El motor está en `functions/shared/plan/retirement-*.js` y no depende de la
-UI. Monte Carlo reutiliza `useMonteCarloSimulation` y el mismo worker (`kind: 'retirement'`).
+escenario con `useStrategyProjection`, referencias del modelo con `buildRetirementReference`, estado
+transitorio de `useRetirementPlanState` y `buildRetirementPlan`); Plan lo reutiliza para su card. El
+escenario de acumulación es local a la página y nunca se persiste. El motor puro está en
+`functions/shared/plan/retirement-engine.js` y `retirement-start.js` (con `projectedCostBasis`), sin
+dependencia de la UI; `RetirementDetails` (`RetirementTotals`, `RetirementYearlyBreakdown` y
+`RetirementHowItWorks`) solo muestra salidas del motor. No hay
+Monte Carlo de jubilación; el worker solo ejecuta el de Your Strategy.
 
 ### Escrituras directas controladas por Rules
 

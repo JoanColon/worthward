@@ -92,7 +92,7 @@ function renderChart() {
         trigger: 'axis',
         backgroundColor: CHART_COLORS.ink,
         borderWidth: 0,
-        textStyle: { color: CHART_COLORS.inverse, fontSize: 12 },
+        textStyle: { color: CHART_COLORS.inverse, fontSize: 14 },
         formatter: (points) =>
           `<strong>${points[0]?.axisValue}${props.xSuffix}</strong><br/>${points.map(({ marker, seriesName, data }) => `${marker}${seriesName}: <strong>${formatCurrency(data[1])}</strong>`).join('<br/>')}`,
       },

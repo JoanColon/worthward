@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  availableWealthOfPoint,
   findCoverageTargetMonth,
   simulateAllocationStrategy,
 } from '../../../functions/shared/plan/strategy-simulation.js'
@@ -8,11 +7,10 @@ import {
   buildRetirementStart,
   calendarYearAtProjectionMonth,
   defaultRetirementYear,
-  retirementGrowthFactors,
+  projectedCostBasis,
   retirementMonthForYear,
   scaleRetirementBalances,
 } from '../../../functions/shared/plan/retirement-start.js'
-import { projectRetirement } from '../../../functions/shared/plan/retirement-withdrawals.js'
 
 describe('retirement year to projection month', () => {
   const month = (asOfDate, retirementYear, extra = {}) =>
@@ -60,37 +58,12 @@ describe('retirement year to projection month', () => {
 })
 
 describe('default retirement year', () => {
-  it('is today when the Freedom goal is already met', () => {
-    expect(defaultRetirementYear({ asOfDate: '2026-12-24', reachedMonth: 0 })).toEqual({
-      year: 2026,
-      source: 'today',
-    })
-  })
-
-  it('never anticipates the month the goal is reached', () => {
-    // Reached in March 2035: January 2035 is earlier, so retirement starts in 2036.
-    const reached = 2035 * 12 + 2 - (2026 * 12 + 5)
-    expect(defaultRetirementYear({ asOfDate: '2026-06-10', reachedMonth: reached })).toEqual({
-      year: 2036,
-      source: 'milestone',
-    })
-  })
-
-  it('keeps the year when the goal is reached in January', () => {
-    const reached = 2035 * 12 - (2026 * 12 + 5)
-    expect(defaultRetirementYear({ asOfDate: '2026-06-10', reachedMonth: reached })).toEqual({
-      year: 2035,
-      source: 'milestone',
-    })
-  })
-
-  it('falls back to the end of the horizon, labeled, without inventing an achievement date', () => {
-    expect(
-      defaultRetirementYear({ asOfDate: '2026-12-24', reachedMonth: null, horizonYears: 20 }),
-    ).toEqual({
-      year: 2046,
+  it('is the current year plus the horizon of the scenario', () => {
+    expect(defaultRetirementYear({ asOfDate: '2026-12-24', horizonYears: 15 })).toEqual({
+      year: 2041,
       source: 'horizon',
     })
+    expect(defaultRetirementYear({ asOfDate: '2026-01-01', horizonYears: 20 }).year).toBe(2046)
   })
 })
 
@@ -120,27 +93,30 @@ describe('retirement start from the accumulation projection', () => {
     simulateAllocationStrategy({ ...input, scenario: { ...input.scenario, ...extra } }).strategy
       .monthlyPoints
 
-  it('starts from exactly the Available Wealth and the Cost of Life Freedom shows at that month', () => {
+  it('starts from the financial investments, the cash and the Cost of Life of that month', () => {
     const point = points()[120]
     const start = buildRetirementStart(point)
-    expect(start.startingPortfolio).toBe(availableWealthOfPoint(point))
+    expect(start.cash).toBe(point.cash)
     expect(start.annualCost).toBe(point.inflationAdjustedAnnualCost)
     expect(start.month).toBe(120)
+    const financial = ['stockMarket', 'fixedIncome', 'crypto', 'other'].reduce(
+      (sum, type) => sum + (point.investmentBalances[type] || 0),
+      0,
+    )
+    expect(start.investmentPortfolio).toBeCloseTo(financial, 1)
   })
 
-  it('leaves Business equity out of the portfolio', () => {
+  it('leaves cash, investment real estate and Business equity out of the portfolio', () => {
     const point = points()[60]
-    const { balances, startingPortfolio } = buildRetirementStart(point)
-    expect(balances).not.toHaveProperty('businessEquity')
-    const total = Object.values(balances).reduce((sum, value) => sum + value, 0)
-    expect(total).toBeCloseTo(startingPortfolio, 1)
-    expect(startingPortfolio).toBeLessThan(point.value)
-  })
-
-  it('month 0 is the real snapshot', () => {
-    const start = buildRetirementStart(points()[0])
-    expect(start.startingPortfolio).toBe(20_000 + 100_000 + 50_000 + 10_000)
-    expect(start.annualCost).toBe(30_000)
+    const { balances, investmentPortfolio, excluded } = buildRetirementStart(point)
+    expect(Object.keys(balances).sort()).toEqual(['crypto', 'fixedIncome', 'other', 'stockMarket'])
+    expect(excluded.realEstate).toBe(point.investmentBalances.realEstate)
+    expect(excluded.businessEquity).toBe(point.investmentBalances.businessEquity)
+    expect(excluded.realEstate).toBeGreaterThan(0)
+    expect(investmentPortfolio).toBeLessThan(point.value)
+    expect(
+      investmentPortfolio + excluded.realEstate + excluded.businessEquity + point.cash,
+    ).toBeCloseTo(point.value, 1)
   })
 
   it('applies inflation to the Cost of Life once, and the freed installments when they are saved', () => {
@@ -179,14 +155,15 @@ describe('retirement start from the accumulation projection', () => {
 })
 
 describe('manual starting portfolio', () => {
-  const reference = { cash: 100, stockMarket: 300, realEstate: 600 }
+  const reference = { cash: 100, stockMarket: 300, crypto: 100, realEstate: 600 }
 
-  it('keeps the proportions of the reference composition', () => {
+  it('keeps the proportions of the financial investments and ignores cash and real estate', () => {
     const { balances, source } = scaleRetirementBalances({ reference, total: 2_000 })
     expect(source).toBe('reference')
-    expect(balances.cash).toBeCloseTo(200)
-    expect(balances.stockMarket).toBeCloseTo(600)
-    expect(balances.realEstate).toBeCloseTo(1_200)
+    expect(balances.stockMarket).toBeCloseTo(1_500)
+    expect(balances.crypto).toBeCloseTo(500)
+    expect(balances).not.toHaveProperty('cash')
+    expect(balances).not.toHaveProperty('realEstate')
     expect(Object.values(balances).reduce((sum, value) => sum + value, 0)).toBeCloseTo(2_000)
   })
 
@@ -201,7 +178,7 @@ describe('manual starting portfolio', () => {
       },
     })
     expect(source).toBe('investmentMix')
-    // Business equity is not part of Available Wealth: the rest is renormalized.
+    // Business equity is not part of the portfolio: the rest is renormalized.
     expect(balances.stockMarket).toBeCloseTo(750)
     expect(balances.crypto).toBeCloseTo(250)
   })
@@ -218,39 +195,52 @@ describe('manual starting portfolio', () => {
   })
 })
 
-describe('deterministic retirement growth', () => {
-  it('compounds the same annual returns as the accumulation', () => {
-    const factors = retirementGrowthFactors({
-      investmentReturns: { stockMarket: 7, realEstate: 4 },
-      cashAnnualReturnPercent: 2,
-    })
-    expect(factors.stockMarket).toBeCloseTo(1.07, 12)
-    expect(factors.realEstate).toBeCloseTo(1.04, 12)
-    expect(factors.cash).toBeCloseTo(1.02, 12)
-    expect(factors.fixedIncome).toBeCloseTo(1.025, 12)
+describe('projected cost basis', () => {
+  const run = (returns) =>
+    simulateAllocationStrategy({
+      startingPosition: {
+        cash: 0,
+        investmentBalances: { stockMarket: 100_000, fixedIncome: 20_000 },
+      },
+      scenario: {
+        allocation: { cash: 0, invest: 100, debt: 0 },
+        investmentMix: { stockMarket: { allocation: 75 }, fixedIncome: { allocation: 25 } },
+        investmentReturns: returns,
+        horizonYears: 5,
+      },
+      simulatedMonthlySavings: 1_000,
+      simulatedMonthlyCost: 2_000,
+    }).strategy.monthlyPoints
+
+  it('records the contributions by class without growth, whatever the market does', () => {
+    const flat = run({ stockMarket: 0, fixedIncome: 0 })
+    const rising = run({ stockMarket: 12, fixedIncome: 5 })
+    expect(flat[24].investmentContributedBalances.stockMarket).toBeCloseTo(18_000, 0)
+    expect(flat[24].investmentContributedBalances.fixedIncome).toBeCloseTo(6_000, 0)
+    expect(rising[24].investmentContributedBalances).toEqual(flat[24].investmentContributedBalances)
+    expect(rising[24].investmentBalances.stockMarket).toBeGreaterThan(
+      flat[24].investmentBalances.stockMarket,
+    )
+    expect(flat[0].investmentContributedBalances.stockMarket).toBe(0)
   })
 
-  it('projects a retirement from the start of the accumulation', () => {
-    const point = {
-      month: 0,
-      cash: 0,
-      investmentBalances: { stockMarket: 500_000 },
-      inflationAdjustedAnnualCost: 25_000,
-      inflationFactor: 1,
-    }
-    const start = buildRetirementStart(point)
-    const factors = retirementGrowthFactors({ investmentReturns: { stockMarket: 7 } })
-    const { years } = projectRetirement(
-      {
-        balances: start.balances,
-        annualCostAtRetirement: start.annualCost,
-        annualOtherIncomeAtRetirement: 5_000,
-        withdrawalRatePercent: 4,
-        inflationAnnualPercent: 2,
-        years: 2,
-      },
-      { growthFactorsForYear: () => factors },
-    )
-    expect(years[0].closingPortfolio).toBeCloseTo(513_600, 4)
+  it('adds the estimated basis of today to the new money and never grows with the market', () => {
+    const points = run({ stockMarket: 12, fixedIncome: 5 })
+    const basis = projectedCostBasis({
+      initialPoint: points[0],
+      point: points[24],
+      currentGainPercent: { stockMarket: 50, fixedIncome: 50 },
+    })
+    expect(basis.stockMarket).toBeCloseTo(50_000 + 18_000, 0)
+    expect(basis.fixedIncome).toBeCloseTo(10_000 + 6_000, 0)
+    expect(basis.crypto).toBe(0)
+    // A loss today (negative gain) raises the basis above the value.
+    expect(
+      projectedCostBasis({
+        initialPoint: points[0],
+        point: points[0],
+        currentGainPercent: { stockMarket: -20 },
+      }).stockMarket,
+    ).toBeCloseTo(120_000)
   })
 })

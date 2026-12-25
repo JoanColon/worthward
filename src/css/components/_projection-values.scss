@@ -1,6 +1,6 @@
 // Figures of a projection (Projected value, Starting value, ...): a row of values on desktop and a
 // list of label/value rows inside the mobile detail sheet. Shared by the Your Strategy cards and the
-// Retirement sustainability panel, so every projection reads the same.
+// Retirement Sustainability outcomes, so every projection reads the same.
 @use '../foundation/breakpoints' as bp;
 
 // Warning banner of a projection (incomplete model, deficit, assumptions the figures rely on).

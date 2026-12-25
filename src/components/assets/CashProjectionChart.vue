@@ -55,7 +55,7 @@ function renderChart() {
         backgroundColor: CHART_COLORS.ink,
         borderWidth: 0,
         padding: [9, 12],
-        textStyle: { color: CHART_COLORS.inverse, fontSize: 12 },
+        textStyle: { color: CHART_COLORS.inverse, fontSize: 14 },
         formatter: ([point]) =>
           `<strong>${t('assets.cashModel.yearLabel', { count: point.axisValue })}</strong><br/>${point.marker}${t('assets.cashModel.projection')}: <strong>${formatCurrency(point.data)}</strong>`,
       },

@@ -1,34 +1,38 @@
 <template>
-  <div class="result-breakdown four-values retirement-results">
-    <span>
-      <small class="app-caption">{{ t('retirement.kpi.yearsFunded') }}</small>
-      <strong class="app-row-value">
-        {{
-          t('retirement.kpi.yearsFundedValue', {
-            funded: summary.yearsFullyFunded,
-            total: summary.totalYears,
-          })
-        }}
-      </strong>
-    </span>
-    <span class="projected-value-kpi">
-      <small class="app-caption">{{ t('retirement.kpi.initialIncome') }}</small>
-      <strong class="app-row-value">{{ formatCurrency(summary.initialAvailableIncome) }}</strong>
-      <small class="app-caption">{{ coverageText(summary.initialCoverage) }}</small>
-    </span>
-    <span>
-      <small class="app-caption">{{ t('retirement.kpi.firstGap') }}</small>
-      <strong class="app-row-value">{{ firstGapText }}</strong>
-      <small v-if="summary.firstGapYear != null" class="app-caption">{{ finalGapText }}</small>
-    </span>
-    <span>
-      <small class="app-caption">{{ t('retirement.kpi.closing') }}</small>
-      <strong class="app-row-value">{{ formatCurrency(summary.closingPortfolio) }}</strong>
-      <small v-if="summary.portfolioDepletedYear != null" class="app-caption">{{
-        closingNote
-      }}</small>
-    </span>
-  </div>
+  <section class="retirement-outcomes" :aria-label="t('retirement.outcomes.title')">
+    <div class="retirement-outcomes__grid">
+      <div class="retirement-outcomes__kpi">
+        <span class="app-kpi-label">{{ t('retirement.kpi.yearsFunded') }}</span>
+        <strong class="app-kpi-value-secondary" :class="fundedTone">
+          {{ summary.yearsFullyFunded }} / {{ summary.totalYears }}
+        </strong>
+        <span v-if="summary.totalFundingShortfall > 0" class="app-kpi-supporting">
+          {{ t('retirement.kpi.totalShortfall', { value: formatCurrency(shortfall) }) }}
+        </span>
+      </div>
+      <div class="retirement-outcomes__kpi">
+        <span class="app-kpi-label app-kpi-hint" :title="t('retirement.kpi.withdrawalRateHelp')">
+          {{ t('retirement.kpi.withdrawalRate') }}
+        </span>
+        <strong class="app-kpi-value-secondary">{{ withdrawalRate }}</strong>
+      </div>
+      <div class="retirement-outcomes__kpi">
+        <span class="app-kpi-label">{{ t('retirement.kpi.closing') }}</span>
+        <strong class="app-kpi-value-secondary">{{
+          money(summary.finalInvestmentPortfolio)
+        }}</strong>
+        <span v-if="summary.investmentsDepletedYear != null" class="app-kpi-supporting">
+          {{
+            t('retirement.kpi.depleted', { year: plan.year + summary.investmentsDepletedYear - 1 })
+          }}
+        </span>
+      </div>
+      <div class="retirement-outcomes__kpi">
+        <span class="app-kpi-label">{{ t('retirement.kpi.finalCash') }}</span>
+        <strong class="app-kpi-value-secondary">{{ money(summary.finalCashReserve) }}</strong>
+      </div>
+    </div>
+  </section>
 </template>
 
 <script setup>
@@ -43,29 +47,47 @@ const props = defineProps({
 const { t } = useI18n()
 
 const summary = computed(() => props.plan.result.summary)
-
-function coverageText(coverage) {
-  return coverage == null
-    ? t('retirement.kpi.coverageNotApplicable')
-    : t('retirement.kpi.coverage', { value: formatPercentage(coverage * 100, 0) })
-}
-const firstGapText = computed(() =>
-  summary.value.firstGapYear == null
-    ? t('retirement.kpi.noGap')
-    : `${props.plan.year + summary.value.firstGapYear - 1}`,
+const fundedTone = computed(() =>
+  summary.value.yearsFullyFunded === summary.value.totalYears
+    ? 'app-tone-positive'
+    : 'app-tone-negative',
 )
-const finalGapText = computed(() => {
-  const { finalShortfall, finalSurplus } = summary.value
-  if (finalShortfall > 0) {
-    return t('retirement.kpi.finalShortfall', { value: formatCurrency(finalShortfall) })
-  }
-  return t('retirement.kpi.finalSurplus', { value: formatCurrency(finalSurplus) })
-})
-const closingNote = computed(() =>
-  summary.value.portfolioDepletedYear == null
-    ? coverageText(summary.value.finalCoverage)
-    : t('retirement.kpi.depleted', {
-        year: props.plan.year + summary.value.portfolioDepletedYear - 1,
-      }),
+const money = (value) => formatCurrency(value)
+const shortfall = computed(() => summary.value.totalFundingShortfall)
+const withdrawalRate = computed(() =>
+  summary.value.averageEffectiveWithdrawalRate == null
+    ? t('retirement.kpi.notApplicable')
+    : formatPercentage(summary.value.averageEffectiveWithdrawalRate * 100, 2),
 )
 </script>
+
+<style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
+.retirement-outcomes__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.retirement-outcomes__kpi {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: 0 var(--space-5);
+  border-left: 1px solid var(--color-line);
+}
+.retirement-outcomes__kpi:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+@media (max-width: bp.$md-max) {
+  .retirement-outcomes__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-4);
+  }
+  .retirement-outcomes__kpi:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+</style>

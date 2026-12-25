@@ -11,7 +11,7 @@ import { addCalendarMonthsClamped, dateInFinancialTimeZone } from '../core/dates
 import { roundMoneyOrZero as money } from '../core/money.js'
 import {
   compoundGrowthFactorForMonths,
-  effectiveMonthlyRateFromAnnualPercent,
+  effectiveMonthlyReturnRateFromAnnualPercent,
 } from '../core/rates.js'
 import { INVESTMENT_REAL_ESTATE_SUBCATEGORY_IDS } from '../positions/available-wealth.js'
 import { buildDebtPayoffPlan } from './debt-payoff-plan.js'
@@ -30,6 +30,20 @@ const INVESTMENT_ASSET_TYPES = Object.freeze({
 const REAL_ESTATE_ASSET_TYPES = Object.freeze(
   Object.fromEntries(INVESTMENT_REAL_ESTATE_SUBCATEGORY_IDS.map((id) => [id, 'realEstate'])),
 )
+
+/**
+ * Investment type an asset subcategory belongs to in the projections (`null` for what Your Strategy
+ * does not project, such as the primary home). Retirement Sustainability and the income that each
+ * type pays read it to assign portfolios and properties to their class.
+ */
+export function strategyInvestmentTypeForAsset(categoryId, subcategoryId) {
+  const types = {
+    investment: INVESTMENT_ASSET_TYPES,
+    real_estate: REAL_ESTATE_ASSET_TYPES,
+    business: BUSINESS_ASSET_TYPES,
+  }[categoryId]
+  return types?.[subcategoryId] || null
+}
 
 /** Whether a Real estate subcategory is an investment property, which Your Strategy projects. */
 export function isStrategyRealEstateSubcategory(subcategoryId) {
@@ -154,6 +168,7 @@ export function resolveStrategyPathInputs({
     }),
     investmentMix: scenario?.investmentMix || {},
     investmentReturns: scenario?.investmentReturns || {},
+    investmentReinvestedYields: scenario?.investmentReinvestedYields || {},
     cashAnnualReturnPercent: scenario?.cashAnnualReturnPercent || 0,
     inflationAnnualPercent: scenario?.inflationAnnualPercent ?? 2,
     horizonYears,
@@ -334,7 +349,8 @@ export function calculateStrategyNetWorthFixedValues({ netWorthPoints, strategyP
 export function deterministicInvestmentGrowthFactor(type, investmentReturns = {}) {
   const defaultReturn =
     investmentTypeDefinitions.find((definition) => definition.id === type)?.returnPercent || 0
-  return 1 + effectiveMonthlyRateFromAnnualPercent(Number(investmentReturns[type] ?? defaultReturn))
+  // Signed: an effective return below zero (appreciation lower than the income paid out) is a loss.
+  return 1 + effectiveMonthlyReturnRateFromAnnualPercent(Number(investmentReturns[type] ?? defaultReturn))
 }
 
 /** Sums the balances of the investment types that count towards Freedom. */
@@ -362,6 +378,7 @@ export function walkStrategyAssetPath(
     freedInstallments = null,
     investmentMix = {},
     investmentReturns = {},
+    investmentReinvestedYields = {},
     cashAnnualReturnPercent = 0,
     horizonYears = 20,
     monthlySavings = 0,
@@ -373,6 +390,8 @@ export function walkStrategyAssetPath(
   let cash = Math.max(0, Number(startingPosition.cash) || 0)
   const balances = normalizedStartingBalances(startingPosition.investmentBalances)
   const contributionBalances = normalizedStartingBalances()
+  // Money put into each class, never grown: what raises the cost basis of the position.
+  const contributedBalances = normalizedStartingBalances()
   const startingCash = cash
   let cashContributions = 0
   let cashGrowth = 0
@@ -390,7 +409,7 @@ export function walkStrategyAssetPath(
           deterministicInvestmentGrowthFactor(type, investmentReturns),
         ]),
       )
-  onMonth(0, cash, balances, contributionBalances)
+  onMonth(0, cash, balances, contributionBalances, contributedBalances)
 
   for (let month = 1; month <= months; month += 1) {
     const cashBeforeGrowth = cash
@@ -403,6 +422,10 @@ export function walkStrategyAssetPath(
 
     const factors = constantFactors || growthFactorsForMonth(month)
     for (const type of Object.keys(balances)) {
+      // Income that stays in the position is part of its return: it is money put in, so it raises the
+      // cost basis, unlike market appreciation. Measured on the balance the month starts with.
+      contributedBalances[type] +=
+        (balances[type] * (Number(investmentReinvestedYields[type]) || 0)) / 1200
       if (type === 'realEstate' && modeledRealEstate) {
         // The properties that follow their own model are worth exactly what it says, whatever the
         // scenario assumes; only the rest of Real estate (and its contributions) grows by it.
@@ -424,12 +447,13 @@ export function walkStrategyAssetPath(
     cash += cashContribution
     distributeInvestmentContribution(balances, investmentMix, investmentContribution)
     distributeInvestmentContribution(contributionBalances, investmentMix, investmentContribution)
+    distributeInvestmentContribution(contributedBalances, investmentMix, investmentContribution)
     cashContributions += cashContribution
     investmentContributions += investmentContribution
     freedomInvestmentContributions += investmentContribution * freedomMixShare
     debtContributions += debtContribution
 
-    onMonth(month, cash, balances, contributionBalances)
+    onMonth(month, cash, balances, contributionBalances, contributedBalances)
   }
 
   return {
@@ -467,7 +491,7 @@ export function projectStrategyAssetPath(inputs = {}) {
   const monthlyPoints = []
 
   const path = walkStrategyAssetPath(inputs, {
-    onMonth(month, cash, balances, contributionBalances) {
+    onMonth(month, cash, balances, contributionBalances, contributedBalances) {
       const inflationFactor = month ?
         calculateInflationFactorAtMonth(inflationAnnualPercent, month) :
         1
@@ -479,11 +503,14 @@ export function projectStrategyAssetPath(inputs = {}) {
         startingValue = money(cash + startingInvestmentValue)
       }
       if (cashTargetMonth == null && cashTarget > 0 && cash >= cashTarget) cashTargetMonth = month
-      const point = projectionPoint(month, cash, balances, contributionBalances, {
-        inflationFactor,
-        monthlyCost: monthlyCosts[month],
-        cashTarget,
-      })
+      const point = projectionPoint(
+        month,
+        cash,
+        balances,
+        contributionBalances,
+        contributedBalances,
+        { inflationFactor, monthlyCost: monthlyCosts[month], cashTarget },
+      )
       monthlyPoints.push(point)
       if (month % 12 === 0 || month === horizonMonths) points.push(point)
     },
@@ -538,6 +565,7 @@ function projectionPoint(
   cash,
   balances,
   investmentContributionBalances,
+  contributedBalances,
   { inflationFactor, monthlyCost, cashTarget },
 ) {
   const investmentValue = Object.values(balances).reduce((sum, value) => sum + value, 0)
@@ -552,6 +580,10 @@ function projectionPoint(
     ),
     investmentContributionBalances: Object.fromEntries(
       Object.entries(investmentContributionBalances).map(([type, value]) => [type, money(value)]),
+    ),
+    // Cumulative contributions by class since month 0, without growth (cost basis of the new money).
+    investmentContributedBalances: Object.fromEntries(
+      Object.entries(contributedBalances).map(([type, value]) => [type, money(value)]),
     ),
     investableValue: money(investableValue),
     inflationFactor: money(inflationFactor),

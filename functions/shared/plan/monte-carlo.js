@@ -5,12 +5,13 @@
  * aggregates the outcomes.
  *
  * Model: each investment type follows an independent multi-period lognormal process calibrated so
- * that its simple annual return has mean `investmentReturns[type]` and standard deviation
- * `investmentVolatilities[type]`. Shocks are independent across types and months. Cash growth,
+ * that its simple annual return has mean `investmentReturns[type]` (the effective return of the
+ * capital: Total Return minus the income that leaves the position, see `investment-returns.js`) and
+ * standard deviation `investmentVolatilities[type]`, the volatility of that growth. Shocks are independent across types and months. Cash growth,
  * inflation and contributions are deterministic.
  */
 import { roundMoneyOrZero as money } from '../core/money.js'
-import { normalizeAnnualPercent } from '../core/rates.js'
+import { normalizeAnnualReturnPercent } from '../core/rates.js'
 import {
   calculateInflationAdjustedCoverage,
   calculateInflationFactorAtMonth,
@@ -82,7 +83,8 @@ function fillStandardNormals(random, target) {
 export function createGrowthSampler(inputs, volatilities, random) {
   const assets = investmentTypeDefinitions.map(({ id }) => {
     // Same interpretation of the stored return as the deterministic engine.
-    const annualReturn = normalizeAnnualPercent(
+    // Signed, like the deterministic engine: a negative effective return is not turned into zero.
+    const annualReturn = normalizeAnnualReturnPercent(
       Number(inputs.investmentReturns[id] ?? defaultInvestmentReturns[id]),
       0,
     )

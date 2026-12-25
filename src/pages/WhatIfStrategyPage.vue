@@ -678,6 +678,19 @@
                   {{ t('whatIf.strategy.investmentReturnsDescription') }}
                 </p>
               </div>
+              <q-banner
+                v-if="disposableDividends > 0"
+                rounded
+                dense
+                class="projection-warning dividend-overlap-warning"
+              >
+                <template #avatar><q-icon name="info" /></template>
+                {{
+                  t('whatIf.strategy.dividendOverlapWarning', {
+                    amount: formatCurrency(disposableDividends),
+                  })
+                }}
+              </q-banner>
               <div class="mix-list sheet-mix-list">
                 <q-expansion-item
                   v-for="entry in sheetReturnEntries"
@@ -706,10 +719,20 @@
                     :type="entry.id"
                     :label="entry.label"
                     :annual-return="Number(entry.annualReturnPercent)"
+                    :appreciation="entry.appreciationPercent"
+                    :income-yield="entry.yieldPercent"
+                    :yield-source="entry.yieldSource"
+                    :available-share="entry.availableShare"
+                    :effective="entry.effectivePercent"
                     :volatility="entry.annualVolatilityPercent"
                     :model-return="entry.modelReturnPercent"
+                    :model-yield="entry.modelYieldPercent"
                     :use-model-return="entry.useModelReturn"
+                    :model-source="entry.modelSource"
                     @update:annual-return="setReturn(entry.id, $event)"
+                    @update:appreciation="setAppreciation(entry.id, $event)"
+                    @update:yield="setIncomeYield(entry.id, $event)"
+                    @reset-yield="resetIncomeYield(entry.id)"
                     @update:volatility="setVolatility(entry.id, $event)"
                     @update:use-model-return="setUseModelReturn(entry.id, $event)"
                     @restore-defaults="restoreDefaults(entry.id)"
@@ -1192,6 +1215,7 @@ import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChar
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import { useStrategyProjection } from '@/composables/useStrategyProjection'
+import { resolveInvestmentReturns } from '../../functions/shared/plan/investment-returns.js'
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
 import { buildStrategyCalculationContext } from '@/domain/financial/calculation-context'
 import { calculateStrategyDebtPayoff } from '@/domain/financial/debt-payoff'
@@ -1211,9 +1235,11 @@ import {
 import {
   defaultStrategyScenario,
   investmentTypeDefinitions,
+  investmentTypePaysIncome,
   normalizeStrategyForOptions,
   normalizeStrategyScenario,
   resolveCashAnnualReturnPercent,
+  returnSourceIsOptIn,
   usesModelReturn,
 } from '../../functions/shared/plan/what-if.js'
 import { displayProgressPercent } from '../../functions/shared/progress/metrics.js'
@@ -1333,6 +1359,8 @@ const sheetCashAnnualReturnPercent = computed(() =>
 const effectiveCashAnnualReturnPercent = computed(
   () => strategySimulation.value.input.scenario.cashAnnualReturnPercent,
 )
+// Available investment income that cannot be tied to a type, so no return is adjusted for it.
+const disposableDividends = computed(() => strategySimulation.value.unattributedAvailableIncome)
 const annualIncome = computed(() =>
   financialYearAvailableIncomeValue(financialYear.value, selectedMemberId.value),
 )
@@ -1480,22 +1508,52 @@ const sheetMix = computed(() =>
 const modelReturnByType = computed(() => ({
   realEstate: strategySimulation.value.realEstateModelReturnPercent,
 }))
+// The income the model records, over the value of each type; real estate reads its modeled properties.
+const modelYieldByType = computed(() => ({
+  ...Object.fromEntries(
+    Object.entries(strategySimulation.value.investmentIncome).map(([type, { yieldPercent }]) => [
+      type,
+      yieldPercent,
+    ]),
+  ),
+  realEstate: strategySimulation.value.modeledRealEstateYieldPercent,
+}))
+// Total return, yield, appreciation and the effective return of each type for the scenario being edited.
+const sheetResolvedReturns = computed(() =>
+  resolveInvestmentReturns({
+    scenario: sheetScenario.value,
+    classIncome: strategySimulation.value.investmentIncome,
+  }),
+)
 const sheetReturnEntries = computed(() =>
   investmentTypeDefinitions.map(({ id, returnPercent, volatilityPercent }) => {
     const annualReturnPercent = sheetScenario.value.investmentReturns?.[id] ?? returnPercent
+    const resolved = sheetResolvedReturns.value[id]
+    const paysIncome = investmentTypePaysIncome(id)
     const modelReturnPercent = modelReturnByType.value[id] ?? null
-    const useModelReturn = modelReturnPercent != null && usesModelReturn(sheetScenario.value, id)
+    const incomeModel = returnSourceIsOptIn(id)
+    const useModelReturn = incomeModel
+      ? usesModelReturn(sheetScenario.value, id)
+      : modelReturnPercent != null && usesModelReturn(sheetScenario.value, id)
     return {
       id,
       ...mixMeta[id],
       label: t(mixMeta[id].labelKey),
       description: t(`whatIf.strategy.investmentTypes.${id}`),
       annualReturnPercent,
+      appreciationPercent: paysIncome ? resolved.appreciationPercent : null,
+      yieldPercent: resolved.yieldPercent,
+      yieldSource: resolved.yieldSource,
+      availableShare: resolved.availableShare,
+      effectivePercent: resolved.effectivePercent,
       annualVolatilityPercent:
         sheetScenario.value.investmentVolatilities?.[id] ?? volatilityPercent,
       modelReturnPercent,
+      modelYieldPercent: modelYieldByType.value[id] ?? null,
       useModelReturn,
-      headlineReturnPercent: useModelReturn ? modelReturnPercent : annualReturnPercent,
+      modelSource: incomeModel ? 'income' : 'valuation',
+      headlineReturnPercent:
+        useModelReturn && !incomeModel ? modelReturnPercent : annualReturnPercent,
     }
   }),
 )
@@ -2121,6 +2179,28 @@ function applyMix(mix) {
 // The settings helpers clamp to each field's range; only non-numeric input is rejected here.
 function parseDecimalPercent(raw) {
   return raw === '' || raw === null || !Number.isFinite(Number(raw)) ? null : Number(raw)
+}
+
+// The appreciation edits the total: the yield (model or manual) is kept and added to it.
+function setAppreciation(id, value) {
+  setReturn(id, Number(value) + sheetResolvedReturns.value[id].yieldPercent)
+}
+
+// Changing the yield keeps the total return, so the appreciation absorbs it.
+function setIncomeYield(id, value) {
+  settingsDraft.apply({
+    investmentYields: {
+      ...sheetScenario.value.investmentYields,
+      [id]: settingsEdit.clampInvestmentYield(value),
+    },
+  })
+}
+
+function resetIncomeYield(id) {
+  const rest = Object.fromEntries(
+    Object.entries(sheetScenario.value.investmentYields || {}).filter(([type]) => type !== id),
+  )
+  settingsDraft.apply({ investmentYields: rest })
 }
 
 function setReturn(id, value) {

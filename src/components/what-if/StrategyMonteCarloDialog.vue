@@ -179,7 +179,7 @@
                   {{ t('whatIf.strategy.monteCarlo.assumptions.assetType') }}
                 </th>
                 <th scope="col" class="app-table-header">
-                  {{ t('whatIf.strategy.expectedAnnualReturn') }}
+                  {{ t('whatIf.strategy.effectiveReturn') }}
                 </th>
                 <th scope="col" class="app-table-header">
                   {{ t('whatIf.strategy.monteCarlo.volatility.label') }}

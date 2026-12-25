@@ -134,7 +134,7 @@ function baseOptions() {
       backgroundColor: CHART_COLORS.ink,
       borderWidth: 0,
       padding: [8, 10],
-      textStyle: { color: CHART_COLORS.inverse, fontSize: 12 },
+      textStyle: { color: CHART_COLORS.inverse, fontSize: 14 },
       extraCssText: 'max-width: min(18rem, 90vw); white-space: normal;',
     },
     yAxis: {

@@ -33,118 +33,136 @@
           :subtitle="t('retirement.tagline')"
           :back-label="t('navigation.plan')"
           :back-to="{ name: 'plan', params: { workspaceId } }"
-        />
+        >
+          <template v-if="retirementPlan?.status === 'ready'" #actions>
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              icon="tune"
+              :label="t('retirement.settings.financialAssumptions')"
+              @click="openFinancial()"
+            />
+          </template>
+        </AppPageHeader>
 
         <div class="retirement-overview">
-          <AppCard>
-            <div class="overview-section-heading">
-              <h2 class="app-card-title">{{ t('retirement.settings.title') }}</h2>
-            </div>
-            <div class="retirement-settings-content">
-              <RetirementSettings
-                v-if="retirementPlan?.status === 'ready'"
-                :plan="retirementPlan"
-                :state="retirementState"
-                :scenario-id="scenario.id"
-                :scenario-options="scenarioOptions"
-                @select-scenario="selectedScenarioId = $event"
-                @update="updateRetirement"
-                @reset-field="resetRetirementField"
-                @reset-all="resetRetirement"
-              />
-              <div v-else class="retirement-unavailable">
-                <q-select
-                  :model-value="scenario.id"
-                  :options="scenarioOptions"
-                  emit-value
-                  map-options
-                  outlined
-                  dense
-                  options-dense
-                  :label="t('retirement.settings.accumulationScenario')"
-                  @update:model-value="selectedScenarioId = $event"
-                />
-                <p class="app-caption">
-                  {{ t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`) }}
-                </p>
-                <InlineValueEdit
-                  :value="retirementPlan?.year ?? 0"
-                  :label="t('retirement.year')"
-                  :parse="parseRetirementYear"
-                  :step="1"
-                  inputmode="numeric"
-                  @save="updateRetirement({ retirementYear: $event })"
-                >
-                  <strong class="app-row-value">{{ retirementPlan?.year ?? '—' }}</strong>
-                  <q-icon name="edit" aria-hidden="true" />
-                </InlineValueEdit>
-                <q-btn
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  :label="t('retirement.resetAll')"
-                  @click="resetRetirement"
-                />
-              </div>
-
-              <RetirementFinancialAssumptions
-                class="retirement-financial"
-                :scenario="scenario"
-                :strategy-simulation="strategySimulation"
-                :strategy-route="strategyRoute"
-              />
-            </div>
-          </AppCard>
-
           <template v-if="retirementPlan?.status === 'ready'">
-            <AppCard>
-              <div class="overview-section-heading">
-                <h2 class="app-card-title">{{ t('retirement.outcomes.title') }}</h2>
-              </div>
+            <AppCard compact>
               <RetirementOutcomes :plan="retirementPlan" />
             </AppCard>
 
-            <AppCard>
-              <div class="overview-section-heading">
-                <h2 class="app-card-title">{{ t('retirement.projection.title') }}</h2>
-                <q-btn
-                  outline
-                  dense
-                  no-caps
-                  no-wrap
-                  color="primary"
-                  icon="insights"
-                  :label="t('whatIf.strategy.monteCarlo.action')"
-                  @click="openRetirementMonteCarlo"
+            <div class="retirement-main">
+              <AppCard padded :title="t('retirement.projection.title')">
+                <template #actions>
+                  <AppPeriodSwitch
+                    v-model="chartView"
+                    variant="compact"
+                    :options="chartViewOptions"
+                    :aria-label="t('retirement.chart.view.label')"
+                  />
+                </template>
+                <RetirementProjection :plan="retirementPlan" :view="chartView" />
+              </AppCard>
+
+              <AppCard padded :title="t('retirement.settings.title')">
+                <template #actions>
+                  <q-btn
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="restart_alt"
+                    :label="t('retirement.reset')"
+                    @click="resetRetirement"
+                  />
+                </template>
+                <RetirementSettings
+                  :plan="retirementPlan"
+                  :state="retirementState"
+                  :scenario-id="scenario.id"
+                  :scenario-options="scenarioOptions"
+                  @select-scenario="selectedScenarioId = $event"
+                  @update="updateRetirement"
+                  @reset-field="resetRetirementField"
+                  @manage-income="openFinancial('income')"
                 />
-              </div>
-              <RetirementProjection :plan="retirementPlan" />
+              </AppCard>
+            </div>
+
+            <AppCard padded>
+              <RetirementDetails :plan="retirementPlan" />
             </AppCard>
+
+            <RetirementFinancialAssumptionsDialog
+              v-model="financialOpen"
+              :plan="retirementPlan"
+              :state="retirementState"
+              :strategy-route="strategyRoute"
+              :initial-tab="financialTab"
+              @update="updateRetirement"
+              @reset-field="resetRetirementField"
+              @reset-all="resetRetirement"
+              @set-class="setClassValue"
+              @toggle-source="toggleSource"
+              @save-source="saveSource"
+              @restore-source="setSourceOverride($event, null)"
+              @remove-source="removeCustomSource"
+            />
           </template>
+
+          <AppCard v-else padded :title="t('retirement.settings.title')">
+            <div class="retirement-unavailable">
+              <q-select
+                :model-value="scenario.id"
+                :options="scenarioOptions"
+                emit-value
+                map-options
+                outlined
+                dense
+                options-dense
+                :label="t('retirement.settings.accumulationScenario')"
+                @update:model-value="selectedScenarioId = $event"
+              />
+              <p class="app-caption">
+                {{ t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`) }}
+              </p>
+              <InlineValueEdit
+                :value="retirementPlan?.year ?? 0"
+                :label="t('retirement.year')"
+                :parse="parseRetirementYear"
+                :step="1"
+                inputmode="numeric"
+                @save="updateRetirement({ retirementYear: $event })"
+              >
+                <strong class="app-row-value">{{ retirementPlan?.year ?? '—' }}</strong>
+                <q-icon name="edit" aria-hidden="true" />
+              </InlineValueEdit>
+              <q-btn
+                flat
+                dense
+                no-caps
+                color="primary"
+                :label="t('retirement.resetAll')"
+                @click="resetRetirement"
+              />
+            </div>
+          </AppCard>
         </div>
       </template>
     </main>
-
-    <RetirementMonteCarloDialog
-      v-if="retirementMonteCarloMounted && retirementPlan?.status === 'ready'"
-      v-model="retirementMonteCarloOpen"
-      :inputs="retirementMonteCarloInputs"
-      :scenario-name="scenario.name"
-      :start-year="retirementPlan.year"
-      :years="retirementPlan.result.inputs.years"
-      :deterministic-values="retirementDeterministicPortfolio"
-    />
   </q-page>
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
-import RetirementFinancialAssumptions from '@/components/retirement/RetirementFinancialAssumptions.vue'
+import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
+import RetirementDetails from '@/components/retirement/RetirementDetails.vue'
+import RetirementFinancialAssumptionsDialog from '@/components/retirement/RetirementFinancialAssumptionsDialog.vue'
 import RetirementOutcomes from '@/components/retirement/RetirementOutcomes.vue'
 import RetirementProjection from '@/components/retirement/RetirementProjection.vue'
 import RetirementSettings from '@/components/retirement/RetirementSettings.vue'
@@ -156,10 +174,6 @@ import { defaultStrategyScenario } from '../../functions/shared/plan/what-if.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
-
-const RetirementMonteCarloDialog = defineAsyncComponent(
-  () => import('@/components/retirement/RetirementMonteCarloDialog.vue'),
-)
 
 const { t } = useI18n()
 const model = useFinancialModel()
@@ -204,42 +218,84 @@ const strategyRoute = computed(() => ({
 }))
 
 const {
-  projection: { strategySimulation },
   state: retirementState,
   update: updateRetirement,
   resetField: resetRetirementField,
   resetAll: resetRetirement,
+  setClassValue,
+  setSourceOverride,
+  saveCustomSource,
+  removeCustomSource,
   plan: retirementPlan,
-  monteCarloInputs: retirementMonteCarloInputs,
-  deterministicPortfolio: retirementDeterministicPortfolio,
 } = useRetirementPlan({
   scenario: () => scenario.value,
   translate: t,
   enabled: () => hasScenario.value && !loading.value && !error.value,
 })
+// What a source of the model overrides, rebuilt from its row so an edit never loses another one.
+function modelOverride(row) {
+  const override = { enabled: row.enabled }
+  if (!row.linked.amount) override.amount = row.amount
+  if (!row.linked.growthPercent) override.growthPercent = row.growthPercent
+  if (row.startYear != null) override.startYear = row.startYear
+  if (row.endYear != null) override.endYear = row.endYear
+  return override
+}
+const sourceRow = (id) => retirementPlan.value?.sources.find((row) => row.id === id)
+
+function toggleSource({ id, origin, enabled }) {
+  const row = sourceRow(id)
+  if (origin === 'custom') saveCustomSource({ ...row, enabled })
+  else setSourceOverride(id, { ...modelOverride(row), enabled })
+}
+
+function saveSource(edit) {
+  if (edit.origin === 'custom') {
+    saveCustomSource({
+      id: edit.id,
+      type: edit.type,
+      name: edit.name,
+      amount: edit.amount,
+      growthPercent: edit.growthPercent,
+      startYear: edit.startYear,
+      endYear: edit.endYear,
+      enabled: sourceRow(edit.id)?.enabled ?? true,
+    })
+    return
+  }
+  const row = sourceRow(edit.id)
+  const override = modelOverride(row)
+  if (edit.amount !== row.amount) override.amount = edit.amount
+  if (edit.growthPercent !== row.growthPercent) override.growthPercent = edit.growthPercent
+  for (const key of ['startYear', 'endYear']) {
+    if (edit[key] == null) delete override[key]
+    else override[key] = edit[key]
+  }
+  setSourceOverride(edit.id, override)
+}
+
 function parseRetirementYear(raw) {
   const value = raw === '' || raw === null ? NaN : Number(raw)
   return Number.isInteger(value) ? value : null
 }
 
-const retirementMonteCarloMounted = ref(false)
-const retirementMonteCarloOpen = ref(false)
-function openRetirementMonteCarlo() {
-  retirementMonteCarloMounted.value = true
-  retirementMonteCarloOpen.value = true
+const financialOpen = ref(false)
+const financialTab = ref('returns')
+function openFinancial(tab = 'returns') {
+  financialTab.value = tab
+  financialOpen.value = true
 }
-// The dialog belongs to a ready retirement plan: an invalid year closes it.
-watch(
-  () => retirementPlan.value?.status === 'ready',
-  (available) => {
-    if (!available) retirementMonteCarloOpen.value = false
-  },
-)
+
+// Only changes what the chart draws.
+const chartView = ref('funding')
+const chartViewOptions = computed(() => [
+  { value: 'funding', label: t('retirement.chart.view.funding') },
+  { value: 'wealth', label: t('retirement.chart.view.wealth') },
+])
 
 // Another workspace never inherits the scenario chosen here.
 watch(workspaceId, () => {
   selectedScenarioId.value = null
-  retirementMonteCarloOpen.value = false
 })
 watch(workspaceId, () => prepare(), { immediate: true })
 
@@ -282,24 +338,17 @@ async function prepare(force = false) {
   gap: 1rem;
   margin-top: 0.75rem;
 }
-.overview-section-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.overview-section-heading h2 {
-  margin: 0;
-}
-.retirement-settings-content {
+/* The header buttons make the card header taller than its title: a tighter gap below it. */
+.retirement-main {
+  --card-gap: var(--space-2);
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--space-6);
-  margin-top: var(--space-4);
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
 }
-.retirement-financial {
-  padding-left: var(--space-6);
-  border-left: 1px solid var(--color-line);
+.retirement-main > :deep(.app-card) {
+  display: flex;
+  flex-direction: column;
 }
 .retirement-unavailable {
   display: grid;
@@ -308,14 +357,8 @@ async function prepare(force = false) {
 }
 
 @media (max-width: bp.$md-max) {
-  .retirement-settings-content {
+  .retirement-main {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-  .retirement-financial {
-    padding: var(--space-4) 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--color-line);
   }
 }
 </style>

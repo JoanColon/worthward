@@ -23,32 +23,7 @@
           :title="t('plan.title')"
           :back-label="t('navigation.backToWorkspaceHome')"
           :back-to="homeRoute"
-        >
-          <template #actions>
-            <div class="plan-capacity">
-              <span class="app-caption">{{
-                monthlySavings < 0 ? t('plan.monthlyShortfall') : t('plan.monthlySavingsCapacity')
-              }}</span>
-              <p>
-                <strong
-                  :class="[
-                    'app-kpi-value-secondary',
-                    monthlySavings < 0 ? 'app-tone-negative' : 'plan-capacity__value',
-                  ]"
-                  >{{ formatCurrency(monthlySavings) }}</strong
-                >
-                <span
-                  v-if="savingsRate !== null"
-                  class="app-row-title"
-                  :title="t('plan.savingsRate')"
-                  ><span :class="savingsRate < 0 ? 'app-tone-negative' : 'app-tone-positive'"
-                    >{{ savingsRate }}%</span
-                  ></span
-                >
-              </p>
-            </div>
-          </template>
-        </AppPageHeader>
+        />
 
         <section class="plan-actions" :aria-label="t('plan.actionsTitle')">
           <router-link :to="{ name: 'what-if', params: { workspaceId } }" class="plan-action">
@@ -161,14 +136,14 @@
                     <q-icon name="payments" aria-hidden="true" />
                     <span class="app-caption">{{ t('retirement.kpi.initialIncome') }}</span>
                     <strong class="app-row-title">{{
-                      formatCurrency(retirementSummary.initialAvailableIncome)
+                      formatCurrency(retirementSummary.initialIncome)
                     }}</strong>
                   </li>
                   <li>
                     <q-icon name="savings" aria-hidden="true" />
                     <span class="app-caption">{{ t('retirement.kpi.closing') }}</span>
                     <strong class="app-row-title">{{
-                      formatCurrency(retirementSummary.closingPortfolio)
+                      formatCurrency(retirementSummary.finalInvestmentPortfolio)
                     }}</strong>
                   </li>
                 </ul>
@@ -224,7 +199,6 @@ import {
   buildStrategyStartingPosition,
   calculateStrategyNetWorthProjection,
 } from '../../functions/shared/plan/strategy-simulation.js'
-import { calculateSavingsRatePercent } from '../../functions/shared/positions/metrics.js'
 import {
   listDiscretionaryExpenses,
   resolveWhatIfSavingsInputs,
@@ -284,11 +258,6 @@ const annualIncome = computed(() =>
 )
 const annualCostOfLife = computed(() =>
   financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
-)
-const annualSavings = computed(() => annualIncome.value - annualCostOfLife.value)
-const monthlySavings = computed(() => annualSavings.value / 12)
-const savingsRate = computed(() =>
-  calculateSavingsRatePercent(annualSavings.value, annualIncome.value),
 )
 const activeScenario = computed(
   () =>
@@ -592,20 +561,6 @@ function debtOutcome(payoff, hasDebt) {
 .state {
   color: var(--color-copy);
 }
-.plan-capacity {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-}
-.plan-capacity p {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0;
-}
-.plan-capacity__value {
-  color: var(--color-primary-dark);
-}
 .plan-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -763,9 +718,6 @@ function debtOutcome(payoff, hasDebt) {
 
 // Mobile: compact cards so the whole page fits one screen without scrolling.
 @media (max-width: bp.$xs-max) {
-  .plan-capacity {
-    justify-items: start;
-  }
   .plan-actions {
     grid-auto-rows: 1fr;
     gap: var(--space-3);

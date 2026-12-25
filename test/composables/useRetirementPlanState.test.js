@@ -13,25 +13,30 @@ describe('useRetirementPlanState', () => {
     clearRetirementPlanState()
   })
 
-  it('starts linked, fixed, at 4% and 30 years', () => {
+  it('starts linked to the model, with 30 years and the surplus going to cash', () => {
     expect(use().state.value).toMatchObject({
       retirementYear: null,
-      startingPortfolio: null,
-      annualCost: null,
-      strategy: 'fixed',
-      ratePercent: 4,
       years: 30,
-      otherIncome: 0,
+      startingPortfolio: null,
+      startingCash: null,
+      annualCost: null,
+      surplusDestination: 'cash',
+      inflationPercent: null,
+      returnPercent: {},
+      dividendYieldPercent: {},
+      sourceOverrides: {},
+      customSources: [],
     })
   })
 
   it('keeps the edits of the session for the same scope', () => {
-    use().update({ startingPortfolio: 700_000, ratePercent: 3.5 })
-    expect(use().state.value).toMatchObject({ startingPortfolio: 700_000, ratePercent: 3.5 })
+    use().update({ startingPortfolio: 700_000, startingCash: 20_000 })
+    expect(use().state.value).toMatchObject({ startingPortfolio: 700_000, startingCash: 20_000 })
   })
 
   it('never shares edits across workspaces, members or scenarios', () => {
     use().update({ annualCost: 60_000 })
+    use().setClassValue('returnPercent', 'stockMarket', 6)
     for (const other of [
       'workspace-b|all|balanced',
       'workspace-a|member-1|balanced',
@@ -39,6 +44,7 @@ describe('useRetirementPlanState', () => {
     ]) {
       scope = other
       expect(use().state.value.annualCost).toBeNull()
+      expect(use().state.value.returnPercent).toEqual({})
     }
     scope = 'workspace-a|all|balanced'
     expect(use().state.value.annualCost).toBe(60_000)
@@ -46,36 +52,54 @@ describe('useRetirementPlanState', () => {
 
   it('resets one field to linked without touching the others', () => {
     const plan = use()
-    plan.update({ startingPortfolio: 700_000, annualCost: 60_000, otherIncome: 12_000 })
+    plan.update({ startingPortfolio: 700_000, annualCost: 60_000 })
     plan.resetField('startingPortfolio')
+    expect(plan.state.value).toMatchObject({ startingPortfolio: null, annualCost: 60_000 })
+  })
+
+  it('edits and links a class assumption, a source of the model and a custom source', () => {
+    const plan = use()
+    plan.setClassValue('returnPercent', 'stockMarket', 6)
+    plan.setClassValue('dividendYieldPercent', 'stockMarket', 2)
+    plan.setSourceOverride('flat', { enabled: false })
+    plan.saveCustomSource({ id: 'pension', type: 'pension', name: 'State', amount: 18_000 })
     expect(plan.state.value).toMatchObject({
-      startingPortfolio: null,
-      annualCost: 60_000,
-      otherIncome: 12_000,
+      returnPercent: { stockMarket: 6 },
+      dividendYieldPercent: { stockMarket: 2 },
+      sourceOverrides: { flat: { enabled: false } },
+    })
+    expect(plan.state.value.customSources).toHaveLength(1)
+
+    plan.setClassValue('returnPercent', 'stockMarket', null)
+    plan.setSourceOverride('flat', null)
+    plan.removeCustomSource('pension')
+    expect(plan.state.value).toMatchObject({
+      returnPercent: {},
+      sourceOverrides: {},
+      customSources: [],
     })
   })
 
   it('resets the whole hypothesis to the defaults', () => {
     const plan = use()
-    plan.update({
-      strategy: 'percentage',
-      ratePercent: 6,
-      annualCost: 60_000,
-      retirementYear: 2040,
-    })
+    plan.update({ startingPortfolio: 700_000, years: 40, surplusDestination: 'portfolio' })
+    plan.saveCustomSource({ id: 'a', type: 'other', name: 'A', amount: 1 })
     plan.resetAll()
     expect(plan.state.value).toMatchObject({
-      strategy: 'fixed',
-      ratePercent: 4,
-      annualCost: null,
-      retirementYear: null,
+      startingPortfolio: null,
+      years: 30,
+      surplusDestination: 'cash',
+      customSources: [],
     })
   })
 
-  it('rejects invalid edits and keeps what was there', () => {
+  it('ignores invalid values', () => {
     const plan = use()
-    plan.update({ ratePercent: 3 })
-    plan.update({ ratePercent: 50, years: 7 })
-    expect(plan.state.value).toMatchObject({ ratePercent: 3, years: 30 })
+    plan.update({ years: 17, startingCash: -5, surplusDestination: 'x' })
+    expect(plan.state.value).toMatchObject({
+      years: 30,
+      startingCash: null,
+      surplusDestination: 'cash',
+    })
   })
 })

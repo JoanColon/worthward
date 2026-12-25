@@ -209,6 +209,18 @@ describe('What If calculations', () => {
       expect(invalid).not.toHaveProperty('returnSources')
     })
 
+    it('lets stock market and fixed income opt into the income of the financial model', () => {
+      const own = normalizeStrategyScenario({
+        id: 'income',
+        returnSources: { stockMarket: 'model', fixedIncome: 'scenario', realEstate: 'scenario' },
+      })
+      // Only the choice that differs from each type's default is stored.
+      expect(own.returnSources).toEqual({ stockMarket: 'model', realEstate: 'scenario' })
+      expect(usesModelReturn(own, 'stockMarket')).toBe(true)
+      expect(usesModelReturn(own, 'fixedIncome')).toBe(false)
+      expect(usesModelReturn(normalizeStrategyScenario({ id: 'none' }), 'stockMarket')).toBe(false)
+    })
+
     it('uses the centralized inflation default without any strategy, and keeps it unchanged', () => {
       expect(defaultInflationAnnualPercent).toBe(2)
       expect(defaultStrategyScenario.inflationAnnualPercent).toBe(defaultInflationAnnualPercent)

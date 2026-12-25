@@ -489,6 +489,45 @@ escenario conserva sus propias hipótesis editables y las nuevas estrategias par
 `defaultInvestmentReturns`, derivado de `investmentTypeDefinitions` (única fuente de los valores por
 defecto).
 
+**Contrato de rentabilidad (D-017).** `investmentReturns` es el Expected Total Return de cada tipo:
+revalorización más las rentas que paga la inversión. `investmentYields` (opcional) fija a mano el
+Investment Income Yield de un tipo; sin él se usa una hipótesis por defecto del escenario
+(`defaultInvestmentYields`: 1,5 % en renta variable y 2,5 % en renta fija, el resto 0; son
+estimaciones, no datos). Por defecto el yield del escenario no se lee del Financial Model: las rentas
+vinculadas solo aportan la cuota disponible y se muestran junto al retorno del modelo. Renta variable y
+renta fija pueden elegir «Financial model return» (`returnSources: { stockMarket: 'model' }`, aditivo,
+solo se guarda la elección): el yield pasa a ser la renta que el modelo registra sobre el valor del
+tipo (no editable), el total se mantiene (7 % por defecto) y la apreciación editable es lo que el
+yield deja. Es una solución provisional hasta calcular la apreciación real de la cartera. Retirement
+parte siempre de lo que Your Strategy modela (mismo total y mismo yield: manual, defecto o del modelo)
+y puede editarlo. Crypto, business equity y other no separan rentas: todo su retorno es apreciación (su renta
+disponible vinculada, si existe, se avisa porque no se puede ajustar). Sin rentas vinculadas la
+cuota disponible es 0 y el retorno efectivo no cambia.
+
+```text
+Capital Appreciation   = Total Return − Yield                  (puede ser negativa)
+Available Share        = Σ rentas · %disponible / Σ rentas      (del modelo de Income)
+Effective Return       = Total Return − Yield · Available Share
+                       = Appreciation + Yield · (1 − Available Share)
+```
+
+El total es el ancla: editar el yield no lo cambia (cambia la apreciación) y editar la apreciación
+fija `total = apreciación + yield`. La parte disponible de las rentas ya cuenta como capacidad de
+ahorro (`availableIncome − costOfLife`); la parte no disponible solo vive en el retorno. Por eso el
+motor crece cada tipo con el Effective Return y no se cuenta dos veces. Ejemplo (400 000 €, apreciación
+5 %, yield 3 %): disponible 0 % → 8 %, 50 % → 6,5 %, 100 % → 5 %. Implementación única:
+`resolveInvestmentReturns` (`functions/shared/plan/investment-returns.js`) la llama
+`buildStrategySimulation`, de modo que Strategy, Plan, Home, Milestones y Monte Carlo reciben el
+mismo `investmentReturns` efectivo. Solo se vinculan a un tipo los dividendos con su portfolio y los
+alquileres con su inmueble (`buildInvestmentIncomeReference`); un inmueble con modelo de valoración
+no se ajusta (su modelo es solo revalorización y su alquiler disponible queda en el ahorro). La renta
+no vinculada (interés, distribuciones, dividendos o alquileres sin vínculo) no ajusta ningún retorno y
+se avisa en Your Strategy. El retorno efectivo puede ser negativo: el motor determinista y el Monte
+Carlo lo aplican con signo. Cost Basis: las rentas que se quedan en la posición (`yield · (1 −
+disponible)`) se suman a la base mes a mes (`investmentReinvestedYields`), como las aportaciones.
+Simplificación: la capacidad de ahorro es el importe actual de las rentas, constante durante la
+acumulación, mientras la renta que sale del retorno crece con la cartera, algo conservador.
+
 What If es independiente de Your Strategy y funciona igual sin ninguna estrategia guardada. Usa los
 datos reales del Financial Model y los defaults centrales: rentabilidad de Stock Market de
 `investmentTypeDefinitions` (no editable), inflación `defaultInflationAnnualPercent`, rentabilidad de
@@ -502,42 +541,89 @@ simulada de What If sí alimenta a Strategy; el sentido inverso no existe.
 ### Retirement sustainability
 
 Hipótesis transitoria con página propia en Plan (no se persiste). Motor canónico en
-`functions/shared/plan/retirement-withdrawals.js` (`retirementYearStep`, `projectRetirement`,
-`summarizeRetirement`); la fecha de inicio y la cartera inicial salen de
-`functions/shared/plan/retirement-start.js`; el ensamblado con los valores enlazados o manuales está en
-`src/domain/financial/retirement-plan.js`.
+`functions/shared/plan/retirement-engine.js` (`normalizeRetirementInputs`, `retirementYearSettlement`,
+`projectRetirement`, `summarizeRetirement`); la fecha de inicio y los saldos iniciales salen de
+`functions/shared/plan/retirement-start.js`; el ensamblado con valores enlazados o manuales está en
+`src/domain/financial/retirement-plan.js`, y las referencias del modelo (dividendos, alquileres,
+yields ponderados, deudas) en `src/domain/financial/retirement-reference.js`.
 
 - Las tasas se expresan en porcentaje (`4` = 4 %). El año de retiro es un año natural que empieza el
-  1 de enero; el mes de la proyección es `(año − añoActual)·12 + (1 − mesActual)`, máximo 600 meses.
-- Cartera inicial = Available Wealth del punto proyectado de ese mes (cash + inversiones + inmuebles de
-  inversión, sin restar deudas). Coste anual = Cost of Life proyectado con inflación en ese punto. Los
-  importes son nominales del año de cada fila.
-- Cada año: retirada planificada = `fixed`: cartera inicial · tasa · inflación acumulada;
-  `percentage`: saldo de apertura · tasa. Retirada real = `min(saldo, max(0, planificada))`, repartida
-  proporcionalmente entre clases (cash, stockMarket, realEstate, fixedIncome, crypto, other); después
-  crece cada clase. Renta disponible = retirada + otros ingresos (inflados); el año está financiado si
-  `renta ≥ coste` (tolerancia 1e-6).
-- Una cartera manual conserva la composición de la proyección (`scaleRetirementBalances`); si la
-  proyección no tiene cartera usa el mix de inversión y, si no, `stockMarket`.
-- Las deudas no se liquidan ni se restan en la transición: solo generan un aviso. Todo `realEstate`
-  crece con el retorno de escenario de ese tipo (no con la curva del modelo de valoración).
-- Cash, tasas e inflación vienen del escenario de acumulación elegido, de Your Strategy, sin copia
-  editable en Retirement.
-- Monte Carlo de la jubilación: `functions/shared/plan/retirement-monte-carlo.js`
-  (`simulateRetirementMonteCarlo`), ejecutado en el mismo worker con `kind: 'retirement'`. Cada
-  trayectoria camina la acumulación canónica (`walkStrategyAssetPath`) hasta el mes de retiro y aplica
-  `retirementYearStep`; solo los rendimientos de inversión son aleatorios (doce choques mensuales se
-  componen en el factor anual; el coste, otros ingresos y el cash son deterministas).
-- Aleatoriedad: cada trayectoria tiene dos streams propios (acumulación y retiro) derivados de
-  `seed`, `run` y el stream; cambiar la duración o la estrategia no altera la acumulación ni las
-  trayectorias vecinas. Con la cartera enlazada cada trayectoria retira con la cartera que generó; con
-  una cartera manual todas parten de ella con la composición escalada.
-- Éxito: todos los años cumplen `renta disponible ≥ coste` (misma regla `funded`). Resultado:
-  probabilidad de éxito, años financiados medios, probabilidad de agotar la cartera, año del primer
-  hueco (mediana entre las que fallan), cartera inicial y final (P10/P50/P90) y percentiles de la
-  cartera al inicio de cada año. Con volatilidad cero coincide con la proyección determinista.
-- Coste medido (Node, 10 000 simulaciones): retiro hoy 30 años ≈ 1,7 s; en 10 años 30 años ≈ 3,2 s;
-  en 50 años durante 50 años ≈ 7,8 s (siempre en el worker).
+  1 de enero. El año por defecto es el año actual + el horizonte del escenario de Your Strategy
+  elegido (15 años en 2026 → 2041), sin depender de los milestones de Freedom; mientras siga enlazado
+  cambia con el escenario, un año manual se respeta y el reset vuelve a este criterio. El mes de la proyección es `(año − añoActual)·12 + (1 − mesActual)`, máximo 600 meses.
+- **Carteras:** Investment portfolio = stockMarket, fixedIncome, crypto y other del punto proyectado;
+  Cash reserve = cash proyectado, independiente y con retorno propio. Quedan fuera inmuebles de
+  inversión, vivienda y negocio (se avisa). Una cartera manual conserva la composición de la proyección.
+- **Dinero:** las fuentes de ingreso se declaran en euros de hoy y crecen una vez con su propio
+  crecimiento (`importe·(1+g)^(año−añoBase)`), sin inflación adicional. El Cost of Life de la
+  proyección es nominal en la jubilación y crece con la inflación de jubilación desde el segundo año.
+- **Gastos:** depende de «Debt payments» del escenario de acumulación. Con `spend` (por defecto) las
+  cuotas liberadas siguen siendo gasto, así que el Cost of Life no baja cuando termina una deuda que
+  sobrevive a la jubilación y no hay pagos de deuda separados. Con `save`, Cost of Life recurrente =
+  coste anual − cuotas contractuales enlazadas a deuda (que no se indexan y terminan cuando la deuda se
+  amortiza; sin amortización extra tras la jubilación), y baja cuando terminan.
+- **Liquidación anual:** apertura → dividendos de las participaciones de apertura + ingresos − gastos →
+  financiación (ver «Fiscalidad y política de retirada») → apreciación de capital sobre lo que queda →
+  retorno del cash sobre (apertura − usado) → excedente al cash al cierre sin retorno, o reinvertido
+  proporcionalmente (`surplusDestination`) → cierre.
+- **Fiscalidad y política de retirada:**
+  - `necesidad = max(0, gastos − ingresos)` es un importe **neto**. Orden: (a) vender inversiones hasta
+    el techo `tasaObjetivo × cartera de apertura` (ventas **brutas**, solo lo necesario); (b) completar
+    con el cash; (c) si el cash no basta, vender más inversión por encima del techo; (d) el resto es
+    Funding Shortfall. Con tasa 0 % el cash va primero; si los ingresos cubren los gastos no se vende.
+    La tasa objetivo (defecto 4 %, rango 0–10 %, paso 0,25) es un límite flexible, no una retirada
+    obligatoria. La política (`targetRateWithdrawalCeiling`) solo usa el estado de apertura, nunca
+    información futura de mercado, y es sustituible (p. ej. adaptativa en caídas, no implementada).
+  - Las ventas se reparten entre clases en proporción a su valor de mercado. Por clase:
+    `costBasisVendido = venta bruta · costBasis / valor`; `plusvalía = venta bruta − costBasisVendido`;
+    `impuesto = max(0, plusvalía) · tasa`; `neto = venta bruta − impuesto`. Sin compensación entre
+    clases. La venta bruta que produce un neto `N` es `N / Σ wᵢ·(1 − tasa·gᵢ)`, con `wᵢ` el peso de la
+    clase y `gᵢ = max(0, 1 − costBasisᵢ/valorᵢ)`. Tras vender, valor, Cost Basis y participaciones bajan
+    en la misma proporción; el excedente reinvertido sube el Cost Basis; la apreciación no lo cambia.
+  - Defaults ilustrativos (`RETIREMENT_ILLUSTRATIVE_DEFAULTS`): impuesto 25 %, tasa objetivo 4 %,
+    plusvalía latente por clase (renta variable 40 %, renta fija 5 %, crypto 60 %, otros 30 %). El motor es neutro si falta un dato (sin impuesto, sin techo, base = valor).
+    No se grava dividendos ni alquileres (importes netos).
+  - **Cost Basis inicial:** no hay datos de coste de adquisición (los holdings traen coste medio en
+    moneda local, no FIFO, y no se convierten). Es una estimación: la posición de hoy arrastra una
+    plusvalía latente (estimada por clase, ver defaults; una cifra única del usuario la sustituye en todas) y el dinero invertido después entra por su importe
+    (`projectedCostBasis`: `valorHoy·(1 − plusvalía) + aportaciones acumuladas`; las aportaciones salen
+    de `investmentContributedBalances` de `walkStrategyAssetPath`, sin crecimiento). El usuario puede
+    fijar por clase el Cost Basis o la plusvalía (se sincronizan; admite minusvalías). Una cartera
+    manual conserva la proporción de plusvalía de cada clase. Las rentas reinvertidas durante el ahorro sí se suman a la base (D-017: `yield · (1 − disponible)`).
+  - **Identidades:** `cartera_cierre = apertura − ventas brutas + apreciación + excedente invertido`;
+    `base_cierre = base_apertura − base vendida + excedente invertido`; `ingresosUsados + ventasNetas +
+cashUsado + shortfall = gastos`. La tasa efectiva de retirada usa ventas brutas.
+  - **Limitaciones fiscales:** tipo único, sin normativa por país, tramos, compensación de pérdidas,
+    deducciones ni FIFO por lotes.
+- **Tasas de retirada:** la tasa anual efectiva de un año es `ventas brutas de inversión / cartera de
+apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tasa objetivo) y es
+  no aplicable sin cartera de apertura. `summarizeRetirement` expone la inicial
+  (`initialEffectiveWithdrawalRate`, primer año), la media aritmética de los años con cartera
+  (`averageEffectiveWithdrawalRate`, cuenta como 0 los años sin ventas) y la máxima
+  (`maximumEffectiveWithdrawalRate`); `null` si ningún año tiene cartera de apertura.
+- **Monte Carlo (preparación):** `retirementYearSettlement` recibe el estado de apertura (valor, Cost
+  Basis y participaciones por clase, y cash), de modo que cada trayectoria llevará los suyos.
+- **Dividendos:** Total Return (editable) = Net Dividend Yield + Capital Appreciation; el motor aplica
+  solo la apreciación. Dividendo de una clase en el año `y` = `dividendoInicial·participaciones·
+índicePrecio`, donde `índicePrecio` es el factor acumulado de apreciación de la clase (1 el primer año):
+  el dividendo por participación crece como el precio, de modo que el yield sobre el valor, y con él el
+  Total Return, se mantiene todos los años (no hay parámetro de crecimiento de dividendos). Los
+  dividendos sin portfolio vinculado y el resto de fuentes crecen con su propio `growthPercent` (por
+  defecto, la inflación). Yield de clase = Σ dividendos vinculados / valor total de la clase
+  (ponderado, nunca media de yields). Los dividendos sin activo vinculado son ingreso manual no
+  reducido por ventas y se marcan como no asignados.
+- **Invariantes:** `cartera_cierre = apertura − retiradas + apreciación + excedenteInvertido`;
+  `cash_cierre = apertura − usado + excedente + retornos`; `ingresosUsados + capitalUsado + shortfall =
+gastos`. Ningún saldo es negativo. Tasa efectiva de retirada = retiradas / cartera de apertura
+  (nula con cartera 0).
+- **Pensión:** ingreso de pensión del Estado configurado por el usuario; los activos de pensión
+  privada siguen asignados a stockMarket como hasta ahora.
+- **Limitaciones:** sin comisiones ni otros impuestos que el de plusvalías; liquidación anual simplificada; los importes manuales
+  no garantizan estar netos; Monte Carlo de la jubilación retirado (pendiente, el motor acepta
+  `growthForYear`).
+- **Solape de acumulación:** resuelto en Your Strategy (D-017). Retirement lee el Total Return y el
+  yield del mismo contrato (yield del escenario si es manual, si no el del modelo) y aplica solo la
+  apreciación al capital; los dividendos pasan a ingreso.
 
 ### Monte Carlo
 
@@ -549,8 +635,10 @@ saldo y después aportación del mes, sin rebalanceo), y sustituye únicamente l
 crecimiento de las inversiones. Con todas las volatilidades a cero el resultado coincide con el
 determinista.
 
-**Parámetros.** Por tipo de inversión, `investmentReturns` es la media de la rentabilidad anual
-simple e `investmentVolatilities` su desviación estándar. Los defaults de volatilidad
+**Parámetros.** Por tipo de inversión, `investmentReturns` (el Effective Return que recibe el motor,
+ver «Contrato de rentabilidad») es la media del crecimiento anual simple del capital e
+`investmentVolatilities` su desviación estándar: la volatilidad es la del crecimiento patrimonial, no
+la de las rentas, y no hay dividendos aleatorios. Los defaults de volatilidad
 (`defaultInvestmentVolatilities`, derivados de `investmentTypeDefinitions`) son hipótesis ilustrativas
 y editables. La volatilidad es independiente de `investmentMix`.
 

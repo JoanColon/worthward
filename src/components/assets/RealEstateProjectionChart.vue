@@ -130,7 +130,7 @@ function renderChart() {
         backgroundColor: CHART_COLORS.ink,
         borderWidth: 0,
         padding: [9, 12],
-        textStyle: { color: CHART_COLORS.inverse, fontSize: 12 },
+        textStyle: { color: CHART_COLORS.inverse, fontSize: 14 },
         formatter: (points) => formatTooltip(points, periods),
       },
       xAxis: {

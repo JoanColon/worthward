@@ -15,9 +15,14 @@ describe('Retirement Sustainability page', () => {
     expect(page).not.toMatch(/WhatIfStrategyPage/)
   })
 
-  it('reads the financial assumptions without editing them', () => {
+  it('edits the financial assumptions only in transient state, never the scenario', () => {
     const assumptions = read('src/components/retirement/RetirementFinancialAssumptions.vue')
-    expect(assumptions).not.toMatch(/emit\(|update:|useScenarioDraft/)
+    expect(assumptions).toMatch(/emit\(/)
+    expect(assumptions).not.toMatch(/useScenarioDraft|whatIfStore/)
+  })
+
+  it('has no Monte Carlo of its own', () => {
+    expect(page).not.toMatch(/MonteCarlo/)
   })
 })
 

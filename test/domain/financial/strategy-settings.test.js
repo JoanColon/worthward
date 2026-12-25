@@ -74,6 +74,20 @@ describe('clampInvestmentVolatility', () => {
     })
   })
 
+  it('stores the model choice of stock market and fixed income, not their default', () => {
+    expect(setReturnSource(undefined, 'stockMarket', true)).toEqual({ stockMarket: 'model' })
+    expect(setReturnSource({ stockMarket: 'model' }, 'stockMarket', false)).toEqual({})
+    const restored = restoreInvestmentDefaults(
+      {
+        investmentReturns: {},
+        investmentVolatilities: {},
+        returnSources: { stockMarket: 'model' },
+      },
+      'stockMarket',
+    )
+    expect(restored.returnSources).toEqual({})
+  })
+
   it('restores the expected return and volatility of one type, and the model as its source', () => {
     const scenario = {
       investmentReturns: { fixedIncome: 1, realEstate: 9, stockMarket: 12 },

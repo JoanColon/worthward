@@ -15,12 +15,12 @@ import { normalizeDiscretionaryExpenseIds } from './discretionary-expenses.js'
 const investmentHorizons = Object.freeze([10, 20, 30])
 
 export const investmentTypeDefinitions = Object.freeze([
-  { id: 'stockMarket', returnPercent: 7, volatilityPercent: 18 },
+  { id: 'stockMarket', returnPercent: 7, volatilityPercent: 18, incomeYieldPercent: 1.5 },
   { id: 'realEstate', returnPercent: 5, volatilityPercent: 15 },
-  { id: 'fixedIncome', returnPercent: 2.5, volatilityPercent: 6 },
-  { id: 'crypto', returnPercent: 8, volatilityPercent: 60 },
-  { id: 'businessEquity', returnPercent: 6, volatilityPercent: 25 },
-  { id: 'other', returnPercent: 4, volatilityPercent: 15 },
+  { id: 'fixedIncome', returnPercent: 2.5, volatilityPercent: 6, incomeYieldPercent: 2.5 },
+  { id: 'crypto', returnPercent: 8, volatilityPercent: 60, paysIncome: false },
+  { id: 'businessEquity', returnPercent: 6, volatilityPercent: 25, paysIncome: false },
+  { id: 'other', returnPercent: 4, volatilityPercent: 15, paysIncome: false },
 ])
 
 /**
@@ -29,6 +29,24 @@ export const investmentTypeDefinitions = Object.freeze([
  */
 export const defaultInvestmentReturns = Object.freeze(
   Object.fromEntries(investmentTypeDefinitions.map(({ id, returnPercent }) => [id, returnPercent])),
+)
+
+/**
+ * Whether the return of a type is split into appreciation and income. Crypto, business equity and other
+ * investments are not split: all of their return is capital appreciation.
+ */
+export const investmentTypePaysIncome = (type) =>
+  investmentTypeDefinitions.find(({ id }) => id === type)?.paysIncome !== false
+
+/**
+ * Default Investment Income Yield per investment type: the part of the default Total Return that an
+ * investment pays as income. A hypothesis of the scenario, never read from the financial model
+ * (stock market 1.5 and fixed income 2.5; the rest is appreciation). An estimate, not data.
+ */
+export const defaultInvestmentYields = Object.freeze(
+  Object.fromEntries(
+    investmentTypeDefinitions.map(({ id, incomeYieldPercent = 0 }) => [id, incomeYieldPercent]),
+  ),
 )
 
 /**
@@ -120,6 +138,7 @@ export function normalizeStrategyScenario(scenario = {}) {
     investmentVolatilities,
     ...normalizedCashReturnOverride(scenario),
     ...normalizedReturnSources(scenario),
+    ...normalizedInvestmentYields(scenario),
     inflationAnnualPercent:
       normalizeReturn(scenario.inflationAnnualPercent) ?? defaultInflationAnnualPercent,
     horizonYears: Number.isFinite(horizon) ? Math.min(50, Math.max(1, Math.round(horizon))) : 20,
@@ -137,15 +156,49 @@ export function normalizeStrategyScenario(scenario = {}) {
  */
 const SCENARIO_RETURN_SOURCE_TYPES = Object.freeze(['realEstate'])
 
+/**
+ * Types that follow the scenario unless it chooses the financial model: `returnSources: { stockMarket:
+ * 'model' }`. The model gives them the income they pay (their yield); the Total Return is still the
+ * scenario's, so the capital appreciation is what remains after that yield.
+ */
+const MODEL_OPT_IN_RETURN_SOURCE_TYPES = Object.freeze(['stockMarket', 'fixedIncome'])
+
+/** True when the type can take its income from the model: the return source is an opt-in. */
+export function returnSourceIsOptIn(type) {
+  return MODEL_OPT_IN_RETURN_SOURCE_TYPES.includes(type)
+}
+
 export function usesModelReturn(scenario, type) {
-  return scenario?.returnSources?.[type] !== 'scenario'
+  const choice = scenario?.returnSources?.[type]
+  return returnSourceIsOptIn(type) ? choice === 'model' : choice !== 'scenario'
 }
 
 function normalizedReturnSources(value) {
-  const chosen = SCENARIO_RETURN_SOURCE_TYPES.filter((type) => value?.returnSources?.[type] === 'scenario')
-  return chosen.length ?
-    { returnSources: Object.fromEntries(chosen.map((type) => [type, 'scenario'])) } :
-    {}
+  const chosen = [
+    ...SCENARIO_RETURN_SOURCE_TYPES.filter((type) => value?.returnSources?.[type] === 'scenario').map(
+      (type) => [type, 'scenario'],
+    ),
+    ...MODEL_OPT_IN_RETURN_SOURCE_TYPES.filter((type) => value?.returnSources?.[type] === 'model').map(
+      (type) => [type, 'model'],
+    ),
+  ]
+  return chosen.length ? { returnSources: Object.fromEntries(chosen) } : {}
+}
+
+/**
+ * Manual Investment Income Yield by asset type (percent per year, 0-100). Optional and additive: only
+ * the types the user set are stored, and a type without an entry takes the yield of the financial
+ * model (or zero). The Total Return stays in `investmentReturns`; the capital appreciation is the
+ * difference, so changing a yield never changes the total.
+ */
+function normalizedInvestmentYields(value) {
+  const entries = investmentTypeDefinitions
+    .filter(({ paysIncome }) => paysIncome !== false)
+    .map(({ id }) => [id, value?.investmentYields?.[id]])
+    .filter(([, yieldPercent]) => yieldPercent !== '' && yieldPercent != null)
+    .map(([id, yieldPercent]) => [id, normalizeAnnualPercent(yieldPercent)])
+    .filter(([, yieldPercent]) => yieldPercent != null)
+  return entries.length ? { investmentYields: Object.fromEntries(entries) } : {}
 }
 
 /** Keeps return assumptions independent from the allocation of new contributions. */
@@ -153,7 +206,7 @@ export function normalizeInvestmentReturns(returns = {}) {
   return Object.fromEntries(
     investmentTypeDefinitions.map(({ id, returnPercent }) => [
       id,
-      normalizeReturn(returns?.[id]) ?? returnPercent,
+      normalizeAnnualReturnPercent(returns?.[id]) ?? returnPercent,
     ]),
   )
 }

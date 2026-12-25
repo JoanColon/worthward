@@ -96,7 +96,7 @@ function renderChart() {
         backgroundColor: CHART_COLORS.ink,
         borderWidth: 0,
         padding: [9, 12],
-        textStyle: { color: CHART_COLORS.inverse, fontSize: 12 },
+        textStyle: { color: CHART_COLORS.inverse, fontSize: 14 },
         formatter: ({ name, value, percent, marker }) =>
           `${marker}<strong>${escapeHtml(name)}</strong><br/>${formatCurrencyValue(value, props.baseCurrency, 0)} · ${formatPercentage(percent)}`,
       },

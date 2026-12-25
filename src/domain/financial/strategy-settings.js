@@ -1,6 +1,7 @@
 import {
   investmentTypeDefinitions,
   maxInvestmentVolatilityPercent,
+  returnSourceIsOptIn,
 } from '../../../functions/shared/plan/what-if.js'
 
 // Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
@@ -100,7 +101,12 @@ export function clampInflation(value) {
   return clampPercent(value)
 }
 
+/** The Total Return is signed: a bond can pay a high yield and still lose value. */
 export function clampInvestmentReturn(value) {
+  return Math.min(100, Math.max(-100, Number(value) || 0))
+}
+
+export function clampInvestmentYield(value) {
   return clampPercent(value)
 }
 
@@ -114,13 +120,15 @@ export function clampCashReturn(value) {
 
 /**
  * The `returnSources` of a scenario after choosing, for one asset type, between the return of the
- * financial model and the scenario's own. Only the choice of the scenario is stored, so using the
- * model removes the entry.
+ * financial model and the scenario's own. Only the choice that differs from the type's default is
+ * stored: the model for real estate is the default, the scenario for stock market and fixed income.
  */
 export function setReturnSource(returnSources, type, useModel) {
   const next = { ...returnSources }
-  if (useModel) delete next[type]
-  else next[type] = 'scenario'
+  // Real estate follows the model by default; stock market and fixed income follow the scenario.
+  const optIn = returnSourceIsOptIn(type)
+  if (useModel === !optIn) delete next[type]
+  else next[type] = optIn ? 'model' : 'scenario'
   return next
 }
 
@@ -136,9 +144,15 @@ export function restoreInvestmentDefaults(scenario, type, { hasModelReturn = fal
       ...scenario.investmentVolatilities,
       [type]: definition.volatilityPercent,
     },
+    // A manual yield goes back to the one of the model.
+    investmentYields: Object.fromEntries(
+      Object.entries(scenario.investmentYields || {}).filter(([key]) => key !== type),
+    ),
   }
   if (hasModelReturn) {
     changes.returnSources = setReturnSource(scenario.returnSources, type, true)
+  } else if (returnSourceIsOptIn(type) && scenario.returnSources?.[type]) {
+    changes.returnSources = setReturnSource(scenario.returnSources, type, false)
   }
   return changes
 }

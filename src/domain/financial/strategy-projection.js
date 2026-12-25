@@ -7,8 +7,11 @@ import {
   buildStrategyStartingPosition,
   isStrategyRealEstateSubcategory,
 } from '../../../functions/shared/plan/strategy-simulation.js'
+import { resolveInvestmentReturns } from '../../../functions/shared/plan/investment-returns.js'
+import { buildInvestmentIncomeReference } from './investment-income.js'
 import {
   calculateSavingsCapacityScenario,
+  investmentTypePaysIncome,
   normalizeStrategyForOptions,
   resolveCashAnnualReturnPercent,
   usesModelReturn,
@@ -74,6 +77,23 @@ export function buildStrategySimulation({
   const modeledRealEstate = usesModelReturn(scenario, 'realEstate')
     ? modeledInvestmentProperties
     : []
+  const startingPosition = buildStrategyStartingPosition(financialYear, month, memberId)
+  // The income each type pays is already counted as available income (savings capacity), so the
+  // return the simulation grows a type with leaves out the part of the yield that was taken out.
+  const incomeReference = buildInvestmentIncomeReference({
+    financialYear,
+    month,
+    memberId,
+    startingBalances: startingPosition.investmentBalances,
+    modeledProperties: modeledRealEstate,
+  })
+  const returns = resolveInvestmentReturns({ scenario, classIncome: incomeReference.classes })
+  // Types whose return is not split cannot be adjusted, so their available income is reported too.
+  const unattributedAvailable = Object.entries(incomeReference.classes).reduce(
+    (sum, [type, { availableAnnual }]) =>
+      investmentTypePaysIncome(type) ? sum : sum + availableAnnual,
+    incomeReference.unattributedAvailable,
+  )
   const monthlySavings = Math.max(0, capacity.currentSavingsCapacity)
   // The simulation saves nothing when spending exceeds income, so the shortfall never shows up in
   // its figures: the pages report it next to the projection instead of presenting it as viable.
@@ -87,14 +107,28 @@ export function buildStrategySimulation({
     allocation,
     monthlySavings,
     monthlySavingsDeficit,
+    // By type: Total Return, yield, appreciation and the effective return the simulation uses.
+    returns,
+    // What the model says each type pays (yield and available share), independent of the scenario.
+    investmentIncome: incomeReference.classes,
+    modeledRealEstateYieldPercent: incomeReference.modeledRealEstateYieldPercent,
+    // Annual available income that may overlap a return but cannot be tied to a type.
+    unattributedAvailableIncome: unattributedAvailable,
     input: {
-      startingPosition: {
-        ...buildStrategyStartingPosition(financialYear, month, memberId),
-        modeledRealEstate,
-      },
+      startingPosition: { ...startingPosition, modeledRealEstate },
       asOfDate,
       scenario: {
         ...scenario,
+        // The simulation grows each type with its effective return; the Total Return stays in `returns`.
+        investmentReturns: Object.fromEntries(
+          Object.entries(returns).map(([type, { effectivePercent }]) => [type, effectivePercent]),
+        ),
+        investmentReinvestedYields: Object.fromEntries(
+          Object.entries(returns).map(([type, { reinvestedYieldPercent }]) => [
+            type,
+            reinvestedYieldPercent,
+          ]),
+        ),
         allocation,
         cashAnnualReturnPercent: resolveCashAnnualReturnPercent(
           scenario,

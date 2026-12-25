@@ -453,21 +453,60 @@ no sustituyen este registro.
   mapeo revisado por el usuario
   ([procedimiento](operations/SNAPSHOT_CONTRACT_MIGRATION.md)). No se persisten indicadores derivados.
 
-### Retirement sustainability — hipótesis transitoria sobre Available Wealth
+### Retirement sustainability — motor determinista basado en necesidades
 
-- **Estado:** aceptada.
-- **Decisión:** Retirement Sustainability es una sección independiente de Plan (antes una vista de Freedom, ya eliminada; fase 1 de su evolución a planificador de jubilación) que retira de la cartera
-  Available Wealth del año de retiro elegido. Los parámetros son transitorios (memoria de sesión por
-  workspace, miembro y escenario), nunca se escriben en Firestore. Cada campo monetario sigue la
-  proyección salvo que el usuario lo fije; «Use projection» lo vuelve a enlazar.
-- **Convenciones:** el retiro empieza el 1 de enero del año elegido; duración 20/30/40/50 años;
-  estrategia fija (regla del 4 %) o porcentaje de la cartera; tasa 1–8 % en pasos de 0,25.
-- **Supuestos explícitos:** el inmueble de inversión se trata como retirable de forma proporcional y
-  crece con el retorno de escenario de `realEstate`; las deudas no se liquidan; los otros ingresos no
-  duplican los rendimientos de la cartera.
-- **Contrato:** `docs/FINANCIAL_ENGINE.md` § Retirement sustainability. Learn y landing no cambian
-  todavía; `withdrawalSequenceProjection` seguirá siendo una segunda implementación hasta una tarea
-  Learn posterior.
+- **Estado:** aceptada e implementada (fase 2; sustituye al motor de retirada sobre Available Wealth).
+- **Decisión:** Retirement Sustainability es una sección independiente de Plan que financia los gastos
+  de la jubilación en este orden: ingresos de jubilación → venta de inversiones (proporcional entre
+  clases) → cash → Funding Shortfall. Separa la Investment portfolio (stockMarket, fixedIncome, crypto,
+  other; sin cash, inmuebles de inversión, vivienda ni negocio), la Cash reserve (retorno propio, nunca
+  negativa), los ingresos (dividendos netos, alquileres, pensión del Estado y otros, con inicio, fin
+  opcional y crecimiento propios; sin salarios) y los gastos (Cost of Life recurrente más cuotas
+  contractuales de deuda, que terminan durante la jubilación). Los parámetros son transitorios (memoria
+  de sesión por workspace, miembro y escenario), nunca se escriben en Firestore; cada valor sigue el
+  modelo o la proyección salvo que el usuario lo fije, y «Reset» lo vuelve a enlazar.
+- **Total Return:** el retorno de cada clase = Net Dividend Yield + Capital Appreciation. El motor paga
+  los dividendos como ingreso y solo aplica la apreciación; vender un x % de una clase reduce x % de sus
+  dividendos futuros. Dividendo inicial = yield × valor proyectado de la clase a la jubilación
+  (opción A). El dividendo por participación crece como el precio de la clase (su apreciación), sin
+  parámetro de crecimiento de dividendos, para que el yield sobre el valor y el Total Return se
+  mantengan. Los dividendos sin activo vinculado son un ingreso manual que las ventas no reducen y se
+  marcan como no asignados.
+- **Excedente:** cuando los ingresos superan los gastos, el excedente va a la Cash reserve (por
+  defecto) o se reinvierte en la cartera de forma proporcional, a elección del usuario.
+- **Fiscalidad y política de retirada (fase 2B):** las ventas tributan con un tipo único sobre la
+  plusvalía positiva realizada de cada clase (defecto ilustrativo 25 %, editable, 0 % válido) y el
+  Cost Basis es una estimación editable (plusvalía latente por clase por defecto: renta variable 40 %, renta fija 5 %, crypto 60 %, otros 30 %): no hay coste de
+  adquisición fiable (los holdings traen coste medio en moneda local y convertirlo al cambio de hoy
+  daría una plusvalía engañosa) y el Financial Model no tiene ese campo (añadirlo sería un cambio de
+  contrato persistido). Tasa objetivo de retirada (defecto 4 %, 0–10 %): techo flexible de ventas
+  brutas; el cash completa la necesidad y, si no basta, se vende por encima del techo.
+- **Cost Basis y rentas:** las rentas reinvertidas durante la acumulación se suman a la base (D-017).
+- **Monte Carlo de la jubilación:** retirado (el motor antiguo se elimina). Pendiente de reintroducir
+  sobre este motor, que ya acepta factores de crecimiento externos. El Monte Carlo de Your Strategy no
+  cambia.
+- **Contrato:** `docs/FINANCIAL_ENGINE.md` § Retirement sustainability.
+
+### D-017 — Apreciación e Investment Income Yield en Your Strategy
+
+- **Estado:** aceptada e implementada; cierra la decisión pendiente D-017.
+- **Hallazgo confirmado en el código:** la capacidad de ahorro es `availableIncome − costOfLife` y
+  `availableIncome` suma todos los ingresos × `disposablePercentage`, incluidas las rentas de
+  inversión. Esa parte se invertía según la asignación y, además, el retorno de la clase (Total Return)
+  ya incluía el yield: se contaba dos veces. La parte reinvertida (`1 − disponible`) nunca estuvo en la
+  capacidad de ahorro y solo crece por el retorno, así que no se duplicaba.
+- **Decisión:** cada tipo se descompone en Capital Appreciation + Investment Income Yield; el motor
+  crece con `Total Return − Yield × Available Share`. Persistencia sin migración: `investmentReturns`
+  sigue siendo el Total (ancla) y `investmentYields` es un campo opcional aditivo. El yield es una
+  hipótesis del escenario (defecto 1,5 % renta variable, 2,5 % renta fija, crypto, business equity y other sin separar), no un
+  dato del modelo; el modelo solo aporta la cuota disponible, y solo se vinculan dividendos con su
+  portfolio y alquileres con su inmueble. Interés, distribuciones y rentas sin vínculo no ajustan nada
+  y se avisan. Los inmuebles con modelo de valoración no se ajustan.
+- **Consecuencia:** las cifras de Your Strategy, Plan, Home, Milestones y Monte Carlo bajan para quien
+  tenga rentas disponibles vinculadas; sin ellas no cambian. Un retorno efectivo negativo ya no se
+  convierte en cero. Contrato en `docs/FINANCIAL_ENGINE.md` § Contrato de rentabilidad.
+- **Pendiente:** la renta no vinculada puede seguir solapando; la capacidad de ahorro se mantiene
+  constante en la acumulación.
 
 ## Decisiones pendientes
 

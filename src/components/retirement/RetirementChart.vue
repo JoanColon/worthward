@@ -5,31 +5,18 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LineChart } from 'echarts/charts'
-import {
-  AriaComponent,
-  GridComponent,
-  LegendComponent,
-  MarkAreaComponent,
-  MarkLineComponent,
-  TooltipComponent,
-} from 'echarts/components'
+import { BarChart, LineChart } from 'echarts/charts'
+import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { init, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { CHART_COLORS } from '@/config/chart-theme'
-import {
-  formatCompactCurrency,
-  formatCurrency,
-  formatPercentage,
-  workspaceCurrency,
-} from '@/utils/formatters'
+import { formatCompactCurrency, formatCurrency, workspaceCurrency } from '@/utils/formatters'
 
 use([
+  BarChart,
   LineChart,
   GridComponent,
   LegendComponent,
-  MarkAreaComponent,
-  MarkLineComponent,
   TooltipComponent,
   AriaComponent,
   CanvasRenderer,
@@ -40,8 +27,8 @@ const props = defineProps({
   rows: { type: Array, required: true },
   // Calendar year of the first year of retirement.
   startYear: { type: Number, required: true },
-  // 'income' (Available income against Cost of Life), 'coverage' or 'portfolio' (Available wealth).
-  view: { type: String, default: 'income' },
+  // 'funding' (income, sales and cash against the expenses) or 'wealth' (portfolio and cash).
+  view: { type: String, default: 'funding' },
   ariaLabel: { type: String, default: '' },
 })
 
@@ -50,39 +37,29 @@ const chartElement = ref(null)
 let chart = null
 let resizeObserver = null
 
-// The flows (income, cost, coverage) belong to the years of retirement; the portfolio also has the
-// balance at the end of the last one, so its axis reaches one year further.
-const endYear = computed(() => props.startYear + props.rows.length)
-const lastFlowYear = computed(() => endYear.value - 1)
+const years = computed(() => props.rows.map((_, index) => props.startYear + index))
+const series = (read) => props.rows.map((row) => read(row))
 
-/**
- * Income and cost as points of a continuous year axis. A point is inserted where the lines cross,
- * so the surplus and deficit areas change colour exactly at the intersection.
- */
-const incomePoints = computed(() => {
-  const points = []
-  props.rows.forEach((row, index) => {
-    const year = props.startYear + index
-    const previous = props.rows[index - 1]
-    if (previous) {
-      const before = previous.availableIncome - previous.cost
-      const after = row.availableIncome - row.cost
-      if (before * after < 0) {
-        const share = before / (before - after)
-        points.push({
-          year: year - 1 + share,
-          income:
-            previous.availableIncome + (row.availableIncome - previous.availableIncome) * share,
-          cost: previous.cost + (row.cost - previous.cost) * share,
-        })
-      }
-    }
-    points.push({ year, income: row.availableIncome, cost: row.cost })
-  })
-  return points
-})
-
-const rowAtYear = (year) => props.rows[Math.round(year) - props.startYear] ?? null
+// Each part of what pays the expenses of a year, stacked; the expenses are the line above them.
+const FUNDING_PARTS = computed(() => [
+  [
+    'dividends',
+    t('retirement.chart.dividends'),
+    CHART_COLORS.successDark,
+    (r) => r.income.netDividends,
+  ],
+  ['rental', t('retirement.chart.rental'), CHART_COLORS.teal, (r) => r.income.rental],
+  ['pension', t('retirement.chart.pension'), CHART_COLORS.purple, (r) => r.income.pension],
+  ['other', t('retirement.chart.other'), CHART_COLORS.mutedLight, (r) => r.income.other],
+  [
+    'withdrawals',
+    t('retirement.chart.withdrawals'),
+    CHART_COLORS.primary,
+    (r) => r.investments.netWithdrawals,
+  ],
+  ['cashUsed', t('retirement.chart.cashUsed'), CHART_COLORS.warning, (r) => r.cash.used],
+  ['shortfall', t('retirement.chart.shortfall'), CHART_COLORS.danger, (r) => r.funding.shortfall],
+])
 
 onMounted(() => {
   chart = init(chartElement.value)
@@ -102,213 +79,90 @@ watch(
   () => nextTick(renderChart),
 )
 
-function line(id, name, data, color, extra = {}) {
-  return {
+function fundingSeries() {
+  // A bar taller than the expenses line is an income surplus, which goes to cash or the portfolio.
+  // A part that is never used leaves the chart, and with it the legend.
+  const bars = FUNDING_PARTS.value
+    .map(([id, name, color, read]) => ({
+      id,
+      name,
+      type: 'bar',
+      stack: 'funding',
+      barMaxWidth: 28,
+      itemStyle: { color },
+      emphasis: { focus: 'series' },
+      data: series(read),
+    }))
+    .filter(({ data }) => data.some((value) => value > 0))
+  return [
+    ...bars,
+    {
+      id: 'expenses',
+      name: t('retirement.chart.expenses'),
+      type: 'line',
+      z: 5,
+      showSymbol: false,
+      lineStyle: { width: 3, color: CHART_COLORS.ink },
+      itemStyle: { color: CHART_COLORS.ink },
+      data: series((row) => row.expenses.total),
+    },
+  ]
+}
+
+function wealthSeries() {
+  const line = (id, name, color, read) => ({
     id,
     name,
     type: 'line',
-    data,
-    showSymbol: false,
+    stack: 'wealth',
     z: 4,
-    lineStyle: { width: 3, color },
+    showSymbol: false,
+    lineStyle: { width: 2, color },
+    areaStyle: { color, opacity: 0.18 },
     itemStyle: { color },
     emphasis: { focus: 'series' },
-    ...extra,
-  }
-}
-
-// An invisible line with a filled area: stacked, the areas fill only the gap between the lines.
-function band(id, data, color, stack) {
-  return {
-    id,
-    type: 'line',
-    data,
-    stack,
-    showSymbol: false,
-    silent: true,
-    tooltip: { show: false },
-    lineStyle: { opacity: 0 },
-    areaStyle: { color, opacity: 0.16 },
-    emphasis: { disabled: true },
-  }
-}
-
-function incomeSeries() {
-  const points = incomePoints.value
-  const base = points.map(({ year, income, cost }) => [year, Math.min(income, cost)])
-  const surplus = points.map(({ year, income, cost }) => [year, Math.max(0, income - cost)])
-  const deficit = points.map(({ year, income, cost }) => [year, Math.max(0, cost - income)])
+    data: series(read),
+  })
   return [
-    { ...band('base', base, 'transparent', 'gap'), areaStyle: { opacity: 0 } },
-    band('surplus', surplus, CHART_COLORS.success, 'gap'),
-    band('deficit', deficit, CHART_COLORS.danger, 'gap'),
     line(
-      'income',
-      t('retirement.chart.income'),
-      points.map(({ year, income }) => [year, income]),
-      CHART_COLORS.success,
+      'portfolio',
+      t('retirement.chart.portfolio'),
+      CHART_COLORS.primary,
+      (r) => r.investments.closing,
     ),
-    line(
-      'cost',
-      t('retirement.chart.cost'),
-      points.map(({ year, cost }) => [year, cost]),
-      CHART_COLORS.mutedLight,
-    ),
+    line('cash', t('retirement.chart.cash'), CHART_COLORS.warning, (r) => r.cash.closing),
   ]
 }
 
-function portfolioSeries() {
-  const data = [
-    ...props.rows.map((row, index) => [props.startYear + index, row.openingPortfolio]),
-    [endYear.value, props.rows.at(-1)?.closingPortfolio ?? 0],
-  ]
-  return [line('portfolio', t('retirement.chart.portfolio'), data, CHART_COLORS.primary)]
-}
-
-const COVERAGE_FULLY_FUNDED = 100
-
-// Share of the Cost of Life that the available income covers, year by year.
-// Axis range of the coverage view: wide enough for every year and for the 100% line, with some air.
-const coverageBounds = computed(() => {
-  const values = props.rows
-    .filter(({ cost }) => cost > 0)
-    .map(({ availableIncome, cost }) => (availableIncome / cost) * 100)
-  const low = Math.min(COVERAGE_FULLY_FUNDED, ...values)
-  const high = Math.max(COVERAGE_FULLY_FUNDED, ...values)
-  const padding = Math.max(5, (high - low) * 0.25)
-  // Every candidate step divides 100, so the 100% line always sits on a labelled tick.
-  const step =
-    [5, 10, 20, 25, 50, 100, 200].find(
-      (candidate) => (high - low + 2 * padding) / candidate <= 5,
-    ) ?? 500
-  return {
-    step,
-    min: Math.max(0, Math.floor((low - padding) / step) * step),
-    max: Math.ceil((high + padding) / step) * step,
-  }
-})
-
-function coverageSeries() {
-  const { min, max } = coverageBounds.value
-  const data = props.rows
-    .map((row, index) => [
-      props.startYear + index,
-      row.cost > 0 ? (row.availableIncome / row.cost) * 100 : null,
-    ])
-    .filter(([, value]) => value != null)
-  const last = data.length - 1
-  const lastValue = data[last]?.[1]
-  return [
-    line('coverage', t('retirement.chart.coverage'), data, CHART_COLORS.successDark, {
-      // The first and last years carry a dot and a label; the rest of the line has no symbols.
-      showSymbol: true,
-      symbol: 'circle',
-      symbolSize: (_value, { dataIndex }) => (dataIndex === 0 || dataIndex === last ? 7 : 0),
-      data: data.map((point, index) => {
-        if (index === last) {
-          return {
-            value: point,
-            label: {
-              show: true,
-              position: 'top',
-              align: 'right',
-              distance: 12,
-              offset: [-8, 0],
-              formatter: `${Math.round(lastValue)}%`,
-              color: CHART_COLORS.successDark,
-              fontWeight: 700,
-              fontSize: 14,
-            },
-          }
-        }
-        if (index === 0) {
-          return {
-            value: point,
-            label: {
-              show: true,
-              position: 'top',
-              align: 'left',
-              distance: 12,
-              offset: [8, 0],
-              formatter: t('retirement.chart.income'),
-              color: CHART_COLORS.successDark,
-              fontSize: 12,
-            },
-          }
-        }
-        return point
-      }),
-      markArea: {
-        silent: true,
-        data: [
-          [
-            {
-              yAxis: COVERAGE_FULLY_FUNDED,
-              itemStyle: { color: CHART_COLORS.success, opacity: 0.07 },
-            },
-            { yAxis: max },
-          ],
-          [
-            { yAxis: min, itemStyle: { color: CHART_COLORS.danger, opacity: 0.07 } },
-            { yAxis: COVERAGE_FULLY_FUNDED },
-          ],
-        ],
-      },
-      markLine: {
-        silent: true,
-        symbol: 'none',
-        lineStyle: { type: 'dashed', color: CHART_COLORS.mutedLight, width: 2 },
-        data: [
-          {
-            yAxis: COVERAGE_FULLY_FUNDED,
-            label: {
-              formatter: t('retirement.chart.cost'),
-              position: 'insideStartTop',
-              distance: 8,
-              padding: [0, 0, 0, 8],
-              color: CHART_COLORS.copy,
-              fontSize: 12,
-            },
-          },
-        ],
-      },
-    }),
-  ]
-}
-
-function tooltipHtml(axisValue) {
-  const year = Math.round(axisValue)
-  if (props.view === 'portfolio') {
-    const row = rowAtYear(year)
-    const value = row ? row.openingPortfolio : props.rows.at(-1)?.closingPortfolio
-    if (value == null) return ''
-    const label =
-      year >= endYear.value
-        ? t('retirement.chart.tooltip.finalPortfolio')
-        : t('retirement.chart.tooltip.portfolio')
-    return `<strong>${year}</strong><br/>${label}: <strong>${formatCurrency(value)}</strong>`
-  }
-  const row = rowAtYear(year)
+function tooltipHtml(items) {
+  const index = items[0]?.dataIndex
+  const row = props.rows[index]
   if (!row) return ''
-  const gap = row.availableIncome - row.cost
-  const tooltip = 'retirement.chart.tooltip'
-  const coverage =
-    row.cost > 0
-      ? formatPercentage((row.availableIncome / row.cost) * 100, 0)
-      : t('retirement.kpi.coverageNotApplicable')
+  const money = (value) => `<strong>${formatCurrency(value)}</strong>`
+  const tip = 'retirement.chart.tooltip'
+  if (props.view === 'wealth') {
+    return [
+      `<strong>${props.startYear + index}</strong>`,
+      `${t(`${tip}.portfolio`)}: ${money(row.investments.closing)}`,
+      `${t(`${tip}.cash`)}: ${money(row.cash.closing)}`,
+    ].join('<br/>')
+  }
+  const lines = FUNDING_PARTS.value
+    .map(([, name, , read]) => [name, read(row)])
+    .filter(([, value]) => value > 0)
+    .map(([name, value]) => `${name}: ${money(value)}`)
   return [
-    `<strong>${year}</strong>`,
-    `${t(`${tooltip}.income`)}: <strong>${formatCurrency(row.availableIncome)}</strong>`,
-    `${t(`${tooltip}.cost`)}: <strong>${formatCurrency(row.cost)}</strong>`,
-    `${t(gap >= 0 ? `${tooltip}.surplus` : `${tooltip}.deficit`)}: <strong>${formatCurrency(Math.abs(gap))}</strong>`,
-    `${t(`${tooltip}.coverage`)}: <strong>${coverage}</strong>`,
+    `<strong>${props.startYear + index}</strong>`,
+    ...lines,
+    `${t(`${tip}.costOfLife`)}: ${money(row.expenses.costOfLife)}`,
+    `${t(`${tip}.debtPayments`)}: ${money(row.expenses.debtPayments)}`,
+    `${t(`${tip}.expenses`)}: ${money(row.expenses.total)}`,
   ].join('<br/>')
 }
 
 function renderChart() {
   if (!chart) return
-  const income = props.view === 'income'
-  const coverage = props.view === 'coverage'
+  const funding = props.view === 'funding'
   chart.setOption(
     {
       animationDuration: 350,
@@ -316,13 +170,13 @@ function renderChart() {
         enabled: true,
         label: { description: props.ariaLabel || t('retirement.chart.aria') },
       },
-      grid: { top: 50, right: 18, bottom: 28, left: 62 },
+      grid: { top: 64, right: 18, bottom: 28, left: 62 },
       legend: {
-        show: income,
-        data: income ? [t('retirement.chart.income'), t('retirement.chart.cost')] : [],
         top: 4,
         left: 8,
-        itemWidth: 18,
+        right: 8,
+        type: 'scroll',
+        itemWidth: 14,
         itemHeight: 8,
         textStyle: { color: CHART_COLORS.copy, fontSize: 11 },
       },
@@ -332,36 +186,23 @@ function renderChart() {
         backgroundColor: CHART_COLORS.ink,
         borderWidth: 0,
         textStyle: { color: CHART_COLORS.inverse },
-        formatter: (items) => tooltipHtml(items[0]?.axisValue),
+        formatter: tooltipHtml,
       },
       xAxis: {
-        type: 'value',
-        min: props.startYear,
-        max: props.view === 'portfolio' ? endYear.value : lastFlowYear.value,
-        minInterval: 1,
+        type: 'category',
+        data: years.value,
+        boundaryGap: funding,
         axisTick: { show: false },
         axisLine: { lineStyle: { color: CHART_COLORS.axis } },
-        splitLine: { show: false },
-        axisLabel: { color: CHART_COLORS.mutedLight, formatter: (value) => `${Math.round(value)}` },
+        axisLabel: { color: CHART_COLORS.mutedLight, hideOverlap: true },
       },
       yAxis: {
         type: 'value',
-        // Both zoom in on their own range; coverage always includes the 100% line.
-        ...(coverage
-          ? {
-              min: coverageBounds.value.min,
-              max: coverageBounds.value.max,
-              interval: coverageBounds.value.step,
-            }
-          : { scale: true, boundaryGap: ['10%', '10%'] }),
         splitNumber: 4,
-        axisLabel: {
-          color: CHART_COLORS.mutedLight,
-          formatter: coverage ? (value) => `${value}%` : formatCompactCurrency,
-        },
+        axisLabel: { color: CHART_COLORS.mutedLight, formatter: formatCompactCurrency },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
-      series: income ? incomeSeries() : coverage ? coverageSeries() : portfolioSeries(),
+      series: funding ? fundingSeries() : wealthSeries(),
     },
     true,
   )
@@ -369,16 +210,16 @@ function renderChart() {
 </script>
 
 <style scoped>
-/* Fills the height its container gives it (the assumptions column on desktop). */
+/* Fills the height its container gives it. */
 .strategy-retirement-chart {
   width: 100%;
   height: 100%;
-  min-height: 18rem;
+  min-height: 20rem;
 }
 
 @media (max-width: 760px) {
   .strategy-retirement-chart {
-    min-height: 15rem;
+    min-height: 17rem;
   }
 }
 </style>
