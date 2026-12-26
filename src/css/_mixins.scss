@@ -43,15 +43,8 @@
   }
 }
 
-@mixin financial-model-surface {
-  border: 1px solid var(--color-line);
-  border-radius: 1.35rem;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 0.4rem 1.3rem rgba(42, 67, 101, 0.07);
-}
-
 @mixin financial-model-parameters-card {
-  @include financial-model-surface;
+  @include dashboard-card;
   overflow: hidden;
 
   :deep(.q-item) {
@@ -76,15 +69,15 @@
     place-items: center;
     width: 2.8rem;
     height: 2.8rem;
-    border-radius: 0.8rem;
+    border-radius: var(--radius-md);
     color: var(--color-primary);
-    background: linear-gradient(145deg, #edf5ff, #e3edf8);
+    background: var(--color-blue-soft);
     font-size: 1.55rem;
   }
 
   .parameters-icon--positive {
     color: var(--color-success-dark);
-    background: linear-gradient(145deg, #eaf8f3, #dcf3ea);
+    background: var(--color-green-soft);
     font-size: 1.4rem;
   }
 }
@@ -138,54 +131,6 @@
   width: 100%;
   max-width: var(--content-max-width);
   margin: 0 auto;
-}
-
-@mixin financial-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 2rem;
-
-  > :first-child > p {
-    margin: 0.2rem 0 0;
-    color: var(--color-copy);
-    font-size: 0.9rem;
-  }
-
-  @media (max-width: bp.$content-compact-max) {
-    align-items: flex-end;
-    gap: 0.75rem;
-
-    > :first-child {
-      min-width: 0;
-    }
-  }
-}
-
-@mixin financial-back-button {
-  min-height: 1.5rem;
-  margin: 0 0 0.1rem -0.5rem;
-  padding: 0 0.5rem;
-  font-size: 0.78rem;
-
-  @media (max-width: bp.$content-compact-max) {
-    min-height: 1.5rem;
-    margin-bottom: 0.1rem;
-    font-size: 0.7rem;
-  }
-}
-
-@mixin financial-title {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: clamp(2rem, 3.5vh, 2.7rem);
-  line-height: 1;
-  letter-spacing: -0.055em;
-
-  @media (max-width: bp.$content-compact-max) {
-    font-size: 2rem;
-    line-height: 1.05;
-  }
 }
 
 @mixin financial-dialog-card($width: 42rem) {
@@ -579,43 +524,5 @@
 
   .context-actions a:focus-visible {
     @include focus-ring;
-  }
-}
-
-// Loading and error states shared by level 1 and level 2 financial pages.
-@mixin financial-page-states {
-  .loading-state,
-  .error-state {
-    min-height: 20rem;
-  }
-
-  .loading-state {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    color: var(--color-copy);
-  }
-
-  .error-state {
-    display: grid;
-    justify-items: center;
-    place-content: center;
-    text-align: center;
-  }
-
-  .error-state > .q-icon {
-    color: var(--color-copy);
-    font-size: 3rem;
-  }
-
-  .error-state h1 {
-    margin: 1rem 0 0;
-  }
-
-  .error-state p {
-    max-width: 32rem;
-    margin: 0.75rem 0 1.25rem;
-    color: var(--color-copy);
   }
 }

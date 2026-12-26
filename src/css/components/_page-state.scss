@@ -1,6 +1,7 @@
-// Centered loading/error block of a page. `--packed` centers a multi-row error as one group.
+// Centered loading/error block of a page.
 .app-page-state {
   display: grid;
+  place-content: center;
   place-items: center;
   gap: 0.75rem;
   min-height: 24rem;
@@ -11,8 +12,12 @@
   p {
     margin: 0;
   }
-}
 
-.app-page-state--packed {
-  place-content: center;
+  p {
+    max-width: 32rem;
+  }
+
+  > .q-icon {
+    font-size: 3rem;
+  }
 }

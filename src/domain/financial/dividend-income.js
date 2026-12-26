@@ -40,14 +40,6 @@ export function listIncomeItems(financialYear, memberId, { categoryId, subcatego
     .filter(({ annualAmount }) => annualAmount > 0)
 }
 
-/** Dividend income items of the financial year, annual and for the member scope. */
-export function listDividendIncome(financialYear, memberId = 'all') {
-  return listIncomeItems(financialYear, memberId, {
-    categoryId: 'investments',
-    subcategoryId: 'dividends',
-  })
-}
-
 /** Rental income items of the financial year, annual and for the member scope. */
 export function listRentalIncome(financialYear, memberId = 'all') {
   return listIncomeItems(financialYear, memberId, { categoryId: 'rental' })

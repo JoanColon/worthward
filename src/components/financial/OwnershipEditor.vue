@@ -12,10 +12,11 @@
         :aria-pressed="selection === member.id"
         @click="selectSingle(member.id)"
       >
-        <q-avatar class="member-avatar ownership-avatar" size="3rem">
-          <img v-if="member.photoURL" :src="member.photoURL" :alt="member.name" />
-          <span v-else>{{ initials(member.name) }}</span>
-        </q-avatar>
+        <MemberAvatar
+          class="ownership-avatar"
+          :initials="member.avatarInitials"
+          :color="member.avatarColor"
+        />
         <span class="ownership-name">{{ member.name }}</span>
       </button>
       <button
@@ -59,6 +60,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MemberAvatar from '@/components/ui/MemberAvatar.vue'
 import {
   createEqualMemberOwnership,
   createSingleMemberOwnership,
@@ -124,16 +126,6 @@ function update(ownership) {
 
 function memberName(memberId) {
   return props.members.find((member) => member.id === memberId)?.name || memberId
-}
-
-function initials(name) {
-  return String(name || '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
 }
 </script>
 
@@ -220,6 +212,6 @@ function initials(name) {
 }
 
 .share-total.invalid {
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
 }
 </style>

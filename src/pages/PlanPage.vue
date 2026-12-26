@@ -655,12 +655,6 @@ function debtOutcome(payoff, hasDebt) {
   font-size: var(--font-size-row-title);
   font-weight: var(--font-weight-bold);
 }
-.dialog-close {
-  position: absolute;
-  z-index: 1;
-  top: 0.75rem;
-  right: 0.75rem;
-}
 .state {
   display: grid;
   place-items: center;

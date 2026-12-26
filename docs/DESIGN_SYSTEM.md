@@ -15,6 +15,16 @@ src/css/
     _typography.scss               roles tipográficos globales
     _base.scss                     fundamentos del documento
   components/                      contratos visuales compartidos
+    _app-card.scss                 card base, cabecera, pie y tonos (AppCard)
+    _buttons.scss                  sistema de botones sobre `q-btn`
+    _quasar-overrides.scss         campos, menús, diálogos, AppBottomSheet y teclado móvil
+    _breakdown-config.scss         configuradores de desglose (`config-*`)
+    _financial-form.scss           formularios ALIE, vínculos y `app-separator`
+    _financial-progress.scss       barra de progreso y distribución (`.financial-progress`)
+    _inline-edit.scss              edición inline (InlineValueEdit)
+    _projection-values.scss        cifras de proyección de Your Strategy y Retirement
+    _monte-carlo.scss              diálogos de Monte Carlo
+    _milestone-tones.scss          acentos por familia de milestone
     _learn-lesson.scss             cabecera, icono y card de simulación de las lecciones de Learn
     _page-state.scss               estado centrado de página (`app-page-state`)
     _asset-chart-card.scss         card de gráficos de Investments
@@ -56,9 +66,9 @@ semántica financiera; categorías y series de charts pueden conservar paletas c
 | Muted    | `#607387` | Caption y metadatos                        |
 | Line     | `#E1E6EB` | Bordes y divisores                         |
 
-Las variantes oscuras (`primary-dark`, `success-dark`, `danger-dark`, `purple-dark` y
-`warning-dark`) se usan cuando el color funciona como texto y la variante base no alcanza WCAG AA.
-Las variantes suaves solo aportan contexto semántico a iconos, estados o selecciones; no crean una
+Las variantes oscuras (`primary-dark`, `success-dark`, `danger-dark` y `warning-dark`) se usan cuando el color funciona como texto y la variante base no alcanza WCAG AA.
+`app-tone-negative` y `.text-negative` (Delete, errores de campo) usan `danger-dark`; los fondos e iconos de
+categoría conservan la base. Las variantes suaves solo aportan contexto semántico a iconos, estados o selecciones; no crean una
 segunda jerarquía de cards.
 
 Los roles financieros son estables: Assets e Income usan verde; Liabilities y Expenses usan rojo;
@@ -109,9 +119,9 @@ El responsable del espacio es el contenedor que compone los elementos: no se sum
 padre, `q-card-section`, margen del hijo y `gap` para expresar una única separación.
 
 - card a card: 12 px mobile, 16–24 px desktop;
-- icono a título: 12 px;
+- icono a título: `--card-header-gap` (12–16 px);
 - título a subtítulo: 4 px;
-- header a contenido: 16 px mobile, 20 px desktop;
+- header a contenido en `AppCard`: `--card-gap` (12–20 px); en los overviews, 16 px;
 - KPI a gráfico: 16 px mobile, 20–24 px desktop;
 - elementos relacionados: 8 px;
 - filas: 12–16 px verticales y objetivo táctil mínimo de 44 px.
@@ -120,7 +130,11 @@ El ancho máximo del contenido es común a las páginas del workspace: 80rem
 (`--content-max-width`), aplicado con el mixin `financial-shell`. Los formularios de una columna
 (Setup, Account) pueden ser más estrechos. Ninguna otra página define su propio `max-width`.
 
-Las cards principales usan radio de 16 px, borde `--color-line` y sombra discreta. Los radios de 8 y
+Quasar reserva la altura de la navegación inferior en `q-page-container`: `--page-bottom-padding` y las páginas
+solo definen el margen tras el último contenido, sin sumar `--mobile-nav-height` ni el safe area.
+
+Las cards principales usan radio de 16 px, borde `--color-line` y sombra discreta (mixin `dashboard-card`, también
+en los modelos de Cash, Real Estate y Mortgage). Los radios de 8 y
 12 px pertenecen a iconos y controles secundarios. La información descriptiva se separa con
 espacio o divisores, no mediante cards anidadas.
 
@@ -154,7 +168,7 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
 
 ## Componentes compartidos
 
-Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy--compact`, `app-separator`, `.financial-progress` (también para barras de distribución) y `AppConfirmDialog`, que reutiliza el mixin `financial-simple-dialog`. `/design-system` los muestra junto con inputs, `AppFormDialog`, `AppBottomSheet`, `ProFeatureGate` y un gráfico de líneas.
+Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy`, `app-separator`, `.financial-progress` (también para barras de distribución) y `AppConfirmDialog`, que reutiliza el mixin `financial-simple-dialog`. `/design-system` los muestra junto con inputs, `AppFormDialog`, `AppBottomSheet`, `ProFeatureGate` y un gráfico de líneas.
 
 - `AppPageHeader`: título de ruta, subtítulo, back, acciones y acceso contextual a Learn.
 - `AppCard`: superficie, padding, heading, icono y acciones. Una card que es un único desplegable usa
@@ -167,6 +181,12 @@ Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy--compact`, `app
   scroll, slot `actions` fijo, safe area inferior y `persistent` mientras guarda. `width` solo afecta
   a la card centrada. No uses `q-dialog position="bottom"` directamente. Learn es sheet bajo `sm` y
   panel lateral derecho desde `sm`.
+- `MemberAvatar`: única representación de un miembro (iniciales sobre color, nunca la fotografía de
+  perfil). La paleta son los tokens `--avatar-<id>-background` / `--avatar-<id>-text`, un par con
+  contraste AA por cada ID de `AVATAR_COLORS` (`functions/shared/workspaces/member-avatar.js`, que
+  también valida y deriva iniciales). `getWorkspaceMembers` entrega el avatar ya resuelto. El icono
+  de grupo de All members / Shared usa la clase `member-avatar` sin color. `MemberAvatarDialog` lo
+  personaliza desde Workspace Setup.
 - `AppFormDialog`: card, form, body scrollable y footer de acciones; el dominio conserva estado.
   `subtitle` muestra el contexto bajo el título (`app-card-subtitle`) y el slot `leading` aloja una
   acción previa al título, como volver en una navegación interna.
@@ -269,7 +289,7 @@ restante, alto máximo del viewport visual menos ese margen y radio `--dialog-mo
 Lo aplica una única regla global en `_quasar-overrides.scss`; los componentes no definen ancho, alto
 ni radio propios para mobile. La **pantalla completa** (`maximized`) queda para los editores de
 categorías, la tabla de amortización y los accesos rápidos. Desde `sm`, Quasar limita los diálogos no
-maximizados a `max-width: 560px`, salvo que la card declare `max-width`.
+maximizados a `max-width: 560px`, salvo que la card declare `max-width`; el ancho por defecto de `AppFormDialog` (35rem) es ese límite.
 El footer solo contiene Cancel (`outline`) y la acción principal, agrupadas en `.primary-actions`; no
 lleva Delete, Archive ni Restore. Los avisos neutros dentro de formularios (modelo
 vinculado, calendario pendiente) usan el mixin `form-notice`.
@@ -296,8 +316,7 @@ una fila de un único ítem ofrece Delete item) y Delete item. Un Unclassified e
 ítems archivados de Expenses ofrecen Restore item y Delete item desde su menú.
 
 Archive, Restore y Delete se confirman siempre con `AppConfirmDialog` con su disposición por defecto
-(Cancel a la izquierda, acción a la derecha, Delete `negative`); no se usan `confirm-first`,
-`confirm-flat` ni `actions-align` en ALIE. Archive y Restore reutilizan `expenseLifecycleMessage`.
+(Cancel a la izquierda, acción a la derecha, Delete `negative`), la única que ofrece el componente. Archive y Restore reutilizan `expenseLifecycleMessage`.
 El backend sigue decidiendo si un gasto puede borrarse (tracking, revisión, vínculos); el motivo se
 muestra con los patrones de error existentes y Delete nunca se convierte en Archive.
 
@@ -410,7 +429,7 @@ edición de categorías centrada. Cada fila conserva navegación, quick edit, me
 
 Las páginas de nivel 2 de Assets, Liabilities e Income usan la misma `.financial-list` sin título,
 con iconos redondos (`financial-list__icon--round`) y la acción de añadir como última fila
-(`financial-list__add`). Los estados de carga/error comparten el mixin `financial-page-states`.
+(`financial-list__add`). Los estados de carga/error usan `app-page-state`, con el título en `app-section-title`.
 
 Expenses nivel 1 sustituye "Edit categories" por "Add category" como `financial-list__add` (icono
 `add`, alineado a la izquierda). Su cabecera solo contiene el chip Tracker; Manage tracking se abre

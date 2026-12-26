@@ -118,6 +118,21 @@ describe('retirement debt payments', () => {
     })
   })
 
+  it('adds what the last installment asks for beyond the regular one', () => {
+    const short = {
+      id: 'short',
+      annualInterestRate: 0,
+      monthlyPayment: 1_000,
+      linkedPayment: 1_000,
+      remainingPayments: 12,
+    }
+    const options = { debts: [short], balances: { short: 12_900 }, years: 2 }
+    expect(retirementDebtPayments(options).payments).toEqual([12_900, 0])
+    expect(retirementDebtPayments({ ...options, spendsFreedPayments: true }).payments).toEqual([
+      12_900, 12_000,
+    ])
+  })
+
   it('settles the cents of the last contractual payment', () => {
     const { payments } = pay({
       debts: [{ ...loan, remainingPayments: 78 }],

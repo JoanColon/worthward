@@ -245,7 +245,7 @@ const activeCard = computed(() =>
   }
 
   .strategy-outcomes li.debt {
-    background: color-mix(in srgb, #fff0e8 72%, var(--color-surface));
+    background: color-mix(in srgb, var(--color-warning-soft) 72%, var(--color-surface));
   }
 
   .strategy-outcomes li.deficit {
@@ -410,7 +410,7 @@ const activeCard = computed(() =>
   }
 
   .progress-metric-copy strong.negative {
-    color: var(--color-danger);
+    color: var(--color-danger-dark);
   }
 
   @media (min-width: bp.$desktop-min) {

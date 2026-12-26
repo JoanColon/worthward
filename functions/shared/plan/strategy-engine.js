@@ -11,7 +11,12 @@
  */
 import { compoundReturnFactorForMonths } from '../core/rates.js'
 import { roundMoneyOrZero as money } from '../core/money.js'
-import { debtInstallment, openDebtTracks, payExtraPrincipal } from './debt-payoff-plan.js'
+import {
+  debtInstallment,
+  finalSettlement,
+  openDebtTracks,
+  payExtraPrincipal,
+} from './debt-payoff-plan.js'
 import {
   DEFAULT_FREED_DEBT_PAYMENTS,
   investmentTypeDefinitions,
@@ -239,18 +244,30 @@ export function walkStrategy(
       }
     }
 
+    // Settling a debt beyond its installment takes the savings of the month and then Cash; what they
+    // do not cover is still owed.
+    const spendable = savingsCapacity + cash * Math.min(1, cashRates.growthFactor)
+    let settled = 0
     for (const track of tracks) {
       if (!track.installment) continue
-      flow.debtPrincipal += track.installment.principal
+      const settlement = finalSettlement(track, track.installment)
+      const paid = Math.min(settlement, Math.max(0, Math.floor((spendable - settled) * 100) / 100))
+      settled += paid
+      flow.debtPrincipal += track.installment.principal - settlement
       track.interestPaid += track.installment.interest
-      track.balance = track.installment.remainingBalance
+      track.balance = money(track.installment.remainingBalance + settlement - paid)
     }
+    const allocated = Math.max(0, savingsCapacity - settled)
+    flow.toDebt = settled
+    flow.toCash = savingsCapacity - settled - allocated
     if (allocateSavings) {
-      flow.toDebt = payExtraPrincipal(tracks, money((savingsCapacity * allocation.debt) / 100))
+      const extra = payExtraPrincipal(tracks, money((allocated * allocation.debt) / 100))
       // What the debts did not need joins Cash and investments, in their own ratio.
-      const unused = (savingsCapacity * allocation.debt) / 100 - flow.toDebt
-      flow.toCash = (savingsCapacity * allocation.cash) / 100 + unused * cashRatio
-      flow.toInvestments = savingsCapacity - flow.toDebt - flow.toCash
+      const unused = (allocated * allocation.debt) / 100 - extra
+      const saved = (allocated * allocation.cash) / 100 + unused * cashRatio
+      flow.toDebt += extra
+      flow.toCash += saved
+      flow.toInvestments = allocated - extra - saved
     }
     for (const track of tracks) {
       if (!track.installment || track.balance > 0) continue

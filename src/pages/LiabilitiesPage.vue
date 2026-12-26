@@ -3,16 +3,16 @@
     <main class="liabilities-shell">
       <div
         v-if="liabilitiesStore.loading || loadingMetrics || model.isPending.value"
-        class="loading-state"
+        class="app-page-state"
       >
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('liabilities.loading') }}</span>
       </div>
 
-      <section v-else-if="liabilitiesStore.error || model.hasError.value" class="error-state">
+      <section v-else-if="liabilitiesStore.error || model.hasError.value" class="app-page-state">
         <q-icon name="cloud_off" />
-        <h1>{{ t('liabilities.errors.loadTitle') }}</h1>
-        <p>{{ t('liabilities.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('liabilities.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('liabilities.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -433,8 +433,6 @@ async function saveItem(payload) {
 .liabilities-shell {
   @include financial-shell;
 }
-
-@include financial-page-states;
 
 .category-dialog {
   @include financial-category-dialog-card;

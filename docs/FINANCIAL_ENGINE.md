@@ -366,7 +366,8 @@ Implementación: `functions/shared/plan/what-if.js`.
 
 What If aplica reducción de gasto discrecional y ahorro mensual adicional a un contexto financiero
 existente. Devuelve comparaciones de Cost of Life, savings capacity e inversión para horizontes
-soportados. Persiste inputs en `modelConfig/whatIf`; los resultados se recalculan.
+soportados. Persiste inputs en `modelConfig/whatIf`; los resultados se recalculan. En la cobertura de Safety, un
+ahorro mensual negativo reduce Cash cada mes, sin bajar de cero.
 
 **Custom (selección de gastos).** Además de los presets 0/10/25/50 %, Custom permite marcar gastos
 discrecionales (`necessity: lifestyle`) del modelo vigente. `listDiscretionaryExpenses`
@@ -456,6 +457,9 @@ horizonte; si no, muestran la fecha y el importe del déficit.
 - Cada cuota se libera al mes siguiente de liquidar su deuda. Con `freedDebtPayments: 'save'` aumenta el ahorro,
   que sigue la asignación completa. Con `spend` (por defecto) pasa a Living Expenses y crece con la inflación desde
   entonces. Lo que sobra de la última cuota sigue el mismo destino.
+- Si la última cuota del contrato pide más que la habitual para liquidar la deuda, la diferencia sale del ahorro del
+  mes y después de Cash, como pago a deuda; lo que no alcance sigue pendiente. En la jubilación se suma a los pagos de
+  deuda de ese año.
 - `calculateStrategyDebtPayoff` compara esa misma proyección con el calendario regular de cada deuda. Si el plan
   deja de ser viable antes de liquidarlas, no hay fecha ni ahorro de intereses.
 - `calculateModeledMonthlyLiabilityPayments` suma solo las deudas con saldo positivo.
@@ -543,7 +547,7 @@ Página propia en Plan. Se guardan las hipótesis ([contrato](DATA_MODEL.md#conf
 - **Dinero:** las fuentes de ingreso se declaran en euros de hoy. Alquileres y pensiones llegan a la
   jubilación con el crecimiento de Ordinary Income del escenario y después crecen con la inflación de la
   jubilación (o con ese crecimiento, si el usuario lo fijó); las rentas sin vincular son constantes; las que
-  añade el usuario crecen desde hoy con su tasa. Nunca se aplica inflación adicional. El Cost of Life de la
+  añade el usuario crecen desde hoy con su tasa, por meses hasta la jubilación y por años después. Nunca se aplica inflación adicional. El Cost of Life de la
   proyección es nominal en la jubilación y crece con la inflación de jubilación desde el segundo año.
 - **Gastos** (`retirementDebtPayments`): el Cost of Life recurrente excluye las cuotas con gasto
   vinculado, que son pagos nominales, no se indexan y no llevan amortización extra. Con `save` terminan con

@@ -455,7 +455,9 @@ function formatPeriod(period, point) {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
 .evolution-chart-shell {
   position: relative;
   min-width: 0;
@@ -484,7 +486,7 @@ function formatPeriod(period, point) {
   margin: var(--space-1) 0 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .evolution-chart {
     height: 15.5rem;
   }

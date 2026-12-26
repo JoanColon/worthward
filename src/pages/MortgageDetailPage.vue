@@ -1,7 +1,7 @@
 <template>
   <q-page class="mortgage-page">
     <main class="mortgage-shell">
-      <div v-if="pageLoading" class="app-page-state app-page-state--packed">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ loanText('loading') }}</span>
       </div>
@@ -14,7 +14,7 @@
           expensesStore.error ||
           assetsStore.error
         "
-        class="app-page-state app-page-state--packed error-state"
+        class="app-page-state"
       >
         <q-icon name="cloud_off" />
         <h1 class="app-section-title">{{ t('liabilities.errors.loadTitle') }}</h1>
@@ -832,10 +832,6 @@ function moneyColumn(name, labelKey) {
 
 .mortgage-shell {
   @include financial-shell;
-}
-
-.error-state > .q-icon {
-  font-size: 3rem;
 }
 
 .setup-card,

@@ -469,6 +469,70 @@ describe('workspace settings', () => {
   })
 })
 
+describe('workspace member avatars', () => {
+  const workspace = () => ({
+    currency: 'EUR',
+    memberIds: ['owner', 'member'],
+    members: {
+      owner: { displayName: 'Alex', role: 'owner', photoURL: 'owner-photo' },
+      member: { displayName: 'Sam', role: 'member', avatarInitials: 'S', avatarColor: 'pink' },
+    },
+  })
+  const update = (firestore, userId, memberAvatars) =>
+    updateWorkspaceSettings(firestore, {
+      workspaceId: 'workspace-a',
+      userId,
+      currency: 'EUR',
+      memberAvatars,
+    })
+
+  it('lets the owner set any avatar and keeps the fields that were not sent', async () => {
+    const { firestore, records } = createInviteFirestore({ workspace: workspace() })
+    await update(firestore, 'owner', {
+      owner: { avatarInitials: 'ax', avatarColor: 'teal', role: 'ignored' },
+      member: { avatarColor: 'blue' },
+    })
+    expect(records.get('workspaces/workspace-a').members).toEqual({
+      owner: {
+        displayName: 'Alex',
+        role: 'owner',
+        photoURL: 'owner-photo',
+        avatarInitials: 'AX',
+        avatarColor: 'teal',
+      },
+      member: { displayName: 'Sam', role: 'member', avatarInitials: 'S', avatarColor: 'blue' },
+    })
+  })
+
+  it('lets a member edit only their own avatar', async () => {
+    const { firestore, records, writes } = createInviteFirestore({ workspace: workspace() })
+    await update(firestore, 'member', { member: { avatarInitials: 'SM' } })
+    expect(records.get('workspaces/workspace-a').members.member.avatarInitials).toBe('SM')
+
+    writes.length = 0
+    await expect(
+      update(firestore, 'member', { owner: { avatarColor: 'teal' } }),
+    ).rejects.toMatchObject({ code: 'permission-denied' })
+    expect(writes).toEqual([])
+  })
+
+  it.each([
+    ['too many initials', { owner: { avatarInitials: 'ABC' } }],
+    ['empty initials', { owner: { avatarInitials: '' } }],
+    ['symbols', { owner: { avatarInitials: '<b' } }],
+    ['non-text initials', { owner: { avatarInitials: null } }],
+    ['an unknown color', { owner: { avatarColor: 'neon' } }],
+    ['a raw CSS color', { owner: { avatarColor: '#ffffff' } }],
+    ['a non-member', { stranger: { avatarColor: 'teal' } }],
+  ])('rejects %s', async (_, memberAvatars) => {
+    const { firestore, writes } = createInviteFirestore({ workspace: workspace() })
+    await expect(update(firestore, 'owner', memberAvatars)).rejects.toMatchObject({
+      code: 'invalid-argument',
+    })
+    expect(writes).toEqual([])
+  })
+})
+
 describe('workspace invitations management', () => {
   const owner = 'owner'
   const hash = (letter) => letter.repeat(64)

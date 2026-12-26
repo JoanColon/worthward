@@ -90,8 +90,8 @@ describe('Retirement plan: linked values', () => {
     expect(result.effective.annualCost).toBeCloseTo(point.costOfLife * 12, 2)
     expect(result.excluded.realEstate).toBe(point.balances.realEstate)
     // The cash and the property are not in the portfolio the engine sells.
-    expect(result.result.summary.initialInvestmentPortfolio).toBeCloseTo(financial, 1)
-    expect(result.result.summary.initialCashReserve).toBeCloseTo(point.cash, 1)
+    expect(result.result.years[0].investments.opening).toBeCloseTo(financial, 1)
+    expect(result.result.years[0].cash.opening).toBeCloseTo(point.cash, 1)
     expect(Object.values(result.linked).every(Boolean)).toBe(true)
   })
 
@@ -141,16 +141,16 @@ describe('Retirement plan: manual values', () => {
     )
     expect(manual.composition.balances).not.toHaveProperty('cash')
     expect(manual.composition.balances).not.toHaveProperty('realEstate')
-    expect(manual.result.summary.initialInvestmentPortfolio).toBeCloseTo(1_000_000)
+    expect(manual.result.years[0].investments.opening).toBeCloseTo(1_000_000)
     // The cash is independent: changing the portfolio does not move it.
-    expect(manual.result.summary.initialCashReserve).toBeCloseTo(linked.effective.cash)
+    expect(manual.result.years[0].cash.opening).toBeCloseTo(linked.effective.cash)
   })
 
   it('keeps a manual cash reserve and a manual Cost of Life', () => {
     const result = plan({ retirementYear: 2036, startingCash: 5_000, annualCost: 24_000 })
     expect(result.linked).toMatchObject({ startingCash: false, annualCost: false })
-    expect(result.result.summary.initialCashReserve).toBe(5_000)
-    expect(result.result.summary.initialExpenses).toBe(24_000)
+    expect(result.result.years[0].cash.opening).toBe(5_000)
+    expect(result.result.years[0].expenses.total).toBe(24_000)
   })
 
   it('can restore the linked values', () => {
@@ -306,6 +306,23 @@ describe('Retirement plan: income sources', () => {
     expect(pension.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(pension[7]).toBeCloseTo(20_000 * 1.02 ** 17)
   })
+
+  it('grows the income the user adds by months until retirement, like the one of the model', () => {
+    const custom = { id: 'own', enabled: true, type: 'pension', amount: 12_000, growthPercent: 2 }
+    const result = plan(
+      { retirementYear: 2027, customSources: [custom] },
+      {
+        asOfDate: '2026-12-26',
+        reference: { ...emptyReference, pensionSources: [{ id: 'model', annualAmount: 12_000 }] },
+      },
+    )
+    const [first, second] = years(result).map(({ income }) =>
+      Object.fromEntries(income.sources.map(({ id, amount }) => [id, amount])),
+    )
+    expect(first.own).toBeCloseTo(12_000 * 1.02 ** (1 / 12))
+    expect(first.own).toBeCloseTo(first.model)
+    expect(second.own).toBeCloseTo(first.own * 1.02)
+  })
 })
 
 describe('Retirement plan: expenses and debts', () => {
@@ -372,7 +389,7 @@ describe('Retirement plan: expenses and debts', () => {
 
   it('runs on a confirmed Cost of Life of zero', () => {
     const confirmed = plan({ retirementYear: 2036, annualCost: 0 }, { opening: { costOfLife: 0 } })
-    expect(confirmed.result.summary.expensesAreZero).toBe(true)
+    expect(confirmed.result.years.every(({ expenses }) => expenses.total === 0)).toBe(true)
   })
 
   it('does not run on a Cost of Life below the installments, and never raises it', () => {
@@ -589,7 +606,7 @@ describe('Retirement plan: from the accumulation', () => {
       const result = plan({ ...manual, annualCost: 30_000 }, tight)
       expect(result.status).toBe('ready')
       expect(result.warnings.accumulationNotViable).toBe(true)
-      expect(result.result.summary.initialInvestmentPortfolio).toBeCloseTo(500_000)
+      expect(result.result.years[0].investments.opening).toBeCloseTo(500_000)
       expect(result.result.years[0].expenses.total).toBe(30_000)
     })
   })

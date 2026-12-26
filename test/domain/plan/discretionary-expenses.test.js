@@ -128,7 +128,7 @@ describe('selection of expenses', () => {
   it('ignores removed or reclassified expenses instead of producing stale amounts', () => {
     const resolved = resolveDiscretionarySelection(entries, ['restaurants', 'groceries', 'deleted'])
     expect(resolved.monthly).toBe(120)
-    expect(resolved.missingIds).toEqual(['groceries', 'deleted'])
+    expect(ids(resolved.selected)).toEqual(['restaurants'])
   })
 
   it('derives the savings from current model amounts, not from a stored amount', () => {

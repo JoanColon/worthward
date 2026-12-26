@@ -945,7 +945,7 @@ function periodIndex(period) {
     min-height: calc(100dvh - 56px - env(safe-area-inset-top));
     padding-top: max(1.25rem, env(safe-area-inset-top));
     padding-right: max(1rem, env(safe-area-inset-right));
-    padding-bottom: calc(var(--mobile-nav-height) + max(1.5rem, env(safe-area-inset-bottom)));
+    padding-bottom: var(--space-6);
     padding-left: max(1rem, env(safe-area-inset-left));
   }
 

@@ -4,7 +4,6 @@
     :title="asset ? t('assets.form.editTitle') : t(category.addLabelKey)"
     :subtitle="showsSubcategorySelect ? '' : contextSubtitle"
     :cancel-label="t('common.cancel')"
-    width="38rem"
     :disabled="saving || submitting"
     @submit="submit"
     @cancel="cancel"

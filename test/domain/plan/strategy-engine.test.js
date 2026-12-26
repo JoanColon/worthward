@@ -259,6 +259,54 @@ describe('E3: released installments', () => {
   })
 })
 
+describe('a last installment above the regular one', () => {
+  // 12 payments of 1,000 are left for 12,900: the last one settles 1,900.
+  const last = (ordinaryIncome, cash, options) =>
+    projectStrategy(
+      strategy({
+        opening: {
+          ordinaryIncome,
+          costOfLife: 2_000,
+          cash,
+          debts: [{ ...debt('loan', 12_900, 0, 1_000), remainingPayments: 12 }],
+        },
+        scenario: { horizonYears: 2, inflationAnnualPercent: 0 },
+      }),
+      options,
+    )
+
+  it('takes the difference from the savings of the month', () => {
+    const { monthlyPoints, debts } = last(3_000, 0)
+    expect(monthlyPoints[12]).toMatchObject({ cash: 11_100, debt: 0, netWorth: 11_100 })
+    expect(monthlyPoints[12].flow).toMatchObject({
+      savingsCapacity: 1_000,
+      debtPayments: 1_000,
+      debtPrincipal: 1_000,
+      toDebt: 900,
+      toCash: 100,
+    })
+    expect(debts.loan.payoffMonth).toBe(12)
+  })
+
+  it('takes from Cash what the savings do not cover, and the plan stays viable', () => {
+    const { monthlyPoints, viability } = last(2_000, 5_000)
+    expect(monthlyPoints[12]).toMatchObject({ cash: 4_100, debt: 0 })
+    expect(viability.firstDeficitMonth).toBeNull()
+  })
+
+  it('keeps owing what neither of them covers', () => {
+    const { monthlyPoints, debts } = last(2_000, 500)
+    expect(monthlyPoints[12]).toMatchObject({ cash: 0, debt: 400 })
+    expect(monthlyPoints[13].debt).toBe(0)
+    expect(debts.loan.payoffMonth).toBe(13)
+  })
+
+  it('also pays it in the line without a strategy', () => {
+    const { monthlyPoints } = last(2_000, 5_000, { allocateSavings: false })
+    expect(monthlyPoints[12]).toMatchObject({ cash: 4_100, debt: 0 })
+  })
+})
+
 describe('returns', () => {
   const grow = (own, options = {}) =>
     projectStrategy(

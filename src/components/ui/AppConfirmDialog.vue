@@ -25,19 +25,7 @@
         </slot>
       </q-card-section>
 
-      <q-card-actions :align="actionsAlign">
-        <q-btn
-          v-if="confirmFirst"
-          :flat="confirmFlat"
-          :unelevated="!confirmFlat"
-          no-caps
-          :color="confirmColor"
-          :icon="confirmIcon || undefined"
-          :label="confirmLabel"
-          :loading="loading"
-          :disable="disabled"
-          @click="emit('confirm')"
-        />
+      <q-card-actions align="right">
         <q-btn
           v-close-popup
           flat
@@ -47,9 +35,7 @@
           @click="emit('cancel')"
         />
         <q-btn
-          v-if="!confirmFirst"
-          :flat="confirmFlat"
-          :unelevated="!confirmFlat"
+          unelevated
           no-caps
           :color="confirmColor"
           :icon="confirmIcon || undefined"
@@ -75,14 +61,6 @@ defineProps({
   loading: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   persistent: { type: Boolean, default: false },
-  confirmFirst: { type: Boolean, default: false },
-  confirmFlat: { type: Boolean, default: false },
-  actionsAlign: {
-    type: String,
-    default: 'right',
-    validator: (value) =>
-      ['left', 'center', 'right', 'between', 'around', 'evenly', 'stretch'].includes(value),
-  },
   width: { type: String, default: '28rem' },
 })
 

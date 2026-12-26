@@ -453,6 +453,33 @@
         <AppCard :padded="false">
           <q-table flat :rows="tableRows" :columns="tableColumns" row-key="name" hide-pagination />
         </AppCard>
+        <h2 class="app-section-title">Member avatars</h2>
+        <AppCard compact>
+          <div class="control-row">
+            <MemberAvatar
+              v-for="color in AVATAR_COLORS"
+              :key="color"
+              initials="JC"
+              :color="color"
+              :title="color"
+            />
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              label="Customize avatar"
+              @click="avatarOpen = true"
+            />
+          </div>
+          <MemberScopeSelector v-model="avatarScope" :members="avatarMembers" compact />
+        </AppCard>
+        <MemberAvatarDialog
+          v-model="avatarOpen"
+          member-name="Joan"
+          :avatar-initials="avatarMembers[0].avatarInitials"
+          :avatar-color="avatarMembers[0].avatarColor"
+          @confirm="Object.assign(avatarMembers[0], $event)"
+        />
         <div class="swatches">
           <div v-for="swatch in swatches" :key="swatch.token" class="swatch">
             <i :style="{ background: `var(${swatch.token})` }" />
@@ -479,6 +506,10 @@ import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import InvestmentLearnChart from '@/components/learn/InvestmentLearnChart.vue'
 import ProFeatureGate from '@/components/layout/ProFeatureGate.vue'
 import { CHART_COLORS } from '@/config/chart-theme'
+import MemberScopeSelector from '@/components/dashboard/MemberScopeSelector.vue'
+import MemberAvatar from '@/components/ui/MemberAvatar.vue'
+import MemberAvatarDialog from '@/components/workspace/MemberAvatarDialog.vue'
+import { AVATAR_COLORS } from '../../functions/shared/workspaces/member-avatar.js'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import ExpenseMonthMetric from '@/components/expenses/ExpenseMonthMetric.vue'
@@ -579,6 +610,12 @@ const rowActionsDemo = [
   },
 ]
 const sheetOpen = ref(false)
+const avatarOpen = ref(false)
+const avatarScope = ref('all')
+const avatarMembers = ref([
+  { id: 'a', name: 'Joan', avatarInitials: 'J', avatarColor: 'teal' },
+  { id: 'b', name: 'Maria Mas', avatarInitials: 'MM', avatarColor: 'slate' },
+])
 const chartSeries = [
   {
     name: 'Series A',

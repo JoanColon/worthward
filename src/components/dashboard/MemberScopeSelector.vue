@@ -14,11 +14,10 @@
       :aria-pressed="modelValue === member.id"
       @click="$emit('update:modelValue', member.id)"
     >
-      <q-avatar class="member-avatar" size="3rem">
-        <q-icon v-if="member.id === 'all'" name="group" size="1.55rem" />
-        <img v-else-if="member.photoURL" :src="member.photoURL" :alt="member.name" />
-        <span v-else>{{ initials(member.name) }}</span>
+      <q-avatar v-if="member.id === 'all'" class="member-avatar" size="3rem">
+        <q-icon name="group" size="1.55rem" />
       </q-avatar>
+      <MemberAvatar v-else :initials="member.avatarInitials" :color="member.avatarColor" />
       <span class="member-name">{{ member.name }}</span>
       <q-tooltip v-if="compact">{{ member.name }}</q-tooltip>
     </button>
@@ -28,6 +27,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MemberAvatar from '@/components/ui/MemberAvatar.vue'
 
 const props = defineProps({
   members: { type: Array, required: true },
@@ -39,16 +39,6 @@ defineEmits(['update:modelValue'])
 
 const { t } = useI18n()
 const options = computed(() => [...props.members, { id: 'all', name: t('dashboard.allMembers') }])
-
-function initials(name) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
-}
 </script>
 
 <style scoped lang="scss">
@@ -121,7 +111,7 @@ function initials(name) {
   height: 2.25rem !important;
   border-width: 1px;
   border-color: var(--color-line);
-  font-size: 0.72rem;
+  --member-avatar-font-size: 0.85rem;
 }
 
 .compact .member-option.selected .member-avatar {

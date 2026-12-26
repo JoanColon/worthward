@@ -3,12 +3,6 @@
 // Retirement Sustainability outcomes, so every projection reads the same.
 @use '../foundation/breakpoints' as bp;
 
-// Warning banner of a projection (incomplete model, deficit, assumptions the figures rely on).
-.projection-warning {
-  color: #7a4b00;
-  background: #fff4d6;
-}
-
 .detail-values {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

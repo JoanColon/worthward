@@ -67,6 +67,7 @@ export async function updateWorkspaceSettings(workspaceId, settings) {
     workspaceId,
     currency: settings.currency,
     memberNames: settings.memberNames,
+    memberAvatars: settings.memberAvatars,
     confirmNoConversion: settings.confirmNoConversion === true,
   })
   return result.data

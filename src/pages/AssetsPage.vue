@@ -1,15 +1,15 @@
 <template>
   <q-page class="assets-page">
     <main class="assets-shell">
-      <div v-if="assetsStore.loading || model.isPending.value" class="loading-state">
+      <div v-if="assetsStore.loading || model.isPending.value" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.loading') }}</span>
       </div>
 
-      <section v-else-if="assetsStore.error || model.hasError.value" class="error-state">
+      <section v-else-if="assetsStore.error || model.hasError.value" class="app-page-state">
         <q-icon name="cloud_off" />
-        <h1>{{ t('assets.errors.loadTitle') }}</h1>
-        <p>{{ t('assets.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('assets.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('assets.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -405,8 +405,6 @@ async function saveItem(payload) {
 .assets-shell {
   @include financial-shell;
 }
-
-@include financial-page-states;
 
 .category-dialog {
   @include financial-category-dialog-card;

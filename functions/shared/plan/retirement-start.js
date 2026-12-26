@@ -10,7 +10,7 @@
  */
 import { roundMoneyOrZero as money } from '../core/money.js'
 import { compoundReturnFactorForMonths } from '../core/rates.js'
-import { debtInstallment, openDebtTracks } from './debt-payoff-plan.js'
+import { debtInstallment, finalSettlement, openDebtTracks } from './debt-payoff-plan.js'
 import { RETIREMENT_INVESTMENT_CLASSES } from './retirement-engine.js'
 
 /** The longest accumulation the projection can run (see `normalizeStrategyScenario`). */
@@ -87,7 +87,8 @@ export function buildRetirementStart(point) {
  * contractual installments are paid (the extra payments of the strategy stop), and only the part an
  * expense already records (`linkedPayment`): the rest is in the Cost of Life. They are fixed nominal
  * amounts. With `spend`, the installment of a repaid debt goes on as spending and grows with
- * `inflationPercent` from the following month.
+ * `inflationPercent` from the following month. What the last installment asks for beyond the regular one
+ * is added to its year.
  *
  * `balances` are the balances at `month`, by debt id (`debts` of a projection point).
  */
@@ -122,6 +123,7 @@ export function retirementDebtPayments({
         track.balance = installment.remainingBalance
         // With `spend`, what the last installment leaves over is spent too.
         payments[year] += spendsFreedPayments ? amount : Math.min(amount, installment.payment)
+        payments[year] += finalSettlement(track, installment)
         if (!(track.balance > 0)) repaidIn = index
       } else if (spendsFreedPayments) {
         payments[year] += amount * compoundReturnFactorForMonths(inflationPercent, index - repaidIn - 1)

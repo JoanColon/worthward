@@ -64,6 +64,14 @@ export function debtInstallment(track, month) {
 }
 
 /**
+ * What the last contractual installment asks for beyond the regular one, to settle the debt. No expense
+ * has it: usually a few cents, more when the balance does not match the payments that are left.
+ */
+export function finalSettlement(track, installment) {
+  return money(Math.max(0, installment.payment - track.monthlyPayment))
+}
+
+/**
  * Pays `amount` of extra principal to the open debts, in order. Returns what was applied, which is
  * lower than `amount` when it repays all of them.
  */

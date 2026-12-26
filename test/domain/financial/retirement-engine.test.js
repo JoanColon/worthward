@@ -524,7 +524,7 @@ describe('invariants', () => {
 
 describe('summary', () => {
   it('reads the figures of the projection', () => {
-    const { summary } = projectRetirement(
+    const { years, summary } = projectRetirement(
       inputs({
         years: 3,
         classes: stock(10_000, { dividendAtStart: 500 }),
@@ -533,10 +533,7 @@ describe('summary', () => {
       }),
     )
     expect(summary).toMatchObject({
-      initialInvestmentPortfolio: 10_000,
-      initialCashReserve: 2_000,
       initialIncome: 500,
-      initialExpenses: 8_000,
       yearsFullyFunded: 1,
       totalYears: 3,
       firstGapYear: 2,
@@ -546,17 +543,17 @@ describe('summary', () => {
     expect(summary.averageEffectiveWithdrawalRate).toBeCloseTo(0.875)
     expect(summary.maximumEffectiveWithdrawalRate).toBeCloseTo(1)
     // Year 1 sells 75 % of the shares, so year 2 pays 125 and year 3 nothing.
-    expect(summary.totalDividends).toBeCloseTo(625)
-    expect(summary.totalInvestmentWithdrawals).toBeCloseTo(10_000)
-    expect(summary.totalCashUsed).toBeCloseTo(2_000)
+    const total = (read) => years.reduce((sum, row) => sum + read(row), 0)
+    expect(total(({ income }) => income.netDividends)).toBeCloseTo(625)
+    expect(total(({ investments }) => investments.withdrawals)).toBeCloseTo(10_000)
+    expect(total(({ cash }) => cash.used)).toBeCloseTo(2_000)
     expect(summary.totalFundingShortfall).toBeCloseTo(24_000 - 625 - 10_000 - 2_000)
     expect(summary.investmentsDepletedYear).toBe(2)
   })
 
-  it('reports a not applicable rate for an empty portfolio and tells zero expenses apart', () => {
-    const { years, summary } = projectRetirement(inputs({ years: 2 }))
+  it('reports a not applicable rate for an empty portfolio', () => {
+    const { years } = projectRetirement(inputs({ years: 2 }))
     expect(years[0].funding.effectiveWithdrawalRate).toBeNull()
-    expect(summary.expensesAreZero).toBe(true)
   })
 })
 

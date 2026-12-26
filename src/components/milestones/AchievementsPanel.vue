@@ -1373,8 +1373,8 @@ function slugify(value) {
 }
 
 .milestone-filters button.active {
-  border-color: #0b2239;
-  background: #0b2239;
+  border-color: var(--color-ink);
+  background: var(--color-ink);
   box-shadow: 0 0.55rem 1.35rem rgb(11 34 57 / 18%);
   color: var(--color-inverse);
 }

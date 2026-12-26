@@ -139,8 +139,8 @@ const deleteWorkspace = onCall({ region: 'europe-west1' }, async (request) => {
 })
 
 /**
- * Updates currency (owner only, explicit no-conversion confirmation) and display names (own name,
- * or any name for the owner) transactionally.
+ * Updates currency (owner only, explicit no-conversion confirmation) and member profiles: display
+ * name and avatar (own profile, or any profile for the owner) transactionally.
  */
 const updateWorkspaceSettings = onCall({ region: 'europe-west1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
@@ -157,6 +157,7 @@ const updateWorkspaceSettings = onCall({ region: 'europe-west1' }, async (reques
       userId: request.auth.uid,
       currency: request.data?.currency,
       memberNames: request.data?.memberNames,
+      memberAvatars: request.data?.memberAvatars,
       confirmNoConversion: request.data?.confirmNoConversion === true,
     })
   } catch (error) {

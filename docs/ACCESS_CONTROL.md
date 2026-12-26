@@ -159,8 +159,9 @@ los ajenos con `displayName` anonimizado. Es reanudable: un reintento solo encue
 pendiente y un workspace que su owner ya está borrando se ignora.
 
 `updateWorkspaceSettings`: solo el owner cambia la divisa, y debe enviar `confirmNoConversion: true`
-(los importes existentes no se convierten); cada miembro solo puede cambiar su propio nombre y el
-owner el de cualquiera. El servidor lo impone; la UI solo oculta controles.
+(los importes existentes no se convierten); cada miembro solo puede cambiar su propio nombre y
+avatar, y el owner los de cualquiera. El servidor lo impone y valida iniciales y color; la UI solo
+oculta controles.
 
 Rules deniega:
 

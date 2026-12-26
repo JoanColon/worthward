@@ -290,7 +290,6 @@
                   :accelerated-schedule="debtPayoffChart.acceleratedSchedule"
                   :starting-balance="debtPayoffChart.startingBalance"
                   :current-date="debtPayoffChart.currentDate"
-                  :show-current-marker="false"
                   :normal-label="t('whatIf.strategy.debtProjection.normalPayment')"
                   :accelerated-label="t('whatIf.strategy.debtProjection.withExtraPayment')"
                   :aria-label="t('whatIf.strategy.debtProjection.chartAria')"
@@ -982,7 +981,6 @@
               :accelerated-schedule="debtPayoffChart.acceleratedSchedule"
               :starting-balance="debtPayoffChart.startingBalance"
               :current-date="debtPayoffChart.currentDate"
-              :show-current-marker="false"
               :normal-label="t('whatIf.strategy.debtProjection.normalPayment')"
               :accelerated-label="t('whatIf.strategy.debtProjection.withExtraPayment')"
               :aria-label="t('whatIf.strategy.debtProjection.chartAria')"
@@ -2243,9 +2241,6 @@ function formatNumber(value) {
 .desktop-result-breakdown {
   margin-top: 0.35rem;
 }
-.desktop-debt-select {
-  width: min(17rem, 32vw);
-}
 .sheet-subheading h3,
 .sheet-subheading p {
   margin: 0;
@@ -2450,9 +2445,9 @@ function formatNumber(value) {
   width: 100%;
   margin-top: 0.7rem;
   padding: 0.8rem;
-  border: 1px dashed #9ac5ff;
+  border: 1px dashed var(--color-primary-border);
   border-radius: 0.75rem;
-  background: #f8fbff;
+  background: var(--color-surface-soft);
   color: var(--color-primary);
   font-size: 0.8rem;
   font-weight: 700;
@@ -2517,7 +2512,7 @@ function formatNumber(value) {
   color: var(--color-success-dark);
 }
 .negative {
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
 }
 .progress {
   color: var(--color-primary);

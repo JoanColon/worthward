@@ -1,22 +1,12 @@
 <template>
   <q-page class="setup-page">
     <main class="setup-shell">
-      <header>
-        <div>
-          <q-btn
-            flat
-            dense
-            no-caps
-            color="grey-7"
-            icon="arrow_back"
-            :label="t('navigation.backToWorkspaceHome')"
-            :to="homeRoute"
-            class="back-button"
-          />
-          <h1>{{ t('setup.title') }}</h1>
-          <p>{{ t('setup.subtitle') }}</p>
-        </div>
-      </header>
+      <AppPageHeader
+        :title="t('setup.title')"
+        :subtitle="t('setup.subtitle')"
+        :back-label="t('navigation.backToWorkspaceHome')"
+        :back-to="homeRoute"
+      />
 
       <q-form v-if="workspace" class="settings-form" @submit.prevent="save">
         <section class="settings-card">
@@ -29,9 +19,32 @@
           </div>
 
           <div class="member-list">
-            <label v-for="member in members" :key="member.id" class="member-field">
-              <span class="member-avatar">{{ memberInitial(member.name) }}</span>
-              <span class="member-input">
+            <div
+              v-for="member in members"
+              :key="member.id"
+              class="member-field"
+              :class="{ 'member-field--actions': hasMemberActions }"
+            >
+              <button
+                v-if="canEditMember(member.id)"
+                type="button"
+                class="member-avatar-button"
+                :aria-label="t('setup.members.avatar.edit', { name: member.name })"
+                @click="openAvatar(member)"
+              >
+                <MemberAvatar
+                  :initials="memberAvatar(member.id).avatarInitials"
+                  :color="memberAvatar(member.id).avatarColor"
+                  size="2.75rem"
+                />
+              </button>
+              <MemberAvatar
+                v-else
+                :initials="memberAvatar(member.id).avatarInitials"
+                :color="memberAvatar(member.id).avatarColor"
+                size="2.75rem"
+              />
+              <label class="member-input">
                 <span>{{ t('setup.members.name') }}</span>
                 <q-input
                   v-model.trim="memberNames[member.id]"
@@ -39,14 +52,43 @@
                   dense
                   hide-bottom-space
                   maxlength="80"
-                  :disable="!canEditName(member.id)"
+                  :disable="!canEditMember(member.id)"
                   :rules="[
                     (value) =>
                       Boolean(String(value || '').trim()) || t('setup.members.nameRequired'),
                   ]"
                 />
-              </span>
-            </label>
+              </label>
+              <FinancialRowActions
+                class="member-actions"
+                :name="member.name"
+                :actions="memberActions(member.id)"
+                @select="leaving = member"
+              />
+            </div>
+          </div>
+
+          <div v-if="isOwner && !isDemo" class="invite-section">
+            <h3>{{ t('setup.invites.title') }}</h3>
+            <p>{{ t('setup.invites.description') }}</p>
+            <p v-if="!invites.length">{{ t('setup.invites.empty') }}</p>
+            <ul v-else class="invite-list">
+              <li v-for="invite in invites" :key="invite.id">
+                <span>{{
+                  t('setup.invites.expires', { date: formatDate(invite.expiresAt) })
+                }}</span>
+                <q-btn
+                  flat
+                  no-caps
+                  dense
+                  color="negative"
+                  icon="block"
+                  :label="t('setup.invites.revoke')"
+                  :loading="revokingId === invite.id"
+                  @click="revoke(invite.id)"
+                />
+              </li>
+            </ul>
           </div>
         </section>
 
@@ -76,70 +118,6 @@
           </div>
         </section>
 
-        <section v-if="!isDemo && removable.length" class="settings-card">
-          <div class="section-heading">
-            <span class="section-icon"><q-icon name="manage_accounts" /></span>
-            <div>
-              <h2>{{ t('setup.members.manage.title') }}</h2>
-              <p>
-                {{
-                  t(
-                    isOwner
-                      ? 'setup.members.manage.ownerDescription'
-                      : 'setup.members.manage.description',
-                  )
-                }}
-              </p>
-            </div>
-          </div>
-          <ul class="invite-list">
-            <li v-for="member in removable" :key="member.id">
-              <span>{{ member.name }}</span>
-              <q-btn
-                flat
-                no-caps
-                dense
-                color="negative"
-                :icon="member.id === currentUserId ? 'logout' : 'person_remove'"
-                :label="
-                  t(
-                    member.id === currentUserId
-                      ? 'setup.members.manage.leave'
-                      : 'setup.members.manage.remove',
-                  )
-                "
-                @click="leaving = member"
-              />
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="isOwner && !isDemo" class="settings-card">
-          <div class="section-heading">
-            <span class="section-icon"><q-icon name="mail" /></span>
-            <div>
-              <h2>{{ t('setup.invites.title') }}</h2>
-              <p>{{ t('setup.invites.description') }}</p>
-            </div>
-          </div>
-          <p v-if="!invites.length" class="invite-empty">{{ t('setup.invites.empty') }}</p>
-          <ul v-else class="invite-list">
-            <li v-for="invite in invites" :key="invite.id">
-              <span>{{ t('setup.invites.expires', { date: formatDate(invite.expiresAt) }) }}</span>
-              <q-btn
-                flat
-                no-caps
-                dense
-                color="negative"
-                icon="block"
-                :label="t('setup.invites.revoke')"
-                :loading="revokingId === invite.id"
-                @click="revoke(invite.id)"
-              />
-            </li>
-          </ul>
-        </section>
-
         <div class="form-actions">
           <q-btn
             unelevated
@@ -153,6 +131,14 @@
           />
         </div>
       </q-form>
+
+      <MemberAvatarDialog
+        v-model="avatarOpen"
+        :member-name="avatarMember?.name"
+        :avatar-initials="memberAvatar(avatarMember?.id).avatarInitials"
+        :avatar-color="memberAvatar(avatarMember?.id).avatarColor"
+        @confirm="applyAvatar"
+      />
 
       <AppConfirmDialog
         :model-value="Boolean(leaving)"
@@ -192,7 +178,11 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
+import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
+import MemberAvatar from '@/components/ui/MemberAvatar.vue'
+import MemberAvatarDialog from '@/components/workspace/MemberAvatarDialog.vue'
 import { authUser } from '@/services/auth'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import {
@@ -201,6 +191,7 @@ import {
   revokeWorkspaceInvite,
 } from '@/services/firebase/workspace.service'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { resolveMemberAvatar } from '../../functions/shared/workspaces/member-avatar.js'
 
 const currencies = [
   'EUR',
@@ -230,6 +221,10 @@ const removing = ref(false)
 const revokingId = ref('')
 const currency = ref('EUR')
 const memberNames = ref({})
+// Avatar fields changed in this form and not saved yet, by member.
+const avatarDrafts = ref({})
+const avatarOpen = ref(false)
+const avatarMember = ref(null)
 
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(
@@ -257,6 +252,7 @@ const homeRoute = computed(() => ({
 const hasChanges = computed(() => {
   if (!workspace.value) return false
   if (currency.value !== (workspace.value.currency || 'EUR')) return true
+  if (Object.keys(avatarDrafts.value).length) return true
   return members.value.some(
     (member) => String(memberNames.value[member.id] || '').trim() !== member.name,
   )
@@ -264,12 +260,24 @@ const hasChanges = computed(() => {
 
 const currentUserId = computed(() => authUser.value?.uid)
 const leavingSelf = computed(() => leaving.value?.id === currentUserId.value)
-// The owner removes any other member; a member can only leave. The owner can never leave.
-const removable = computed(() =>
-  isOwner.value
-    ? members.value.filter((member) => member.id !== currentUserId.value)
-    : members.value.filter((member) => member.id === currentUserId.value),
+const hasMemberActions = computed(() =>
+  members.value.some((member) => memberActions(member.id).length),
 )
+
+// The owner removes any other member; a member can only leave. The owner can never leave.
+function memberActions(memberId) {
+  const self = memberId === currentUserId.value
+  if (isDemo.value || self === isOwner.value) return []
+  return [
+    {
+      id: self ? 'leave' : 'remove',
+      label: t(self ? 'setup.members.manage.leave' : 'setup.members.manage.remove'),
+      icon: self ? 'logout' : 'person_remove',
+      group: 'removal',
+      tone: 'negative',
+    },
+  ]
+}
 
 async function confirmRemoval() {
   removing.value = true
@@ -323,6 +331,7 @@ function formatDate(milliseconds) {
 
 function reset(value) {
   currency.value = value?.currency || 'EUR'
+  avatarDrafts.value = {}
   memberNames.value = Object.fromEntries(
     (value?.memberIds || []).map((id) => [
       id,
@@ -331,8 +340,36 @@ function reset(value) {
   )
 }
 
-function canEditName(memberId) {
-  return isOwner.value || memberId === authUser.value?.uid
+function canEditMember(memberId) {
+  return !isDemo.value && (isOwner.value || memberId === authUser.value?.uid)
+}
+
+function memberAvatar(memberId) {
+  return resolveMemberAvatar({
+    ...workspace.value?.members?.[memberId],
+    displayName: memberNames.value[memberId],
+    ...avatarDrafts.value[memberId],
+  })
+}
+
+function openAvatar(member) {
+  avatarMember.value = member
+  avatarOpen.value = true
+}
+
+// Only the fields that differ from the saved avatar are drafted, so initials left untouched keep
+// following the name.
+function applyAvatar(avatar) {
+  const memberId = avatarMember.value.id
+  const saved = resolveMemberAvatar({
+    ...workspace.value?.members?.[memberId],
+    displayName: memberNames.value[memberId],
+  })
+  const drafts = { ...avatarDrafts.value }
+  delete drafts[memberId]
+  const changes = Object.entries(avatar).filter(([field, value]) => value !== saved[field])
+  if (changes.length) drafts[memberId] = Object.fromEntries(changes)
+  avatarDrafts.value = drafts
 }
 
 function save() {
@@ -353,11 +390,12 @@ async function persist(confirmNoConversion) {
         members.value
           .filter(
             (member) =>
-              canEditName(member.id) &&
+              canEditMember(member.id) &&
               String(memberNames.value[member.id] || '').trim() !== member.name,
           )
           .map((member) => [member.id, String(memberNames.value[member.id]).trim()]),
       ),
+      memberAvatars: avatarDrafts.value,
     })
     $q.notify({ type: 'positive', message: t('setup.saved'), position: 'top' })
   } catch {
@@ -366,15 +404,6 @@ async function persist(confirmNoConversion) {
     saving.value = false
     confirmCurrencyOpen.value = false
   }
-}
-
-function memberInitial(name) {
-  return (
-    String(name || '?')
-      .trim()
-      .charAt(0)
-      .toUpperCase() || '?'
-  )
 }
 
 function currencyName(code) {
@@ -387,7 +416,6 @@ function currencyName(code) {
 </script>
 
 <style scoped lang="scss">
-@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .setup-page {
@@ -399,30 +427,15 @@ function currencyName(code) {
   max-width: 50rem;
 }
 
-header {
-  @include financial-header;
-  margin-bottom: 0.75rem;
-}
-
-.back-button {
-  @include financial-back-button;
-}
-
-h1 {
-  @include financial-title;
-}
-
 .settings-form {
   display: grid;
   gap: 1rem;
+  margin-top: var(--page-section-gap);
 }
 
 .settings-card {
+  @include dashboard-card;
   padding: clamp(1rem, 3vw, 1.5rem);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 
 .section-heading {
@@ -431,17 +444,13 @@ h1 {
   align-items: flex-start;
 }
 
-.section-icon,
-.member-avatar {
+.section-icon {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
   background: var(--color-blue-soft);
   color: var(--color-primary);
-}
-
-.section-icon {
   width: 2.75rem;
   height: 2.75rem;
   font-size: 1.25rem;
@@ -458,10 +467,29 @@ h1 {
   font-size: 0.85rem;
 }
 
-.invite-empty {
-  margin: 1rem 0 0;
-  color: var(--color-copy);
+.invite-section {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-line);
 }
+
+.invite-section h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.invite-section p {
+  margin: 0.25rem 0 0;
+  color: var(--color-copy);
+  font-size: 0.85rem;
+}
+
+.invite-section p + p {
+  margin-top: 0.75rem;
+}
+
 .invite-list {
   display: grid;
   gap: var(--space-2);
@@ -488,10 +516,38 @@ h1 {
   align-items: center;
 }
 
-.member-avatar {
-  width: 2.4rem;
-  height: 2.4rem;
-  font-weight: 750;
+// Every row keeps the menu column, so the owner's field lines up with the rest.
+.member-field--actions {
+  grid-template-columns: auto 1fr 2.25rem;
+  column-gap: 0.5rem;
+}
+
+// Centres the 36px button on the 40px field, below its label.
+.member-actions {
+  align-self: end;
+  margin-bottom: 0.125rem;
+}
+
+.member-avatar-button {
+  display: grid;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.member-avatar-button:hover .member-avatar {
+  border-color: var(--color-primary);
+}
+
+.member-avatar-button:focus-visible {
+  @include focus-ring;
+}
+
+// Grid drops the inline gap below the field.
+.member-input {
+  display: grid;
 }
 
 .member-input > span,
@@ -518,11 +574,5 @@ h1 {
 .form-actions {
   display: flex;
   justify-content: flex-end;
-}
-
-@media (max-width: bp.$sm-max) {
-  .settings-card {
-    border-radius: var(--radius-md);
-  }
 }
 </style>

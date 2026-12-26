@@ -633,7 +633,6 @@ function currentPeriod(workspaceId = String(route.params.workspaceId || '')) {
 @media (max-width: bp.$xs-max) {
   .tracker-page {
     padding-right: max(0.75rem, env(safe-area-inset-right));
-    padding-bottom: calc(var(--mobile-nav-height) + 1.5rem);
     padding-left: max(0.75rem, env(safe-area-inset-left));
   }
 }

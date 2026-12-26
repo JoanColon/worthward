@@ -4,6 +4,12 @@
   color: var(--color-ink);
 }
 
+// Negative text and icons (Delete, field errors) need the dark tone to reach AA; fills keep
+// `$negative`.
+body .text-negative {
+  color: var(--color-danger-dark) !important;
+}
+
 .q-field--outlined .q-field__control {
   border-radius: var(--radius-button);
 }
@@ -54,8 +60,10 @@
   padding: 0;
 }
 
+// Quasar writes the footer height as an inline padding, 0 while the footer is hidden, so the
+// keyboard inset needs `!important` to apply.
 .app-keyboard-open .q-page-container {
-  padding-bottom: var(--app-keyboard-inset, 0);
+  padding-bottom: var(--app-keyboard-inset, 0) !important;
   scroll-padding-bottom: var(--app-keyboard-inset, 0);
 }
 

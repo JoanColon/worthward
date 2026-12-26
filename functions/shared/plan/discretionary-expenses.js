@@ -64,12 +64,10 @@ export function resolveDiscretionarySelection(entries, selectedIds = []) {
   const selected = entries.filter(({ id }) => wanted.has(id))
   const rawAnnual = selected.reduce((sum, entry) => sum + entry.rawAnnual, 0)
   const annual = moneyOrZero(rawAnnual)
-  const known = new Set(entries.map(({ id }) => id))
   return {
     selected,
     annual,
     monthly: moneyOrZero(annual / 12),
-    missingIds: [...wanted].filter((id) => !known.has(id)),
   }
 }
 

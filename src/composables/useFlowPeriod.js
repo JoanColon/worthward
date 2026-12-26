@@ -19,13 +19,11 @@ export function useFlowPeriod() {
     { value: 'annual', label: t('dashboard.costOfLife.annual') },
     { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
   ])
-  const periodUnit = computed(() => t(isMonthly.value ? 'dashboard.month' : 'dashboard.year'))
 
   return {
     period,
     isMonthly,
     periodOptions,
-    periodUnit,
     amount: (annualValue) => flowPeriodAmount(annualValue, period.value),
   }
 }

@@ -96,7 +96,7 @@ export function simulateMonteCarlo({
   const hasFreedom = Number(freedomTarget) > 0 && Number(opening.costOfLife) > 0
   const coverages = new Float64Array(simulations).fill(NOT_VIABLE)
   const contributions = new Float64Array(simulations).fill(NOT_VIABLE)
-  const reachedMonths = []
+  let reachedCount = 0
   const deficitMonths = []
   let metAtEndCount = 0
   let belowCapitalCount = 0
@@ -123,7 +123,7 @@ export function simulateMonteCarlo({
         const years = money(strategyCoverage(state).freedomYears)
         if (!reached && years >= freedomTarget) {
           reached = true
-          reachedMonths.push(month)
+          reachedCount += 1
         }
         if (month === months) {
           coverages[run] = years
@@ -163,10 +163,9 @@ export function simulateMonteCarlo({
     freedom: hasFreedom ?
       {
           target: freedomTarget,
-          reachedProbability: reachedMonths.length / simulations,
+          reachedProbability: reachedCount / simulations,
           metAtEndProbability: metAtEndCount / simulations,
           coverage: percentileMap(coverages.sort(), COVERAGE_PERCENTILES),
-          medianReachedMonth: medianPeriod(reachedMonths),
         } :
       null,
   }

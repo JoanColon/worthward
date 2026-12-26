@@ -52,7 +52,9 @@ Campos centrales:
 - identidad, nombre, moneda y tipo informativo;
 - `createdBy` como owner original;
 - `memberIds` como fuente de membership;
-- `members` como mapa de rol, nombre y metadatos;
+- `members` como mapa de rol, nombre y metadatos; `avatarInitials` (una o dos letras o dígitos en
+  mayúsculas) y `avatarColor` (ID de `AVATAR_COLORS`) son opcionales e independientes: sin ellos se
+  aplican las iniciales de `displayName` y el color `slate`;
 - `entitlement` como proyección efectiva del owner (`createdBy` sigue al owner vigente);
 - `formerMembers[uid] = { displayName, leftAt }`: solo para identificar el histórico cerrado (no concede
   nada, solo lo escribe el backend, la reincorporación lo elimina y `deleteAccount` anonimiza el nombre);

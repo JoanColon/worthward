@@ -139,14 +139,12 @@ describe.each(loanCategories)('%s model', (categoryId) => {
     expect(isLiabilityPaymentDueInMonth(item, 2030, 5, pro.entitlement)).toBe(false)
   })
 
-  it('produces a payoff projection with history and progress', () => {
+  it('produces a payoff projection', () => {
     const payoff = calculateDebtPayoffImpact({
       liability: item,
       extraMonthlyPayment: 500,
       asOfDate: '2026-01-15',
     })
-    expect(payoff.originalPrincipal).toBe(12_000)
-    expect(payoff.progress).toBeGreaterThan(0)
     expect(payoff.accelerated.remainingPayments).toBe(10)
   })
 

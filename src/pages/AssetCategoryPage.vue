@@ -1,7 +1,7 @@
 <template>
   <q-page class="category-page">
     <main class="category-shell">
-      <div v-if="pageLoading" class="loading-state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.loading') }}</span>
       </div>
@@ -13,11 +13,11 @@
           assetsStore.error ||
           (categoryId === 'real_estate' && liabilitiesStore.error)
         "
-        class="error-state"
+        class="app-page-state"
       >
         <q-icon name="cloud_off" />
-        <h1>{{ t('assets.errors.loadTitle') }}</h1>
-        <p>{{ t('assets.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('assets.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('assets.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -586,11 +586,5 @@ useEditFromQuery({ items: allCategoryAssets, open: edit })
 
 .category-shell {
   @include financial-shell;
-}
-
-@include financial-page-states;
-
-.position-menu {
-  min-width: 12rem;
 }
 </style>

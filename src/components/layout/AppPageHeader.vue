@@ -6,7 +6,6 @@
       {
         'app-page-header--has-actions': $slots.actions,
         'app-page-header--has-learn': learnContext,
-        'app-page-header--inline-actions': inlineActions,
       },
     ]"
   >
@@ -66,7 +65,6 @@ defineProps({
   subtitle: { type: String, default: '' },
   backLabel: { type: String, default: '' },
   backTo: { type: [String, Object], default: null },
-  inlineActions: { type: Boolean, default: false },
   size: {
     type: String,
     default: 'default',
@@ -161,29 +159,14 @@ const learnContext = computed(() => resolveLearnContext(route))
 }
 
 @media (max-width: bp.$xs-max) {
-  .app-page-header--has-actions:not(.app-page-header--inline-actions) {
+  .app-page-header--has-actions {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .app-page-header--has-actions:not(.app-page-header--inline-actions) .app-page-header__controls {
+  .app-page-header--has-actions .app-page-header__controls {
     align-self: flex-start;
     margin-left: 0;
-  }
-
-  .app-page-header--inline-actions .app-page-header__content {
-    flex: 1 1 auto;
-  }
-
-  .app-page-header--inline-actions .app-page-header__title-row h1 {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .app-page-header--inline-actions .app-page-header__controls {
-    align-self: flex-end;
   }
 }
 </style>

@@ -1,16 +1,16 @@
 <template>
   <q-page class="category-page">
     <main class="category-shell">
-      <div v-if="pageLoading" class="loading-state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" /><span>{{ t('liabilities.loading') }}</span>
       </div>
       <section
         v-else-if="pageError || model.hasError.value || liabilitiesStore.error"
-        class="error-state"
+        class="app-page-state"
       >
         <q-icon name="cloud_off" />
-        <h1>{{ t('liabilities.errors.loadTitle') }}</h1>
-        <p>{{ t('liabilities.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('liabilities.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('liabilities.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -613,11 +613,5 @@ useEditFromQuery({ items: allCategoryLiabilities, open: edit })
   margin: 0;
   color: var(--color-ink);
   font-weight: 700;
-}
-
-@include financial-page-states;
-
-.position-menu {
-  min-width: 11rem;
 }
 </style>

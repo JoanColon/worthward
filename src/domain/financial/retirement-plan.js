@@ -13,8 +13,8 @@
  * Money convention: the accumulation projection is nominal, so the starting portfolio, cash and Cost
  * of Life are amounts of the first year of retirement. Income sources are expressed in today's money.
  * Those of the Financial Model grow until retirement as the accumulation grows them, and with their
- * own rate from then on; those the user adds grow with their own rate from today. Inflation is never
- * applied twice.
+ * own rate from then on; those the user adds grow with their own rate from today, by months until
+ * retirement like the others. Inflation is never applied twice.
  */
 import {
   normalizeNonNegativeMoneyOrNull,
@@ -237,7 +237,7 @@ export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STA
  * The income of the Financial Model that goes on, plus the sources the user adds. Rents and pensions
  * follow Ordinary Income until retirement; investment income without an asset is constant.
  */
-function incomeSourceRows({ state, reference, assumptions, asOfYear, inflationPercent, month }) {
+function incomeSourceRows({ state, reference, assumptions, inflationPercent, month }) {
   const { value: growthUntilRetirement, source } = assumptions.ordinaryIncomeGrowth
   // A growth of the user's own is kept in retirement; without it, the source follows inflation.
   const ordinary = {
@@ -279,7 +279,7 @@ function incomeSourceRows({ state, reference, assumptions, asOfYear, inflationPe
       linked: null,
       reference: null,
       netGuaranteed: false,
-      baseYear: asOfYear,
+      amountAtStart: custom.amount * compoundReturnFactorForMonths(custom.growthPercent, month),
     })),
   ]
 }
@@ -481,7 +481,6 @@ export function buildRetirementPlan({
     state,
     reference,
     assumptions,
-    asOfYear,
     inflationPercent,
     month,
   })
@@ -529,28 +528,16 @@ export function buildRetirementPlan({
     debtPayments: debts.payments,
     incomeSources: sources
       .filter(({ enabled }) => enabled)
-      .map(
-        ({
-          id,
-          type,
-          name,
-          amount,
-          amountAtStart,
-          baseYear,
-          growthPercent,
-          startYear,
-          endYear,
-        }) => ({
-          id,
-          type,
-          name,
-          amount: amountAtStart ?? amount,
-          baseYear: baseYear ?? when.calendarYear,
-          growthPercent,
-          startYear,
-          endYear,
-        }),
-      ),
+      .map(({ id, type, name, amountAtStart, growthPercent, startYear, endYear }) => ({
+        id,
+        type,
+        name,
+        amount: amountAtStart,
+        baseYear: when.calendarYear,
+        growthPercent,
+        startYear,
+        endYear,
+      })),
     surplusDestination: state.surplusDestination,
     capitalGainsTaxPercent: state.capitalGainsTaxPercent,
     targetWithdrawalRatePercent: state.targetWithdrawalRatePercent,

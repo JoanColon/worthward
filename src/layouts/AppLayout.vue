@@ -166,6 +166,7 @@
             no-selection-unset
             selected-color="primary"
             class="workspace-navigation-tree"
+            :class="{ 'workspace-navigation-tree--setup': !activeWorkspaceIsDemo }"
           />
         </nav>
       </template>
@@ -853,7 +854,7 @@ async function finishNativeStartup() {
 }
 
 .drawer-title {
-  font-family: Georgia, serif;
+  font-family: var(--font-family-display);
   font-size: 1.15rem;
 }
 
@@ -921,6 +922,13 @@ async function finishNativeStartup() {
 
 .workspace-navigation-tree {
   color: var(--color-ink);
+}
+
+// Setup, always the last node, is a secondary utility.
+.workspace-navigation-tree--setup > :deep(.q-tree__node:last-child) {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
 }
 
 .workspace-navigation-tree :deep(.q-tree__node-header) {

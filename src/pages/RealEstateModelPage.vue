@@ -1,16 +1,16 @@
 <template>
   <q-page class="model-page">
     <main class="model-shell">
-      <div v-if="pageLoading" class="page-state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.realEstate.loading') }}</span>
       </div>
       <section
         v-else-if="pageError || model.hasError.value || assetsStore.error || liabilitiesStore.error"
-        class="page-state error-state"
+        class="app-page-state"
       >
         <q-icon name="cloud_off" />
-        <h1>{{ t('assets.errors.loadTitle') }}</h1>
+        <h1 class="app-section-title">{{ t('assets.errors.loadTitle') }}</h1>
         <q-btn
           color="primary"
           unelevated
@@ -451,14 +451,6 @@ function rateRule(value) {
 .mobile-header {
   display: none;
 }
-.page-state {
-  min-height: 18rem;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 0.75rem;
-  text-align: center;
-}
 .model-header h1,
 .panel h2 {
   margin: 0;
@@ -468,9 +460,7 @@ function rateRule(value) {
   font-size: clamp(1.7rem, 5vw, 2.4rem);
 }
 .panel {
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  @include dashboard-card;
   padding: 1.2rem;
 }
 .panel p {
@@ -480,7 +470,7 @@ function rateRule(value) {
   @include financial-chart-heading;
 }
 .equity-card {
-  @include financial-model-surface;
+  @include dashboard-card;
   display: grid;
   grid-template-areas:
     'label breakdown ratio'
@@ -511,8 +501,8 @@ function rateRule(value) {
   gap: 0.1rem;
   padding: 0.7rem 1rem;
   border-radius: 0.8rem;
-  color: #075b3d;
-  background: #dcf7e8;
+  color: var(--color-success-dark);
+  background: var(--color-green-soft);
   text-align: center;
 }
 .equity-ratio b {
@@ -539,7 +529,7 @@ function rateRule(value) {
 }
 .equity-breakdown .q-icon {
   flex: 0 0 auto;
-  color: #526987;
+  color: var(--color-copy);
   font-size: 1.8rem;
 }
 .equity-breakdown span {
@@ -581,17 +571,13 @@ function rateRule(value) {
   grid-column: 3;
 }
 .warning-banner {
-  background: #fff8e6;
+  background: var(--color-warning-soft);
   color: var(--color-ink);
 }
 .chart-panel {
   min-width: 0;
 }
 @media (max-width: bp.$content-compact-max) {
-  .model-page {
-    padding-inline: 0.9rem;
-    background: linear-gradient(180deg, #f9fbfe 0%, #f3f7fb 100%);
-  }
   .model-shell {
     gap: 1rem;
   }
@@ -626,8 +612,8 @@ function rateRule(value) {
     width: 3.55rem;
     height: 3.55rem;
     border-radius: 1rem;
-    color: #526987;
-    background: linear-gradient(145deg, #edf5ff, #e3edf8);
+    color: var(--color-copy);
+    background: var(--color-blue-soft);
     font-size: 2rem;
   }
   .property-identity h1 {
@@ -641,10 +627,6 @@ function rateRule(value) {
     margin-top: 0.25rem;
     color: var(--color-muted);
     font-size: 0.95rem;
-  }
-  .chart-panel {
-    border-radius: 1.35rem;
-    box-shadow: 0 0.4rem 1.3rem rgba(42, 67, 101, 0.07);
   }
   .equity-card {
     grid-template-areas:

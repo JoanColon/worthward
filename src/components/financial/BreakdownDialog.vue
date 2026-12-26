@@ -16,7 +16,6 @@
       "
       :subtitle="sourceName"
       :cancel-label="t('common.cancel')"
-      width="42rem"
       :disabled="saving"
       @cancel="requestClose"
       @submit="submit"

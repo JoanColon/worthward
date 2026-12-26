@@ -1,9 +1,6 @@
 import { mortgageDetailFromLiability } from './mortgage-liability-adapter'
 import { roundMoneyOrZero as money } from '../../../functions/shared/core/money.js'
-import {
-  buildFrenchMortgageScheduleFromBalance,
-  compareFrenchMortgagePayoffScenarios,
-} from '../../../functions/shared/liabilities/mortgage.js'
+import { compareFrenchMortgagePayoffScenarios } from '../../../functions/shared/liabilities/mortgage.js'
 
 export function calculateDebtPayoffImpact({
   liability,
@@ -14,7 +11,6 @@ export function calculateDebtPayoffImpact({
   if (!mortgage) return null
 
   try {
-    const historySchedule = mortgageHistorySchedule(mortgage, asOfDate)
     const projection = compareFrenchMortgagePayoffScenarios({
       currentBalance: mortgage.currentBalance,
       annualInterestRate: mortgage.annualInterestRate,
@@ -25,23 +21,7 @@ export function calculateDebtPayoffImpact({
       termMonths: mortgage.termMonths,
     })
     return {
-      modelType: 'mortgage',
-      annualInterestRate: mortgage.annualInterestRate,
-      originalPrincipal: mortgage.originalPrincipal,
-      startDate: mortgage.startDate,
       currentDate: dateString(asOfDate),
-      historySchedule,
-      principalPaid: Math.max(0, mortgage.originalPrincipal - mortgage.currentBalance),
-      progress:
-        mortgage.originalPrincipal > 0
-          ? Math.min(
-              1,
-              Math.max(
-                0,
-                (mortgage.originalPrincipal - mortgage.currentBalance) / mortgage.originalPrincipal,
-              ),
-            )
-          : Number(mortgage.currentBalance <= 0),
       ...projection,
     }
   } catch {
@@ -52,21 +32,6 @@ export function calculateDebtPayoffImpact({
 function dateString(value) {
   if (value instanceof Date) return value.toISOString().slice(0, 10)
   return String(value || '').slice(0, 10)
-}
-
-function mortgageHistorySchedule(mortgage, asOfDate) {
-  try {
-    return buildFrenchMortgageScheduleFromBalance({
-      currentBalance: mortgage.originalPrincipal,
-      annualInterestRate: mortgage.annualInterestRate,
-      monthlyPayment: mortgage.monthlyPayment,
-      asOfDate: mortgage.startDate,
-      startDate: mortgage.startDate,
-      termMonths: mortgage.termMonths,
-    }).filter(({ date }) => date < dateString(asOfDate))
-  } catch {
-    return []
-  }
 }
 
 export function highestInterestModeledDebt(liabilities = []) {

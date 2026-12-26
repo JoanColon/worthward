@@ -9,6 +9,7 @@ import {
   workspaceEntitlementProjection,
 } from '../../shared/billing/entitlements.js'
 import { assertMutableWorkspaceId } from '../../shared/workspaces/demo.js'
+import { isAvatarColor, normalizeAvatarInitials } from '../../shared/workspaces/member-avatar.js'
 import { WORKSPACE_INITIALIZATIONS } from '../../shared/workspaces/quick-start.js'
 import { stageQuickStartModel } from './quick-start.js'
 
@@ -287,15 +288,23 @@ async function acceptWorkspaceInvite(
 }
 
 /**
- * Updates workspace currency and member display names transactionally.
+ * Updates workspace currency and member profiles (display name and avatar) transactionally.
  *
  * Only the owner may change the currency (and must confirm that existing amounts are not
- * converted) or rename other members; every member may rename themselves. `memberNames` only
- * lists the names being set, so a member never has to send names they cannot change.
+ * converted) or edit other members; every member may edit their own profile. `memberNames` and
+ * `memberAvatars` only list the values being set, so a member never has to send values they cannot
+ * change. An avatar field that was never set keeps following its default.
  */
 async function updateWorkspaceSettings(
   firestore,
-  { workspaceId, userId, currency, memberNames, confirmNoConversion = false },
+  {
+    workspaceId,
+    userId,
+    currency,
+    memberNames,
+    memberAvatars,
+    confirmNoConversion = false,
+  },
 ) {
   assertMutableWorkspaceId(workspaceId)
   const workspaceReference = firestore.collection('workspaces').doc(workspaceId)
@@ -326,13 +335,16 @@ async function updateWorkspaceSettings(
     }
 
     const names = memberNames && typeof memberNames === 'object' ? memberNames : {}
+    const avatars = memberAvatars && typeof memberAvatars === 'object' ? memberAvatars : {}
     const memberIds = [...new Set((workspace.memberIds || []).filter(Boolean))]
     const namedIds = Object.keys(names)
-    if (namedIds.some((memberId) => !memberIds.includes(memberId))) {
-      throw workspaceError('invalid-argument', 'Names can only be set for workspace members')
+    const avatarIds = Object.keys(avatars)
+    const editedIds = [...namedIds, ...avatarIds]
+    if (editedIds.some((memberId) => !memberIds.includes(memberId))) {
+      throw workspaceError('invalid-argument', 'Profiles can only be set for workspace members')
     }
-    if (!isOwner && namedIds.some((memberId) => memberId !== userId)) {
-      throw workspaceError('permission-denied', 'You can only change your own name')
+    if (!isOwner && editedIds.some((memberId) => memberId !== userId)) {
+      throw workspaceError('permission-denied', 'You can only change your own profile')
     }
 
     const members = { ...(workspace.members || {}) }
@@ -343,6 +355,9 @@ async function updateWorkspaceSettings(
       }
       members[memberId] = { ...(members[memberId] || {}), displayName }
     }
+    for (const memberId of avatarIds) {
+      members[memberId] = { ...(members[memberId] || {}), ...validAvatarFields(avatars[memberId]) }
+    }
 
     transaction.update(workspaceReference, {
       currency: normalizedCurrency,
@@ -351,6 +366,25 @@ async function updateWorkspaceSettings(
     })
     return { currency: normalizedCurrency, members }
   })
+}
+
+/** Validates the avatar fields being set and returns them in their persisted form. */
+function validAvatarFields(avatar) {
+  const { avatarInitials, avatarColor } = avatar || {}
+  const fields = {}
+  if (avatarInitials !== undefined) {
+    fields.avatarInitials = normalizeAvatarInitials(avatarInitials)
+    if (!fields.avatarInitials) {
+      throw workspaceError('invalid-argument', 'Avatar initials must be one or two letters or digits')
+    }
+  }
+  if (avatarColor !== undefined) {
+    if (!isAvatarColor(avatarColor)) {
+      throw workspaceError('invalid-argument', 'A valid avatar color is required')
+    }
+    fields.avatarColor = avatarColor
+  }
+  return fields
 }
 
 /**

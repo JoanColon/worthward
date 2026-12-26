@@ -542,7 +542,7 @@ small {
 
 .error-banner {
   background: var(--color-red-soft);
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
 }
 
 .success-banner {

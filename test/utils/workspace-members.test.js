@@ -11,6 +11,21 @@ describe('workspace members', () => {
           'stale-user': { displayName: 'Stale' },
         },
       }),
-    ).toEqual([{ id: 'current-user', name: 'Joan', photoURL: '' }])
+    ).toEqual([{ id: 'current-user', name: 'Joan', avatarInitials: 'J', avatarColor: 'slate' }])
+  })
+
+  it('exposes the customized avatar and never the profile photo', () => {
+    const [member] = getWorkspaceMembers({
+      memberIds: ['a'],
+      members: {
+        a: {
+          displayName: 'Joan',
+          photoURL: 'https://example.com/photo',
+          avatarInitials: 'JX',
+          avatarColor: 'teal',
+        },
+      },
+    })
+    expect(member).toEqual({ id: 'a', name: 'Joan', avatarInitials: 'JX', avatarColor: 'teal' })
   })
 })

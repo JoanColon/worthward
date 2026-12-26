@@ -8,9 +8,9 @@
         v-else-if="pageError || model.hasError.value || incomeStore.error"
         class="app-page-state"
       >
-        <q-icon name="cloud_off" size="2rem" />
-        <h1>{{ t('income.errors.loadTitle') }}</h1>
-        <p>{{ t('income.errors.load') }}</p>
+        <q-icon name="cloud_off" />
+        <h1 class="app-section-title">{{ t('income.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('income.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps

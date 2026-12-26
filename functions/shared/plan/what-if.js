@@ -338,15 +338,15 @@ export function calculateSafetyCoverageScenario({
   }
 }
 
-/**
- * Returns projected cash balance for the requested horizon.
- */
+/** Projected Cash after `months`. A monthly deficit takes it down, never below zero. */
 function projectedCashBalance(startingCash, monthlyContribution, annualReturnPercent, months) {
-  const contribution = Math.max(0, Number(monthlyContribution) || 0)
+  const contribution = Number(monthlyContribution) || 0
   let balance = Math.max(0, Number(startingCash) || 0)
   for (let month = 0; month < months; month += 1) {
-    balance =
-      compoundCashBalance({ currentBalance: balance, annualReturnPercent, months: 1 }) + contribution
+    balance = Math.max(
+      0,
+      compoundCashBalance({ currentBalance: balance, annualReturnPercent, months: 1 }) + contribution,
+    )
   }
   return money(balance)
 }

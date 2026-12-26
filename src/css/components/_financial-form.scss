@@ -227,19 +227,19 @@
   text-transform: uppercase;
 
   &--assets {
-    color: var(--color-financial-assets);
+    color: var(--color-success-dark);
   }
 
   &--liabilities {
-    color: var(--color-financial-liabilities);
+    color: var(--color-danger-dark);
   }
 
   &--income {
-    color: var(--color-financial-income);
+    color: var(--color-success-dark);
   }
 
   &--expenses {
-    color: var(--color-financial-expenses);
+    color: var(--color-danger-dark);
   }
 }
 

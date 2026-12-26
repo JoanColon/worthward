@@ -34,6 +34,32 @@
   --color-chart-investments: #345f8d;
   --color-chart-lifestyle: #c18a32;
 
+  // Member avatar palette: one background/text pair (AA) per ID of `AVATAR_COLORS`.
+  --avatar-slate-background: var(--color-surface-muted);
+  --avatar-slate-text: var(--color-ink-soft);
+  --avatar-blue-background: #d5e3f2;
+  --avatar-blue-text: #284b73;
+  --avatar-sky-background: #cfe8f1;
+  --avatar-sky-text: #1f566b;
+  --avatar-teal-background: #cbe9e4;
+  --avatar-teal-text: #17594f;
+  --avatar-green-background: #d5ebd3;
+  --avatar-green-text: #2f5c33;
+  --avatar-olive-background: #e6eac6;
+  --avatar-olive-text: #545a1e;
+  --avatar-amber-background: #f7e6b8;
+  --avatar-amber-text: #6b4a10;
+  --avatar-orange-background: #f9dcc3;
+  --avatar-orange-text: #7d421a;
+  --avatar-coral-background: #f6d3d0;
+  --avatar-coral-text: #833b3f;
+  --avatar-pink-background: #f5d5e4;
+  --avatar-pink-text: #7c3558;
+  --avatar-purple-background: #e3dbf3;
+  --avatar-purple-text: #55428a;
+  --avatar-indigo-background: #d9dcf6;
+  --avatar-indigo-text: #3c4488;
+
   // Financial roles remain distinct from UI validation states.
   --color-financial-assets: var(--color-success);
   --color-financial-liabilities: var(--color-danger);
@@ -115,7 +141,6 @@
   --segmented-option-font-size-small: 0.6875rem;
   // Financial charts use one bar weight per responsive composition.
   --financial-chart-bar-height: 0.6875rem;
-  --financial-chart-bar-height-compact: 0.5625rem;
   // Level 2 distribution bars and their neutral track.
   --financial-distribution-bar-height: 0.4375rem;
   --color-chart-track: #edf1f5;
@@ -161,7 +186,8 @@
   :root {
     --page-padding-block: 0.75rem;
     --page-padding-inline: 0.75rem;
-    --page-bottom-padding: calc(var(--mobile-nav-height) + 1rem + env(safe-area-inset-bottom));
+    // Only the gap after the content: Quasar already reserves the height of the mobile footer.
+    --page-bottom-padding: 1rem;
     --page-section-gap: 0.75rem;
     --card-padding: 1rem;
     --radius-card: 1rem;

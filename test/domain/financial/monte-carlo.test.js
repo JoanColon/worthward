@@ -136,7 +136,6 @@ describe('Monte Carlo: relation with the deterministic projection', () => {
       reachedProbability: 1,
       metAtEndProbability: 1,
       coverage: { p10: target, p50: target, p90: target },
-      medianReachedMonth: findFreedomMonth(deterministic.monthlyPoints, target),
     })
   })
 
@@ -389,7 +388,6 @@ describe('Monte Carlo: Freedom', () => {
   it('counts a target already met today as reached, whatever happens later', () => {
     expect(run({ ...options(), freedomTarget: 1 }).freedom).toMatchObject({
       reachedProbability: 1,
-      medianReachedMonth: 0,
     })
   })
 

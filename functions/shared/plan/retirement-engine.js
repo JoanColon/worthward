@@ -473,46 +473,32 @@ export function projectRetirement(rawInputs, { growthForYear } = {}) {
   const inputs = normalizeRetirementInputs(rawInputs)
   const rows = []
   walkRetirement(inputs, { growthForYear, onYear: (row) => rows.push(row) })
-  return { inputs, years: rows, summary: summarizeRetirement(rows, inputs) }
+  return { inputs, years: rows, summary: summarizeRetirement(rows) }
 }
 
 /** Compact reading of a projection: when it is funded, the first gap and how it ends. */
-export function summarizeRetirement(rows, inputs) {
+export function summarizeRetirement(rows) {
   const first = rows[0]
   const last = rows.at(-1)
   const gap = rows.findIndex(({ funding }) => !funding.funded)
-  const total = (read) => sum(rows.map(read))
   // Years without an opening portfolio have no rate: they are left out of the average and the maximum.
   const rates = rows
     .map(({ funding }) => funding.effectiveWithdrawalRate)
     .filter((rate) => rate != null)
   return {
-    initialInvestmentPortfolio: first.investments.opening,
-    initialCashReserve: first.cash.opening,
     initialIncome: first.income.total,
-    initialExpenses: first.expenses.total,
     initialEffectiveWithdrawalRate: first.funding.effectiveWithdrawalRate,
     averageEffectiveWithdrawalRate: rates.length ? sum(rates) / rates.length : null,
     maximumEffectiveWithdrawalRate: rates.length ? Math.max(...rates) : null,
     yearsFullyFunded: rows.filter(({ funding }) => funding.funded).length,
     totalYears: rows.length,
     firstGapYear: gap === -1 ? null : rows[gap].year,
-    totalFundingShortfall: total((row) => row.funding.shortfall),
+    totalFundingShortfall: sum(rows.map(({ funding }) => funding.shortfall)),
     finalInvestmentPortfolio: last.investments.closing,
     finalCashReserve: last.cash.closing,
-    totalInvestmentWithdrawals: total((row) => row.investments.withdrawals),
-    totalNetInvestmentWithdrawals: total((row) => row.investments.netWithdrawals),
-    totalCapitalGainsTax: total((row) => row.investments.capitalGainsTax),
-    totalRealizedGains: total((row) => row.investments.realizedGains),
-    initialCostBasis: first.investments.costBasisOpening,
-    finalCostBasis: last.investments.costBasisClosing,
-    totalDividends: total((row) => row.income.netDividends),
-    totalCashUsed: total((row) => row.cash.used),
     investmentsDepletedYear:
       rows.find(({ investments }) => investments.closing <= RETIREMENT_FUNDING_TOLERANCE)?.year ??
       null,
-    expensesAreZero: rows.every(({ expenses }) => expenses.total === 0),
-    startYear: inputs.startYear,
   }
 }
 

@@ -41,7 +41,8 @@ defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
   cancelLabel: { type: String, required: true },
-  width: { type: String, default: '42rem' },
+  // Quasar caps the dialog at 35rem (560px): a wider one also has to raise its `max-width`.
+  width: { type: String, default: '35rem' },
   disabled: { type: Boolean, default: false },
 })
 

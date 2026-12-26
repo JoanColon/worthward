@@ -216,7 +216,9 @@ function compactValue(value) {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
 .strategy-projection-chart {
   width: 100%;
   height: 18rem;
@@ -226,7 +228,7 @@ function compactValue(value) {
   margin: var(--space-1) 0 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .strategy-projection-chart {
     height: 15rem;
   }

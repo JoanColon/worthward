@@ -1,15 +1,15 @@
 <template>
   <q-page class="expenses-page">
     <main class="expenses-shell">
-      <div v-if="pageLoading" class="loading-state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('expenses.loading') }}</span>
       </div>
 
-      <section v-else-if="expensesStore.error" class="error-state">
+      <section v-else-if="expensesStore.error" class="app-page-state">
         <q-icon name="cloud_off" />
-        <h1>{{ t('expenses.errors.loadTitle') }}</h1>
-        <p>{{ t('expenses.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('expenses.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('expenses.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -593,8 +593,6 @@ async function runSaving(operation) {
 .expenses-shell {
   @include financial-shell;
 }
-
-@include financial-page-states;
 
 @include financial-context-actions;
 

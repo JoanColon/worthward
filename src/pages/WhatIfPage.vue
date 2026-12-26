@@ -6,9 +6,9 @@
         <span>{{ t('whatIf.loading') }}</span>
       </div>
       <section v-else-if="error" class="app-page-state">
-        <q-icon name="cloud_off" size="2rem" />
-        <h1>{{ t('whatIf.errors.loadTitle') }}</h1>
-        <p>{{ t('whatIf.errors.load') }}</p>
+        <q-icon name="cloud_off" />
+        <h1 class="app-section-title">{{ t('whatIf.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('whatIf.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -683,7 +683,7 @@ function formatSafetyMonths(value) {
 }
 
 .break-even {
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
   font-weight: var(--font-weight-semibold);
 }
 

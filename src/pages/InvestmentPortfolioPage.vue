@@ -1,15 +1,15 @@
 <template>
   <q-page class="portfolio-page">
     <main class="portfolio-shell">
-      <div v-if="loading" class="app-page-state app-page-state--packed">
+      <div v-if="loading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.portfolio.loading') }}</span>
       </div>
 
-      <section v-else-if="error" class="app-page-state app-page-state--packed error-state">
+      <section v-else-if="error" class="app-page-state">
         <q-icon name="cloud_off" />
-        <h1>{{ t('assets.portfolio.errors.loadTitle') }}</h1>
-        <p>{{ t('assets.portfolio.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('assets.portfolio.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('assets.portfolio.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -905,9 +905,6 @@ function tableColumn(name, label, align, width, sortField = null) {
 .portfolio-shell {
   @include financial-shell;
 }
-.error-state > .q-icon {
-  font-size: 3rem;
-}
 .setup-card,
 .portfolio-content-card {
   @include dashboard-card;
@@ -1170,7 +1167,7 @@ function tableColumn(name, label, align, width, sortField = null) {
   color: var(--color-success-dark);
 }
 .daily-change--negative {
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
 }
 .daily-change--neutral {
   color: var(--color-copy);
@@ -1227,14 +1224,14 @@ function tableColumn(name, label, align, width, sortField = null) {
   padding: 0.8rem 1.5rem;
   border-top: 1px solid color-mix(in srgb, var(--color-danger) 25%, transparent);
   background: color-mix(in srgb, var(--color-danger) 7%, white);
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
 }
 .portfolio-content-card .sheet-warning {
   margin: 0;
   padding: 0.8rem 1.5rem;
-  border-top: 1px solid color-mix(in srgb, #b7791f 25%, transparent);
-  background: #fff8e8;
-  color: #7a4b00;
+  border-top: 1px solid color-mix(in srgb, var(--color-warning) 25%, transparent);
+  background: var(--color-warning-soft);
+  color: var(--color-ink);
 }
 .portfolio-actions {
   display: flex;
@@ -1261,7 +1258,7 @@ function tableColumn(name, label, align, width, sortField = null) {
 }
 .portfolio-sync-warning {
   width: 100%;
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
   font-size: 0.72rem;
   text-align: right;
 }

@@ -215,7 +215,9 @@ function renderChart() {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
 /* Fills the height its container gives it. */
 .strategy-retirement-chart {
   width: 100%;
@@ -223,7 +225,7 @@ function renderChart() {
   min-height: 20rem;
 }
 
-@media (max-width: 760px) {
+@media (max-width: bp.$content-compact-max) {
   .strategy-retirement-chart {
     min-height: 17rem;
   }

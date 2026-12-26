@@ -1,13 +1,13 @@
 <template>
   <q-page class="cash-model-page">
     <main class="cash-model-shell">
-      <div v-if="pageLoading" class="page-state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('assets.cashModel.loading') }}</span>
       </div>
-      <section v-else-if="pageError || assetsStore.error" class="page-state">
-        <q-icon name="cloud_off" size="2rem" />
-        <h1>{{ t('assets.errors.loadTitle') }}</h1>
+      <section v-else-if="pageError || assetsStore.error" class="app-page-state">
+        <q-icon name="cloud_off" />
+        <h1 class="app-section-title">{{ t('assets.errors.loadTitle') }}</h1>
         <q-btn
           unelevated
           no-caps
@@ -261,17 +261,8 @@ function returnRule(value) {
   gap: 1rem;
 }
 
-.page-state {
-  display: grid;
-  justify-items: center;
-  gap: 0.8rem;
-  padding: 4rem 1rem;
-  color: var(--color-copy);
-  text-align: center;
-}
-
 .balance-card {
-  @include financial-model-surface;
+  @include dashboard-card;
   display: flex;
   gap: 1rem;
   align-items: center;
@@ -308,11 +299,9 @@ function returnRule(value) {
 }
 
 .panel {
+  @include dashboard-card;
   min-width: 0;
   padding: 1.2rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
 }
 
 .chart-heading {
@@ -364,11 +353,6 @@ function returnRule(value) {
 }
 
 @media (max-width: bp.$content-compact-max) {
-  .cash-model-page {
-    padding-inline: 0.9rem;
-    background: linear-gradient(180deg, #f9fbfe 0%, #f3f7fb 100%);
-  }
-
   .chart-panel {
     padding: 1rem 0.75rem 0.8rem;
   }

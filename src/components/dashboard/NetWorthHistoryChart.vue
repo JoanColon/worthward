@@ -249,6 +249,6 @@ function compactCurrency(value) {
 }
 
 .error-state {
-  color: var(--color-danger);
+  color: var(--color-danger-dark);
 }
 </style>

@@ -3,7 +3,6 @@
     :title="income ? t('income.form.editTitle') : t(category.addLabelKey)"
     :subtitle="showsSubcategorySelect ? '' : contextSubtitle"
     :cancel-label="t('common.cancel')"
-    width="42rem"
     :disabled="saving"
     @submit="submit"
     @cancel="cancel"

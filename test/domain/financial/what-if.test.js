@@ -100,6 +100,26 @@ describe('What If calculations', () => {
     })
   })
 
+  it('takes a monthly deficit out of the emergency fund, never below zero', () => {
+    const input = {
+      cash: 10_000,
+      currentMonthlyCost: 2_500,
+      simulatedMonthlyCost: 2_000,
+      currentMonthlySavings: -500,
+      simulatedMonthlySavings: 0,
+      cashAnnualReturnPercent: 0,
+      inflationAnnualPercent: 0,
+    }
+    expect(calculateSafetyCoverageScenario(input)).toMatchObject({
+      baselineSafetyMonths: 1.6,
+      scenarioSafetyMonths: 5,
+      additionalSafetyMonths: 3.4,
+    })
+    expect(
+      calculateSafetyCoverageScenario({ ...input, currentMonthlySavings: -2_000 }),
+    ).toMatchObject({ baselineSafetyMonths: 0 })
+  })
+
   it('moves allocations from unavailable options into Invest', () => {
     expect(
       normalizeStrategyForOptions({ cash: 20, invest: 60, debt: 20 }, { cash: false, debt: true }),

@@ -1,7 +1,7 @@
 <template>
   <q-page class="expense-category-page">
     <main class="category-shell">
-      <div v-if="pageLoading" class="loading-state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('expenses.loading') }}</span>
       </div>
@@ -9,11 +9,11 @@
         v-else-if="
           pageError || expensesStore.error || (categoryId === 'housing' && liabilitiesStore.error)
         "
-        class="error-state"
+        class="app-page-state"
       >
         <q-icon name="cloud_off" />
-        <h1>{{ t('expenses.errors.loadTitle') }}</h1>
-        <p>{{ t('expenses.errors.load') }}</p>
+        <h1 class="app-section-title">{{ t('expenses.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('expenses.errors.load') }}</p>
         <q-btn
           color="primary"
           unelevated
@@ -906,8 +906,6 @@ useEditFromQuery({ items: allExpenses, open: edit })
 .category-shell {
   @include financial-shell;
 }
-
-@include financial-page-states;
 
 @include financial-context-actions;
 
