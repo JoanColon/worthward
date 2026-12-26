@@ -149,30 +149,25 @@ conserva el borrador; un conflicto real (`stale-review-preview`) avisa y ofrece 
 perder las selecciones, sin versiones persistidas. Los
 registros se corrigen en la vista Record, no en una segunda vía de escritura.
 
-### Simulación Monte Carlo de Your Strategy
+### Proyección de Your Strategy
 
-Se ejecuta íntegramente en el cliente, en un Web Worker (`src/workers/monte-carlo.worker.js`), sin
-Cloud Functions ni APIs externas. El cálculo es `functions/shared/plan/monte-carlo.js`, que reutiliza
-la recurrencia mensual `walkStrategyAssetPath` y las funciones de Freedom de
-`strategy-simulation.js`. `useStrategyProjection(scenario)` construye un único input para la
-proyección determinista y para Monte Carlo de cualquier escenario de Your Strategy (lo consumen
-`WhatIfStrategyPage`, `RetirementPage` y `PlanPage`, sin depender del estado de la página); `useMonteCarloSimulation` gestiona ejecución bajo demanda,
-cancelación y reutilización en memoria, con workspace y miembro dentro de la clave de invalidación.
-La UI vive en `StrategyMonteCarloDialog` y `StrategyMonteCarloChart`, cargados de forma diferida.
+`useDynamicStrategy({ scenario })` es la única entrada de Your Strategy, Plan, Home y Retirement: lee el Financial Model
+con `buildDynamicStrategy` (`src/domain/financial/strategy-opening.js`) y lo proyecta con `projectStrategy`
+(`functions/shared/plan/strategy-engine.js`). Las páginas solo presentan sus salidas, con `strategy-view.js` y
+`debt-payoff.js`. `StrategyViabilityNotice` muestra el déficit y `YearlyBreakdown`, compartido con Retirement, el
+desglose anual. Reglas en FINANCIAL_ENGINE § Your Strategy.
 
-### Contrato de rentabilidad
-
-`buildStrategySimulation` es el único punto donde el Total Return de cada tipo pasa a Effective Return:
-lee las rentas vinculadas con `buildInvestmentIncomeReference` (`src/domain/financial/`) y aplica
-`resolveInvestmentReturns` (`functions/shared/plan/investment-returns.js`). Strategy, Plan, Home,
-Milestones y Monte Carlo reciben el mismo `input` y no recalculan nada; Retirement lee el Total y el
-yield de `returns`. Ver FINANCIAL_ENGINE § Contrato de rentabilidad.
+Monte Carlo se ejecuta en el cliente, en un Web Worker (`src/workers/monte-carlo.worker.js`), sin Cloud Functions ni
+APIs externas. `functions/shared/plan/monte-carlo.js` recorre la misma recurrencia (`walkStrategy`) con la misma
+entrada. `useMonteCarloSimulation` gestiona ejecución bajo demanda, cancelación y reutilización en memoria, con
+workspace y miembro dentro de la clave de invalidación. `StrategyMonteCarloDialog` y `StrategyMonteCarloChart` se
+cargan de forma diferida.
 
 ### Retirement Sustainability
 
 Página propia (`RetirementPage`, ruta `what-if-retirement`, `requiresPro`) con componentes en
 `src/components/retirement/`. `useRetirementPlan(scenario)` ensambla el plan (proyección del
-escenario con `useStrategyProjection`, referencias del modelo con `buildRetirementReference`, estado
+escenario con `useDynamicStrategy`, referencias del modelo con `buildRetirementReference`, estado
 transitorio de `useRetirementPlanState` y `buildRetirementPlan`); Plan lo reutiliza para su card. El
 escenario de acumulación es local a la página y nunca se persiste. El motor puro está en
 `functions/shared/plan/retirement-engine.js` y `retirement-start.js` (con `projectedCostBasis`), sin
@@ -233,7 +228,7 @@ puede sobrescribir posteriormente un valor congelado o manual.
 
 Los wrappers callable convierten errores; la lógica testeable vive en `service.js`. En
 `financial-model/`, `service.js` coordina las mutaciones y delega en `canonical.js` (formas canónicas),
-`relations.js` (hipoteca, dividendos y alquileres), `access.js` (membership y entitlement),
+`relations.js` (hipoteca, rentas de inversión y alquileres), `access.js` (membership y entitlement),
 `documents.js`, `open-month.js` (mes abierto) y `expense-planning.js` (planificación de Expenses). Todas las
 Functions usan `europe-west1` y las opciones globales limitan instancias salvo override local.
 

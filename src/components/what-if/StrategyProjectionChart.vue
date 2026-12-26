@@ -91,7 +91,10 @@ function pointLabel(index, fallback) {
 function renderChart() {
   if (!chart) return
   const startYear = currentFinancialYear()
-  const years = props.strategyPoints.map(({ month }) => calendarYearAtMonth(startYear, month))
+  const years = props.strategyPoints.map(({ month }) => {
+    const date = projectionMonthDate(props.asOfDate, month)
+    return date ? Number(date.slice(0, 4)) : calendarYearAtMonth(startYear, month)
+  })
   chart.setOption(
     {
       animationDuration: 350,
@@ -125,6 +128,8 @@ function renderChart() {
         textStyle: { color: CHART_COLORS.inverse },
         formatter: (points) =>
           `<strong>${pointLabel(points[0]?.dataIndex, points[0]?.axisValue || startYear)}</strong><br/>${points
+            // A line that is no longer viable has no value from then on.
+            .filter(({ data }) => data != null)
             .map(
               ({ marker, seriesName, data }) => `${marker}${seriesName}: ${formatCurrency(data)}`,
             )

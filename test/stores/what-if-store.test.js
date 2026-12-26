@@ -25,7 +25,6 @@ const config = {
       name: 'Custom strategy',
       allocation: { cash: 20, invest: 60, debt: 20 },
       investmentMix: { stockMarket: { allocation: 100 } },
-      investmentReturns: { stockMarket: 7 },
       horizonYears: 20,
       cashTargetMonths: 12,
       freedDebtPayments: 'spend',
@@ -155,7 +154,7 @@ describe('What If store', () => {
     const store = useWhatIfStore()
     await store.load('workspace-a')
     const scenarios = JSON.parse(JSON.stringify(store.config.scenarios))
-    scenarios[0].investmentReturns.stockMarket = 6
+    scenarios[0].assumptions = { stockMarket: { appreciationPercent: 6 } }
     await store.saveStrategy('workspace-a', { scenarios })
 
     expect(saveWhatIfStrategy).toHaveBeenCalledWith(
@@ -164,7 +163,7 @@ describe('What If store', () => {
         scenarios: expect.arrayContaining([
           expect.objectContaining({
             investmentMix: { stockMarket: { allocation: 100 } },
-            investmentReturns: expect.objectContaining({ stockMarket: 6 }),
+            assumptions: { stockMarket: { appreciationPercent: 6 } },
           }),
         ]),
       }),

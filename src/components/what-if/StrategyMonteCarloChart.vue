@@ -79,7 +79,10 @@ function bandSeries(id, name, lower, upper, opacity) {
       ...shared,
       id,
       name,
-      data: props.points.map((point) => point[upper] - point[lower]),
+      // Without a lower bound (trajectories that are no longer viable) there is no band to draw.
+      data: props.points.map((point) =>
+        point[lower] == null || point[upper] == null ? null : point[upper] - point[lower],
+      ),
       itemStyle: { color: CHART_COLORS.primary, opacity: opacity * 2 },
       areaStyle: { color: CHART_COLORS.primary, opacity },
     },
@@ -111,7 +114,7 @@ function tooltipHtml(index, startYear) {
     ['deterministic', props.deterministicValues[index]],
   ].map(
     ([key, value]) =>
-      `${t(`whatIf.strategy.monteCarlo.tooltip.${key}`)}: <strong>${formatCurrency(value)}</strong>`,
+      `${t(`whatIf.strategy.monteCarlo.tooltip.${key}`)}: <strong>${value == null ? t('whatIf.strategy.monteCarlo.notViable') : formatCurrency(value)}</strong>`,
   )
   const date = projectionMonthDate(props.asOfDate, point.month)
   const title = date ? formatMonthYear(date) : calendarYearAtMonth(startYear, point.month)

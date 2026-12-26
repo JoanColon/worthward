@@ -49,13 +49,14 @@ describe('What If persistence', () => {
       extraMonthlySavings: 100,
     })
     mocks.getModelConfig.mockResolvedValueOnce({
+      schemaVersion: 3,
       activeScenarioId: 'custom',
       scenarios: [
         {
           id: 'custom',
           name: 'Custom',
           allocation: { cash: 10, invest: 90, debt: 0 },
-          investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 6 } },
+          investmentMix: { stockMarket: { allocation: 100 } },
         },
       ],
     })
@@ -115,7 +116,7 @@ describe('What If persistence', () => {
     })
 
     const [, document] = mocks.setDoc.mock.calls[0]
-    expect(document.schemaVersion).toBe(2)
+    expect(document.schemaVersion).toBe(3)
     expect(document.scenarios[0].investmentVolatilities).toEqual({
       stockMarket: 0,
       realEstate: 15,
@@ -127,17 +128,15 @@ describe('What If persistence', () => {
     expect(document.scenarios[0]).not.toHaveProperty('monteCarloResult')
   })
 
-  it('reads scenarios stored before volatilities existed with the default assumptions', async () => {
+  it.each([2, undefined, 4])('never reads scenarios of version %s', async (schemaVersion) => {
     mocks.getModelConfig.mockResolvedValueOnce({})
     mocks.getModelConfig.mockResolvedValueOnce({
+      schemaVersion,
       activeScenarioId: 'old',
       scenarios: [{ id: 'old', name: 'Old', investmentReturns: { stockMarket: 9 } }],
     })
 
-    const config = await getWhatIfConfig('workspace-a')
-
-    expect(config.scenarios[0].investmentVolatilities.stockMarket).toBe(18)
-    expect(config.scenarios[0].investmentReturns.stockMarket).toBe(9)
+    await expect(getWhatIfConfig('workspace-a')).rejects.toThrow('version')
   })
 
   it('writes strategy changes to the Rules-protected Pro document', async () => {
@@ -148,7 +147,7 @@ describe('What If persistence', () => {
           id: 'default',
           name: 'Balanced',
           allocation: { cash: 20, invest: 60, debt: 20 },
-          investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 6 } },
+          investmentMix: { stockMarket: { allocation: 100 } },
         },
       ],
     })
@@ -156,7 +155,7 @@ describe('What If persistence', () => {
     expect(mocks.setDoc).toHaveBeenCalledWith(
       { workspaceId: 'workspace-a', configId: 'whatIfStrategies' },
       expect.objectContaining({
-        schemaVersion: 2,
+        schemaVersion: 3,
         activeScenarioId: 'default',
         updatedBy: 'user-a',
       }),

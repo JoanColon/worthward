@@ -1,5 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
+import { STRATEGY_SCHEMA_VERSION } from '../../../functions/shared/plan/what-if.js'
 
 const defaults = {
   assets: { schemaVersion: 1, setupCompleted: false, categories: {} },
@@ -14,7 +15,7 @@ const defaults = {
     discretionaryExpenseIds: [],
   },
   whatIfStrategies: {
-    schemaVersion: 2,
+    schemaVersion: STRATEGY_SCHEMA_VERSION,
     activeScenarioId: 'default',
     scenarios: [],
   },

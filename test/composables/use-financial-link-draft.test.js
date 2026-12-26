@@ -145,7 +145,7 @@ describe('financial link draft: dividend sync', () => {
       getItem: () => item,
       getDraftItem: () => item,
       getEntitlement: () => entitlement,
-      sync: { types: ['portfolio_dividends'] },
+      sync: { types: ['investment_income'] },
     })
     draft.reset()
     return draft
@@ -153,33 +153,52 @@ describe('financial link draft: dividend sync', () => {
 
   beforeEach(() => setModel({ assets: [sheetPortfolio, manualPortfolio], income: [dividends] }))
 
+  it('links other investment income without offering a sync', () => {
+    const interest = { ...dividends, id: 'int', subcategoryId: 'interest' }
+    const draft = dividendDraft(interest)
+    draft.link('investment_income', 'pf')
+    expect(draft.canSync('investment_income')).toBe(false)
+    expect(draft.syncEnabled('investment_income')).toBe(false)
+    expect(draft.changes().fields).toEqual({ portfolioAssetId: 'pf', portfolioIncomeSync: false })
+  })
+
+  it('does not offer the sync while the portfolio has other dividends linked', () => {
+    const other = { ...dividends, id: 'div-2', portfolioAssetId: 'pf' }
+    setModel({ assets: [sheetPortfolio], income: [dividends, other] })
+    const draft = dividendDraft({ ...dividends, portfolioAssetId: 'pf' })
+    expect(draft.syncAvailability('investment_income', { item: sheetPortfolio })).toEqual({
+      available: false,
+      reason: 'other_dividends',
+    })
+  })
+
   it('links a connected portfolio without activating the sync', () => {
     const draft = dividendDraft(dividends)
-    draft.link('portfolio_dividends', 'pf')
+    draft.link('investment_income', 'pf')
     expect(draft.changes().fields).toEqual({ portfolioAssetId: 'pf', portfolioIncomeSync: false })
-    expect(draft.syncEnabled('portfolio_dividends')).toBe(false)
+    expect(draft.syncEnabled('investment_income')).toBe(false)
   })
 
   it('turns the sync on and off explicitly while keeping the relation', () => {
     const draft = dividendDraft(dividends)
-    draft.link('portfolio_dividends', 'pf')
-    const row = draft.rows('portfolio_dividends')[0]
-    draft.setSync('portfolio_dividends', row, true)
+    draft.link('investment_income', 'pf')
+    const row = draft.rows('investment_income')[0]
+    draft.setSync('investment_income', row, true)
     expect(draft.changes().fields.portfolioIncomeSync).toBe(true)
-    draft.setSync('portfolio_dividends', row, false)
+    draft.setSync('investment_income', row, false)
     expect(draft.changes().fields).toEqual({ portfolioAssetId: 'pf', portfolioIncomeSync: false })
   })
 
   it('reports availability: no source, no Pro, available', () => {
     const draft = dividendDraft(dividends)
-    expect(draft.syncAvailability('portfolio_dividends', { item: manualPortfolio }).reason).toBe(
+    expect(draft.syncAvailability('investment_income', { item: manualPortfolio }).reason).toBe(
       'no_source',
     )
-    expect(draft.syncAvailability('portfolio_dividends', { item: sheetPortfolio }).available).toBe(
+    expect(draft.syncAvailability('investment_income', { item: sheetPortfolio }).available).toBe(
       true,
     )
     const free = dividendDraft(dividends, { tier: 'free', expiresAt: null })
-    expect(free.syncAvailability('portfolio_dividends', { item: sheetPortfolio }).reason).toBe(
+    expect(free.syncAvailability('investment_income', { item: sheetPortfolio }).reason).toBe(
       'no_pro',
     )
   })
@@ -188,16 +207,16 @@ describe('financial link draft: dividend sync', () => {
     const stored = { ...dividends, portfolioAssetId: 'pf', portfolioIncomeSync: true }
     setModel({ assets: [sheetPortfolio], income: [stored] })
     const draft = dividendDraft(stored)
-    expect(draft.syncEnabled('portfolio_dividends')).toBe(true)
-    draft.unlink('portfolio_dividends', 'pf')
+    expect(draft.syncEnabled('investment_income')).toBe(true)
+    draft.unlink('investment_income', 'pf')
     expect(draft.changes().fields).toEqual({ portfolioAssetId: null, portfolioIncomeSync: false })
-    expect(draft.syncEnabled('portfolio_dividends')).toBe(false)
+    expect(draft.syncEnabled('investment_income')).toBe(false)
   })
 
   it('keeps an untouched link as stored', () => {
     const synced = { ...dividends, portfolioAssetId: 'pf', portfolioIncomeSync: true }
     setModel({ assets: [sheetPortfolio], income: [synced] })
-    expect(dividendDraft(synced).syncEnabled('portfolio_dividends')).toBe(true)
+    expect(dividendDraft(synced).syncEnabled('investment_income')).toBe(true)
     const manual = { ...dividends, portfolioAssetId: 'pf', portfolioIncomeSync: false }
     setModel({ assets: [sheetPortfolio], income: [manual] })
     expect(dividendDraft(manual).changes().fields).toEqual({
@@ -208,8 +227,8 @@ describe('financial link draft: dividend sync', () => {
 
   it('resetting restores the persisted link and sync', () => {
     const draft = dividendDraft(dividends)
-    draft.link('portfolio_dividends', 'pf')
-    draft.setSync('portfolio_dividends', draft.rows('portfolio_dividends')[0], true)
+    draft.link('investment_income', 'pf')
+    draft.setSync('investment_income', draft.rows('investment_income')[0], true)
     expect(draft.changes().fields.portfolioAssetId).toBe('pf')
     draft.reset()
     expect(draft.changes().fields).toEqual({ portfolioAssetId: null })
@@ -321,7 +340,7 @@ describe('financial link draft: mortgage payment sync', () => {
     setModel({ liabilities: [modeledMortgage], expenses: [synced] })
     const draft = draftFor('liabilities', modeledMortgage)
     draft.reset()
-    expect(draft.syncTypes).toEqual([])
+    expect(draft.canSync('mortgage_payment')).toBe(false)
     expect(draft.rows('mortgage_payment')[0].state).toBe('automated')
   })
 
@@ -371,10 +390,10 @@ describe('financial link draft: unlink, loading and effective state', () => {
       section: 'income',
       getItem: () => dividends,
       getEntitlement: () => pro,
-      sync: { types: ['portfolio_dividends'] },
+      sync: { types: ['investment_income'] },
     })
     income.reset()
-    income.unlink('portfolio_dividends', 'pf')
+    income.unlink('investment_income', 'pf')
     expect(income.changes().fields).toEqual({ portfolioAssetId: null, portfolioIncomeSync: false })
 
     const payment = {
@@ -444,10 +463,10 @@ describe('financial link draft: unlink, loading and effective state', () => {
       section: 'income',
       getItem: () => ({ id: 'x', categoryId: 'investments', subcategoryId: 'dividends' }),
       getEntitlement: () => lapsed,
-      sync: { types: ['portfolio_dividends'] },
+      sync: { types: ['investment_income'] },
     })
-    expect(draft.syncReason('portfolio_dividends', sheet)).toBe('no_pro')
-    expect(draft.syncReason('portfolio_dividends', { ...sheet, valueSource: 'manual' })).toBe(
+    expect(draft.syncReason('investment_income', sheet)).toBe('no_pro')
+    expect(draft.syncReason('investment_income', { ...sheet, valueSource: 'manual' })).toBe(
       'no_source',
     )
   })

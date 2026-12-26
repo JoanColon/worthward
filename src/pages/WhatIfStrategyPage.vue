@@ -41,18 +41,12 @@
           <template #avatar><q-icon name="warning_amber" /></template>
           {{ t('whatIf.strategy.projectionIncomplete') }}
         </q-banner>
-        <q-banner
-          v-if="strategySimulation.monthlySavingsDeficit > 0"
-          rounded
-          class="projection-warning"
-        >
-          <template #avatar><q-icon name="warning_amber" /></template>
-          {{
-            t('whatIf.strategy.savingsDeficitWarning', {
-              amount: formatCurrency(strategySimulation.monthlySavingsDeficit),
-            })
-          }}
-        </q-banner>
+        <StrategyViabilityNotice
+          v-if="!isViable && hasProjection"
+          :viability="projection.viability"
+          :as-of-date="projectionAsOfDate"
+          @review-assumptions="openSettings('financial')"
+        />
 
         <div class="strategy-overview">
           <AppCard>
@@ -71,25 +65,25 @@
                 <div class="allocation-overview-heading">
                   <h3 class="app-section-label">{{ t('whatIf.strategy.savingsAllocation') }}</h3>
                   <p>
-                    <small v-if="annualSavings < 0" class="app-caption">{{
+                    <small v-if="currentSavings < 0" class="app-caption">{{
                       t('plan.shortfall')
                     }}</small>
                     <strong
                       :class="[
                         'app-kpi-value-secondary',
-                        { 'app-tone-negative': annualSavings < 0 },
+                        { 'app-tone-negative': currentSavings < 0 },
                       ]"
-                      >{{
-                        formatCurrency(
-                          (annualSavings < 0 ? annualSavings / 12 : monthlySavings) * periodMonths,
-                        )
-                      }}</strong
+                      >{{ formatCurrency(currentSavings * periodMonths) }}</strong
                     >
                     <span class="app-caption">{{
                       capacityPeriod === 'annual' ? t('plan.perYear') : t('whatIf.perMonth')
                     }}</span>
                   </p>
                 </div>
+
+                <p class="app-caption">
+                  {{ t('whatIf.strategy.savingsToday') }}
+                </p>
 
                 <StrategyAllocationBar
                   :allocation="allocation"
@@ -140,13 +134,19 @@
                     <div>
                       <dt class="app-body">{{ t('whatIf.strategy.inflation') }}</dt>
                       <dd class="app-row-title">
-                        {{ Number(activeScenario.inflationAnnualPercent).toFixed(1) }}%
+                        {{ formatRate(strategy.assumptions.inflationPercent) }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-body">{{ t('whatIf.strategy.incomeGrowth.label') }}</dt>
+                      <dd class="app-row-title">
+                        {{ formatRate(strategy.assumptions.ordinaryIncomeGrowth.value) }}
                       </dd>
                     </div>
                     <div>
                       <dt class="app-body">{{ t('whatIf.strategy.cashReturn') }}</dt>
                       <dd class="app-row-title">
-                        {{ Number(effectiveCashAnnualReturnPercent).toFixed(1) }}%
+                        {{ formatRate(strategy.assumptions.cash.netTotalPercent) }}
                       </dd>
                     </div>
                     <div>
@@ -159,7 +159,7 @@
                   <button
                     type="button"
                     class="text-link overview-heading-link"
-                    @click="openSettings"
+                    @click="openSettings()"
                   >
                     <q-icon name="edit" /> {{ t('whatIf.strategy.editSplit') }}
                   </button>
@@ -168,7 +168,13 @@
             </div>
           </AppCard>
 
-          <AppCard>
+          <StrategyViabilityNotice
+            v-if="!hasProjection"
+            :viability="projection.viability"
+            :as-of-date="projectionAsOfDate"
+            @review-assumptions="openSettings('financial')"
+          />
+          <AppCard v-else>
             <div class="overview-section-heading">
               <h2 class="app-card-title">{{ t('whatIf.strategy.projectedOutcomes') }}</h2>
               <span class="app-caption">{{
@@ -207,7 +213,7 @@
           </AppCard>
         </div>
 
-        <div class="desktop-projections">
+        <div v-if="hasProjection" class="desktop-projections">
           <AppCard class="desktop-projection-panel">
             <template v-if="selectedDesktopOutcomeKind === 'cash'">
               <div class="desktop-projection-heading">
@@ -231,34 +237,28 @@
               <div class="result-breakdown desktop-result-breakdown four-values">
                 <span class="projected-value-kpi">
                   <small class="app-caption">{{
-                    t('whatIf.strategy.projectedCashAtHorizon', {
-                      years: activeScenario.horizonYears,
-                    })
+                    t('whatIf.strategy.projectedCashAtHorizon', { when: horizonLabel })
                   }}</small>
-                  <strong class="app-row-value">{{
-                    formatCurrency(projection.strategy.cash)
-                  }}</strong>
+                  <strong class="app-row-value">{{ formatCurrency(growth.cash.projected) }}</strong>
                   <small class="app-caption">{{
                     t('whatIf.strategy.inTodaysMoney', {
-                      value: formatCurrency(finalProjectionPoint.realCash),
+                      value: formatCurrency(growth.cash.projectedReal),
                     })
                   }}</small>
                 </span>
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.startingValue') }}</small>
-                  <strong class="app-row-value">{{ formatCurrency(startingPosition.cash) }}</strong>
+                  <strong class="app-row-value">{{ formatCurrency(growth.cash.starting) }}</strong>
                 </span>
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.cashContributions') }}</small>
                   <strong class="app-row-value">{{
-                    formatCurrency(projection.strategy.cashContributions)
+                    formatCurrency(growth.cash.contributions)
                   }}</strong>
                 </span>
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.cashGrowth') }}</small>
-                  <strong class="app-row-value">{{
-                    formatCurrency(projection.strategy.cashGrowth)
-                  }}</strong>
+                  <strong class="app-row-value">{{ formatCurrency(growth.cash.growth) }}</strong>
                 </span>
               </div>
             </template>
@@ -301,35 +301,33 @@
               <div class="result-breakdown desktop-result-breakdown four-values">
                 <span class="projected-value-kpi">
                   <small class="app-caption">{{
-                    t('whatIf.strategy.projectedAvailableWealthAtHorizon', {
-                      years: activeScenario.horizonYears,
-                    })
+                    t('whatIf.strategy.projectedAvailableWealthAtHorizon', { when: horizonLabel })
                   }}</small>
                   <strong class="app-row-value">{{
-                    formatCurrency(availableWealthSummary.projected)
+                    formatCurrency(growth.availableWealth.projected)
                   }}</strong>
                   <small class="app-caption">{{
                     t('whatIf.strategy.inTodaysMoney', {
-                      value: formatCurrency(availableWealthSummary.projectedReal),
+                      value: formatCurrency(growth.availableWealth.projectedReal),
                     })
                   }}</small>
                 </span>
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.startingValue') }}</small>
                   <strong class="app-row-value">{{
-                    formatCurrency(availableWealthSummary.starting)
+                    formatCurrency(growth.availableWealth.starting)
                   }}</strong>
                 </span>
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.contributions') }}</small>
                   <strong class="app-row-value">{{
-                    formatCurrency(availableWealthSummary.contributions)
+                    formatCurrency(growth.availableWealth.contributions)
                   }}</strong>
                 </span>
                 <span>
                   <small class="app-caption">{{ t('whatIf.strategy.growth') }}</small>
                   <strong class="app-row-value">{{
-                    formatCurrency(availableWealthSummary.growth)
+                    formatCurrency(growth.availableWealth.growth)
                   }}</strong>
                 </span>
               </div>
@@ -373,9 +371,7 @@
               <div class="result-breakdown desktop-result-breakdown">
                 <span class="projected-value-kpi">
                   <small class="app-caption">{{
-                    t('whatIf.strategy.projectedInvestmentAtHorizon', {
-                      years: activeScenario.horizonYears,
-                    })
+                    t('whatIf.strategy.projectedInvestmentAtHorizon', { when: horizonLabel })
                   }}</small>
                   <strong class="app-row-value">{{ formatCurrency(projectedNetWorth) }}</strong>
                   <small class="app-caption">{{
@@ -426,9 +422,7 @@
                 <div class="result-breakdown debt-result-breakdown desktop-result-breakdown">
                   <span class="projected-value-kpi">
                     <small class="app-caption">{{ t('whatIf.strategy.finishEarlier') }}</small>
-                    <strong class="app-row-value">{{
-                      formatDuration(strategyDebtPayoff.monthsEarlier, t)
-                    }}</strong>
+                    <strong class="app-row-value">{{ debtMonthsEarlier }}</strong>
                   </span>
                   <span>
                     <small class="app-caption">{{
@@ -442,15 +436,11 @@
                     <small class="app-caption">{{
                       t('whatIf.strategy.debtProjection.strategyPayoff')
                     }}</small>
-                    <strong class="app-row-value">{{
-                      formatMonthYear(strategyDebtPayoff.allPaidDate)
-                    }}</strong>
+                    <strong class="app-row-value">{{ debtPayoffDate }}</strong>
                   </span>
                   <span>
                     <small class="app-caption">{{ t('whatIf.strategy.interestSaved') }}</small>
-                    <strong class="app-row-value">{{
-                      formatCurrency(strategyDebtPayoff.interestSaved)
-                    }}</strong>
+                    <strong class="app-row-value">{{ debtInterestSaved }}</strong>
                   </span>
                 </div>
               </template>
@@ -473,6 +463,7 @@
               :calculation-info-label="t('whatIf.strategy.calculationInfoAction')"
               @calculation-info="calculationInfoDialogOpen = true"
             />
+            <StrategyYearlyBreakdown :projection="projection" :as-of-date="projectionAsOfDate" />
           </AppCard>
         </div>
       </template>
@@ -605,98 +596,106 @@
           <q-tab-panel name="financial">
             <section class="sheet-settings-section model-parameters-section">
               <div class="sheet-subheading first-parameter-heading">
-                <h3 class="app-card-title">{{ t('whatIf.strategy.inflation') }}</h3>
-                <p class="app-card-subtitle">{{ t('whatIf.strategy.inflationDescription') }}</p>
-              </div>
-              <article class="investment-mix-card cash-return-card">
-                <span class="mix-card-icon cash-return"><q-icon name="trending_up" /></span>
-                <div class="mix-card-identity">
-                  <strong class="app-row-title">{{ t('whatIf.strategy.costOfLife') }}</strong>
-                  <small class="app-caption">{{ t('whatIf.strategy.inflationAdjusted') }}</small>
-                </div>
-                <InlineValueEdit
-                  class="mix-card-metric editable-metric return-metric"
-                  :value="Number(sheetScenario.inflationAnnualPercent)"
-                  :label="t('whatIf.strategy.inflationAnnualPercent')"
-                  :aria-label="t('whatIf.strategy.inflationAnnualPercent')"
-                  :parse="parseDecimalPercent"
-                  :min="0"
-                  :max="100"
-                  :step="0.1"
-                  suffix="%"
-                  @save="setInflation"
-                >
-                  <strong class="app-row-value"
-                    >{{ Number(sheetScenario.inflationAnnualPercent).toFixed(1) }}%</strong
-                  >
-                  <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small>
-                </InlineValueEdit>
-              </article>
-
-              <div class="sheet-subheading">
-                <h3 class="app-card-title">{{ t('whatIf.strategy.cashReturn') }}</h3>
-                <p class="app-card-subtitle">{{ t('whatIf.strategy.cashReturnDescription') }}</p>
-              </div>
-              <div class="mix-list sheet-mix-list">
-                <q-expansion-item
-                  group="strategy-investment-assumptions"
-                  expand-icon="expand_more"
-                  header-class="investment-return-header"
-                >
-                  <template #header>
-                    <span class="investment-mix-card investment-return-card">
-                      <span class="mix-card-icon cash-return"><q-icon name="savings" /></span>
-                      <span class="mix-card-identity">
-                        <strong class="app-row-title">{{ t('whatIf.cash.title') }}</strong>
-                        <small class="app-caption">{{
-                          t('whatIf.strategy.cashDescription')
-                        }}</small>
-                      </span>
-                      <span class="mix-card-metric return-metric">
-                        <strong class="app-row-value"
-                          >{{ Number(sheetCashAnnualReturnPercent).toFixed(1) }}%</strong
-                        >
-                      </span>
-                    </span>
-                  </template>
-                  <StrategyAssetAssumptions
-                    type="cash"
-                    :label="t('whatIf.cash.title')"
-                    :annual-return="Number(sheetCashAnnualReturnPercent)"
-                    :min-return="-100"
-                    :model-return="cashModelReturnPercent"
-                    :tax="Number(sheetScenario.cashTaxPercent || 0)"
-                    :net-yield="netCashReturnPercent"
-                    :use-model-return="sheetUsesCashModelReturn"
-                    @update:annual-return="setCashReturn"
-                    @update:tax="setCashTax"
-                    @update:use-model-return="setUseModelReturn('cash', $event)"
-                  />
-                </q-expansion-item>
-              </div>
-
-              <div class="sheet-subheading">
-                <h3 class="app-card-title">{{ t('whatIf.strategy.investments') }}</h3>
+                <h3 class="app-card-title">{{ t('whatIf.strategy.economicAssumptions.title') }}</h3>
                 <p class="app-card-subtitle">
-                  {{ t('whatIf.strategy.investmentReturnsDescription') }}
+                  {{ t('whatIf.strategy.economicAssumptions.description') }}
+                </p>
+              </div>
+              <div class="mix-list">
+                <article class="investment-mix-card cash-return-card">
+                  <span class="mix-card-icon cash-return"><q-icon name="trending_up" /></span>
+                  <div class="mix-card-identity">
+                    <strong class="app-row-title">{{ t('whatIf.strategy.inflation') }}</strong>
+                    <small class="app-caption">{{
+                      t('whatIf.strategy.inflationDescription')
+                    }}</small>
+                  </div>
+                  <InlineValueEdit
+                    class="mix-card-metric editable-metric return-metric"
+                    :value="sheetScenario.inflationAnnualPercent"
+                    :label="t('whatIf.strategy.inflationAnnualPercent')"
+                    :parse="percentInRange(INFLATION_RANGE)"
+                    :invalid-message="percentRangeMessage(INFLATION_RANGE)"
+                    :min="INFLATION_RANGE[0]"
+                    :max="INFLATION_RANGE[1]"
+                    :step="0.1"
+                    suffix="%"
+                    @save="settingsDraft.apply({ inflationAnnualPercent: $event })"
+                  >
+                    <strong class="app-row-value">{{
+                      formatRate(sheetScenario.inflationAnnualPercent)
+                    }}</strong>
+                    <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small>
+                  </InlineValueEdit>
+                </article>
+                <article class="investment-mix-card cash-return-card">
+                  <span class="mix-card-icon cash-return"><q-icon name="payments" /></span>
+                  <div class="mix-card-identity">
+                    <strong class="app-row-title">{{
+                      t('whatIf.strategy.incomeGrowth.label')
+                    }}</strong>
+                    <small class="app-caption">{{
+                      t('whatIf.strategy.incomeGrowth.description')
+                    }}</small>
+                    <button
+                      v-if="sheetIncomeGrowth.source === 'user'"
+                      type="button"
+                      class="text-link app-caption"
+                      @click="settingsDraft.apply({ ordinaryIncomeGrowthPercent: null })"
+                    >
+                      {{ t('whatIf.strategy.incomeGrowth.followInflation') }}
+                    </button>
+                    <small v-else class="app-caption">{{
+                      t('whatIf.strategy.incomeGrowth.followsInflation')
+                    }}</small>
+                  </div>
+                  <InlineValueEdit
+                    class="mix-card-metric editable-metric return-metric"
+                    :value="sheetIncomeGrowth.value"
+                    :label="t('whatIf.strategy.incomeGrowth.label')"
+                    :parse="percentInRange(ORDINARY_INCOME_GROWTH_RANGE)"
+                    :invalid-message="percentRangeMessage(ORDINARY_INCOME_GROWTH_RANGE)"
+                    :min="ORDINARY_INCOME_GROWTH_RANGE[0]"
+                    :max="ORDINARY_INCOME_GROWTH_RANGE[1]"
+                    :step="0.1"
+                    suffix="%"
+                    @save="settingsDraft.apply({ ordinaryIncomeGrowthPercent: $event })"
+                  >
+                    <strong class="app-row-value">{{ formatRate(sheetIncomeGrowth.value) }}</strong>
+                    <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small>
+                  </InlineValueEdit>
+                </article>
+              </div>
+
+              <div class="sheet-subheading">
+                <h3 class="app-card-title">{{ t('whatIf.strategy.assetReturns.title') }}</h3>
+                <p class="app-card-subtitle">
+                  {{ t('whatIf.strategy.assetReturns.description') }}
                 </p>
               </div>
               <q-banner
-                v-if="disposableDividends > 0"
+                v-if="unlinkedIncome.annual > 0"
                 rounded
                 dense
                 class="projection-warning dividend-overlap-warning"
               >
                 <template #avatar><q-icon name="info" /></template>
                 {{
-                  t('whatIf.strategy.dividendOverlapWarning', {
-                    amount: formatCurrency(disposableDividends),
+                  t('whatIf.strategy.unlinkedIncomeNotice', {
+                    amount: formatCurrency(unlinkedIncome.annual),
                   })
                 }}
+                <template v-if="unlinkedIncome.reinvestedAnnual > 0">
+                  {{
+                    t('whatIf.strategy.unlinkedReinvestmentNotice', {
+                      amount: formatCurrency(unlinkedIncome.reinvestedAnnual),
+                    })
+                  }}
+                </template>
               </q-banner>
               <div class="mix-list sheet-mix-list">
                 <q-expansion-item
-                  v-for="entry in visibleReturnEntries"
+                  v-for="entry in sheetReturnEntries"
                   :key="entry.id"
                   group="strategy-investment-assumptions"
                   expand-icon="expand_more"
@@ -712,39 +711,28 @@
                         <small class="app-caption">{{ entry.description }}</small>
                       </span>
                       <span class="mix-card-metric return-metric">
-                        <strong class="app-row-value"
-                          >{{ Number(entry.headlineReturnPercent).toFixed(1) }}%</strong
-                        >
+                        <strong class="app-row-value">{{
+                          formatRate(entry.assumptions.netTotalPercent)
+                        }}</strong>
+                        <small class="app-caption">{{
+                          t('whatIf.strategy.assetReturns.net')
+                        }}</small>
                       </span>
                     </span>
                   </template>
                   <StrategyAssetAssumptions
                     :type="entry.id"
                     :label="entry.label"
-                    :annual-return="Number(entry.annualReturnPercent)"
-                    :appreciation="entry.appreciationPercent"
-                    :income-yield="entry.yieldPercent"
-                    :return-after-tax="entry.returnAfterTaxPercent"
-                    :net-yield="entry.netYieldPercent"
-                    :tax="entry.taxPercent"
-                    :tax-source="entry.taxSource"
-                    :linked-tax="entry.linkedTaxPercent"
-                    :linked-tax-from-portfolio="entry.linkedTaxFromPortfolio"
-                    :taxable="entry.taxable"
-                    :available-share="entry.availableShare"
-                    :effective="entry.effectivePercent"
-                    :volatility="entry.annualVolatilityPercent"
-                    :model-return="entry.modelReturnPercent"
-                    :use-model-return="entry.useModelReturn"
-                    :model-income-available="entry.modelIncomeAvailable"
-                    :has-assets="entry.hasAssets"
-                    :model-source="entry.modelSource"
-                    @update:annual-return="setReturn(entry.id, $event)"
-                    @update:appreciation="setAppreciation(entry.id, $event)"
-                    @update:tax="setDividendTax(entry.id, $event)"
+                    :assumptions="entry.assumptions"
+                    :volatility="entry.volatility"
+                    :modeled-properties="
+                      entry.id === 'realEstate' ? sheetStrategy.modeledProperties : 0
+                    "
+                    :follows-property-models="sheetScenario.realEstateValuation !== 'scenario'"
+                    @update="setAssumption(entry.id, $event)"
                     @update:volatility="setVolatility(entry.id, $event)"
-                    @update:use-model-return="setUseModelReturn(entry.id, $event)"
-                    @restore-defaults="restoreDefaults(entry.id)"
+                    @update:follows-property-models="setPropertyValuation"
+                    @restore="restoreDefaults(entry.id)"
                   />
                 </q-expansion-item>
               </div>
@@ -775,14 +763,15 @@
               <p v-if="!hasStrategyDebts" class="app-caption">
                 {{ t('whatIf.strategy.freedDebtPayments.noDebts') }}
               </p>
-              <q-banner
-                v-else-if="sheetScenario.freedDebtPayments === 'save'"
-                rounded
-                class="projection-warning"
-              >
+              <q-banner v-else rounded class="projection-warning">
                 <template #avatar><q-icon name="info" /></template>
                 {{ t('whatIf.strategy.freedDebtPayments.saveNote') }}
               </q-banner>
+              <p v-if="unlinkedDebtNames" class="app-caption">
+                {{
+                  t('whatIf.strategy.freedDebtPayments.unlinkedNote', { debts: unlinkedDebtNames })
+                }}
+              </p>
             </section>
           </q-tab-panel>
         </q-tab-panels>
@@ -814,8 +803,9 @@
       :inputs="monteCarloInputs"
       :scenario-name="activeScenario.name"
       :freedom-title="monteCarloFreedomTitle"
-      :deterministic-points="projection.strategy.points"
-      :deterministic-net-worth-points="netWorthPoints"
+      :deterministic-points="projection.points"
+      :as-of-date="projectionAsOfDate"
+      :monthly-contribution="Math.max(0, currentFlow.toInvestments)"
     />
 
     <AppBottomSheet v-model="detailSheetOpen" width="56rem" :title="detailSheetTitle">
@@ -837,32 +827,26 @@
           <div class="result-breakdown four-values">
             <span class="projected-value-kpi">
               <small class="app-caption">{{
-                t('whatIf.strategy.projectedCashAtHorizon', {
-                  years: activeScenario.horizonYears,
-                })
+                t('whatIf.strategy.projectedCashAtHorizon', { when: horizonLabel })
               }}</small>
-              <strong class="app-row-value">{{ formatCurrency(projection.strategy.cash) }}</strong>
+              <strong class="app-row-value">{{ formatCurrency(growth.cash.projected) }}</strong>
               <small class="app-caption">{{
                 t('whatIf.strategy.inTodaysMoney', {
-                  value: formatCurrency(finalProjectionPoint.realCash),
+                  value: formatCurrency(growth.cash.projectedReal),
                 })
               }}</small>
             </span>
             <span>
               <small class="app-caption">{{ t('whatIf.strategy.startingValue') }}</small>
-              <strong class="app-row-value">{{ formatCurrency(startingPosition.cash) }}</strong>
+              <strong class="app-row-value">{{ formatCurrency(growth.cash.starting) }}</strong>
             </span>
             <span>
               <small class="app-caption">{{ t('whatIf.strategy.cashContributions') }}</small>
-              <strong class="app-row-value">{{
-                formatCurrency(projection.strategy.cashContributions)
-              }}</strong>
+              <strong class="app-row-value">{{ formatCurrency(growth.cash.contributions) }}</strong>
             </span>
             <span>
               <small class="app-caption">{{ t('whatIf.strategy.cashGrowth') }}</small>
-              <strong class="app-row-value">{{
-                formatCurrency(projection.strategy.cashGrowth)
-              }}</strong>
+              <strong class="app-row-value">{{ formatCurrency(growth.cash.growth) }}</strong>
             </span>
           </div>
           <q-select
@@ -912,35 +896,33 @@
           <div class="result-breakdown four-values">
             <span class="projected-value-kpi">
               <small class="app-caption">{{
-                t('whatIf.strategy.projectedAvailableWealthAtHorizon', {
-                  years: activeScenario.horizonYears,
-                })
+                t('whatIf.strategy.projectedAvailableWealthAtHorizon', { when: horizonLabel })
               }}</small>
               <strong class="app-row-value">{{
-                formatCurrency(availableWealthSummary.projected)
+                formatCurrency(growth.availableWealth.projected)
               }}</strong>
               <small class="app-caption">{{
                 t('whatIf.strategy.inTodaysMoney', {
-                  value: formatCurrency(availableWealthSummary.projectedReal),
+                  value: formatCurrency(growth.availableWealth.projectedReal),
                 })
               }}</small>
             </span>
             <span
               ><small class="app-caption">{{ t('whatIf.strategy.startingValue') }}</small
               ><strong class="app-row-value">{{
-                formatCurrency(availableWealthSummary.starting)
+                formatCurrency(growth.availableWealth.starting)
               }}</strong></span
             >
             <span
               ><small class="app-caption">{{ t('whatIf.strategy.contributions') }}</small
               ><strong class="app-row-value">{{
-                formatCurrency(availableWealthSummary.contributions)
+                formatCurrency(growth.availableWealth.contributions)
               }}</strong></span
             >
             <span
               ><small class="app-caption">{{ t('whatIf.strategy.growth') }}</small
               ><strong class="app-row-value">{{
-                formatCurrency(availableWealthSummary.growth)
+                formatCurrency(growth.availableWealth.growth)
               }}</strong></span
             >
           </div>
@@ -977,9 +959,7 @@
           <div class="detail-values large-detail-values">
             <span class="projected-value-kpi">
               <small class="app-caption">{{
-                t('whatIf.strategy.projectedInvestmentAtHorizon', {
-                  years: activeScenario.horizonYears,
-                })
+                t('whatIf.strategy.projectedInvestmentAtHorizon', { when: horizonLabel })
               }}</small>
               <strong class="app-row-value">{{ formatCurrency(projectedNetWorth) }}</strong>
               <small class="app-caption">{{
@@ -1026,9 +1006,7 @@
             <div class="result-breakdown debt-result-breakdown">
               <span class="projected-value-kpi"
                 ><small class="app-caption">{{ t('whatIf.strategy.finishEarlier') }}</small
-                ><strong class="app-row-value">{{
-                  formatDuration(strategyDebtPayoff.monthsEarlier, t)
-                }}</strong></span
+                ><strong class="app-row-value">{{ debtMonthsEarlier }}</strong></span
               >
               <span
                 ><small class="app-caption">{{
@@ -1042,15 +1020,11 @@
                 ><small class="app-caption">{{
                   t('whatIf.strategy.debtProjection.strategyPayoff')
                 }}</small
-                ><strong class="app-row-value">{{
-                  formatMonthYear(strategyDebtPayoff.allPaidDate)
-                }}</strong></span
+                ><strong class="app-row-value">{{ debtPayoffDate }}</strong></span
               >
               <span
                 ><small class="app-caption">{{ t('whatIf.strategy.interestSaved') }}</small
-                ><strong class="app-row-value">{{
-                  formatCurrency(strategyDebtPayoff.interestSaved)
-                }}</strong></span
+                ><strong class="app-row-value">{{ debtInterestSaved }}</strong></span
               >
             </div>
           </template>
@@ -1072,6 +1046,7 @@
           :calculation-info-label="t('whatIf.strategy.calculationInfoAction')"
           @calculation-info="calculationInfoDialogOpen = true"
         />
+        <StrategyYearlyBreakdown :projection="projection" :as-of-date="projectionAsOfDate" />
       </div>
     </AppBottomSheet>
 
@@ -1223,35 +1198,25 @@ import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vu
 import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChart.vue'
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
-import { useStrategyProjection } from '@/composables/useStrategyProjection'
-import { resolveInvestmentReturns } from '../../functions/shared/plan/investment-returns.js'
+import { useDynamicStrategy } from '@/composables/useDynamicStrategy'
+import StrategyViabilityNotice from '@/components/what-if/StrategyViabilityNotice.vue'
+import StrategyYearlyBreakdown from '@/components/what-if/StrategyYearlyBreakdown.vue'
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
-import { buildStrategyCalculationContext } from '@/domain/financial/calculation-context'
-import { calculateStrategyDebtPayoff } from '@/domain/financial/debt-payoff'
 import {
-  financialYearAvailableIncomeValue,
-  financialYearFlowValue,
-} from '../../functions/shared/positions/annual-projection.js'
+  alignedPoints,
+  currentStrategyFlow,
+  findNetWorthMonth,
+  presentValue,
+  strategyGrowth,
+  strategyNetWorthBreakdown,
+} from '@/domain/financial/strategy-view'
 import {
-  calculateInflationAdjustedCoverage,
-  calculateInflationFactorAtMonth,
-  availableWealthOfPoint,
-  calculatePresentValue,
-  simulateAllocationStrategy,
-  calculateStrategyNetWorthFixedValues,
-  calculateStrategyNetWorthProjection,
-} from '../../functions/shared/plan/strategy-simulation.js'
-import {
+  defaultInvestmentVolatilities,
   defaultStrategyScenario,
   investmentTypeDefinitions,
-  investmentTypePaysIncome,
-  investmentTypeTaxesIncome,
   normalizeStrategyForOptions,
   normalizeStrategyScenario,
-  netIncomeReturnPercent,
-  resolveCashAnnualReturnPercent,
-  returnSourceIsOptIn,
-  usesModelReturn,
+  ORDINARY_INCOME_GROWTH_RANGE,
 } from '../../functions/shared/plan/what-if.js'
 import { displayProgressPercent } from '../../functions/shared/progress/metrics.js'
 import { useFinancialModel } from '@/composables/useFinancialModel'
@@ -1259,9 +1224,15 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { ACCENT_COLORS } from '@/config/chart-theme'
-import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
+import {
+  formatCurrency,
+  formatDuration,
+  formatMonthYear,
+  formatPercentage,
+} from '@/utils/formatters'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
+import { projectionMonthDate } from '@/utils/chart-time-axis'
 
 const StrategyMonteCarloDialog = defineAsyncComponent(
   () => import('@/components/what-if/StrategyMonteCarloDialog.vue'),
@@ -1285,6 +1256,7 @@ const initialScenarioName = ref('')
 const projectionChartMode = ref('total')
 const netWorthChartMode = ref('total')
 const allocationSheetOpen = ref(false)
+const { INFLATION_RANGE, percentInRange } = settingsEdit
 const settingsDraft = useScenarioDraft({
   source: () => activeScenario.value,
   normalize: normalizeStrategyScenario,
@@ -1331,61 +1303,25 @@ const activeScenario = computed(
     config.value.scenarios[0],
 )
 const {
-  financialYear,
-  positionMonth,
-  strategySimulation,
-  strategySimulationInput,
-  strategyDebts,
+  strategy,
+  strategyFor,
   projection,
-  simulation,
+  baseline,
+  debtPayoff: strategyDebtPayoff,
   currentMilestones,
   freedomMilestone,
-  freedomContext,
   freedomReachedMonth,
-} = useStrategyProjection({ scenario: () => activeScenario.value, translate: t })
-const calculationContext = computed(() =>
-  buildStrategyCalculationContext({
-    financialYear: financialYear.value,
-    month: positionMonth.value,
-    memberId: selectedMemberId.value,
-    cashAssets: assetsStore.itemsForCategory('cash'),
-    realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-  }),
-)
-const startingPosition = computed(() => calculationContext.value.startingPosition)
-const suggestedCashAnnualReturnPercent = computed(
-  () => strategySimulation.value.suggestedCashAnnualReturnPercent,
-)
-const cashModelReturnPercent = computed(() => strategySimulation.value.cashModelReturnPercent)
-const sheetCashReturnOverridden = computed(() =>
-  Object.hasOwn(sheetScenario.value, 'cashAnnualReturnPercent'),
-)
-// With a model, Cash follows it until the scenario sets its own return.
-const sheetUsesCashModelReturn = computed(
-  () => cashModelReturnPercent.value != null && !sheetCashReturnOverridden.value,
-)
-const sheetCashAnnualReturnPercent = computed(() =>
-  resolveCashAnnualReturnPercent(sheetScenario.value, suggestedCashAnnualReturnPercent.value),
-)
-// What Cash earns after the tax on its interest.
-const netCashReturnPercent = computed(() =>
-  netIncomeReturnPercent(sheetCashAnnualReturnPercent.value, sheetScenario.value.cashTaxPercent),
-)
-const effectiveCashAnnualReturnPercent = computed(
-  () => strategySimulation.value.input.scenario.cashAnnualReturnPercent,
-)
-// Available investment income that cannot be tied to a type, so no return is adjusted for it.
-const disposableDividends = computed(() => strategySimulation.value.unattributedAvailableIncome)
-const annualIncome = computed(() =>
-  financialYearAvailableIncomeValue(financialYear.value, selectedMemberId.value),
-)
-const annualCostOfLife = computed(() =>
-  financialYearFlowValue(financialYear.value, 'expenses', selectedMemberId.value),
-)
-const annualSavings = computed(() => annualIncome.value - annualCostOfLife.value)
-const monthlySavings = computed(() => Math.max(0, simulation.value.currentSavingsCapacity))
+} = useDynamicStrategy({ scenario: () => activeScenario.value })
+const strategyDebts = computed(() => strategy.value.debts)
+const isViable = computed(() => projection.value.viability.firstDeficitMonth == null)
+// A deficit in the first month leaves nothing to project, only today's position.
+const hasProjection = computed(() => projection.value.points.length > 1)
+// The Savings Capacity of the first month is what the allocation splits today; it changes every month.
+const currentFlow = computed(() => currentStrategyFlow(projection.value))
+const currentSavings = computed(() => currentFlow.value.savingsCapacity)
+const monthlySavings = computed(() => Math.max(0, currentSavings.value))
 const hasStrategyDebts = computed(() => strategyDebts.value.length > 0)
-const allocation = computed(() => strategySimulation.value.allocation)
+const allocation = computed(() => projection.value.allocation)
 // The Settings sheet reads and edits the draft; the rest of the page keeps the persisted scenario.
 const sheetAllocation = computed(() =>
   normalizeStrategyForOptions(sheetScenario.value.allocation, {
@@ -1395,20 +1331,33 @@ const sheetAllocation = computed(() =>
 )
 // Valuation date of the projections: month 0 of every chart.
 const projectionAsOfDate = computed(() => financialAsOfDate(workspaceId.value))
-// The line without the strategy: nothing is saved, so repaid installments are not saved either.
-const baselineProjection = computed(() =>
-  simulateAllocationStrategy({
-    ...strategySimulationInput.value,
-    scenario: { ...strategySimulationInput.value.scenario, freedDebtPayments: 'spend' },
-    simulatedMonthlySavings: 0,
-  }),
+const finalPoint = computed(() => projection.value.points.at(-1))
+/** Moment of the last projected point: the horizon, or the last month before the deficit. */
+const horizonLabel = computed(() =>
+  isViable.value
+    ? t('whatIf.strategy.whenYears', { years: activeScenario.value.horizonYears })
+    : t('whatIf.strategy.whenDate', {
+        date: formatMonthYear(
+          projectionMonthDate(projectionAsOfDate.value, finalPoint.value.month),
+        ),
+      }),
 )
-const strategyDebtPayoff = computed(() =>
-  calculateStrategyDebtPayoff({
-    debts: strategyDebts.value,
-    extraMonthlyPayment: monthlyFor(allocation.value.debt),
-    asOfDate: financialAsOfDate(workspaceId.value),
-  }),
+const growth = computed(() => strategyGrowth(projection.value, activeScenario.value.investmentMix))
+// Without a payoff date the plan stops being viable before the last debt is repaid.
+const debtPayoffDate = computed(() =>
+  strategyDebtPayoff.value.allPaidDate
+    ? formatMonthYear(strategyDebtPayoff.value.allPaidDate)
+    : '—',
+)
+const debtMonthsEarlier = computed(() =>
+  strategyDebtPayoff.value.monthsEarlier == null
+    ? '—'
+    : formatDuration(strategyDebtPayoff.value.monthsEarlier, t),
+)
+const debtInterestSaved = computed(() =>
+  strategyDebtPayoff.value.interestSaved == null
+    ? '—'
+    : formatCurrency(strategyDebtPayoff.value.interestSaved),
 )
 // All the debts as one, for the chart and its figures.
 const debtPayoffChart = computed(() => strategyDebtPayoff.value.combined)
@@ -1422,7 +1371,9 @@ const debtOrderRows = computed(() =>
       detail: t('whatIf.strategy.debtProjection.orderRow', {
         rate: formatNumber(debt.detail.mortgage.annualInterestRate),
         balance: formatCurrency(debt.balance),
-        date: formatMonthYear(strategyDebtPayoff.value.debts[id]?.accelerated.payoffDate),
+        date: strategyDebtPayoff.value.debts[id]?.payoffDate
+          ? formatMonthYear(strategyDebtPayoff.value.debts[id].payoffDate)
+          : '—',
       }),
     }
   }),
@@ -1436,43 +1387,31 @@ const debtInfoText = computed(() =>
 const FREEDOM_BREAKDOWN_TYPES = ['stockMarket', 'realEstate', 'fixedIncome', 'crypto', 'other']
 // Freedom charts Available Wealth: Cash plus the investments Freedom counts, never Business equity.
 const availableWealthProjectionPoints = computed(() =>
-  projection.value.strategy.points.map((point) => ({
-    month: point.month,
-    value: availableWealthOfPoint(point),
+  projection.value.points.map(({ month, cash, availableWealth, balances }) => ({
+    month,
+    value: availableWealth,
     breakdown: {
-      cash: point.cash,
-      ...Object.fromEntries(
-        FREEDOM_BREAKDOWN_TYPES.map((type) => [type, point.investmentBalances[type] || 0]),
-      ),
+      cash,
+      ...Object.fromEntries(FREEDOM_BREAKDOWN_TYPES.map((type) => [type, balances[type]])),
     },
   })),
 )
-const baselineAvailableWealthProjectionPoints = computed(() =>
-  baselineProjection.value.strategy.points.map((point) => ({
+const cashProjectionPoints = computed(() =>
+  projection.value.points.map(({ month, cash }) => ({ month, value: cash })),
+)
+const netWorthPoints = computed(() =>
+  projection.value.points.map((point) => ({
     month: point.month,
-    value: availableWealthOfPoint(point),
+    value: point.netWorth,
+    breakdown: strategyNetWorthBreakdown(point, strategy.value.otherNetWorth),
   })),
 )
-const availableWealthSummary = computed(() => {
-  const { strategy } = projection.value
-  const final = finalProjectionPoint.value
-  const starting = availableWealthOfPoint(strategy.monthlyPoints[0])
-  const projected = availableWealthOfPoint(final)
-  const contributions = strategy.availableWealthContributions
-  return {
-    starting,
-    projected,
-    projectedReal: final.realCash + final.realInvestableValue,
-    contributions,
-    growth: projected - starting - contributions,
-  }
-})
-const cashProjectionPoints = computed(() =>
-  projection.value.strategy.points.map(({ month, cash }) => ({ month, value: cash })),
+const baselinePoints = (value) => alignedPoints(projection.value.points, baseline.value, value)
+const baselineAvailableWealthProjectionPoints = computed(() =>
+  baselinePoints(({ availableWealth }) => availableWealth),
 )
-const baselineCashProjectionPoints = computed(() =>
-  baselineProjection.value.strategy.points.map(({ month, cash }) => ({ month, value: cash })),
-)
+const baselineCashProjectionPoints = computed(() => baselinePoints(({ cash }) => cash))
+const baselineNetWorthPoints = computed(() => baselinePoints(({ netWorth }) => netWorth))
 
 const scenarioOptions = computed(() =>
   config.value.scenarios.map(({ id, name }) => ({ value: id, label: name })),
@@ -1519,73 +1458,41 @@ const sheetMix = computed(() =>
     ...value,
   })),
 )
-// The return the financial model gives each investment type; only real estate has one so far.
-const modelReturnByType = computed(() => ({
-  realEstate: strategySimulation.value.realEstateModelReturnPercent,
-}))
-// Total return, yield, appreciation and the effective return of each type for the scenario being edited.
-const sheetResolvedReturns = computed(() =>
-  resolveInvestmentReturns({
-    scenario: sheetScenario.value,
-    classIncome: strategySimulation.value.investmentIncome,
-  }),
-)
-const sheetReturnEntries = computed(() =>
-  investmentTypeDefinitions.map(({ id, returnPercent, volatilityPercent }) => {
-    const annualReturnPercent = sheetScenario.value.investmentReturns?.[id] ?? returnPercent
-    const resolved = sheetResolvedReturns.value[id]
-    const paysIncome = investmentTypePaysIncome(id)
-    const modelReturnPercent = modelReturnByType.value[id] ?? null
-    const incomeModel = returnSourceIsOptIn(id)
-    // An income type can follow the model only when some income of the model is linked to it.
-    const modelIncomeAvailable =
-      strategySimulation.value.investmentIncome?.[id]?.yieldPercent != null
-    const useModelReturn = incomeModel
-      ? modelIncomeAvailable && usesModelReturn(sheetScenario.value, id)
-      : modelReturnPercent != null && usesModelReturn(sheetScenario.value, id)
-    return {
-      id,
-      ...mixMeta[id],
-      label: t(mixMeta[id].labelKey),
-      description: t(`whatIf.strategy.investmentTypes.${id}`),
-      annualReturnPercent,
-      appreciationPercent: paysIncome ? resolved.appreciationPercent : null,
-      yieldPercent: resolved.yieldPercent,
-      netYieldPercent: resolved.netYieldPercent,
-      taxPercent: resolved.taxPercent,
-      taxSource: resolved.taxSource,
-      linkedTaxPercent: resolved.linkedTaxPercent,
-      linkedTaxFromPortfolio: strategySimulation.value.investmentIncome?.[id]?.taxPercent != null,
-      taxable: investmentTypeTaxesIncome(id),
-      availableShare: resolved.availableShare,
-      effectivePercent: resolved.effectivePercent,
-      annualVolatilityPercent:
-        sheetScenario.value.investmentVolatilities?.[id] ?? volatilityPercent,
-      modelReturnPercent,
-      modelIncomeAvailable,
-      hasAssets:
-        (strategySimulation.value.input.startingPosition.investmentBalances?.[id] ?? 0) > 0,
-      useModelReturn,
-      modelSource: incomeModel ? 'income' : 'valuation',
-      returnAfterTaxPercent: resolved.returnAfterTaxPercent,
-      // The model's headline is what the type grows by once the tax on its income has left it.
-      headlineReturnPercent: incomeModel
-        ? useModelReturn
-          ? resolved.returnAfterTaxPercent
-          : annualReturnPercent
-        : useModelReturn
-          ? modelReturnPercent
-          : annualReturnPercent,
-    }
-  }),
+// The assumptions of the scenario being edited, with where each value comes from.
+const sheetStrategy = computed(() => strategyFor(sheetScenario.value))
+const sheetIncomeGrowth = computed(() => sheetStrategy.value.assumptions.ordinaryIncomeGrowth)
+const unlinkedIncome = computed(() => strategy.value.notices.unlinkedIncome)
+const unlinkedDebtNames = computed(() =>
+  strategyDebts.value
+    .filter(({ id }) => strategy.value.notices.unlinkedDebtIds.includes(id))
+    .map(({ name }) => name)
+    .join(', '),
 )
 // A type with no asset of yours and no share of the new money has nothing to assume a return for.
-const visibleReturnEntries = computed(() =>
-  sheetReturnEntries.value.filter(
-    ({ id, hasAssets, modelReturnPercent }) =>
-      hasAssets || modelReturnPercent != null || sheetScenario.value.investmentMix[id],
-  ),
-)
+const sheetReturnEntries = computed(() => {
+  const { assumptions, opening } = sheetStrategy.value
+  return [
+    {
+      id: 'cash',
+      icon: 'savings',
+      tone: 'cash-return',
+      label: t('whatIf.cash.title'),
+      description: t('whatIf.strategy.cashDescription'),
+      assumptions: assumptions.cash,
+      volatility: null,
+    },
+    ...investmentTypeDefinitions
+      .filter(({ id }) => opening.balances[id] > 0 || sheetScenario.value.investmentMix[id])
+      .map(({ id }) => ({
+        id,
+        ...mixMeta[id],
+        label: t(mixMeta[id].labelKey),
+        description: t(`whatIf.strategy.investmentTypes.${id}`),
+        assumptions: assumptions.classes[id],
+        volatility: sheetScenario.value.investmentVolatilities[id],
+      })),
+  ]
+})
 const sheetMixOptions = computed(() =>
   investmentTypeDefinitions
     .filter(({ id }) => !sheetScenario.value.investmentMix[id])
@@ -1609,90 +1516,31 @@ function openMonteCarlo(measure) {
 watch(workspaceId, () => {
   monteCarloOpen.value = false
 })
-const currentAssets = computed(() => calculationContext.value.currentAssets)
-const currentLiabilities = computed(() => calculationContext.value.currentLiabilities)
-const currentRealEstate = computed(() => calculationContext.value.currentRealEstate)
-const modeledRealEstateAssets = computed(() => calculationContext.value.modeledRealEstateAssets)
-const currentNetWorth = computed(() => calculationContext.value.currentNetWorth)
-const netWorthProjection = computed(() =>
-  calculateStrategyNetWorthProjection({
-    currentNetWorth: currentNetWorth.value,
-    currentAssets: currentAssets.value,
-    currentLiabilities: currentLiabilities.value,
-    currentRealEstate: currentRealEstate.value,
-    strategy: projection.value.strategy,
-    debtPlan: projection.value.debtPlan,
-    realEstateAssets: modeledRealEstateAssets.value,
-    asOfDate: financialAsOfDate(workspaceId.value),
-  }),
-)
-const netWorthPoints = computed(() => netWorthProjection.value.points)
-const baselineNetWorthProjection = computed(() =>
-  calculateStrategyNetWorthProjection({
-    currentNetWorth: currentNetWorth.value,
-    currentAssets: currentAssets.value,
-    currentLiabilities: currentLiabilities.value,
-    currentRealEstate: currentRealEstate.value,
-    strategy: baselineProjection.value.strategy,
-    debtPlan: baselineProjection.value.debtPlan,
-    realEstateAssets: modeledRealEstateAssets.value,
-    asOfDate: financialAsOfDate(workspaceId.value),
-  }),
-)
-const baselineNetWorthPoints = computed(() => baselineNetWorthProjection.value.points)
-const monthlyNetWorthProjection = computed(() =>
-  calculateStrategyNetWorthProjection({
-    currentNetWorth: currentNetWorth.value,
-    currentAssets: currentAssets.value,
-    currentLiabilities: currentLiabilities.value,
-    currentRealEstate: currentRealEstate.value,
-    strategy: {
-      ...projection.value.strategy,
-      points: projection.value.strategy.monthlyPoints,
-    },
-    debtPlan: projection.value.debtPlan,
-    realEstateAssets: modeledRealEstateAssets.value,
-    asOfDate: financialAsOfDate(workspaceId.value),
-  }),
-)
-const monthlyNetWorthPoints = computed(() => monthlyNetWorthProjection.value.points)
 const monteCarloOpen = ref(false)
 const monteCarloMounted = ref(false)
-const netWorthContext = computed(() => ({
-  fixedValues: calculateStrategyNetWorthFixedValues({
-    netWorthPoints: monthlyNetWorthPoints.value,
-    strategyPoints: projection.value.strategy.monthlyPoints,
-  }),
-}))
 const monteCarloInputs = computed(() => {
-  const { scenario, ...input } = strategySimulationInput.value
+  const { opening, assumptions } = strategy.value
+  const { allocation, investmentMix, investmentVolatilities, horizonYears, freedDebtPayments } =
+    activeScenario.value
   return {
     workspaceId: workspaceId.value,
     memberId: selectedMemberId.value,
     simulation: {
-      ...input,
+      opening,
+      assumptions,
       // Only what the simulation reads: renaming a scenario must not invalidate a result.
       scenario: {
-        id: scenario.id,
-        allocation: scenario.allocation,
-        investmentMix: scenario.investmentMix,
-        investmentReturns: scenario.investmentReturns,
-        investmentVolatilities: scenario.investmentVolatilities,
-        cashAnnualReturnPercent: scenario.cashAnnualReturnPercent,
-        inflationAnnualPercent: scenario.inflationAnnualPercent,
-        horizonYears: scenario.horizonYears,
-        freedDebtPayments: scenario.freedDebtPayments,
+        allocation,
+        investmentMix,
+        investmentVolatilities,
+        horizonYears,
+        freedDebtPayments,
       },
-      freedomContext: freedomContext.value,
-      netWorthContext: netWorthContext.value,
+      freedomTarget: freedomMilestone.value?.target ?? null,
     },
   }
 })
-const projectionWarnings = computed(() => [
-  ...netWorthProjection.value.warnings,
-  ...baselineNetWorthProjection.value.warnings,
-  ...monthlyNetWorthProjection.value.warnings,
-])
+const projectionWarnings = computed(() => strategy.value.notices.models)
 const netWorthBreakdownTypes = computed(() => [
   { id: 'cash', label: t('whatIf.strategy.netWorthBreakdown.cash'), color: ACCENT_COLORS.blue },
   {
@@ -1716,16 +1564,10 @@ const netWorthBreakdownTypes = computed(() => [
     color: ACCENT_COLORS.rose,
   },
 ])
-const projectedNetWorth = computed(() => netWorthPoints.value.at(-1)?.value || 0)
-const finalProjectionPoint = computed(() => projection.value.strategy.points.at(-1))
-const horizonInflationFactor = computed(() =>
-  calculateInflationFactorAtMonth(
-    activeScenario.value.inflationAnnualPercent,
-    activeScenario.value.horizonYears * 12,
-  ),
-)
+const currentNetWorth = computed(() => projection.value.points[0].netWorth)
+const projectedNetWorth = computed(() => finalPoint.value.netWorth)
 const projectedRealNetWorth = computed(() =>
-  calculatePresentValue(projectedNetWorth.value, horizonInflationFactor.value),
+  presentValue(projectedNetWorth.value, finalPoint.value),
 )
 const detailSheetTitle = computed(() => {
   const titleKeys = {
@@ -1739,19 +1581,14 @@ const detailSheetTitle = computed(() => {
 })
 const strategyOutcomes = computed(() => {
   const outcomes = []
-  const horizonMonths = activeScenario.value.horizonYears * 12
+  const notReached = isViable.value
+    ? t('whatIf.strategy.notReachedInHorizon', { years: activeScenario.value.horizonYears })
+    : t('whatIf.strategy.notReachedWhileViable')
 
   const safetyId = `safety_${activeScenario.value.cashTargetMonths}_months`
   const safety = currentMilestones.value.find(({ id }) => id === safetyId)
-  const cashTargetMonth = projection.value.strategy.cashTargetMonth
-  const finalPoint = projection.value.strategy.points.at(-1)
-  const inflationAdjustedSafetyMonths = calculateInflationAdjustedCoverage({
-    projectedValue: finalPoint.cash,
-    // The same projected cost the Cash target of that month uses (repaid installments included).
-    currentPeriodCost: projection.value.monthlyCosts.at(-1),
-    annualInflationPercent: activeScenario.value.inflationAnnualPercent,
-    month: horizonMonths,
-  })
+  const { cashTargetMonth } = projection.value
+  const { cash: finalCash, cashTarget, safetyMonths, freedomYears } = finalPoint.value
   const safetyProgressPercent = milestoneProgressPercent(safety)
   outcomes.push({
     id: safetyId,
@@ -1786,22 +1623,22 @@ const strategyOutcomes = computed(() => {
     goalReachedIcon: cashTargetMonth === 0 ? 'check_circle_outline' : '',
     projectedLabel: projectedCoverageLabel(),
     projectedValue: t('whatIf.strategy.monthsValue', {
-      months: formatNumber(inflationAdjustedSafetyMonths),
+      months: formatNumber(safetyMonths),
     }),
     projectedQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
     resultValue: t('whatIf.strategy.monthsValue', {
-      months: formatNumber(inflationAdjustedSafetyMonths),
+      months: formatNumber(safetyMonths),
     }),
     resultQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
-    overviewValue: formatCurrency(projection.value.strategy.cash),
+    overviewValue: formatCurrency(finalCash),
     overviewLabel: t('whatIf.strategy.projectedCashLabel'),
     summary: t('whatIf.strategy.projectedCashSummary', {
-      value: formatCurrency(projection.value.strategy.cash),
+      value: formatCurrency(finalCash),
     }),
     description: t('whatIf.strategy.projectedCashWithInflationKpi', {
-      value: formatCurrency(projection.value.strategy.cash),
-      target: formatCurrency(projection.value.strategy.cashTarget),
-      months: formatNumber(inflationAdjustedSafetyMonths),
+      value: formatCurrency(finalCash),
+      target: formatCurrency(cashTarget),
+      months: formatNumber(safetyMonths),
     }),
     result:
       cashTargetMonth === 0
@@ -1810,9 +1647,7 @@ const strategyOutcomes = computed(() => {
           ? reachEstimate(cashTargetMonth)
           : allocation.value.cash <= 0
             ? t('whatIf.strategy.noExtraSavingsAllocated')
-            : t('whatIf.strategy.notReachedInHorizon', {
-                years: activeScenario.value.horizonYears,
-              }),
+            : notReached,
     status:
       cashTargetMonth != null ? 'positive' : allocation.value.cash > 0 ? 'progress' : 'negative',
   })
@@ -1820,15 +1655,7 @@ const strategyOutcomes = computed(() => {
 
   const freedom = freedomMilestone.value
   if (freedom) {
-    // Cost of Life of each month: it drops once every debt is repaid if the scenario saves them.
-    const periodCosts = projection.value.monthlyCosts.map((cost) => cost * 12)
     const reachedMonth = freedomReachedMonth.value
-    const inflationAdjustedFundedYears = calculateInflationAdjustedCoverage({
-      projectedValue: availableWealthOfPoint(finalPoint),
-      currentPeriodCost: periodCosts.at(-1),
-      annualInflationPercent: activeScenario.value.inflationAnnualPercent,
-      month: horizonMonths,
-    })
     const freedomProgressPercent = milestoneProgressPercent(freedom)
     outcomes.push({
       id: freedom.id,
@@ -1860,31 +1687,29 @@ const strategyOutcomes = computed(() => {
       goalReachedIcon: reachedMonth === 0 ? 'check_circle_outline' : '',
       projectedLabel: projectedCoverageLabel(),
       projectedValue: t('whatIf.strategy.yearsValue', {
-        years: formatNumber(inflationAdjustedFundedYears),
+        years: formatNumber(freedomYears),
       }),
       projectedQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
       resultValue: t('whatIf.strategy.yearsValue', {
-        years: formatNumber(inflationAdjustedFundedYears),
+        years: formatNumber(freedomYears),
       }),
       resultQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
       overviewValue: t('whatIf.strategy.yearsValue', {
-        years: formatNumber(inflationAdjustedFundedYears),
+        years: formatNumber(freedomYears),
       }),
       overviewLabel: t('whatIf.strategy.fundedYearsLabel'),
       summary: t('whatIf.strategy.fundedYearsSummary', {
-        years: formatNumber(inflationAdjustedFundedYears),
+        years: formatNumber(freedomYears),
       }),
       description: t('whatIf.strategy.freedomProjectedWithInflationKpi', {
-        adjustedYears: formatNumber(inflationAdjustedFundedYears),
+        adjustedYears: formatNumber(freedomYears),
       }),
       result:
         reachedMonth != null
           ? reachedMonth === 0
             ? t('whatIf.cash.milestoneAchieved')
             : reachEstimate(reachedMonth)
-          : t('whatIf.strategy.notReachedInHorizon', {
-              years: activeScenario.value.horizonYears,
-            }),
+          : notReached,
       status:
         reachedMonth != null ? 'positive' : allocation.value.invest > 0 ? 'progress' : 'negative',
     })
@@ -1895,12 +1720,9 @@ const strategyOutcomes = computed(() => {
     currentMilestones.value.find(({ family, reached }) => family === 'netWorth' && !reached) ||
     currentMilestones.value.findLast(({ family }) => family === 'netWorth')
   if (netWorth) {
-    const reachedAt = monthlyNetWorthPoints.value.find(({ value }) =>
-      netWorth.id === 'net_worth_positive' ? value > 0 : value >= netWorth.target,
-    )
-    const finalNetWorth = netWorthPoints.value.at(-1)?.value || 0
+    const netWorthReachedMonth = findNetWorthMonth(projection.value.monthlyPoints, netWorth)
+    const finalNetWorth = projectedNetWorth.value
     const netWorthProgressPercent = milestoneProgressPercent(netWorth)
-    const netWorthReachedMonth = reachedAt?.month ?? null
     const projectedNetWorthProgress =
       netWorth.target > 0
         ? Math.max(0, Math.round((finalNetWorth / netWorth.target) * 100))
@@ -1935,16 +1757,14 @@ const strategyOutcomes = computed(() => {
           ? amountAboveTargetQualifier(netWorth.currentValue, netWorth.target)
           : goalReachedQualifier(netWorthReachedMonth),
       goalReachedIcon: netWorthReachedMonth === 0 ? 'check_circle_outline' : '',
-      projectedLabel: t('whatIf.strategy.projectedNetWorthAt', {
-        years: activeScenario.value.horizonYears,
-      }),
+      projectedLabel: t('whatIf.strategy.projectedNetWorthAt', { when: horizonLabel.value }),
       projectedValue: formatCurrency(finalNetWorth),
       projectedQualifier: t('whatIf.strategy.percentOfGoal', {
         percentage: projectedNetWorthProgress,
       }),
       resultValue: formatCurrency(finalNetWorth),
       resultQualifier: t('whatIf.strategy.projectedResultContext', {
-        years: activeScenario.value.horizonYears,
+        when: horizonLabel.value,
         value: formatCurrency(projectedRealNetWorth.value),
       }),
       overviewValue: formatCurrency(finalNetWorth),
@@ -1955,19 +1775,18 @@ const strategyOutcomes = computed(() => {
       description: t('whatIf.strategy.projectedNetWorth', {
         value: formatCurrency(finalNetWorth),
       }),
-      result: reachedAt
-        ? reachedAt.month === 0
-          ? t('whatIf.cash.milestoneAchieved')
-          : reachEstimate(reachedAt.month)
-        : t('whatIf.strategy.notReachedInHorizon', {
-            years: activeScenario.value.horizonYears,
-          }),
+      result:
+        netWorthReachedMonth == null
+          ? notReached
+          : netWorthReachedMonth === 0
+            ? t('whatIf.cash.milestoneAchieved')
+            : reachEstimate(netWorthReachedMonth),
       status:
-        reachedAt || finalNetWorth > netWorth.currentValue
-          ? reachedAt
-            ? 'positive'
-            : 'progress'
-          : 'negative',
+        netWorthReachedMonth != null
+          ? 'positive'
+          : finalNetWorth > netWorth.currentValue
+            ? 'progress'
+            : 'negative',
     })
     outcomes.at(-1).badgeResult = outcomes.at(-1).result
   }
@@ -1977,10 +1796,10 @@ const strategyOutcomes = computed(() => {
     const payoff = strategyDebtPayoff.value
     const monthlyDebtContribution = monthlyFor(allocation.value.debt)
     const payoffMonth = payoff.allPaidMonth
-    const projectedBalance = payoff.remainingBalanceAt(horizonMonths)
+    const projectedBalance = finalPoint.value.debt
     const debtsLabel =
       strategyDebts.value.length === 1 ? strategyDebts.value[0].name : t('whatIf.strategy.allDebts')
-    const repaidInHorizon = payoffMonth != null && payoffMonth <= horizonMonths
+    const repaidInHorizon = payoffMonth != null && payoffMonth <= finalPoint.value.month
     const debtProgressPercent = milestoneProgressPercent(
       currentMilestones.value.find((milestone) => milestone.id === id),
     )
@@ -1997,10 +1816,10 @@ const strategyOutcomes = computed(() => {
       todayValue: `${debtProgressPercent}%`,
       todayQualifier: t('whatIf.strategy.debtRepaid'),
       goalReachedValue: goalReachedValue(payoffMonth),
-      goalReachedQualifier: payoff.allPaidDate ? formatMonthYear(payoff.allPaidDate) : '',
+      goalReachedQualifier: payoffMonth == null ? '' : debtPayoffDate.value,
       goalReachedIcon: '',
       projectedLabel: t('whatIf.strategy.timeSaved'),
-      projectedValue: formatDuration(payoff.monthsEarlier, t),
+      projectedValue: debtMonthsEarlier.value,
       projectedQualifier: t('whatIf.strategy.earlierThanPlanned'),
       resultValue: formatCurrency(projectedBalance),
       resultQualifier: t('whatIf.strategy.projectedBalanceQualifier'),
@@ -2014,9 +1833,11 @@ const strategyOutcomes = computed(() => {
         value: formatCurrency(projectedBalance),
       }),
       result:
-        monthlyDebtContribution <= 0
-          ? t('whatIf.strategy.noExtraDebtReduction')
-          : t('whatIf.strategy.modeledDebtResult', { date: formatMonthYear(payoff.allPaidDate) }),
+        payoffMonth == null
+          ? t('whatIf.strategy.notReachedWhileViable')
+          : monthlyDebtContribution <= 0
+            ? t('whatIf.strategy.noExtraDebtReduction')
+            : t('whatIf.strategy.modeledDebtResult', { date: debtPayoffDate.value }),
       status: repaidInHorizon ? 'positive' : 'progress',
     })
     outcomes.at(-1).badgeResult =
@@ -2039,7 +1860,7 @@ const detailSheetOutcome = computed(() =>
 )
 
 watch(
-  strategyOutcomes,
+  () => (loading.value ? [] : strategyOutcomes.value),
   (outcomes) => {
     if (outcomes.some((outcome) => outcomeKind(outcome) === selectedDesktopOutcomeKind.value))
       return
@@ -2128,9 +1949,9 @@ function updateScenario(changes) {
   return persist(replaceScenario(next))
 }
 
-function openSettings() {
+function openSettings(tab = 'allocation') {
   settingsDraft.begin()
-  settingsTab.value = 'allocation'
+  settingsTab.value = tab
   allocationSheetOpen.value = true
 }
 
@@ -2205,114 +2026,37 @@ function applyMix(mix) {
   if (mix) settingsDraft.apply({ investmentMix: mix })
 }
 
-// The settings helpers clamp to each field's range; only non-numeric input is rejected here.
-function parseDecimalPercent(raw) {
-  return raw === '' || raw === null || !Number.isFinite(Number(raw)) ? null : Number(raw)
-}
-
-// The appreciation edits the total: the yield (model or manual) is kept and added to it.
-function setAppreciation(id, value) {
-  setReturn(id, Number(value) + sheetResolvedReturns.value[id].yieldPercent)
-}
-
-// The tax on the income changes the gross yield behind the net income of the model. In stock market
-// the total return stays as set, so the appreciation absorbs it; in fixed income the appreciation
-// stays and the total follows the gross yield, so the interest received keeps its return. `null`
-// goes back to the rate of the synced portfolios (or the default).
-function setDividendTax(id, value) {
-  const resolved = sheetResolvedReturns.value[id]
-  const others = Object.fromEntries(
-    Object.entries(sheetScenario.value.dividendTaxPercent || {}).filter(([type]) => type !== id),
-  )
-  const own = value == null ? null : settingsEdit.clampDividendTax(value)
-  const changes = { dividendTaxPercent: own == null ? others : { ...others, [id]: own } }
-  if (id === 'fixedIncome' && resolved.yieldSource === 'model') {
-    const tax = own ?? resolved.linkedTaxPercent
-    const grossYield = (resolved.modelYieldPercent ?? 0) / (1 - tax / 100)
-    changes.investmentReturns = {
-      ...sheetScenario.value.investmentReturns,
-      [id]: settingsEdit.clampInvestmentReturn(
-        Math.round((resolved.appreciationPercent + grossYield) * 100) / 100,
-      ),
-    }
-  }
-  settingsDraft.apply(changes)
-}
-
-function setReturn(id, value) {
-  const changes = {
-    investmentReturns: {
-      ...sheetScenario.value.investmentReturns,
-      [id]: settingsEdit.clampInvestmentReturn(value),
-    },
-  }
-  // Typing an expected return means using it, as with Cash: otherwise the edit would do nothing.
-  if (modelReturnByType.value[id] != null) {
-    changes.returnSources = settingsEdit.setReturnSource(
-      sheetScenario.value.returnSources,
-      id,
-      false,
-    )
-  }
-  settingsDraft.apply(changes)
-}
-
-/** Chooses between the return of the financial model and the one set in the scenario. */
-function setUseModelReturn(type, useModel) {
-  if (type === 'cash') {
-    if (useModel) settingsDraft.omit('cashAnnualReturnPercent')
-    else settingsDraft.apply({ cashAnnualReturnPercent: sheetCashAnnualReturnPercent.value })
-    return
-  }
-  const changes = {
-    returnSources: settingsEdit.setReturnSource(sheetScenario.value.returnSources, type, useModel),
-  }
-  // Interest pays all of what fixed income returns: following the model starts with no appreciation.
-  // The model records the income net: the total is its gross yield, with the tax already set.
-  const modelYield = strategySimulation.value.investmentIncome?.[type]?.yieldPercent
-  if (useModel && type === 'fixedIncome' && modelYield != null) {
-    const own = sheetScenario.value.dividendTaxPercent?.[type]
-    const tax = own ?? sheetResolvedReturns.value[type].linkedTaxPercent
-    const grossYield = modelYield / (1 - tax / 100)
-    changes.investmentReturns = {
-      ...sheetScenario.value.investmentReturns,
-      [type]: settingsEdit.clampInvestmentReturn(Math.round(grossYield * 100) / 100),
-    }
-  }
-  settingsDraft.apply(changes)
-}
-
-function restoreDefaults(id) {
-  settingsDraft.apply(
-    settingsEdit.restoreInvestmentDefaults(sheetScenario.value, id, {
-      hasModelReturn: modelReturnByType.value[id] != null,
-    }),
-  )
+/** `{ field: value }` sets an assumption of the user; `null` goes back to the model or the estimate. */
+function setAssumption(type, changes) {
+  settingsDraft.apply({
+    assumptions: settingsEdit.setAssumptions(sheetScenario.value.assumptions, type, changes),
+  })
 }
 
 function setVolatility(id, value) {
   settingsDraft.apply({
-    investmentVolatilities: {
-      ...sheetScenario.value.investmentVolatilities,
-      [id]: settingsEdit.clampInvestmentVolatility(value),
-    },
+    investmentVolatilities: { ...sheetScenario.value.investmentVolatilities, [id]: value },
   })
 }
 
-function setCashTax(value) {
-  settingsDraft.apply({ cashTaxPercent: settingsEdit.clampDividendTax(value) })
+function setPropertyValuation(followsModels) {
+  settingsDraft.apply({ realEstateValuation: followsModels ? undefined : 'scenario' })
 }
 
-function setCashReturn(value) {
-  settingsDraft.apply({ cashAnnualReturnPercent: settingsEdit.clampCashReturn(value) })
+/** Leaves a type without assumptions of the user and with its default volatility. */
+function restoreDefaults(id) {
+  const assumptions = { ...sheetScenario.value.assumptions }
+  delete assumptions[id]
+  settingsDraft.apply({ assumptions })
+  if (id !== 'cash') setVolatility(id, defaultInvestmentVolatilities[id])
+}
+
+function percentRangeMessage([min, max]) {
+  return t('whatIf.strategy.percentRange', { min, max })
 }
 
 function setFreedDebtPayments(value) {
   settingsDraft.apply({ freedDebtPayments: value })
-}
-
-function setInflation(value) {
-  settingsDraft.apply({ inflationAnnualPercent: settingsEdit.clampInflation(value) })
 }
 
 function monthlyFor(percent) {
@@ -2326,26 +2070,24 @@ function milestoneProgressPercent(milestone) {
 function goalReachedValue(months) {
   if (months === 0) return t('whatIf.strategy.achieved')
   if (months == null) return t('whatIf.strategy.notReached')
-  if (months < 12)
-    return t('whatIf.strategy.inMonthsShort', { months: Math.max(1, Math.ceil(months)) })
-  return t('whatIf.strategy.inYearsShort', {
-    years: Math.max(1, Math.ceil(months / 12)),
-  })
+  if (months < 12) return t('whatIf.strategy.inMonthsShort', { months }, months)
+  const years = Math.ceil(months / 12)
+  return t('whatIf.strategy.inYearsShort', { years }, years)
 }
 
 function goalReachedQualifier(months) {
   if (months === 0) return t('whatIf.strategy.targetMet')
   if (months == null)
-    return t('whatIf.strategy.withinProjection', { years: activeScenario.value.horizonYears })
+    return isViable.value
+      ? t('whatIf.strategy.withinProjection', { years: activeScenario.value.horizonYears })
+      : t('whatIf.strategy.notReachedWhileViable')
   const estimated = new Date(`${financialAsOfDate(workspaceId.value)}T00:00:00Z`)
   estimated.setUTCMonth(estimated.getUTCMonth() + Math.max(0, Math.ceil(months)))
   return t('whatIf.strategy.estimatedYear', { year: estimated.getUTCFullYear() })
 }
 
 function projectedCoverageLabel() {
-  return t('whatIf.strategy.projectedCoverageAt', {
-    years: activeScenario.value.horizonYears,
-  })
+  return t('whatIf.strategy.projectedCoverageAt', { when: horizonLabel.value })
 }
 
 function coverageAchievementQualifier(currentValue, target, unit) {
@@ -2366,12 +2108,12 @@ function amountAboveTargetQualifier(currentValue, target) {
 }
 
 function reachEstimate(months) {
-  if (months < 12)
-    return t('whatIf.strategy.estimatedReachMonths', { months: Math.max(1, Math.ceil(months)) })
-  return t('whatIf.strategy.estimatedReachYears', {
-    years: Math.max(1, Math.ceil(months / 12)),
-  })
+  if (months < 12) return t('whatIf.strategy.estimatedReachMonths', { months }, months)
+  const years = Math.ceil(months / 12)
+  return t('whatIf.strategy.estimatedReachYears', { years }, years)
 }
+
+const formatRate = (value) => formatPercentage(value, 1)
 
 function formatNumber(value) {
   return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)

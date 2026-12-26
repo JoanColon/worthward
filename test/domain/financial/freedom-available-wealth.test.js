@@ -1,23 +1,14 @@
 /**
  * Freedom reads gross Available Wealth (docs/plans/active/unify-freedom-available-wealth.md). These
  * tests started as the phase 1 characterization of the net criterion; the ones that fixed it were
- * rewritten on purpose when Freedom stopped subtracting liabilities. The Debt payments audit tests
- * are unchanged: that behavior is not part of the change.
+ * rewritten on purpose when Freedom stopped subtracting liabilities.
  */
 import { describe, expect, it } from 'vitest'
 import { availableWealthAt } from '../../../functions/shared/positions/available-wealth.js'
-import { buildStrategySimulation } from '../../../src/domain/financial/strategy-projection.js'
-import {
-  buildStrategyStartingPosition,
-  availableWealthOfPoint,
-  simulateAllocationStrategy,
-  resolveFreedInstallments,
-  strategyMonthlyCosts,
-  sumFreedomInvestableBalances,
-} from '../../../functions/shared/plan/strategy-simulation.js'
-import { buildDebtPayoffPlan } from '../../../functions/shared/plan/debt-payoff-plan.js'
+import { buildDynamicStrategy } from '../../../src/domain/financial/strategy-opening.js'
+import { buildStrategyStartingPosition } from '../../../functions/shared/plan/strategy-simulation.js'
+import { projectStrategy } from '../../../functions/shared/plan/strategy-engine.js'
 import { buildSimplePositionItem } from '../../../functions/shared/positions/simple-estimate.js'
-import { strategyDebtsForPositions } from '../../../src/domain/financial/calculation-context.js'
 import { buildFinancialYearFixture } from '../../support/financial-year-fixture.js'
 
 const ownership = {
@@ -62,7 +53,8 @@ function yearWith(assets, liabilities = []) {
 /** Gross Freedom assets the way the strategy projection reads the same month. */
 function strategyGross(year, memberId) {
   const { cash, investmentBalances } = buildStrategyStartingPosition(year, '01', memberId)
-  return cash + sumFreedomInvestableBalances(investmentBalances)
+  const { businessEquity: _excluded, ...counted } = investmentBalances
+  return cash + Object.values(counted).reduce((sum, value) => sum + value, 0)
 }
 
 describe('Freedom assets: availableWealthAt and the strategy starting position', () => {
@@ -211,14 +203,14 @@ describe('Freedom projection', () => {
     [position('car', 'car_loan', 'car_loan', 9_000, 'balance')],
   )
   const monthZero = (memberId) => {
-    const { input } = buildStrategySimulation({
+    const strategy = buildDynamicStrategy({
       financialYear: year,
       month: '01',
       memberId,
       scenario: { allocation: { cash: 20, invest: 80, debt: 0 }, horizonYears: 1 },
       asOfDate: '2026-01-15',
     })
-    return availableWealthOfPoint(simulateAllocationStrategy(input).strategy.monthlyPoints[0])
+    return projectStrategy(strategy).monthlyPoints[0].availableWealth
   }
 
   it.each(['all', 'member-a', 'member-b'])(
@@ -227,123 +219,4 @@ describe('Freedom projection', () => {
       expect(monthZero(memberId)).toBeCloseTo(availableWealthAt(year, '01', { memberId }), 2)
     },
   )
-
-  it('is the gross cash plus Freedom investments of a point and never negative', () => {
-    expect(availableWealthOfPoint({ cash: 20_000, investableValue: 300_000 })).toBe(320_000)
-    expect(availableWealthOfPoint({ cash: -5, investableValue: 2 })).toBe(0)
-  })
-})
-
-describe('Settings > Debt payments: audit', () => {
-  const debt = (id, balance, monthlyPayment, extra = {}) => ({
-    id,
-    balance,
-    annualInterestRate: 0,
-    monthlyPayment,
-    ...extra,
-  })
-  const plan = (debts, months, monthlyExtraPayment = 0) =>
-    buildDebtPayoffPlan({ debts, months, monthlyExtraPayment })
-
-  it('releases the installments the month after the LAST modeled debt is repaid', () => {
-    const debtPlan = plan([debt('a', 300, 100), debt('b', 600, 100)], 24)
-    expect(debtPlan.allPaidMonth).toBe(6)
-    expect(
-      resolveFreedInstallments({
-        debtPlan,
-        mode: 'save',
-        monthlyCost: 1_000,
-        savingsCapacity: 500,
-      }),
-    ).toEqual({ fromMonth: 7, monthlyCostReduction: 200, monthlySavings: 200 })
-  })
-
-  it('keeps the whole installment of a debt repaid earlier until every debt is repaid', () => {
-    // Debt "a" is repaid in month 3, but its 100 stay in Cost of Life until month 6 (approved policy).
-    const debtPlan = plan([debt('a', 300, 100), debt('b', 600, 100)], 24)
-    const releases = resolveFreedInstallments({ debtPlan, mode: 'save', monthlyCost: 1_000 })
-    const costs = strategyMonthlyCosts({
-      monthlyCost: 1_000,
-      freedInstallments: releases,
-      months: 8,
-    })
-    expect(costs).toEqual([1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 800, 800])
-  })
-
-  it('does not release anything when the last debt is repaid in the final month of the horizon', () => {
-    const debtPlan = plan([debt('a', 600, 100)], 6)
-    expect(debtPlan.allPaidMonth).toBe(6)
-    const releases = resolveFreedInstallments({ debtPlan, mode: 'save', monthlyCost: 1_000 })
-    expect(releases.fromMonth).toBe(7)
-    const costs = strategyMonthlyCosts({
-      monthlyCost: 1_000,
-      freedInstallments: releases,
-      months: 6,
-    })
-    expect(costs.every((cost) => cost === 1_000)).toBe(true)
-  })
-
-  it('releases nothing when the last debt is repaid after the horizon', () => {
-    const debtPlan = plan([debt('a', 600, 100)], 5)
-    expect(debtPlan.allPaidMonth).toBeNull()
-    expect(resolveFreedInstallments({ debtPlan, mode: 'save', monthlyCost: 1_000 })).toBeNull()
-  })
-
-  it('has no installments to release without modeled debt, in either mode', () => {
-    const debtPlan = plan([], 12)
-    for (const mode of ['save', 'spend']) {
-      expect(resolveFreedInstallments({ debtPlan, mode, monthlyCost: 1_000 })).toBeNull()
-    }
-  })
-
-  it('never releases in spend mode and leaves Cost of Life unchanged', () => {
-    const debtPlan = plan([debt('a', 300, 100)], 12)
-    expect(resolveFreedInstallments({ debtPlan, mode: 'spend', monthlyCost: 1_000 })).toBeNull()
-  })
-
-  it('first covers a savings deficit with the released installments', () => {
-    const debtPlan = plan([debt('a', 300, 300)], 12)
-    expect(
-      resolveFreedInstallments({
-        debtPlan,
-        mode: 'save',
-        monthlyCost: 1_000,
-        savingsCapacity: -200,
-      }).monthlySavings,
-    ).toBe(100)
-  })
-
-  it('FINDING: the reduction is capped at Cost of Life but never checks that the installment was in it', () => {
-    // `installmentTotal` comes from the debt model alone. When the installment is not recorded in
-    // the expenses of the month (no linked expense), Cost of Life drops by money it never included.
-    const debtPlan = plan([debt('a', 300, 800)], 12)
-    const release = resolveFreedInstallments({ debtPlan, mode: 'save', monthlyCost: 1_000 })
-    expect(release.monthlyCostReduction).toBe(800)
-    // With a Cost of Life that cannot contain the installment, the cap hides the mismatch only
-    // partly: it never goes below zero but still removes more than was there.
-    expect(
-      resolveFreedInstallments({ debtPlan, mode: 'save', monthlyCost: 500 }).monthlyCostReduction,
-    ).toBe(500)
-  })
-
-  it('leaves a debt that cannot be amortized out of the plan, so it releases nothing', () => {
-    const debtPlan = plan([debt('a', 100_000, 10, { annualInterestRate: 12 })], 24)
-    expect(debtPlan.failed).toHaveLength(1)
-    expect(debtPlan.allPaidMonth).toBeNull()
-    expect(resolveFreedInstallments({ debtPlan, mode: 'save', monthlyCost: 1_000 })).toBeNull()
-  })
-
-  it('scopes the installment of a modeled debt by ownership, like its balance', () => {
-    const model = {
-      id: 'loan',
-      ownership,
-      detail: { mortgage: { monthlyPayment: 1_000, originalPrincipal: 50_000 } },
-    }
-    const positions = [{ id: 'loan', balance: 20_000 }]
-    const installment = (memberId) =>
-      strategyDebtsForPositions(positions, [model], memberId)[0].detail.mortgage.monthlyPayment
-    expect(installment('all')).toBe(1_000)
-    expect(installment('member-a')).toBeCloseTo(600, 2)
-    expect(installment('member-b')).toBeCloseTo(400, 2)
-  })
 })

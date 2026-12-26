@@ -425,7 +425,29 @@ describe('financial model service payloads', () => {
     )
   })
 
-  it('ignores an available-income percentage outside dividend income', async () => {
+  it('keeps the link and the available percentage of any investment income, without a sync', async () => {
+    await updateIncome(
+      'workspace-a',
+      'income-a',
+      {
+        categoryId: 'investments',
+        subcategoryId: 'bond_income',
+        itemName: 'Coupons',
+        notes: '',
+        calculation: { mode: 'recurring', amount: 1000, frequency: 'yearly' },
+        disposablePercentage: 30,
+        portfolioAssetId: 'bonds-a',
+        portfolioIncomeSync: true,
+        ownership,
+      },
+      ['member-a'],
+    )
+    const saved = updateFinancialModelItem.mock.lastCall[3]
+    expect(saved).toMatchObject({ portfolioAssetId: 'bonds-a', disposablePercentage: 30 })
+    expect(saved).not.toHaveProperty('portfolioIncomeSync')
+  })
+
+  it('ignores an available-income percentage outside investment income', async () => {
     await updateIncome(
       'workspace-a',
       'income-a',

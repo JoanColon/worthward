@@ -25,14 +25,6 @@ export function useScenarioDraft({ source, normalize, save }) {
     draft.value = normalize({ ...draft.value, ...changes })
   }
 
-  /** Removes optional keys (e.g. the Cash return override) before normalising. */
-  function omit(...keys) {
-    if (!draft.value) return
-    const candidate = { ...draft.value }
-    for (const key of keys) delete candidate[key]
-    draft.value = normalize(candidate)
-  }
-
   async function commit() {
     if (!draft.value || saving.value) return false
     saving.value = true
@@ -45,7 +37,7 @@ export function useScenarioDraft({ source, normalize, save }) {
     }
   }
 
-  return { scenario, isOpen, saving, begin, discard, apply, omit, commit }
+  return { scenario, isOpen, saving, begin, discard, apply, commit }
 }
 
 function toPlain(value) {

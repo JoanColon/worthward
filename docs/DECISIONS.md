@@ -337,8 +337,7 @@ no sustituyen este registro.
 - **Estado:** implementado tras la auditoría de datos de producción (2026-12-07).
 - **Real Estate:** `schemaVersion: 2` es el único contrato; v1 se eliminó (sin documentos ni
   productores).
-- **Strategy:** `investmentMix` solo distribuye capital; `investmentReturns` es la única fuente de
-  rentabilidades de Your Strategy y prevalece ante cualquier valor antiguo. What If es independiente:
+- **Strategy:** `investmentMix` solo distribuye capital; las rentabilidades siguen D-019. What If es independiente:
   usa los defaults centrales (rentabilidades de `investmentTypeDefinitions`, inflación, Cash de los
   modelos reales y la deuda modelada de mayor interés) y no lee ningún ajuste de Strategy. Las
   rentabilidades configuradas por el usuario no se modifican. Las nuevas escrituras no incluyen rentabilidades en `investmentMix`.
@@ -499,7 +498,7 @@ no sustituyen este registro.
 
 ### D-017 — Apreciación e Investment Income Yield en Your Strategy
 
-- **Estado:** aceptada e implementada; cierra la decisión pendiente D-017.
+- **Estado:** sustituida por D-019 en la rama `dynamic-strategy-model`; rige en producción hasta que se publique.
 - **Hallazgo confirmado en el código:** la capacidad de ahorro es `availableIncome − costOfLife` y
   `availableIncome` suma todos los ingresos × `disposablePercentage`, incluidas las rentas de
   inversión. Esa parte se invertía según la asignación y, además, el retorno de la clase (Total Return)
@@ -531,6 +530,31 @@ disponible)`. Se elimina el yield manual `investmentYields` (migración de los e
   escenarios con Financial model return que no tenían tipo propio.
 - **Pendiente:** la renta no vinculada puede seguir solapando; la capacidad de ahorro se mantiene
   constante en la acumulación.
+
+### D-018 — Rentas de inversión vinculables a cualquier activo que las pague
+
+- **Estado:** aceptada e implementada (2026-12-26). Amplía los vínculos D1–D6 y su exclusión de
+  Cash–Interest.
+- **Decisión:** dividendos, intereses, cupones, distribuciones y otras rentas de `investments` se
+  vinculan al activo de inversión que las paga; los intereses, también a una cuenta de Cash. Un activo
+  puede pagar varias rentas y todas admiten porcentaje de reinversión. Google Sheets sigue
+  sincronizando solo dividendos, y un dividendo sincronizado es el único de su portfolio.
+- **Motivo:** el límite a dividendos venía de Google Sheets, no de una regla financiera, e impedía saber
+  qué capital genera cada renta.
+- **Consecuencia:** se reutiliza `portfolioAssetId`, sin migración; la relación del activo pasa de
+  `dividendIncomeId` a `investmentIncomeIds`, así que cliente y Functions se despliegan juntos.
+  Contrato en [`DATA_MODEL.md`](DATA_MODEL.md#vínculos-financieros).
+
+### D-019 — Un único modelo de flujos para Your Strategy y Retirement
+
+- **Estado:** aprobada e implementada en la rama (2026-12-26), sin publicar. La migración de escenarios está ensayada, sin ejecutar con datos reales.
+- **Decisión:** el ahorro deja de ser un importe fijo y se calcula cada mes desde ingresos, reinversión,
+  gastos y cuotas. Un solo contrato de rentabilidad por activo sustituye a Default y Financial model
+  return. Reglas y fases en
+  [`plans/active/dynamic-strategy-model.md`](plans/active/dynamic-strategy-model.md).
+- **Consecuencia:** sustituye a D-017 y a la regla de cuotas liberadas al terminar la última deuda. App, Functions,
+  Rules y migración de `whatIfStrategies` a la versión 3 se publican juntas. Contrato en
+  [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#your-strategy).
 
 ## Decisiones pendientes
 

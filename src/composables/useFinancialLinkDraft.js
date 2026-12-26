@@ -3,10 +3,13 @@ import { useFinancialLinkModel } from '@/composables/useFinancialLinkModel'
 import {
   FINANCIAL_LINKS,
   FINANCIAL_LINK_STATES,
+  FINANCIAL_LINK_TYPES,
   counterpartSection,
   financialLinkChanges,
   financialLinkLimit,
   financialLinkTypesForItem,
+  isDividendIncome,
+  linkSupportsSync,
   linkSyncAvailability,
   linkCandidates,
   syncSourceSupplies,
@@ -42,6 +45,8 @@ export function useFinancialLinkDraft({
   const syncTouched = ref({})
   let persisted = {}
   const syncTypes = sync.types || []
+  // Of the investment incomes, only dividends can follow their portfolio.
+  const canSync = (type) => syncTypes.includes(type) && linkSupportsSync(type, getDraftItem())
 
   // Links of other documents are only known once the whole model is loaded; until then the draft
   // is read-only and saves no relation, so a missing document is never read as an unlink.
@@ -108,7 +113,7 @@ export function useFinancialLinkDraft({
         const persistedLink = links.find((link) => link.type === type && link.item.id === id)
         // Where this form owns the sync, the row shows the draft choice; from the other end the
         // stored state. Either way an automation paused by the plan reads as a manual link.
-        const configured = syncTypes.includes(type)
+        const configured = canSync(type)
           ? syncChoice.value[type] && syncSourceSupplies(type, counterpart)
             ? FINANCIAL_LINK_STATES.AUTOMATED
             : FINANCIAL_LINK_STATES.LINKED
@@ -173,6 +178,17 @@ export function useFinancialLinkDraft({
 
   /** Whether the user can switch this link's sync on right now, and why not. */
   function syncAvailability(type, row) {
+    // The Sheet supplies the total of the portfolio: with other dividends linked to it, syncing
+    // would count them twice.
+    const sharesPortfolio =
+      type === FINANCIAL_LINK_TYPES.INVESTMENT_INCOME &&
+      model.value.income.some(
+        (other) =>
+          other.id !== getItem()?.id &&
+          isDividendIncome(other) &&
+          other.portfolioAssetId === row.item.id,
+      )
+    if (sharesPortfolio) return { available: false, reason: 'other_dividends' }
     return linkSyncAvailability(type, row.item, getEntitlement())
   }
 
@@ -228,8 +244,8 @@ export function useFinancialLinkDraft({
     limitReached,
     link,
     unlink,
-    syncTypes,
-    syncEnabled: (type) => syncChoice.value[type] === true,
+    canSync,
+    syncEnabled: (type) => canSync(type) && syncChoice.value[type] === true,
     syncPaused,
     syncReason,
     syncAvailability,

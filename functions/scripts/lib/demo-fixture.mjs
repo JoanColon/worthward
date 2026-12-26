@@ -31,7 +31,7 @@ import {
 } from '../../shared/expenses/calculations.js'
 import { calculateFrenchMortgageMonthlyPayment } from '../../shared/liabilities/mortgage.js'
 import { calculateRealEstateValuation } from '../../shared/assets/real-estate.js'
-import { normalizeWhatIfConfig } from '../../shared/plan/what-if.js'
+import { normalizeWhatIfConfig, STRATEGY_SCHEMA_VERSION } from '../../shared/plan/what-if.js'
 import { milestoneDefinitions } from '../../shared/milestones/definitions.js'
 import { validatedCanonicalItem } from '../../features/financial-model/canonical.js'
 import { normalizeInvestmentPortfolio } from '../../features/investment-portfolios/schema.js'
@@ -747,7 +747,7 @@ export function buildDemoFixture() {
     ],
   })
   documents[`${ROOT}/modelConfig/whatIfStrategies`] = {
-    schemaVersion: 2,
+    schemaVersion: STRATEGY_SCHEMA_VERSION,
     activeScenarioId: strategies.activeScenarioId,
     scenarios: strategies.scenarios,
     updatedAt: ts('2026-11-20T18:00:00.000Z'),

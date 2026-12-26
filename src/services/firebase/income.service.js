@@ -6,6 +6,10 @@ import {
 } from '../../../functions/shared/income/calculations.js'
 import { cloneOwnershipAllocation } from '../../../functions/shared/core/ownership.js'
 import {
+  isDividendIncome,
+  isInvestmentIncome,
+} from '../../../functions/shared/financial-links/index.js'
+import {
   assertPositionOwnership,
   savePositionCategories,
 } from '@/services/firebase/position-model.service'
@@ -71,7 +75,7 @@ function normalizeIncomeItem(income) {
   if (!calculation || !category.calculationModes.includes(calculation.mode)) {
     throw new Error('A valid income calculation is required')
   }
-  const isDividendIncome = category.id === 'investments' && subcategory.id === 'dividends'
+  const isDividend = isDividendIncome({ categoryId: category.id, subcategoryId: subcategory.id })
   // A manual irregular income must allocate its whole annual amount; a linked dividend keeps its
   // monthly pattern across portfolio updates, so it is rescaled instead of validated here.
   const allocation = summarizeIncomeAllocation(calculation)
@@ -82,7 +86,8 @@ function normalizeIncomeItem(income) {
   ) {
     throw new Error('The monthly allocation must add up to the annual income')
   }
-  const disposablePercentage = isDividendIncome
+  const isInvestment = isInvestmentIncome({ categoryId: category.id })
+  const disposablePercentage = isInvestment
     ? normalizeDisposableIncomePercent(income.disposablePercentage, 100)
     : 100
   if (disposablePercentage === null) {
@@ -95,11 +100,11 @@ function normalizeIncomeItem(income) {
     notes: String(income.notes || '').trim(),
     calculation,
     disposablePercentage,
-    portfolioAssetId: isDividendIncome ? normalizeOptionalId(income.portfolioAssetId) : null,
+    portfolioAssetId: isInvestment ? normalizeOptionalId(income.portfolioAssetId) : null,
     propertyAssetId: category.id === 'rental' ? normalizeOptionalId(income.propertyAssetId) : null,
   }
   // Omitted keeps the persisted choice; the server stores `false` for every new link.
-  if (isDividendIncome && typeof income.portfolioIncomeSync === 'boolean') {
+  if (isDividend && typeof income.portfolioIncomeSync === 'boolean') {
     normalized.portfolioIncomeSync = income.portfolioIncomeSync
   }
   if (income.entryMode === 'simple' || income.entryMode === 'detailed') {

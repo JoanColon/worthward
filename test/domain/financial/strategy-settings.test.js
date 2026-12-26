@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   addInvestmentType,
   adjustAllocation,
+  percentInRange,
   removeInvestmentType,
-  restoreInvestmentDefaults,
   setAllocation,
+  setAssumptions,
   setInvestmentMixAllocation,
-  setReturnSource,
 } from '../../../src/domain/financial/strategy-settings.js'
 
 const total = (values) => Object.values(values).reduce((sum, value) => sum + value, 0)
@@ -48,67 +48,24 @@ describe('Your Strategy settings edits', () => {
   })
 })
 
-describe('clampInvestmentVolatility', () => {
-  it.each([
-    [-3, 0],
-    [0, 0],
-    [18.5, 18.5],
-    [200, 200],
-    [260, 200],
-    [NaN, 0],
-  ])('clamps %s to %s', async (value, expected) => {
-    const { clampInvestmentVolatility } =
-      await import('../../../src/domain/financial/strategy-settings.js')
-    expect(clampInvestmentVolatility(value)).toBe(expected)
-  })
-
-  it('stores only the choice of using the scenario return, and never mutates its input', () => {
-    const none = Object.freeze({})
-    const own = setReturnSource(none, 'realEstate', false)
-    expect(own).toEqual({ realEstate: 'scenario' })
-    expect(setReturnSource(own, 'realEstate', true)).toEqual({})
-    expect(setReturnSource(undefined, 'realEstate', true)).toEqual({})
-    expect(setReturnSource(own, 'cash', false)).toEqual({
-      realEstate: 'scenario',
-      cash: 'scenario',
-    })
-  })
-
-  it('stores the model choice of stock market and fixed income, not their default', () => {
-    expect(setReturnSource(undefined, 'stockMarket', true)).toEqual({ stockMarket: 'model' })
-    expect(setReturnSource({ stockMarket: 'model' }, 'stockMarket', false)).toEqual({})
-    const restored = restoreInvestmentDefaults(
-      {
-        investmentReturns: {},
-        investmentVolatilities: {},
-        returnSources: { stockMarket: 'model' },
-      },
-      'stockMarket',
+describe('Your Strategy assumption edits', () => {
+  it('rejects what is not a number or is out of range instead of clamping it', () => {
+    const parse = percentInRange([-99, 100])
+    expect([parse('-99'), parse(0), parse('4.5')]).toEqual([-99, 0, 4.5])
+    expect([parse(''), parse(null), parse('x'), parse(-100), parse(100.1)]).toEqual(
+      Array(5).fill(null),
     )
-    expect(restored.returnSources).toEqual({})
   })
 
-  it('restores the expected return and volatility of one type, and the model as its source', () => {
-    const scenario = {
-      investmentReturns: { fixedIncome: 1, realEstate: 9, stockMarket: 12 },
-      investmentVolatilities: { fixedIncome: 20, realEstate: 40, stockMarket: 30 },
-      returnSources: { realEstate: 'scenario' },
-    }
-    const fixed = restoreInvestmentDefaults(scenario, 'fixedIncome')
-    expect(fixed.investmentReturns).toEqual({ fixedIncome: 2.5, realEstate: 9, stockMarket: 12 })
-    expect(fixed.investmentVolatilities).toEqual({
-      fixedIncome: 6,
-      realEstate: 40,
-      stockMarket: 30,
+  it('sets a value, and removes it to follow the model or the estimate again', () => {
+    const none = undefined
+    const own = setAssumptions(none, 'stockMarket', { incomeTaxPercent: 0 })
+    expect(own).toEqual({ stockMarket: { incomeTaxPercent: 0 } })
+    const both = setAssumptions(Object.freeze(own), 'stockMarket', { appreciationPercent: 5 })
+    expect(both).toEqual({ stockMarket: { incomeTaxPercent: 0, appreciationPercent: 5 } })
+    expect(setAssumptions(both, 'stockMarket', { incomeTaxPercent: null })).toEqual({
+      stockMarket: { appreciationPercent: 5 },
     })
-    // Without a model to follow, the source is left alone.
-    expect(fixed).not.toHaveProperty('returnSources')
-
-    const property = restoreInvestmentDefaults(scenario, 'realEstate', { hasModelReturn: true })
-    expect(property.investmentReturns.realEstate).toBe(5)
-    expect(property.investmentVolatilities.realEstate).toBe(15)
-    expect(property.returnSources).toEqual({})
-    // The input is never mutated.
-    expect(scenario.returnSources).toEqual({ realEstate: 'scenario' })
+    expect(setAssumptions(own, 'stockMarket', { incomeTaxPercent: null })).toEqual({})
   })
 })

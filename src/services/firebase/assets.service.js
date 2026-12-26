@@ -47,13 +47,9 @@ export async function updateAsset(workspaceId, assetId, changes, memberIds) {
 function assetRelations(relations) {
   if (!relations) return undefined
   const canonical = {}
-  if (Object.hasOwn(relations, 'dividendIncomeId')) {
-    canonical.dividendIncomeId = normalizeOptionalId(relations.dividendIncomeId)
-  }
-  if (Object.hasOwn(relations, 'rentalIncomeIds')) {
-    canonical.rentalIncomeIds = [
-      ...new Set(relations.rentalIncomeIds.map(normalizeOptionalId)),
-    ].filter(Boolean)
+  for (const key of ['investmentIncomeIds', 'rentalIncomeIds']) {
+    if (!Object.hasOwn(relations, key)) continue
+    canonical[key] = [...new Set(relations[key].map(normalizeOptionalId))].filter(Boolean)
   }
   return Object.keys(canonical).length ? canonical : undefined
 }

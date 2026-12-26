@@ -45,7 +45,7 @@
             @click="requestUnlink(row)"
           />
         </div>
-        <div v-if="draft.syncTypes.includes(row.type)" class="financial-links__sync">
+        <div v-if="draft.canSync(row.type)" class="financial-links__sync">
           <q-toggle
             :model-value="draft.syncEnabled(row.type)"
             :label="t(`financialLinks.sync.${row.type}.label`)"
@@ -219,7 +219,7 @@ function confirmPendingUnlink() {
 // Only links that can control an amount say who controls it.
 function stateLabel(row) {
   if (
-    ![FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS, FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT].includes(
+    ![FINANCIAL_LINK_TYPES.INVESTMENT_INCOME, FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT].includes(
       row.type,
     )
   ) {

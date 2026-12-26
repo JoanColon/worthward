@@ -82,7 +82,7 @@ El fixture debe cumplir además:
   registrados (`positionStatus: 'closed'` o el mes abierto `current`) y sin `projectionState`; el seeder
   rechaza meses sin estado o con metadatos de proyección heredados;
 - `valueSource` explícito en inmueble, hipoteca y portfolio controladores;
-- escenarios de Strategy con `investmentMix` solo de distribución y `investmentReturns`;
+- `whatIfStrategies` en `schemaVersion: 3`, sin hipótesis propias salvo las que el escenario quiera mostrar;
 - achievements con `status` y timestamps canónicos;
 - el contrato canónico de Expenses y Tracker v2 (validado antes de conectar):
   `entryMode`, Unclassified con nivel, reconciliaciones con solo `decision`, un snapshot mensual por

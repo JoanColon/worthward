@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Migration of the saved Your Strategy scenarios to the multi-debt contract. Nothing is written
-// without --apply.
+// Migration of the saved Your Strategy scenarios from version 2 to version 3 of their
+// contract. Nothing is written without --apply.
 //
 //   1. Dry-run (read-only):
 //      node scripts/migrate-strategy-scenarios.mjs apply --project <id> [--workspace <id>]
@@ -93,7 +93,8 @@ if (options.command === 'apply') {
     print({
       mode: 'dry-run',
       inspected: workspaceIds.length,
-      writes: plans.map(({ workspaceId, path, scenarios, blockers }) => ({
+      toMigrate: plans.filter(({ after }) => after).length,
+      documents: plans.map(({ workspaceId, path, scenarios, blockers }) => ({
         workspaceId,
         path,
         scenarios,

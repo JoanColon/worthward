@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   FINANCIAL_LINK_STATES,
   FINANCIAL_LINK_TYPES,
+  counterpartRole,
+  snapshotLinkFields,
   dividendAutomationEffective,
   dividendIncomeLinkState,
   dividendSyncAvailability,
@@ -106,11 +108,11 @@ describe('financial link candidates', () => {
       expenses: [payment({ liabilityId: 'm' }), payment({ id: 'e2' }), payment({ id: 'e3', archived: true }), payment({ id: 'e4', entryMode: 'simple' })],
     }
     const ids = (items) => items.map(({ id }) => id)
-    // Dividend income picks a portfolio not taken by another dividend income.
-    expect(ids(linkCandidates('portfolio_dividends', 'income', model.income[1], model))).toEqual(['p2'])
+    // An investment can pay several incomes.
+    expect(ids(linkCandidates('investment_income', 'income', model.income[1], model))).toEqual(['p', 'p2'])
     // A portfolio picks a dividend income not linked elsewhere.
-    expect(ids(linkCandidates('portfolio_dividends', 'assets', portfolio, model))).toEqual(['d', 'd2'])
-    expect(ids(linkCandidates('portfolio_dividends', 'assets', { ...portfolio, id: 'p2' }, model))).toEqual(['d2'])
+    expect(ids(linkCandidates('investment_income', 'assets', portfolio, model))).toEqual(['d', 'd2'])
+    expect(ids(linkCandidates('investment_income', 'assets', { ...portfolio, id: 'p2' }, model))).toEqual(['d2'])
     // Any real estate can have rental income; rentals are never restricted to one property.
     expect(ids(linkCandidates('property_rental', 'income', model.income[2], model))).toEqual(['h', 'r', 'l'])
     // Any real estate can carry a mortgage; a taken mortgage is hidden.
@@ -119,6 +121,50 @@ describe('financial link candidates', () => {
     expect(ids(linkCandidates('mortgage_payment', 'expenses', model.expenses[1], model))).toEqual(['m2'])
     expect(ids(linkCandidates('mortgage_payment', 'liabilities', mortgage, model))).toEqual(['e', 'e2'])
     expect(ids(linkCandidates('mortgage_payment', 'liabilities', { ...mortgage, id: 'm2' }, model))).toEqual(['e2'])
+  })
+})
+
+describe('investment income links', () => {
+  const account = { id: 'cash', categoryId: 'cash', subcategoryId: 'savings_account' }
+  const bonds = { ...portfolio, id: 'bonds', subcategoryId: 'bonds' }
+  const interest = dividends({ id: 'i', subcategoryId: 'interest' })
+  const coupon = dividends({ id: 'c', subcategoryId: 'bond_income' })
+  const ids = (items) => items.map(({ id }) => id)
+
+  it('pairs any investment income with an investment and only interest with a Cash account', () => {
+    const model = {
+      assets: [bonds, account, home],
+      income: [interest, coupon, dividends(), rent(), dividends({ id: 's', subcategoryId: 'other_investment', entryMode: 'simple' })],
+    }
+    expect(ids(linkCandidates('investment_income', 'income', interest, model))).toEqual(['bonds', 'cash'])
+    expect(ids(linkCandidates('investment_income', 'income', coupon, model))).toEqual(['bonds'])
+    // The Simple total of the category is never offered.
+    expect(ids(linkCandidates('investment_income', 'assets', bonds, model))).toEqual(['i', 'c', 'd'])
+    expect(ids(linkCandidates('investment_income', 'assets', account, model))).toEqual(['i'])
+  })
+
+  it('never offers a second dividend income for a portfolio with synced dividends', () => {
+    const synced = dividends({ portfolioAssetId: 'ps', portfolioIncomeSync: true })
+    const other = dividends({ id: 'd2' })
+    const model = { assets: [sheetPortfolio], income: [synced, other, coupon] }
+    expect(linkCandidates('investment_income', 'income', other, model)).toEqual([])
+    expect(ids(linkCandidates('investment_income', 'income', coupon, model))).toEqual(['ps'])
+    expect(ids(linkCandidates('investment_income', 'assets', sheetPortfolio, model))).toEqual(['d', 'c'])
+  })
+
+  it('names the counterpart for each side', () => {
+    expect(counterpartRole('investment_income', 'income', dividends())).toBe('portfolio')
+    expect(counterpartRole('investment_income', 'income', interest)).toBe('incomeAsset')
+    expect(counterpartRole('investment_income', 'assets', bonds)).toBe('investmentIncome')
+    expect(counterpartRole('investment_income', 'assets', account)).toBe('interest')
+  })
+
+  it('records the reference in a snapshot without requiring it in months saved before', () => {
+    expect(snapshotLinkFields('income', dividends())).toEqual({ portfolioAssetId: null, portfolioIncomeSync: false })
+    expect(snapshotLinkFields('income', coupon)).toEqual({})
+    expect(snapshotLinkFields('income', { ...coupon, portfolioAssetId: 'bonds' })).toEqual({
+      portfolioAssetId: 'bonds', portfolioIncomeSync: false,
+    })
   })
 })
 
@@ -166,8 +212,8 @@ describe('mortgage payment sync availability', () => {
 
   it('dispatches by link type', () => {
     expect(syncSourceSupplies(FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT, modeled)).toBe(true)
-    expect(syncSourceSupplies(FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS, modeled)).toBe(false)
-    expect(linkSyncAvailability(FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS, sheetPortfolio, pro).available).toBe(true)
+    expect(syncSourceSupplies(FINANCIAL_LINK_TYPES.INVESTMENT_INCOME, modeled)).toBe(false)
+    expect(linkSyncAvailability(FINANCIAL_LINK_TYPES.INVESTMENT_INCOME, sheetPortfolio, pro).available).toBe(true)
     expect(linkSyncAvailability(FINANCIAL_LINK_TYPES.MORTGAGE_PAYMENT, sheetPortfolio, pro).available).toBe(false)
   })
 })

@@ -525,6 +525,35 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
   })
 
+  test('accepts Your Strategy scenarios of version 3 only, and only with Pro', async () => {
+    const path = ['workspaces', 'pro-ws']
+    await environment.withSecurityRulesDisabled((context) =>
+      setDoc(doc(context.firestore(), ...path), {
+        memberIds: ['member'],
+        entitlement: { tier: 'pro', expiresAt: new Date('2099-01-01T00:00:00Z') },
+      }),
+    )
+    const member = environment.authenticatedContext('member').firestore()
+    const strategies = (schemaVersion) => ({
+      schemaVersion,
+      activeScenarioId: 'plan',
+      scenarios: [{ id: 'plan', assumptions: { stockMarket: { appreciationPercent: 5 } } }],
+      updatedAt: serverTimestamp(),
+      updatedBy: 'member',
+    })
+    const reference = doc(member, ...path, 'modelConfig', 'whatIfStrategies')
+    // An older app still writes version 2: it must never overwrite a migrated document.
+    await assertFails(setDoc(reference, strategies(2)))
+    await assertSucceeds(setDoc(reference, strategies(3)))
+    await assertFails(setDoc(reference, strategies(2)))
+    await assertFails(
+      setDoc(
+        doc(member, 'workspaces', 'ordinary', 'modelConfig', 'whatIfStrategies'),
+        strategies(3),
+      ),
+    )
+  })
+
   test('never lets a member write the category configuration of assets, liabilities or income', async () => {
     const member = environment.authenticatedContext('member').firestore()
     const valid = {

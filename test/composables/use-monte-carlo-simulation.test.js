@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope, ref } from 'vue'
 import { useMonteCarloSimulation } from '../../src/composables/useMonteCarloSimulation.js'
-import { buildStrategyCalculationContext } from '../../src/domain/financial/calculation-context.js'
 import { DEFAULT_MONTE_CARLO_SEED } from '../../functions/shared/plan/monte-carlo.js'
 
 function setup() {
@@ -9,16 +8,15 @@ function setup() {
     workspaceId: 'workspace-a',
     memberId: 'all',
     simulation: {
-      startingPosition: { cash: 1000, investmentBalances: { stockMarket: 5000 } },
+      opening: { cash: 1000, ordinaryIncome: 500, balances: { stockMarket: 5000 } },
+      assumptions: { classes: { stockMarket: { appreciation: { value: 7 } } } },
       scenario: {
-        id: 'base',
         allocation: { cash: 20, invest: 80, debt: 0 },
         investmentMix: { stockMarket: { allocation: 100 } },
-        investmentReturns: { stockMarket: 7 },
         investmentVolatilities: { stockMarket: 18 },
         horizonYears: 20,
       },
-      simulatedMonthlySavings: 500,
+      freedomTarget: 10,
     },
   })
   const workers = []
@@ -66,7 +64,7 @@ describe('useMonteCarloSimulation', () => {
     expect(status.value).toBe('running')
     expect(workers[0].messages[0]).toMatchObject({
       seed: DEFAULT_MONTE_CARLO_SEED,
-      simulatedMonthlySavings: 500,
+      freedomTarget: 10,
     })
     workers[0].reply({ years: [1] })
     expect(status.value).toBe('ready')
@@ -95,11 +93,14 @@ describe('useMonteCarloSimulation', () => {
   it.each([
     ['the workspace', (value) => (value.workspaceId = 'workspace-b')],
     ['the selected member', (value) => (value.memberId = 'member-1')],
-    ['the active scenario', (value) => (value.simulation.scenario.id = 'other')],
-    ['a starting balance', (value) => (value.simulation.startingPosition.cash = 2000)],
+    ['the Freedom target', (value) => (value.simulation.freedomTarget = 15)],
+    ['a starting balance', (value) => (value.simulation.opening.cash = 2000)],
     ['the allocation', (value) => (value.simulation.scenario.allocation.invest = 70)],
     ['the investment mix', (value) => (value.simulation.scenario.investmentMix.crypto = 1)],
-    ['a return', (value) => (value.simulation.scenario.investmentReturns.stockMarket = 6)],
+    [
+      'a return',
+      (value) => (value.simulation.assumptions.classes.stockMarket.appreciation.value = 6),
+    ],
     ['a volatility', (value) => (value.simulation.scenario.investmentVolatilities.stockMarket = 0)],
     ['the horizon', (value) => (value.simulation.scenario.horizonYears = 10)],
   ])('discards the result when %s changes, without re-running by itself', (_name, change) => {
@@ -171,29 +172,5 @@ describe('useMonteCarloSimulation', () => {
     } finally {
       console.error = original
     }
-  })
-})
-
-describe('Monte Carlo member isolation', () => {
-  it('starts each member scope from that member’s own balances', () => {
-    const financialYear = {
-      months: {
-        12: {
-          assets: {
-            categories: {
-              investment: {
-                subcategories: {
-                  brokerage: { total: 100000, memberValues: { ana: 70000, ben: 30000 } },
-                },
-              },
-            },
-          },
-        },
-      },
-    }
-    const total = (memberId) =>
-      buildStrategyCalculationContext({ financialYear, month: '12', memberId }).startingPosition
-        .investmentTotal
-    expect([total('all'), total('ana'), total('ben')]).toEqual([100000, 70000, 30000])
   })
 })

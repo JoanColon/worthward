@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findCoverageTargetMonth,
-  simulateAllocationStrategy,
-} from '../../../functions/shared/plan/strategy-simulation.js'
-import {
   buildRetirementStart,
   calendarYearAtProjectionMonth,
   defaultRetirementYear,
   projectedCostBasis,
+  retirementDebtPayments,
   retirementMonthForYear,
   scaleRetirementBalances,
 } from '../../../functions/shared/plan/retirement-start.js'
@@ -67,90 +64,67 @@ describe('default retirement year', () => {
   })
 })
 
+const point = {
+  month: 60,
+  cash: 20_000,
+  costOfLife: 3_100,
+  recurringExpenses: 2_500,
+  balances: { stockMarket: 100_000, crypto: 10_000, realEstate: 50_000, businessEquity: 30_000 },
+}
+
 describe('retirement start from the accumulation projection', () => {
-  const input = {
-    startingPosition: {
+  it('takes the financial investments, the cash and the nominal Cost of Life of that month', () => {
+    expect(buildRetirementStart(point)).toEqual({
+      month: 60,
+      balances: { stockMarket: 100_000, fixedIncome: 0, crypto: 10_000, other: 0 },
+      investmentPortfolio: 110_000,
       cash: 20_000,
-      investmentBalances: {
-        stockMarket: 100_000,
-        realEstate: 50_000,
-        businessEquity: 30_000,
-        crypto: 10_000,
-      },
-    },
-    scenario: {
-      allocation: { cash: 20, invest: 80, debt: 0 },
-      investmentMix: { stockMarket: { allocation: 70 }, businessEquity: { allocation: 30 } },
-      investmentReturns: { stockMarket: 7, realEstate: 4, businessEquity: 9, crypto: 10 },
-      cashAnnualReturnPercent: 2,
-      inflationAnnualPercent: 2,
-      horizonYears: 10,
-    },
-    simulatedMonthlySavings: 1_000,
-    simulatedMonthlyCost: 2_500,
-  }
-  const points = (extra = {}) =>
-    simulateAllocationStrategy({ ...input, scenario: { ...input.scenario, ...extra } }).strategy
-      .monthlyPoints
+      annualCost: 37_200,
+      recurringCost: 30_000,
+      excluded: { realEstate: 50_000, businessEquity: 30_000 },
+    })
+  })
+})
 
-  it('starts from the financial investments, the cash and the Cost of Life of that month', () => {
-    const point = points()[120]
-    const start = buildRetirementStart(point)
-    expect(start.cash).toBe(point.cash)
-    expect(start.annualCost).toBe(point.inflationAdjustedAnnualCost)
-    expect(start.month).toBe(120)
-    const financial = ['stockMarket', 'fixedIncome', 'crypto', 'other'].reduce(
-      (sum, type) => sum + (point.investmentBalances[type] || 0),
-      0,
-    )
-    expect(start.investmentPortfolio).toBeCloseTo(financial, 1)
+describe('retirement debt payments', () => {
+  const loan = { id: 'loan', annualInterestRate: 0, monthlyPayment: 500, linkedPayment: 500 }
+  // 18 payments are left at retirement.
+  const pay = (options = {}) =>
+    retirementDebtPayments({ debts: [loan], balances: { loan: 9_000 }, years: 4, ...options })
+
+  it('ends with the debt', () => {
+    expect(pay()).toEqual({
+      payments: [6_000, 3_000, 0, 0],
+      monthlyInstallments: 500,
+      ids: ['loan'],
+    })
   })
 
-  it('leaves cash, investment real estate and Business equity out of the portfolio', () => {
-    const point = points()[60]
-    const { balances, investmentPortfolio, excluded } = buildRetirementStart(point)
-    expect(Object.keys(balances).sort()).toEqual(['crypto', 'fixedIncome', 'other', 'stockMarket'])
-    expect(excluded.realEstate).toBe(point.investmentBalances.realEstate)
-    expect(excluded.businessEquity).toBe(point.investmentBalances.businessEquity)
-    expect(excluded.realEstate).toBeGreaterThan(0)
-    expect(investmentPortfolio).toBeLessThan(point.value)
-    expect(
-      investmentPortfolio + excluded.realEstate + excluded.businessEquity + point.cash,
-    ).toBeCloseTo(point.value, 1)
+  it('goes on as spending that grows with inflation from the month after the last payment', () => {
+    const { payments } = pay({ spendsFreedPayments: true, inflationPercent: 10 })
+    expect(payments[0]).toBe(6_000)
+    const released = Array.from({ length: 30 }, (_, index) => 500 * 1.1 ** (index / 12))
+    const total = (values) => values.reduce((sum, value) => sum + value, 0)
+    expect(payments[1]).toBeCloseTo(3_000 + total(released.slice(0, 6)), 6)
+    expect(payments[2]).toBeCloseTo(total(released.slice(6, 18)), 6)
   })
 
-  it('applies inflation to the Cost of Life once, and the freed installments when they are saved', () => {
-    const debts = [{ id: 'loan', balance: 12_000, annualInterestRate: 0, monthlyPayment: 500 }]
-    const withDebts = (mode) => {
-      const result = simulateAllocationStrategy({
-        ...input,
-        debts,
-        scenario: {
-          ...input.scenario,
-          allocation: { cash: 20, invest: 60, debt: 20 },
-          freedDebtPayments: mode,
-        },
-      })
-      return result.strategy.monthlyPoints
-    }
-    const spend = withDebts('spend')
-    const save = withDebts('save')
-    // The debt is repaid in month 24: the installments leave Cost of Life from month 25 when saved.
-    expect(buildRetirementStart(spend[60]).annualCost).toBeCloseTo(2_500 * 12 * 1.02 ** 5, 0)
-    expect(buildRetirementStart(save[60]).annualCost).toBeCloseTo(2_000 * 12 * 1.02 ** 5, 0)
-    expect(buildRetirementStart(save[12]).annualCost).toBeCloseTo(2_500 * 12 * 1.02, 0)
+  it('counts only the part an expense records and ignores repaid debts', () => {
+    expect(pay({ debts: [{ ...loan, linkedPayment: 200 }] }).payments[0]).toBe(2_400)
+    expect(pay({ balances: {} })).toEqual({
+      payments: [0, 0, 0, 0],
+      monthlyInstallments: 0,
+      ids: [],
+    })
   })
 
-  it('lets a longer projection run without changing the months it already had', () => {
-    const short = points({ horizonYears: 10 })
-    const long = points({ horizonYears: 30 })
-    expect(long.slice(0, short.length)).toEqual(short)
-  })
-
-  it('reaches the same Freedom month whatever the horizon of the temporary projection', () => {
-    const month = (monthlyPoints) =>
-      findCoverageTargetMonth({ monthlyPoints, currentPeriodCost: 30_000, target: 6 })
-    expect(month(points({ horizonYears: 30 }))).toBe(month(points({ horizonYears: 20 })))
+  it('settles the cents of the last contractual payment', () => {
+    const { payments } = pay({
+      debts: [{ ...loan, remainingPayments: 78 }],
+      balances: { loan: 9_000.04 },
+      month: 60,
+    })
+    expect(payments[1]).toBeCloseTo(3_000, 1)
   })
 })
 
@@ -196,51 +170,25 @@ describe('manual starting portfolio', () => {
 })
 
 describe('projected cost basis', () => {
-  const run = (returns) =>
-    simulateAllocationStrategy({
-      startingPosition: {
-        cash: 0,
-        investmentBalances: { stockMarket: 100_000, fixedIncome: 20_000 },
-      },
-      scenario: {
-        allocation: { cash: 0, invest: 100, debt: 0 },
-        investmentMix: { stockMarket: { allocation: 75 }, fixedIncome: { allocation: 25 } },
-        investmentReturns: returns,
-        horizonYears: 5,
-      },
-      simulatedMonthlySavings: 1_000,
-      simulatedMonthlyCost: 2_000,
-    }).strategy.monthlyPoints
+  const initialPoint = { balances: { stockMarket: 100_000, fixedIncome: 20_000 } }
+  // The projection starts with the basis at the value and adds what is put in.
+  const later = { costBasis: { stockMarket: 118_000, fixedIncome: 26_000 } }
 
-  it('records the contributions by class without growth, whatever the market does', () => {
-    const flat = run({ stockMarket: 0, fixedIncome: 0 })
-    const rising = run({ stockMarket: 12, fixedIncome: 5 })
-    expect(flat[24].investmentContributedBalances.stockMarket).toBeCloseTo(18_000, 0)
-    expect(flat[24].investmentContributedBalances.fixedIncome).toBeCloseTo(6_000, 0)
-    expect(rising[24].investmentContributedBalances).toEqual(flat[24].investmentContributedBalances)
-    expect(rising[24].investmentBalances.stockMarket).toBeGreaterThan(
-      flat[24].investmentBalances.stockMarket,
-    )
-    expect(flat[0].investmentContributedBalances.stockMarket).toBe(0)
-  })
-
-  it('adds the estimated basis of today to the new money and never grows with the market', () => {
-    const points = run({ stockMarket: 12, fixedIncome: 5 })
+  it('takes the estimated gain of today out of the basis and keeps what was added', () => {
     const basis = projectedCostBasis({
-      initialPoint: points[0],
-      point: points[24],
+      initialPoint,
+      point: later,
       currentGainPercent: { stockMarket: 50, fixedIncome: 50 },
     })
-    expect(basis.stockMarket).toBeCloseTo(50_000 + 18_000, 0)
-    expect(basis.fixedIncome).toBeCloseTo(10_000 + 6_000, 0)
-    expect(basis.crypto).toBe(0)
-    // A loss today (negative gain) raises the basis above the value.
-    expect(
-      projectedCostBasis({
-        initialPoint: points[0],
-        point: points[0],
-        currentGainPercent: { stockMarket: -20 },
-      }).stockMarket,
-    ).toBeCloseTo(120_000)
+    expect(basis).toEqual({ stockMarket: 68_000, fixedIncome: 16_000, crypto: 0, other: 0 })
+  })
+
+  it('raises the basis above the value with a loss today', () => {
+    const { stockMarket } = projectedCostBasis({
+      initialPoint,
+      point: { costBasis: initialPoint.balances },
+      currentGainPercent: { stockMarket: -20 },
+    })
+    expect(stockMarket).toBe(120_000)
   })
 })

@@ -8,10 +8,16 @@
  *
  * | Link                | Reference (document that stores it)  | Cardinality |
  * |---------------------|--------------------------------------|-------------|
- * | portfolio_dividends | Income.portfolioAssetId              | 1:1         |
+ * | investment_income   | Income.portfolioAssetId              | 1:N         |
  * | property_rental     | Income.propertyAssetId               | 1:N         |
  * | property_mortgage   | Asset.mortgageLiabilityId            | 1:1         |
  * | mortgage_payment    | Expense.liabilityId                  | 1:1         |
+ *
+ * `investment_income` ties any investment income (dividends, interest, bond income, distributions) to
+ * the asset that pays it: an investment, or a Cash account for interest (`canLinkInvestmentIncome`).
+ * The field keeps the name it had when only dividends used it. Only dividends can be automated, and
+ * the Sheet supplies the total of the portfolio, so a synced dividend is the only dividend income of
+ * its portfolio (`dividendSyncConflict`).
  *
  * The last two apply to every loan category (see `supportsLoanModel`), not only to mortgages: the
  * taxonomy declares which asset and which expense fit each one. Type, field and role names keep
@@ -31,7 +37,7 @@ import {
 } from '../billing/model-management.js'
 
 export const FINANCIAL_LINK_TYPES = Object.freeze({
-  PORTFOLIO_DIVIDENDS: 'portfolio_dividends',
+  INVESTMENT_INCOME: 'investment_income',
   PROPERTY_RENTAL: 'property_rental',
   PROPERTY_MORTGAGE: 'property_mortgage',
   MORTGAGE_PAYMENT: 'mortgage_payment',
@@ -39,8 +45,8 @@ export const FINANCIAL_LINK_TYPES = Object.freeze({
 
 /** Roles an item can play; each role belongs to one section. */
 const FINANCIAL_LINK_ROLES = Object.freeze({
-  PORTFOLIO: 'portfolio',
-  DIVIDENDS: 'dividends',
+  INCOME_ASSET: 'incomeAsset',
+  INVESTMENT_INCOME: 'investmentIncome',
   PROPERTY: 'property',
   COLLATERAL: 'collateral',
   RENTAL: 'rental',
@@ -59,12 +65,12 @@ export const FINANCIAL_LINK_STATES = Object.freeze({
  * is the other side. `syncField` is the optional automation flag stored next to the reference.
  */
 export const FINANCIAL_LINKS = Object.freeze({
-  [FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS]: {
-    owner: { section: 'income', role: FINANCIAL_LINK_ROLES.DIVIDENDS, field: 'portfolioAssetId' },
-    counterpart: { section: 'assets', role: FINANCIAL_LINK_ROLES.PORTFOLIO, relationKey: 'dividendIncomeId' },
+  [FINANCIAL_LINK_TYPES.INVESTMENT_INCOME]: {
+    owner: { section: 'income', role: FINANCIAL_LINK_ROLES.INVESTMENT_INCOME, field: 'portfolioAssetId' },
+    counterpart: { section: 'assets', role: FINANCIAL_LINK_ROLES.INCOME_ASSET, relationKey: 'investmentIncomeIds' },
     syncField: 'portfolioIncomeSync',
     ownerLimit: 1,
-    counterpartLimit: 1,
+    counterpartLimit: Infinity,
   },
   [FINANCIAL_LINK_TYPES.PROPERTY_RENTAL]: {
     owner: { section: 'income', role: FINANCIAL_LINK_ROLES.RENTAL, field: 'propertyAssetId' },
@@ -109,6 +115,34 @@ export function isDividendIncome(income) {
   return income?.categoryId === 'investments' && income?.subcategoryId === 'dividends'
 }
 
+/** Reports whether an Income item is paid by an investment or a Cash account (dividends included). */
+export function isInvestmentIncome(income) {
+  return income?.categoryId === 'investments'
+}
+
+/** Reports whether an Asset can pay investment income. */
+function isIncomeAsset(asset) {
+  return isPortfolioAsset(asset) || asset?.categoryId === 'cash'
+}
+
+/** Whether this income can come from this asset: a Cash account only pays interest. */
+export function canLinkInvestmentIncome(income, asset) {
+  if (!isInvestmentIncome(income)) return false
+  return isPortfolioAsset(asset) || (asset?.categoryId === 'cash' && income.subcategoryId === 'interest')
+}
+
+/**
+ * Whether two dividend incomes cannot share a portfolio: a synced one receives the total of its
+ * Sheet, so any other dividend of the same portfolio would be counted twice.
+ */
+export function dividendSyncConflict(income, other) {
+  return (
+    isDividendIncome(income) &&
+    isDividendIncome(other) &&
+    (income.portfolioIncomeSync === true || other.portfolioIncomeSync === true)
+  )
+}
+
 /** Reports whether an Income item is rental income. */
 export function isRentalIncome(income) {
   return income?.categoryId === 'rental'
@@ -123,8 +157,8 @@ export function isMortgageControllableExpense(expense) {
 }
 
 const ROLE_GUARDS = Object.freeze({
-  [FINANCIAL_LINK_ROLES.PORTFOLIO]: isPortfolioAsset,
-  [FINANCIAL_LINK_ROLES.DIVIDENDS]: isDividendIncome,
+  [FINANCIAL_LINK_ROLES.INCOME_ASSET]: isIncomeAsset,
+  [FINANCIAL_LINK_ROLES.INVESTMENT_INCOME]: isInvestmentIncome,
   [FINANCIAL_LINK_ROLES.PROPERTY]: isPropertyAsset,
   [FINANCIAL_LINK_ROLES.COLLATERAL]: (asset) => isLoanCollateralAsset(asset),
   [FINANCIAL_LINK_ROLES.RENTAL]: isRentalIncome,
@@ -166,12 +200,13 @@ export function snapshotLinkFields(section, item) {
   const fields = {}
   for (const { owner, syncField } of Object.values(FINANCIAL_LINKS)) {
     if (owner.section !== section || !ROLE_GUARDS[owner.role](item)) continue
-    // Real estate and the mortgage payment always record their reference. The assets and expenses
-    // of other loans record it once the item carries the field, so months saved before those links
-    // existed remain complete.
+    // Real estate, dividends and the mortgage payment always record their reference. The assets and
+    // expenses of other loans and the other investment income record it once the item carries the
+    // field, so months saved before those links existed remain complete.
     const alwaysRecorded =
       owner.field === 'mortgageLiabilityId' ? isPropertyAsset(item) :
       owner.field === 'liabilityId' ? isLoanPaymentExpense(item, 'mortgage') :
+      owner.field === 'portfolioAssetId' ? isDividendIncome(item) :
       true
     if (!alwaysRecorded && item[owner.field] === undefined) continue
     fields[owner.field] = item[owner.field] ?? null
@@ -216,26 +251,26 @@ export function resolveItemLinks(section, item, { assets = [], liabilities = [],
   const byId = (items, id) => items.find((candidate) => candidate.id === id) || null
   const roles = financialLinkRoles(item)
 
-  if (section === 'income' && roles.includes(FINANCIAL_LINK_ROLES.DIVIDENDS) && item.portfolioAssetId) {
+  if (section === 'income' && roles.includes(FINANCIAL_LINK_ROLES.INVESTMENT_INCOME) && item.portfolioAssetId) {
     const portfolio = byId(assets, item.portfolioAssetId)
     if (portfolio) {
       links.push({
-        type: FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS,
-        role: FINANCIAL_LINK_ROLES.PORTFOLIO,
+        type: FINANCIAL_LINK_TYPES.INVESTMENT_INCOME,
+        role: FINANCIAL_LINK_ROLES.INCOME_ASSET,
         section: 'assets',
         item: portfolio,
         state: dividendIncomeLinkState(item, portfolio),
       })
     }
   }
-  if (section === 'assets' && roles.includes(FINANCIAL_LINK_ROLES.PORTFOLIO)) {
-    for (const dividends of income.filter(({ portfolioAssetId }) => portfolioAssetId === item.id)) {
+  if (section === 'assets' && roles.includes(FINANCIAL_LINK_ROLES.INCOME_ASSET)) {
+    for (const paid of income.filter(({ portfolioAssetId }) => portfolioAssetId === item.id)) {
       links.push({
-        type: FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS,
-        role: FINANCIAL_LINK_ROLES.DIVIDENDS,
+        type: FINANCIAL_LINK_TYPES.INVESTMENT_INCOME,
+        role: FINANCIAL_LINK_ROLES.INVESTMENT_INCOME,
         section: 'income',
-        item: dividends,
-        state: dividendIncomeLinkState(dividends, item),
+        item: paid,
+        state: dividendIncomeLinkState(paid, item),
       })
     }
   }
@@ -337,20 +372,22 @@ export function linkCandidates(type, section, item, model = {}) {
   const itemId = item?.id || null
   const owns = section === definition.owner.section
 
-  if (type === FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS) {
-    if (owns) {
-      return assets.filter(
-        (portfolio) =>
-          isPortfolioAsset(portfolio) &&
-          !income.some(
-            (other) => other.id !== itemId && other.portfolioAssetId === portfolio.id,
-          ),
+  if (type === FINANCIAL_LINK_TYPES.INVESTMENT_INCOME) {
+    const compatible = (paid, asset) =>
+      canLinkInvestmentIncome(paid, asset) &&
+      !income.some(
+        (other) =>
+          other.id !== paid.id &&
+          other.portfolioAssetId === asset.id &&
+          dividendSyncConflict({ ...paid, portfolioIncomeSync: false }, other),
       )
-    }
+    if (owns) return assets.filter((asset) => compatible({ ...item, id: itemId }, asset))
     return income.filter(
-      (dividends) =>
-        isDividendIncome(dividends) &&
-        (!dividends.portfolioAssetId || dividends.portfolioAssetId === itemId),
+      (paid) =>
+        // A Simple total stands for the whole category and cannot be linked.
+        paid.entryMode !== 'simple' &&
+        (!paid.portfolioAssetId || paid.portfolioAssetId === itemId) &&
+        (paid.portfolioAssetId === itemId || compatible(paid, { ...item, id: itemId })),
     )
   }
   if (type === FINANCIAL_LINK_TYPES.PROPERTY_RENTAL) {
@@ -399,7 +436,7 @@ export function linkCandidates(type, section, item, model = {}) {
  */
 export function financialLinkTypesForItem(section, item) {
   if (section === 'assets') {
-    if (isPortfolioAsset(item)) return [FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS]
+    if (isIncomeAsset(item)) return [FINANCIAL_LINK_TYPES.INVESTMENT_INCOME]
     if (isPropertyAsset(item)) {
       return [FINANCIAL_LINK_TYPES.PROPERTY_MORTGAGE, FINANCIAL_LINK_TYPES.PROPERTY_RENTAL]
     }
@@ -415,7 +452,7 @@ export function financialLinkTypesForItem(section, item) {
   }
   if (section === 'income') {
     if (isRentalIncome(item)) return [FINANCIAL_LINK_TYPES.PROPERTY_RENTAL]
-    if (isDividendIncome(item)) return [FINANCIAL_LINK_TYPES.PORTFOLIO_DIVIDENDS]
+    if (isInvestmentIncome(item)) return [FINANCIAL_LINK_TYPES.INVESTMENT_INCOME]
     return []
   }
   if (section === 'expenses') {
@@ -462,7 +499,8 @@ export function financialLinkChanges(section, types, selected, persisted) {
 
 /**
  * How the counterpart of a link is named, seen from `item` in `section`: a mortgage pairs with a
- * property and a mortgage payment, any other loan with a vehicle and a loan payment.
+ * property and a mortgage payment, any other loan with a vehicle and a loan payment. An investment
+ * pairs with any investment income, a Cash account only with interest.
  */
 export function counterpartRole(type, section, item = null) {
   const definition = FINANCIAL_LINKS[type]
@@ -475,7 +513,16 @@ export function counterpartRole(type, section, item = null) {
     if (owns) return !item || isLoanPaymentExpense(item, 'mortgage') ? 'mortgage' : 'loan'
     return !item || item.categoryId === 'mortgage' ? 'mortgagePayment' : 'loanPayment'
   }
+  if (type === FINANCIAL_LINK_TYPES.INVESTMENT_INCOME) {
+    if (owns) return item?.subcategoryId === 'interest' ? 'incomeAsset' : 'portfolio'
+    return item?.categoryId === 'cash' ? 'interest' : 'investmentIncome'
+  }
   return owns ? definition.counterpart.role : definition.owner.role
+}
+
+/** Whether the amount of this item can follow the counterpart of the link: only dividends can. */
+export function linkSupportsSync(type, item) {
+  return type !== FINANCIAL_LINK_TYPES.INVESTMENT_INCOME || isDividendIncome(item)
 }
 
 /**

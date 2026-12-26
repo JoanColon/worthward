@@ -9,6 +9,8 @@
  * today" (month 0, the valuation date). A year before the current one is not valid.
  */
 import { roundMoneyOrZero as money } from '../core/money.js'
+import { compoundReturnFactorForMonths } from '../core/rates.js'
+import { debtInstallment, openDebtTracks } from './debt-payoff-plan.js'
 import { RETIREMENT_INVESTMENT_CLASSES } from './retirement-engine.js'
 
 /** The longest accumulation the projection can run (see `normalizeStrategyScenario`). */
@@ -58,45 +60,90 @@ export function defaultRetirementYear({ asOfDate, horizonYears = 20 } = {}) {
  * The retirement starting point from a point of the accumulation projection: the investment
  * portfolio (financial investments only: stock market, fixed income, crypto and other), the Cash
  * reserve, and the Cost of Life the projection shows for that month (nominal, inflation applied
- * once, with the Debt payments behavior of Settings). Investment real estate and Business equity are
+ * once). `recurringCost` is the part that is not debt. Investment real estate and Business equity are
  * not part of the portfolio; they are reported in `excluded` so the interface can say so.
  */
 export function buildRetirementStart(point) {
   if (!point) throw new RangeError('A projection point is required')
   const balances = Object.fromEntries(
-    RETIREMENT_INVESTMENT_CLASSES.map((type) => [type, point.investmentBalances?.[type] || 0]),
+    RETIREMENT_INVESTMENT_CLASSES.map((type) => [type, point.balances?.[type] || 0]),
   )
   return {
     month: point.month,
     balances,
     investmentPortfolio: money(Object.values(balances).reduce((sum, value) => sum + value, 0)),
     cash: money(point.cash || 0),
-    annualCost: point.inflationAdjustedAnnualCost,
-    inflationFactor: point.inflationFactor,
+    annualCost: money(point.costOfLife * 12),
+    recurringCost: money(point.recurringExpenses * 12),
     excluded: {
-      realEstate: money(point.investmentBalances?.realEstate || 0),
-      businessEquity: money(point.investmentBalances?.businessEquity || 0),
+      realEstate: money(point.balances?.realEstate || 0),
+      businessEquity: money(point.balances?.businessEquity || 0),
     },
   }
 }
 
 /**
+ * Annual debt payments of the retirement, for the debts that are still open when it starts. Only the
+ * contractual installments are paid (the extra payments of the strategy stop), and only the part an
+ * expense already records (`linkedPayment`): the rest is in the Cost of Life. They are fixed nominal
+ * amounts. With `spend`, the installment of a repaid debt goes on as spending and grows with
+ * `inflationPercent` from the following month.
+ *
+ * `balances` are the balances at `month`, by debt id (`debts` of a projection point).
+ */
+export function retirementDebtPayments({
+  debts = [],
+  balances = {},
+  month = 0,
+  years,
+  spendsFreedPayments = false,
+  inflationPercent = 0,
+}) {
+  const { tracks } = openDebtTracks(
+    debts.map((debt) => ({
+      ...debt,
+      balance: balances[debt.id] || 0,
+      remainingPayments: Number.isInteger(debt.remainingPayments) ?
+        Math.max(0, debt.remainingPayments - month) :
+        null,
+    })),
+  )
+  const linked = new Map(debts.map(({ id, linkedPayment }) => [id, Number(linkedPayment) || 0]))
+  const payments = Array.from({ length: years }, () => 0)
+  let monthlyInstallments = 0
+  for (const track of tracks) {
+    const amount = Math.min(track.monthlyPayment, linked.get(track.id))
+    monthlyInstallments += amount
+    let repaidIn = null
+    for (let index = 1; index <= years * 12; index += 1) {
+      const year = Math.ceil(index / 12) - 1
+      const installment = debtInstallment(track, index)
+      if (installment) {
+        track.balance = installment.remainingBalance
+        // With `spend`, what the last installment leaves over is spent too.
+        payments[year] += spendsFreedPayments ? amount : Math.min(amount, installment.payment)
+        if (!(track.balance > 0)) repaidIn = index
+      } else if (spendsFreedPayments) {
+        payments[year] += amount * compoundReturnFactorForMonths(inflationPercent, index - repaidIn - 1)
+      } else break
+    }
+  }
+  return { payments, monthlyInstallments, ids: tracks.map(({ id }) => id) }
+}
+
+/**
  * Cost basis of each financial class at a projection point. There is no acquisition-cost data, so the
- * position held today is assumed to carry `currentGainPercent[type]` of unrealized gain (an estimate) and
- * the money the strategy invests afterwards enters at its full amount; market appreciation never
- * changes the basis. The net income that stays in the position is added as money put in (D-017,
- * `investmentContributedBalances`).
+ * position held today is assumed to carry `currentGainPercent[type]` of unrealized gain (an estimate).
+ * What the projection adds to its own basis (contributions and reinvested net income) enters at its
+ * full amount; market appreciation never changes the basis.
  */
 export function projectedCostBasis({ initialPoint, point, currentGainPercent = {} }) {
   return Object.fromEntries(
-    RETIREMENT_INVESTMENT_CLASSES.map((type) => [
-      type,
-      money(
-        (initialPoint?.investmentBalances?.[type] || 0) *
-          (1 - Math.min(100, Number(currentGainPercent[type]) || 0) / 100) +
-          (point?.investmentContributedBalances?.[type] || 0),
-      ),
-    ]),
+    RETIREMENT_INVESTMENT_CLASSES.map((type) => {
+      const gain = (initialPoint?.balances?.[type] || 0) *
+        (Math.min(100, Number(currentGainPercent[type]) || 0) / 100)
+      return [type, money((point?.costBasis?.[type] || 0) - gain)]
+    }),
   )
 }
 

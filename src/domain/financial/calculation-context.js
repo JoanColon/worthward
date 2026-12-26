@@ -1,14 +1,9 @@
-import {
-  financialYearMonthCategoryValue,
-  financialYearMonthValue,
-} from '../../../functions/shared/positions/annual-projection.js'
 import { moneyForOwnershipScope } from '../../../functions/shared/core/ownership.js'
 import { remainingContractualPayments } from '../../../functions/shared/liabilities/mortgage.js'
-import { buildDebtPayoffPlan } from '../../../functions/shared/plan/debt-payoff-plan.js'
-import { buildStrategyStartingPosition } from '../../../functions/shared/plan/strategy-simulation.js'
+import { openDebtTracks } from '../../../functions/shared/plan/debt-payoff-plan.js'
 import { calculateWeightedCashAnnualReturn } from '../../../functions/shared/assets/cash.js'
 
-function extractPositionItems(
+export function extractPositionItems(
   financialYear,
   month,
   section,
@@ -91,51 +86,8 @@ export function modeledRealEstateForPositions({
     .filter(({ currentValue }) => currentValue > 0)
 }
 
-export function buildStrategyCalculationContext({
-  financialYear,
-  month,
-  memberId = 'all',
-  realEstateAssets = [],
-  cashAssets = [],
-} = {}) {
-  return {
-    startingPosition: buildStrategyStartingPosition(financialYear, month, memberId),
-    suggestedCashAnnualReturnPercent: calculateScopedCashAnnualReturn({
-      financialYear,
-      month,
-      memberId,
-      cashAssets,
-    }),
-    currentAssets: financialYearMonthValue(financialYear, month, 'assets', memberId),
-    currentLiabilities: financialYearMonthValue(financialYear, month, 'liabilities', memberId),
-    currentNetWorth: financialYearMonthValue(financialYear, month, 'netWorth', memberId),
-    currentRealEstate: financialYearMonthCategoryValue(
-      financialYear,
-      month,
-      'assets',
-      'real_estate',
-      memberId,
-    ),
-    liabilities: extractPositionLiabilities(financialYear, month, memberId),
-    modeledRealEstateAssets: modeledRealEstateForPositions({
-      financialYear,
-      month,
-      memberId,
-      realEstateAssets,
-    }),
-  }
-}
-
 /** Uses observed, ownership-scoped Cash positions as weights for their optional L3 returns. */
-export function calculateScopedCashAnnualReturn(options = {}) {
-  return calculateScopedCashModelReturn(options) ?? 0
-}
-
-/**
- * The Cash return of the financial model: the balance-weighted return of the accounts. `null` when
- * no account in scope has a return model, which is different from a model that returns 0%.
- */
-export function calculateScopedCashModelReturn({
+export function calculateScopedCashAnnualReturn({
   financialYear,
   month,
   memberId = 'all',
@@ -147,26 +99,9 @@ export function calculateScopedCashModelReturn({
     memberId,
   }).map(({ id, value }) => ({
     balance: value,
-    hasModel: Boolean(modelsById.get(id)?.detail?.cash),
     annualReturnPercent: modelsById.get(id)?.detail?.cash?.annualReturnPercent ?? 0,
   }))
-  if (!positions.some(({ balance, hasModel }) => balance > 0 && hasModel)) return null
   return calculateWeightedCashAnnualReturn(positions)
-}
-
-/**
- * The annual appreciation of the investment properties that follow their valuation model, weighted
- * by value. Informative: the projection values each property by its own model. `null` when none.
- */
-export function calculateModeledRealEstateReturn(modeledAssets = []) {
-  const total = modeledAssets.reduce((sum, { currentValue }) => sum + currentValue, 0)
-  if (!(total > 0)) return null
-  return (
-    modeledAssets.reduce(
-      (sum, { currentValue, model }) => sum + currentValue * Number(model.annualAppreciationRate),
-      0,
-    ) / total
-  )
 }
 
 export function modeledLiabilitiesForPositions(
@@ -257,8 +192,8 @@ export function strategyEligibleDebts(debts = []) {
   const byId = new Map(eligible.map((debt) => [debt.id, debt]))
   // The plan has the last word: it leaves out a debt whose installment does not cover its
   // interest, so what the pages show as repayable is exactly what the engine repays.
-  return buildDebtPayoffPlan({ debts: eligible.map(strategyDebtInput), months: 0 }).order.map(
-    (id) => byId.get(id),
+  return openDebtTracks(eligible.map((debt) => strategyDebtInput(debt))).tracks.map(({ id }) =>
+    byId.get(id),
   )
 }
 

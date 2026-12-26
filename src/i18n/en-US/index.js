@@ -1095,8 +1095,8 @@ export default {
       modelUnavailable: 'Add loan details to calculate',
       allocatedToDebt: '{amount} / month to debt',
       deficitLabel: 'Monthly deficit',
-      deficitResult: '{amount} · not sustainable',
-      deficitHint: 'Not sustainable with the current budget',
+      deficitResult: '{amount} · not sustainable from {date}',
+      deficitHint: 'Not sustainable from {date}',
     },
     perYear: '/ year',
     actionsTitle: 'What would you like to do?',
@@ -1126,6 +1126,7 @@ export default {
       title: 'Retirement Sustainability',
       tagline: 'Understand how long your wealth could sustain your retirement.',
       action: 'Plan your retirement',
+      notViable: 'Your strategy stops being sustainable before you retire.',
     },
     current: {
       title: 'Your current plan',
@@ -1410,8 +1411,19 @@ export default {
       loading: 'Building your strategy…',
       projectionIncomplete:
         'Part of this projection could not be calculated. Review the loan or property model before relying on the result.',
-      savingsDeficitWarning:
-        'Your spending exceeds your available income by {amount} per month. The projection assumes you save nothing and does not cover that shortfall, so it is not sustainable with your current budget.',
+      viability: {
+        title: 'This plan stops being sustainable in {date}',
+        titleNow: 'This plan is not sustainable with your current budget',
+        description:
+          'Your living expenses and debt payments exceed your available income by {amount} that month.',
+        shownUntil: 'The projection is shown until the month before.',
+        nothingToProject: 'There is no saving to project until that changes.',
+        reviewIncome: 'Review income',
+        reviewExpenses: 'Review expenses',
+        reviewReinvestment: 'Review reinvestment',
+      },
+      savingsToday:
+        'What you save today. It changes over the projection with your income, expenses, investments and debts.',
       scenario: 'Saved scenario',
       newScenario: 'New scenario',
       scenarioName: 'Scenario name',
@@ -1427,7 +1439,7 @@ export default {
       allocationDescription: 'Split your {amount}/month between cash, investments and debt.',
       settings: 'Settings',
       allocationTab: 'Allocation',
-      financialParameters: 'Financial parameters',
+      financialParameters: 'Assumptions',
       financialParametersDescription:
         'Set inflation and the expected returns used in your projections.',
       allocationSettingsDescription: 'Choose where your available monthly savings should go.',
@@ -1453,7 +1465,7 @@ export default {
       freedomDetails: 'Available Wealth projection',
       freedomChartAria:
         'Projected Available Wealth over time: cash, investments and investment real estate, before any debt.',
-      projectedAvailableWealthAtHorizon: 'Projected Available Wealth in {years} years',
+      projectedAvailableWealthAtHorizon: 'Projected Available Wealth {when}',
       debtDetails: 'Debt payoff projection',
       netWorthDetails: 'Net worth projection',
       strategyVsCurrent: 'Your strategy vs. your current path.',
@@ -1463,8 +1475,8 @@ export default {
       projectionPreview: 'Projection preview',
       projectionPreviewDescription:
         'Projected investment value over time: your strategy vs. your current path.',
-      projectedInvestmentAtHorizon: 'Projected value in {years} years',
-      projectedCashAtHorizon: 'Projected cash in {years} years',
+      projectedInvestmentAtHorizon: 'Projected value {when}',
+      projectedCashAtHorizon: 'Projected cash {when}',
       currentPath: 'Current path',
       strategyPath: 'Your strategy',
       cashChartAria: 'Projected cash balance for your current path and your strategy.',
@@ -1478,25 +1490,10 @@ export default {
       },
       cashDescription: 'Emergency fund',
       cashReturn: 'Cash return',
-      cashReturnDescription: 'Set the expected annual interest earned by your cash balance.',
-      modelReturn: {
-        label: 'Financial model return',
-        none: 'None of your assets of this type has a return model yet.',
-        noIncome: 'None of the income in your model is linked to an asset of this type yet.',
-        incomeHelp:
-          'Takes the yield from the dividends or interest recorded in your Income. The total return is that yield plus the capital appreciation, which you can edit.',
-        help: {
-          cash: 'Weighted by balance across the Cash accounts that have a return.',
-          realEstate:
-            'Weighted by value across your investment properties with a valuation model. Each property is valued by its own model.',
-        },
-      },
       inflation: 'Inflation',
       inflationDescription:
-        'Used to grow future Cost of Life and express outcomes in today’s money.',
-      inflationAnnualPercent: 'Default annual inflation',
-      inflationAdjusted: 'Future expenses and outcomes',
-      costOfLife: 'Cost of Life',
+        'Grows your living expenses and expresses outcomes in today’s money. Debt payments do not grow.',
+      inflationAnnualPercent: 'Annual inflation',
       perYear: 'per year',
       cashContributions: 'Cash contributions',
       cashGrowth: 'Interest earned',
@@ -1505,8 +1502,6 @@ export default {
       debtDescription: 'Reduce your debt',
       investmentMix: 'Investment mix',
       investmentMixDescription: 'Split new investment contributions by asset type.',
-      investmentReturnsDescription:
-        'Set returns for every supported asset type, including assets you already hold.',
       investmentAllocation: 'Investment allocation',
       allocatedPercentage: '{percentage}% allocated',
       ofInvestments: 'of investments',
@@ -1522,47 +1517,85 @@ export default {
         businessEquity: 'Private companies and business equity',
         other: 'Other investment assets',
       },
-      expectedAnnualReturn: 'Default total return',
-      capitalAppreciation: 'Capital appreciation',
-      incomeYield: {
-        stockMarket: 'Dividend yield',
-        realEstate: 'Rental yield',
-        fixedIncome: 'Interest yield',
-        crypto: 'Investment income yield',
-        businessEquity: 'Investment income yield',
-        other: 'Investment income yield',
-        linkedHelp:
-          'Annual income as a percentage of the value of this asset type, before tax. Your Income records dividends after tax, so the tax rate below is added back to get this figure. The total return stays the same, so a higher yield means less capital appreciation.',
-        rentIsIncome: 'Rental yield, if any, is part of your income, not of this return.',
+      economicAssumptions: {
+        title: 'Economic assumptions',
+        description: 'How prices and your income change every year.',
       },
-      dividendTax: {
-        stockMarket: 'Tax on dividends',
-        fixedIncome: 'Tax on interest',
-        cash: 'Tax on interest',
-        cashHelp:
-          'The share of your cash interest that goes to tax. The return above is before tax, and your cash grows with what remains. At 0% no tax is applied.',
-        cashNet: 'Return after tax',
-        gross: '{name} (gross)',
+      incomeGrowth: {
+        label: 'Ordinary income growth',
+        description: 'Salaries, rents and any income that does not come from an investment.',
+        followsInflation: 'Follows inflation',
+        followInflation: 'Follow inflation again',
+      },
+      assetReturns: {
+        title: 'Asset returns',
+        description:
+          'Linked income and taxes come from your financial model. Edit any value to use your own.',
+        net: 'net / year',
+        appreciation: 'Capital appreciation',
+        grossYield: 'Gross income yield',
+        incomeTax: 'Tax on income',
+        netYield: 'Net yield',
+        reinvestment: 'Income reinvested',
+        grossTotal: 'Gross total return',
+        netTotal: 'Net total return',
         source: {
-          portfolio:
-            'Calculated from the gross and net dividends of your synced portfolios: {rate}% of the gross goes to tax. The same rate applies to your other dividends of this type. Your Income records what you receive after tax, so this rate gives the gross yield.',
-          default:
-            'None of your synced portfolios shows the tax on this income, so an estimate of {rate}% is used. Your Income records what you receive after tax, so this rate gives the gross yield.',
-          manual: {
-            portfolio:
-              'Your own rate. Your synced portfolios give {rate}%. Your Income records what you receive after tax, so this rate gives the gross yield.',
-            default:
-              'Your own rate. Without a synced portfolio, the estimate is {rate}%. Your Income records what you receive after tax, so this rate gives the gross yield.',
-          },
+          model: 'From your financial model',
+          estimate: 'Suggested',
+          user: 'Your value',
         },
-        useLinked: {
-          portfolio: 'Use the rate of your portfolios ({rate}%)',
-          default: 'Use the estimate ({rate}%)',
+        restoreValue: 'Restore the suggested value',
+        help: {
+          appreciation:
+            'Yearly change in value, without the income it pays. The suggestion is the usual return of this type minus its gross yield.',
+          grossYield:
+            'Yearly dividends or interest before tax, as a percentage of the balance. The income grows with the balance.',
+          incomeTax:
+            'Your Income records what you receive after tax, so with linked income this rate only works out the gross yield. If you set the gross yield yourself, it lowers the net yield.',
+          reinvestment:
+            'The part of the net income that goes straight back to the asset. The rest becomes available income.',
         },
+        rentIsIncome: 'Rent is part of your ordinary income, not of this return.',
+        followPropertyModels: 'Use the valuation model of each property',
+        propertyModelsHelp:
+          'Properties with a model follow it. The appreciation below applies to the rest and to new contributions.',
+        propertyScenarioHelp: 'The appreciation below applies to all your investment properties.',
       },
-      effectiveReturn: 'Return applied to the projection',
-      effectiveReturnHelp:
-        'Total return minus the yield that your model counts as available income ({share} of it): that income already adds to your savings, so it does not also grow the investment.',
+      percentRange: 'Enter a value between {min} and {max}',
+      unlinkedIncomeNotice:
+        'You have {amount} a year of investment income that is not linked to an asset. It stays constant in the projection. Link it in Income so it follows its asset.',
+      unlinkedReinvestmentNotice:
+        'The {amount} of it that is reinvested has no asset to go to, so it is not counted.',
+      whenYears: 'in {years} years',
+      whenDate: 'by {date}',
+      yearly: {
+        title: 'Year by year',
+        description: 'Where the money comes from and where it goes.',
+        pickYear: 'Choose a period',
+        note: 'Amounts come straight from the projection, in the money of that year.',
+        income: 'Income',
+        ordinaryIncome: 'Ordinary income',
+        investmentIncome: 'Income from investments',
+        cashIncome: 'Interest on cash',
+        unlinkedIncome: 'Investment income without an asset',
+        totalNetIncome: 'Total net income',
+        incomeTax: 'Tax already deducted',
+        savings: 'Savings',
+        directReinvestment: 'Income reinvested',
+        availableIncome: 'Available income',
+        livingExpenses: 'Living expenses',
+        debtPayments: 'Debt payments',
+        savingsCapacity: 'Savings capacity',
+        toCash: 'To cash',
+        toInvestments: 'To investments',
+        toDebt: 'To extra debt payments',
+        closing: 'End of the period',
+        appreciation: 'Change in value',
+        cash: 'Cash',
+        investments: 'Investments',
+        debt: 'Debt in the strategy',
+        netWorth: 'Net worth',
+      },
       restoreDefaults: 'Restore defaults',
       cashStrategy: 'Cash strategy',
       cashTarget: 'Emergency fund target',
@@ -1618,14 +1651,14 @@ export default {
       currentCoverage: 'Current coverage',
       repaidToDate: 'Repaid to date',
       milestoneAchievement: 'Milestone achievement',
-      projectedCoverageAt: 'Projected coverage · {years} years',
-      projectedNetWorthAt: 'Projected net worth · {years} years',
+      projectedCoverageAt: 'Projected coverage {when}',
+      projectedNetWorthAt: 'Projected net worth {when}',
       achieved: 'Achieved',
       notReached: 'Not reached',
       alreadyFunded: 'Already funded',
       alreadyReached: 'Already reached',
-      inMonthsShort: 'In {months} months',
-      inYearsShort: 'In {years} years',
+      inMonthsShort: 'In {months} month | In {months} months',
+      inYearsShort: 'In {years} year | In {years} years',
       estimatedYear: 'Estimated · {year}',
       withinProjection: 'Not within the {years}-year projection',
       horizonResultLabel: 'In {years} years',
@@ -1656,22 +1689,24 @@ export default {
       allDebts: 'all your debts',
       freedDebtPayments: {
         tab: 'Debt payments',
-        title: 'When all your debts are repaid',
+        title: 'When a debt is repaid',
         description:
-          'Choose what happens to the money you pay on your debts once every debt with a repayment model has been repaid.',
+          'Choose what happens to the regular payment of each debt with a repayment model from the month after it is repaid.',
         noDebts:
           'None of your debts has a repayment model yet, so this setting does not change your projection.',
         saveNote:
-          'The installments come from your repayment models. If one of them is not recorded in your expenses, it was never part of your Cost of Life, and saving it would lower a cost you do not have. Check that your expenses include them.',
+          'Only the part of a payment that is linked to an expense is released, because the rest was never in your Cost of Life.',
+        unlinkedNote:
+          'These debts have no linked expense, so their payment stays in your living expenses after they are repaid: {debts}. Link it in Expenses to release it.',
         save: {
           label: 'Save it',
           description:
-            'The regular installments stop counting as Cost of Life and are saved, together with the part of your allocation that went to debt. Everything is split between Cash and investments in the proportion of your allocation. Your projected Cost of Life, Cash target and Financial Freedom reflect it.',
+            'The payment becomes savings and follows your allocation, including any other debt. Your projected Cost of Life, Cash target and Financial Freedom reflect it.',
         },
         spend: {
           label: 'Keep spending it',
           description:
-            'Cost of Life does not change: the installments you stop paying go to other expenses such as leisure, travel or hobbies. Only the part of your allocation that went to debt is split between Cash and investments.',
+            'The payment moves to other expenses such as leisure, travel or hobbies, and grows with inflation from then on.',
         },
       },
       debtOrderNote:
@@ -1679,21 +1714,18 @@ export default {
       monthsValue: '{months} months',
       yearsValue: '{years} years',
       inflationAdjustedQualifier: 'Inflation-adjusted',
-      projectedResultContext: 'In {years} years · {value} in today’s money',
+      projectedResultContext: '{value} in today’s money {when}',
       projectedBalanceQualifier: 'Projected remaining balance',
       calculationInfoAction: 'How inflation-adjusted coverage is calculated',
       calculationInfoTitle: 'Inflation-adjusted coverage',
       calculationInfoDescription:
-        'Projected assets are converted to today’s purchasing power using {inflation}% annual inflation, then compared with your current Cost of Life. Safety expresses the result in months and Freedom in years.',
-      calculationInfoFormula:
-        'Adjusted coverage = projected value ÷ accumulated inflation ÷ current Cost of Life.',
+        'Each month, your projected assets are divided by the Cost of Life of that moment: living expenses, which grow {inflation}% a year, plus the debt payments you still have. Safety expresses the result in months and Freedom in years.',
+      calculationInfoFormula: 'Coverage = projected value ÷ projected Cost of Life.',
       projectedCashAgainstTarget: '{value} projected cash against a {target} target.',
       editAllocationFor: 'Edit {title} allocation',
       projectedCashLabel: 'Projected cash',
       fundedYearsLabel: 'Years funded',
       investmentReturnsLabel: 'Investment returns',
-      dividendOverlapWarning:
-        'Your model has {amount} a year of available investment income that is not linked to a portfolio or property (interest, distributions or unlinked dividends and rents). It counts as savings and may also be inside the return of your investments, so the projection can be slightly overstated. Link it to its portfolio or property to adjust the return.',
       monteCarlo: {
         action: 'Monte Carlo',
         title: 'Monte Carlo simulation',
@@ -1705,7 +1737,7 @@ export default {
           investments:
             'Simulated value of your investments in {years} years. Percentiles describe the range of outcomes and are not guaranteed.',
           netWorth:
-            'Simulated net worth in {years} years. Only investment returns are random; real estate, other assets and debts follow the deterministic projection. Percentiles are not guaranteed.',
+            'Simulated net worth in {years} years. Only the appreciation of your investments is random; properties with their own model, your home and other assets are not. Percentiles are not guaranteed.',
         },
         kpis: {
           conservative: 'Conservative · P10',
@@ -1732,6 +1764,13 @@ export default {
         },
         chartNote:
           'Each percentile is calculated year by year and is not the path of a single simulation. With volatility, the median is usually below the deterministic projection, which compounds the expected return.',
+        notViable: 'Not sustainable',
+        viability: {
+          title: 'Sustainability',
+          probability: 'Chance of your savings turning negative within {years} years',
+          median: 'When it happens, half of the cases by',
+          note: 'Those simulations stop there. They count in every percentage and take the lowest percentiles, shown as “Not sustainable”.',
+        },
         freedom: {
           title: 'Freedom analysis',
           metAtEnd: 'Chance of meeting it at the end of {years} years',
@@ -1750,17 +1789,17 @@ export default {
           mean: 'Mean',
           startingCapital: 'Starting investments',
           startingNetWorth: 'Starting net worth',
-          totalContributions: 'Total new contributions',
+          totalContributions: 'New contributions (median)',
           belowCapital: 'Chance of ending below starting investments plus contributions',
           belowCapitalNote:
-            'Starting investments, contributions and this comparison are nominal. The mean can be well above the median when volatility is high, because a few very good simulations pull it up.',
+            'Starting investments, contributions and this comparison are nominal, and simulations that stop being sustainable count as below. The mean can be well above the median when volatility is high, because a few very good simulations pull it up.',
         },
         assumptions: {
           title: 'Simulation assumptions',
           assetType: 'Asset type',
           startingInvestments: 'Starting investments',
           startingCash: 'Starting cash',
-          monthlyContribution: 'Monthly investment contribution',
+          monthlyContribution: 'Investment contribution (first month)',
           horizon: 'Time horizon',
           inflation: 'Inflation (fixed)',
           cashReturn: 'Cash return (fixed)',
@@ -1768,9 +1807,9 @@ export default {
           distributionValue: 'Lognormal, monthly',
           simulations: 'Simulations',
           independence:
-            'Returns are drawn independently for each asset type and each month. Correlations between assets are not modeled, so the range for a diversified portfolio can look narrower than it would be in a market-wide downturn.',
+            'Only the capital appreciation is random; yields stay constant. It is drawn independently for each asset type and each month. Correlations between assets are not modeled, so the range for a diversified portfolio can look narrower than it would be in a market-wide downturn.',
           excluded:
-            'Taxes, fees, variable inflation, salary changes, asset sales and retirement withdrawals are not included. Business equity is simulated but does not count towards Freedom.',
+            'Capital gains tax, fees, variable inflation, asset sales and retirement withdrawals are not included. Business equity is simulated but does not count towards Freedom.',
           limitations:
             'Monte Carlo only explores the uncertainty implied by the returns and volatilities you enter. Real markets have crashes, fat tails and regime changes that a lognormal model understates.',
         },
@@ -1793,9 +1832,12 @@ export default {
         '{value} projected cash against a {target} inflation-adjusted target, covering {months} months of future Cost of Life.',
       projectedNetWorth: '{value} projected net worth at the end of this strategy.',
       projectedDebtBalance: '{name}: {value} projected balance after extra repayments.',
-      estimatedReachYears: 'Milestone to be reached in {years} years',
-      estimatedReachMonths: 'Milestone to be reached in {months} months',
+      estimatedReachYears:
+        'Milestone to be reached in {years} year | Milestone to be reached in {years} years',
+      estimatedReachMonths:
+        'Milestone to be reached in {months} month | Milestone to be reached in {months} months',
       notReachedInHorizon: 'Not reached within the {years}-year projection',
+      notReachedWhileViable: 'Not reached while the plan is sustainable',
       noExtraSavingsAllocated: 'No extra savings allocated to this target',
       noExtraDebtReduction: 'No extra savings allocated — no extra reduction expected',
       extraDebtReduction: '{value} extra reduction over {years} years',
@@ -1974,11 +2016,14 @@ export default {
       invalid: 'Enter a valid year.',
       past: 'That year has already passed. Choose the current year or a later one.',
       beyondProjection: 'That year is beyond the 50 years the projection can reach.',
+      notViable:
+        'With this scenario your expenses exceed your available income in {year} (by {deficit} a month), before you retire, so there is no projected starting point. Choose an earlier year, review your income and expenses, or set the investment portfolio, the cash reserve and the annual Cost of Life yourself.',
     },
     warningTitles: {
+      accumulationNotViable: 'Starting values set by you',
       debtUnmodeled: 'Debts without a model',
       debtUnreconciled: 'Debt payments assumed in Cost of Life',
-      unassignedDividends: 'Dividends not linked to a portfolio',
+      unassignedDividends: 'Investment income not linked to an asset',
       costNotConfigured: 'Cost of Life not set',
       zeroWealth: 'No wealth to fund retirement',
       yieldAboveReturn: 'Dividend yield above total return',
@@ -1986,12 +2031,14 @@ export default {
       netNotGuaranteed: 'Net amounts',
     },
     warnings: {
+      accumulationNotViable:
+        'Your scenario runs out of savings before you retire. This projection only uses the portfolio, cash and Cost of Life you set, and that Cost of Life has to include any debt payments.',
       debtUnmodeled:
         'Some of your debts have no repayment model. Their payments stay inside your Cost of Life and never end in this projection.',
       debtUnreconciled:
-        'Your debts that continue after retirement are assumed to be part of your Cost of Life. If they are not in your expenses, the result is optimistic. Link the payment to the loan to reconcile them.',
+        'Some debts that continue after retirement have no linked expense. Their payments are assumed to be inside your Cost of Life and never end in this projection. Link the payment to the loan to reconcile them.',
       unassignedDividends:
-        'Some dividends are not linked to a portfolio. They are counted as income that does not shrink when you sell investments.',
+        'Some investment income is not linked to an asset. It is counted as a constant amount that does not shrink when you sell investments.',
       costNotConfigured:
         'Your Cost of Life is zero because no expenses are recorded, so every year looks funded. Set it manually or record your expenses.',
       zeroWealth: 'There are no investments and no cash at that date.',
@@ -2246,11 +2293,13 @@ export default {
       'This item keeps its last amount and becomes manually managed. Save the form to apply the change.',
     sync: {
       confirmAction: 'Turn on sync',
-      portfolio_dividends: {
+      investment_income: {
         label: 'Sync dividend income',
         on: 'The annual amount follows the portfolio. Turn off to edit it manually.',
         off: 'The amount is managed manually.',
         no_source: 'Connect a Google Sheet to this portfolio to sync its dividends.',
+        other_dividends:
+          'This portfolio has other dividend income linked. The Google Sheet supplies the total of the portfolio, so syncing would count it twice.',
         no_pro: 'Syncing dividends requires Worthward Pro.',
         confirmTitle: 'Sync dividend income?',
         confirmMessage:
@@ -2281,8 +2330,10 @@ export default {
       expenses: 'Expense',
     },
     roles: {
-      portfolio: 'Portfolio',
-      dividends: 'Dividend income',
+      portfolio: 'Investment',
+      incomeAsset: 'Investment or account',
+      investmentIncome: 'Investment income',
+      interest: 'Interest income',
       property: 'Property',
       rental: 'Rental income',
       mortgage: 'Mortgage',
@@ -2292,8 +2343,10 @@ export default {
       vehicle: 'Vehicle',
     },
     link: {
-      portfolio: 'Link portfolio',
-      dividends: 'Link dividend income',
+      portfolio: 'Link investment',
+      incomeAsset: 'Link investment or account',
+      investmentIncome: 'Link investment income',
+      interest: 'Link interest income',
       property: 'Link property',
       rental: 'Link rental income',
       mortgage: 'Link mortgage',
@@ -2923,7 +2976,7 @@ export default {
       subcategory: 'Subcategory',
       itemName: 'Item name',
       dividendReinvestment: 'Dividend reinvestment',
-      dividendReinvestmentInfoTitle: 'About dividend reinvestment',
+      incomeReinvestment: 'Income reinvestment',
       dividendReinvestmentHint:
         'The reinvested percentage is considered income that is not available to spend.',
       notes: 'Notes (optional)',
@@ -2946,6 +2999,7 @@ export default {
       annualDividendIncome: 'Annual dividend income',
       annualExpectedIncome: 'Annual expected income',
       reinvestedDividends: 'Reinvested dividends',
+      reinvestedIncome: 'Reinvested income',
       disposableIncome: 'Disposable income',
       distributionByPayment: 'On each payment',
       extraPayment: 'Extra payment',

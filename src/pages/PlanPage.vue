@@ -77,7 +77,7 @@
                 }}</span>
                 <p>
                   <strong class="app-kpi-value-secondary">{{
-                    formatCurrency(strategySummary.netWorth)
+                    strategyFinalPoint ? formatCurrency(strategyFinalPoint.netWorth) : '—'
                   }}</strong>
                 </p>
               </div>
@@ -149,6 +149,12 @@
                 </ul>
               </div>
             </template>
+            <p
+              v-else-if="retirementPlan?.reason === 'notViable'"
+              class="plan-action__result app-card-subtitle"
+            >
+              {{ t('plan.retirement.notViable') }}
+            </p>
             <div v-else-if="!workspaceHasPro" class="plan-action__locked">
               <span class="plan-action__icon" aria-hidden="true"><q-icon name="lock" /></span>
               <div class="plan-action__copy">
@@ -174,15 +180,12 @@ import { useI18n } from 'vue-i18n'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import { liabilityCategoryName } from '@/config/liability-categories'
 import {
-  buildStrategyCalculationContext,
   calculateScopedCashAnnualReturn,
   extractPositionLiabilities,
   modeledLiabilitiesForPositions,
 } from '@/domain/financial/calculation-context'
-import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
 import {
   calculateDebtPayoffImpact,
-  calculateStrategyDebtPayoff,
   highestInterestModeledDebt,
 } from '@/domain/financial/debt-payoff'
 import {
@@ -192,12 +195,8 @@ import {
   financialYearFlowValue,
 } from '../../functions/shared/positions/annual-projection.js'
 import {
-  calculateInflationAdjustedCoverage,
-  availableWealthOfPoint,
   findLatestObservedPositionMonth,
-  simulateAllocationStrategy,
   buildStrategyStartingPosition,
-  calculateStrategyNetWorthProjection,
 } from '../../functions/shared/plan/strategy-simulation.js'
 import {
   listDiscretionaryExpenses,
@@ -208,7 +207,7 @@ import {
   calculateSafetyCoverageScenario,
   calculateSavingsCapacityScenario,
 } from '../../functions/shared/plan/what-if.js'
-import { calculateMilestoneProgress } from '@/domain/milestones/calculations'
+import { useDynamicStrategy } from '@/composables/useDynamicStrategy'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useRetirementPlan } from '@/composables/useRetirementPlan'
 import { useAssetsStore } from '@/stores/assets-store'
@@ -219,6 +218,7 @@ import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
 import { formatCurrency, formatDuration, formatMonthYear } from '@/utils/formatters'
 import { financialMonthForWorkspace } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
+import { projectionMonthDate } from '@/utils/chart-time-axis'
 
 // Same semantic icons as Your Strategy's allocation summary.
 const OUTCOME_ICONS = {
@@ -297,21 +297,10 @@ const modeledDebts = computed(() => {
     selectedMemberId.value,
   )
 })
-const strategySimulation = computed(() =>
-  buildStrategySimulation({
-    financialYear: financialYear.value,
-    month: positionMonth.value,
-    memberId: selectedMemberId.value,
-    scenario: activeScenario.value,
-    cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
-    realEstateAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('real_estate') : [],
-    investmentAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('investment') : [],
-    asOfDate: financialAsOfDate(workspaceId.value),
-    liabilityModels: workspaceHasPro.value ? liabilitiesStore.allItems : [],
-    resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-  }),
-)
-const strategyDebts = computed(() => strategySimulation.value.debts)
+// The projection of Your Strategy itself, so both pages show the same figures.
+const { strategy, projection, debtPayoff, freedomMilestone } = useDynamicStrategy({
+  scenario: () => activeScenario.value,
+})
 // What If never follows the debts of Your Strategy: it repays the highest-interest modeled
 // debt and otherwise falls back to the first mortgage or liability, like the What If page.
 const whatIfDebtModel = computed(
@@ -321,8 +310,6 @@ const whatIfDebtModel = computed(
     liabilities.value[0] ||
     null,
 )
-const debtAvailable = computed(() => strategyDebts.value.length > 0)
-const allocation = computed(() => strategySimulation.value.allocation)
 const whatIfSavingsInputs = computed(() => {
   const { reductionPercent, extraMonthlySavings } = resolveWhatIfSavingsInputs(
     whatIfStore.config,
@@ -342,50 +329,12 @@ const simulation = computed(() =>
     ...whatIfSavingsInputs.value,
   }),
 )
-const projection = computed(() =>
-  workspaceHasPro.value ? simulateAllocationStrategy(strategySimulation.value.input) : null,
+// Only a strategy that is viable until its horizon has a projected result to summarize.
+const strategyFinalPoint = computed(() =>
+  workspaceHasPro.value && projection.value.viability.firstDeficitMonth == null
+    ? projection.value.points.at(-1)
+    : null,
 )
-// Same inputs as Your Strategy, so both pages show the same projected net worth and funded years.
-const strategySummary = computed(() => {
-  if (!projection.value) return { netWorth: 0, fundedYears: null }
-  const context = buildStrategyCalculationContext({
-    financialYear: financialYear.value,
-    month: positionMonth.value,
-    memberId: selectedMemberId.value,
-    cashAssets: assetsStore.itemsForCategory('cash'),
-    realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-  })
-  const { strategy } = projection.value
-  const { points } = calculateStrategyNetWorthProjection({
-    currentNetWorth: context.currentNetWorth,
-    currentAssets: context.currentAssets,
-    currentLiabilities: context.currentLiabilities,
-    currentRealEstate: context.currentRealEstate,
-    strategy,
-    debtPlan: projection.value.debtPlan,
-    realEstateAssets: context.modeledRealEstateAssets,
-    asOfDate: financialAsOfDate(workspaceId.value),
-  })
-  const freedomMilestones = calculateMilestoneProgress({
-    financialYear: financialYear.value,
-    month: positionMonth.value,
-    memberId: selectedMemberId.value,
-  }).filter(({ family, relevant }) => family === 'freedom' && relevant)
-  const freedom = freedomMilestones.find(({ reached }) => !reached) || freedomMilestones.at(-1)
-  let fundedYears = null
-  if (freedom) {
-    const finalPoint = strategy.points.at(-1)
-    const horizonMonths = activeScenario.value.horizonYears * 12
-    fundedYears = calculateInflationAdjustedCoverage({
-      projectedValue: availableWealthOfPoint(finalPoint),
-      // Cost of Life of the last month: it drops once every debt is repaid if the scenario saves them.
-      currentPeriodCost: projection.value.monthlyCosts.at(-1) * 12,
-      annualInflationPercent: activeScenario.value.inflationAnnualPercent,
-      month: horizonMonths,
-    })
-  }
-  return { netWorth: points.at(-1)?.value || 0, fundedYears }
-})
 const safetyImpact = computed(() =>
   calculateSafetyCoverageScenario({
     cash: startingPosition.value.cash,
@@ -407,13 +356,6 @@ const whatIfDebtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: whatIfDebtModel.value,
     extraMonthlyPayment: simulation.value.extraSavings,
-    asOfDate: financialAsOfDate(workspaceId.value),
-  }),
-)
-const strategyDebtPayoff = computed(() =>
-  calculateStrategyDebtPayoff({
-    debts: strategyDebts.value,
-    extraMonthlyPayment: monthlyFor(allocation.value.debt),
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
@@ -444,48 +386,56 @@ const whatIfOutcomes = computed(() => [
 // Retirement Sustainability of the active scenario, with the same hypotheses its page opens with.
 const { plan: retirementPlan } = useRetirementPlan({
   scenario: () => activeScenario.value,
-  translate: t,
   enabled: () => workspaceHasPro.value && !loading.value && !error.value,
 })
 const retirementSummary = computed(() =>
   retirementPlan.value?.status === 'ready' ? retirementPlan.value.result.summary : null,
 )
 const strategyOutcomes = computed(() => {
-  const payoffDate = strategyDebtPayoff.value.allPaidDate
-  const hasPayoffDate = allocation.value.debt > 0 && debtAvailable.value && payoffDate
+  const { allocation, viability } = projection.value
+  const debtAvailable = strategy.value.debts.length > 0
+  const payoffDate = debtPayoff.value.allPaidDate
+  const hasPayoffDate = allocation.debt > 0 && debtAvailable && payoffDate
   // Debts exist, but none has a repayment model, so the strategy cannot repay any of them.
-  const needsModel = !debtAvailable.value && liabilities.value.length > 0
-  const deficit = strategySimulation.value.monthlySavingsDeficit
+  const needsModel = !debtAvailable && liabilities.value.length > 0
+  const final = strategyFinalPoint.value
   return [
-    ...(deficit > 0
-      ? [
+    ...(viability.firstDeficitMonth == null
+      ? []
+      : [
           {
             id: 'deficit',
             icon: 'warning_amber',
             label: t('plan.outcomes.deficitLabel'),
-            result: formatCurrency(deficit),
-            hint: t('plan.outcomes.deficitHint'),
+            result: formatCurrency(viability.deficit),
+            hint: t('plan.outcomes.deficitHint', {
+              date: formatMonthYear(
+                projectionMonthDate(
+                  financialAsOfDate(workspaceId.value),
+                  viability.firstDeficitMonth,
+                ),
+              ),
+            }),
           },
-        ]
-      : []),
+        ]),
     {
       id: 'cash',
       icon: OUTCOME_ICONS.cash,
       label: t('plan.strategy.projectedCash'),
-      result: projection.value ? formatCurrency(projection.value.strategy.cash) : '—',
+      result: final ? formatCurrency(final.cash) : '—',
     },
     {
       id: 'freedom',
       icon: OUTCOME_ICONS.freedom,
       label: t('plan.strategy.freedom'),
       result:
-        strategySummary.value.fundedYears == null
-          ? '—'
-          : t('whatIf.strategy.yearsValue', {
+        final && freedomMilestone.value
+          ? t('whatIf.strategy.yearsValue', {
               years: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(
-                strategySummary.value.fundedYears,
+                final.freedomYears,
               ),
-            }),
+            })
+          : '—',
     },
     {
       id: 'debt',
@@ -495,8 +445,10 @@ const strategyOutcomes = computed(() => {
         ? formatMonthYear(payoffDate)
         : needsModel
           ? t('plan.outcomes.modelUnavailable')
-          : debtAvailable.value
-            ? t('plan.outcomes.notIncluded')
+          : debtAvailable
+            ? allocation.debt > 0
+              ? '—'
+              : t('plan.outcomes.notIncluded')
             : t('plan.outcomes.noDebt'),
       hint: needsModel ? t('whatIf.strategy.addRepaymentModel') : null,
     },
@@ -528,10 +480,6 @@ async function load(force = false) {
   } catch (loadError) {
     pageError.value = loadError
   }
-}
-
-function monthlyFor(percent) {
-  return (strategySimulation.value.monthlySavings * percent) / 100
 }
 
 function safetyOutcome(impact) {

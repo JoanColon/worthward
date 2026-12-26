@@ -1,6 +1,4 @@
 import { mortgageDetailFromLiability } from './mortgage-liability-adapter'
-import { strategyDebtInput } from './calculation-context'
-import { buildDebtPayoffPlan } from '../../../functions/shared/plan/debt-payoff-plan.js'
 import { roundMoneyOrZero as money } from '../../../functions/shared/core/money.js'
 import {
   buildFrenchMortgageScheduleFromBalance,
@@ -85,112 +83,99 @@ export function highestInterestModeledDebt(liabilities = []) {
   )
 }
 
-/** The longest repayment the amortization engine supports, in months. */
-const MAX_PAYOFF_MONTHS = 1_200
+/** Months until the last of these debts is repaid with its regular payments alone. */
+export function regularPayoffMonths(debts = [], asOfDate = new Date()) {
+  return Math.max(
+    0,
+    ...debts.map(
+      (liability) => calculateDebtPayoffImpact({ liability, asOfDate })?.schedule.length ?? 0,
+    ),
+  )
+}
 
 /**
- * How a Your Strategy scenario repays its debts: the plan of `buildDebtPayoffPlan` run until every
- * debt is repaid, shown against each debt's regular schedule. Every debt of `debts` (see
- * `strategyEligibleDebts`) has the shape of `calculateDebtPayoffImpact`, but its `accelerated`
- * part follows the plan, where the extra payment moves from one debt to the next.
+ * How a Your Strategy scenario repays its debts against their regular schedules, read from the
+ * projection of the scenario. `projection` has to reach `regularPayoffMonths`, the longest a debt can
+ * take, because the strategy never repays slower than the contract.
  *
- * Also returns `order` (debts in repayment order), `allPaidDate` (when the last debt is repaid) and
- * the months and interest saved against the regular schedules, for all the debts together.
+ * - `debts[id]`: `{ balance, regular, payoffMonth, payoffDate }`, in the repayment order of `order`;
+ * - `combined`: all the debts as one, for the chart;
+ * - `allPaidMonth`, `allPaidDate`, `monthsEarlier` and `interestSaved`: for all of them together, `null`
+ *   when the projection stops being viable before the last one is repaid.
  */
-export function calculateStrategyDebtPayoff({
-  debts = [],
-  extraMonthlyPayment = 0,
-  asOfDate = new Date(),
-} = {}) {
-  const plan = buildDebtPayoffPlan({
-    debts: debts.map((debt) => strategyDebtInput(debt, asOfDate)),
-    monthlyExtraPayment: extraMonthlyPayment,
-    months: MAX_PAYOFF_MONTHS,
-  })
-  const byDebt = {}
-  for (const id of plan.order) {
-    const debt = debts.find((candidate) => candidate.id === id)
-    const regular = calculateDebtPayoffImpact({ liability: debt, asOfDate })
-    const planned = plan.debts[id]
-    if (!regular || planned.payoffMonth == null) continue
-    const schedule = planned.schedule.map((step) => ({
-      ...step,
-      date: regular.schedule[step.paymentNumber - 1]?.date ?? null,
-    }))
-    const interest = money(schedule.reduce((sum, { interest: paid }) => sum + paid, 0))
-    byDebt[id] = {
-      ...regular,
-      balance: money(Number(debt.balance) || 0),
-      accelerated: {
-        ...regular.accelerated,
-        extraMonthlyPayment: money(extraMonthlyPayment),
-        remainingPayments: planned.payoffMonth,
-        payoffDate: schedule.at(-1)?.date ?? null,
-        totalRemainingInterest: interest,
-        monthsEarlier: Math.max(0, regular.schedule.length - planned.payoffMonth),
-        interestSaved: money(Math.max(0, regular.totalRemainingInterest - interest)),
-        schedule,
-      },
-    }
-  }
-  const paid = plan.order.map((id) => byDebt[id]).filter(Boolean)
-  const last = paid.reduce(
-    (latest, { accelerated }) =>
-      accelerated.remainingPayments > (latest?.accelerated.remainingPayments ?? 0)
-        ? { accelerated }
-        : latest,
+export function calculateStrategyDebtPayoff({ debts = [], projection, asOfDate = new Date() }) {
+  const order = debts.map(({ id }) => id)
+  const byDebt = Object.fromEntries(
+    debts.flatMap((debt) => {
+      const regular = calculateDebtPayoffImpact({ liability: debt, asOfDate })
+      if (!regular) return []
+      const { payoffMonth } = projection.debts[debt.id]
+      const payoffDate = payoffMonth && (regular.schedule[payoffMonth - 1]?.date ?? null)
+      return [[debt.id, { balance: money(debt.balance), regular, payoffMonth, payoffDate }]]
+    }),
+  )
+  const entries = Object.values(byDebt)
+  const last = entries.reduce(
+    (latest, entry) => (entry.payoffMonth > (latest?.payoffMonth ?? 0) ? entry : latest),
     null,
   )
-  const regularMonths = Math.max(0, ...paid.map(({ schedule }) => schedule.length))
-  const combined = combineDebtSchedules(paid)
+  const allPaid =
+    order.length > 0 &&
+    entries.length === order.length &&
+    entries.every(({ payoffMonth }) => payoffMonth != null)
+  const interest = (value) => order.reduce((sum, id) => sum + value(id), 0)
   return {
-    plan,
-    order: plan.order,
+    order,
     debts: byDebt,
-    combined,
-    allPaidMonth: plan.allPaidMonth,
-    allPaidDate: paid.length === plan.order.length ? (last?.accelerated.payoffDate ?? null) : null,
-    monthsEarlier: plan.allPaidMonth == null ? 0 : Math.max(0, regularMonths - plan.allPaidMonth),
-    interestSaved: money(paid.reduce((sum, { accelerated }) => sum + accelerated.interestSaved, 0)),
-    /** Balance still owed on the debts of the plan after `month` months. */
-    remainingBalanceAt: (month) =>
-      money(
-        plan.order.reduce((sum, id) => {
-          const { reductions } = plan.debts[id]
-          const debt = debts.find((candidate) => candidate.id === id)
-          const repaid = reductions[Math.min(Math.max(0, month), reductions.length - 1)]
-          return sum + Math.max(0, (Number(debt.balance) || 0) - repaid)
-        }, 0),
-      ),
+    combined: combineDebtSchedules(
+      entries,
+      projection.monthlyPoints,
+      last && allPaid ? last : null,
+    ),
+    allPaidMonth: allPaid ? last.payoffMonth : null,
+    allPaidDate: allPaid ? last.payoffDate : null,
+    monthsEarlier: allPaid
+      ? Math.max(
+          0,
+          Math.max(...entries.map(({ regular }) => regular.schedule.length)) - last.payoffMonth,
+        )
+      : null,
+    interestSaved: allPaid
+      ? money(
+          Math.max(
+            0,
+            interest((id) => byDebt[id].regular.totalRemainingInterest) -
+              interest((id) => projection.debts[id].interestPaid),
+          ),
+        )
+      : null,
   }
 }
 
 /**
- * All the debts as one: the balance still owed after each payment, following the regular schedules
- * and following the strategy. The dates are those of the longest schedule. `startingBalance` is
- * what is owed now.
+ * All the debts as one: the balance still owed after each payment, following the regular schedules and
+ * following the strategy. The dates are those of the longest schedule.
  */
-function combineDebtSchedules(debts) {
-  const longest = debts.reduce(
-    (current, debt) => (debt.schedule.length > (current?.schedule.length ?? 0) ? debt : current),
-    null,
+function combineDebtSchedules(debts, monthlyPoints, last) {
+  const regular = debts.map(({ regular: { schedule } }) => schedule)
+  const longest = regular.reduce(
+    (current, schedule) => (schedule.length > current.length ? schedule : current),
+    [],
   )
-  const owed = (schedules, index) =>
-    money(schedules.reduce((sum, schedule) => sum + (schedule[index]?.remainingBalance ?? 0), 0))
-  const regular = debts.map(({ schedule }) => schedule)
-  const strategy = debts.map(({ accelerated }) => accelerated.schedule)
-  const strategyMonths = Math.max(0, ...strategy.map((schedule) => schedule.length))
-  const entries = (schedules, length) =>
-    (longest?.schedule || []).slice(0, length).map(({ paymentNumber, date }, index) => ({
+  const strategyMonths = last ? last.payoffMonth : monthlyPoints.length - 1
+  const entries = (length, owed) =>
+    longest.slice(0, length).map(({ paymentNumber, date }, index) => ({
       paymentNumber,
       date,
-      remainingBalance: owed(schedules, index),
+      remainingBalance: owed(index),
     }))
   return {
-    currentDate: longest?.currentDate ?? '',
+    currentDate: debts[0]?.regular.currentDate ?? '',
     startingBalance: money(debts.reduce((sum, { balance }) => sum + balance, 0)),
-    normalSchedule: entries(regular, Infinity),
-    acceleratedSchedule: entries(strategy, strategyMonths),
-    normalPayoffDate: longest?.schedule.at(-1)?.date ?? null,
+    normalSchedule: entries(longest.length, (index) =>
+      money(regular.reduce((sum, schedule) => sum + (schedule[index]?.remainingBalance ?? 0), 0)),
+    ),
+    acceleratedSchedule: entries(strategyMonths, (index) => monthlyPoints[index + 1].debt),
+    normalPayoffDate: longest.at(-1)?.date ?? null,
   }
 }

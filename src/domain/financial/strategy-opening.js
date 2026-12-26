@@ -1,0 +1,271 @@
+/**
+ * Opening state of the dynamic Your Strategy engine, read from the Financial Model for a member scope
+ * without changing it: monthly flows, balances, debts with the expense that pays them, and what each
+ * class and Cash earn according to their linked income (see `strategy-engine.js` and
+ * `strategy-assumptions.js`).
+ *
+ * Every income is used once. Investment income linked to an asset with a balance becomes the yield of
+ * its class; the rest of Income is ordinary, rents included. Investment income without that asset
+ * cannot follow a balance: it stays constant and is reported.
+ */
+import {
+  financialYearAvailableIncomeValue,
+  financialYearFlowValue,
+  financialYearMonthCategoryValue,
+  financialYearMonthItemValue,
+  financialYearMonthValue,
+} from '../../../functions/shared/positions/annual-projection.js'
+import {
+  buildStrategyStartingPosition,
+  isStrategyRealEstateSubcategory,
+  modeledRealEstateSeries,
+} from '../../../functions/shared/plan/strategy-simulation.js'
+import {
+  investmentTypeDefinitions,
+  strategyClassPaysIncome,
+} from '../../../functions/shared/plan/what-if.js'
+import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
+import {
+  extractPositionItems,
+  extractPositionLiabilities,
+  modeledRealEstateForPositions,
+  strategyDebtInput,
+  strategyDebtsForPositions,
+  strategyEligibleDebts,
+} from './calculation-context.js'
+import { listIncomeItems, listRentalIncome } from './dividend-income.js'
+import { projectedAssets, taxByClass } from './investment-income.js'
+
+const sum = (items, value) => items.reduce((total, item) => total + value(item), 0)
+const available = ({ annualAmount, disposablePercent }) => (annualAmount * disposablePercent) / 100
+const reinvestmentPercent = (items) => {
+  const annual = sum(items, ({ annualAmount }) => annualAmount)
+  return annual > 0 ? (1 - sum(items, available) / annual) * 100 : null
+}
+
+/** Annual expenses registered for each debt, by debt id. */
+function linkedDebtExpenses(financialYear, memberId) {
+  const totals = new Map()
+  for (const [month, { expenses }] of Object.entries(financialYear?.months || {})) {
+    const items = new Map(
+      Object.values(expenses?.categories || {}).flatMap(({ subcategories }) =>
+        Object.values(subcategories || {}).flatMap(({ items: found }) =>
+          Object.entries(found || {}),
+        ),
+      ),
+    )
+    for (const [id, { liabilityId }] of items) {
+      if (!liabilityId) continue
+      const value = financialYearMonthItemValue(financialYear, month, 'expenses', id, memberId)
+      totals.set(liabilityId, (totals.get(liabilityId) || 0) + value)
+    }
+  }
+  return totals
+}
+
+/** Assigns every investment income to its class or its Cash account; the rest is `unlinked`. */
+function assignInvestmentIncome({ items, assets, balances, cashBalances }) {
+  const byClass = Object.fromEntries(investmentTypeDefinitions.map(({ id }) => [id, []]))
+  const byAccount = new Map()
+  const unlinked = []
+  for (const item of items) {
+    const type = assets.get(item.portfolioAssetId)?.assetClass
+    if (type && strategyClassPaysIncome(type) && balances[type] > 0) byClass[type].push(item)
+    else if (cashBalances.get(item.portfolioAssetId) > 0) {
+      byAccount.set(item.portfolioAssetId, [...(byAccount.get(item.portfolioAssetId) || []), item])
+    } else unlinked.push(item)
+  }
+  return { byClass, byAccount, unlinked }
+}
+
+/** Each account earns its linked interest or, without it, the return of its own model; never both. */
+function linkedCash({ accounts, byAccount, cashAssets }) {
+  const models = new Map(cashAssets.map(({ id, detail }) => [id, detail?.cash]))
+  const total = sum(accounts, ({ value }) => value)
+  if (!(total > 0)) return {}
+  const interest = [...byAccount.values()].flat()
+  const own = accounts.filter(({ id, value }) => value > 0 && !byAccount.has(id) && models.get(id))
+  const modelAnnual = (sign) =>
+    sum(
+      own,
+      ({ id, value }) =>
+        Math.max(0, sign * (Number(models.get(id).annualReturnPercent) || 0)) * (value / 100),
+    )
+  const linkedAnnual = sum(interest, ({ annualAmount }) => annualAmount)
+  return {
+    linkedNetYieldPercent: interest.length ? (linkedAnnual / total) * 100 : null,
+    modelYieldPercent: own.length ? (modelAnnual(1) / total) * 100 : null,
+    lossPercent: -(modelAnnual(-1) / total) * 100,
+    linkedReinvestmentPercent: reinvestmentPercent(interest),
+  }
+}
+
+/**
+ * @returns `{ opening, assumptions, scenario }`, the input of `projectStrategy` and `prepareStrategy`,
+ *   plus `linked` (what the model says of each class), `investmentIncome` (every investment income
+ *   item) and `notices`:
+ *   - `unlinkedIncome`: `{ annual, reinvestedAnnual, items }`, the investment income kept constant.
+ *     Its reinvested part has no asset to go to, so it is not in any total;
+ *   - `unlinkedDebtIds`: debts whose installment stays in Living Expenses and is never released;
+ *   - `models`: property models that could not be calculated.
+ */
+export function buildDynamicStrategy({
+  financialYear,
+  month,
+  memberId = 'all',
+  scenario,
+  cashAssets = [],
+  realEstateAssets = [],
+  investmentAssets = [],
+  asOfDate = null,
+  liabilityModels = [],
+  resolveCategoryName = () => null,
+}) {
+  const months = Math.max(1, Math.round(Number(scenario.horizonYears ?? 20) * 12))
+  const position = buildStrategyStartingPosition(financialYear, month, memberId)
+  const balances = position.investmentBalances
+  const accounts = extractPositionItems(financialYear, month, 'assets', {
+    categoryIds: ['cash'],
+    memberId,
+  })
+
+  // Properties. The ones Your Strategy does not project (the home) only change Net Worth.
+  const modelWarnings = []
+  const series = (assets) =>
+    modeledRealEstateSeries({
+      assets,
+      asOfDate,
+      months,
+      onWarning: (warning) => modelWarnings.push(warning),
+    })
+  const properties = modeledRealEstateForPositions({
+    financialYear,
+    month,
+    memberId,
+    realEstateAssets,
+  })
+  const isInvestment = ({ subcategoryId }) => isStrategyRealEstateSubcategory(subcategoryId)
+  const modeled = scenario.realEstateValuation === 'scenario' ? [] : properties.filter(isInvestment)
+  const otherProperties = series(properties.filter((property) => !isInvestment(property)))
+
+  // Income.
+  const investmentIncome = listIncomeItems(financialYear, memberId, { categoryId: 'investments' })
+  const assets = projectedAssets(financialYear, month, memberId)
+  const { byClass, byAccount, unlinked } = assignInvestmentIncome({
+    items: investmentIncome,
+    assets,
+    balances,
+    cashBalances: new Map(accounts.map(({ id, value }) => [id, value])),
+  })
+  const taxes = taxByClass(
+    Object.entries(byClass).flatMap(([assetClass, items]) =>
+      items
+        .filter(({ subcategoryId }) => subcategoryId === 'dividends')
+        .map((item) => ({ ...item, assetClass })),
+    ),
+    investmentAssets,
+  )
+  const linked = Object.fromEntries(
+    Object.entries(byClass).map(([type, items]) => [
+      type,
+      {
+        netYieldPercent: items.length
+          ? (sum(items, ({ annualAmount }) => annualAmount) / balances[type]) * 100
+          : null,
+        reinvestmentPercent: reinvestmentPercent(items),
+        taxPercent: items.length ? taxes[type] : null,
+      },
+    ]),
+  )
+  const modeledIds = new Set(modeled.map(({ id }) => id))
+  const scenarioRealEstate = balances.realEstate - sum(modeled, ({ currentValue }) => currentValue)
+  const rents = listRentalIncome(financialYear, memberId).filter(
+    ({ propertyAssetId }) =>
+      assets.get(propertyAssetId)?.assetClass === 'realEstate' && !modeledIds.has(propertyAssetId),
+  )
+  linked.realEstate.rentYieldPercent =
+    scenarioRealEstate > 0
+      ? (sum(rents, ({ annualAmount }) => annualAmount) / scenarioRealEstate) * 100
+      : 0
+  linked.cash = linkedCash({ accounts, byAccount, cashAssets })
+
+  // Debts, each with the expense that already pays it.
+  const expenses = linkedDebtExpenses(financialYear, memberId)
+  const debts = strategyEligibleDebts(
+    strategyDebtsForPositions(
+      extractPositionLiabilities(financialYear, month, memberId, resolveCategoryName),
+      liabilityModels,
+      memberId,
+    ),
+  )
+  const otherAssets =
+    financialYearMonthValue(financialYear, month, 'assets', memberId) -
+    position.cash -
+    position.investmentTotal
+  const otherLiabilities =
+    financialYearMonthValue(financialYear, month, 'liabilities', memberId) -
+    sum(debts, ({ balance }) => balance)
+
+  // Parts of the Net Worth that no flow of the strategy changes; only the home has its own model.
+  const allRealEstate = financialYearMonthCategoryValue(
+    financialYear,
+    month,
+    'assets',
+    'real_estate',
+    memberId,
+  )
+  const homeValue = allRealEstate - balances.realEstate
+
+  return {
+    opening: {
+      // What Home calls Available Income, without the investment income the engine adds on its own.
+      ordinaryIncome:
+        (financialYearAvailableIncomeValue(financialYear, memberId) -
+          sum(investmentIncome, available)) /
+        12,
+      unlinkedIncome: sum(unlinked, available) / 12,
+      costOfLife: financialYearFlowValue(financialYear, 'expenses', memberId) / 12,
+      cash: position.cash,
+      balances,
+      debts: debts.map((debt) => ({
+        ...strategyDebtInput(debt, asOfDate),
+        linkedPayment: (expenses.get(debt.id) || 0) / 12,
+      })),
+      modeledRealEstate: series(modeled),
+      otherNetWorth: Array.from(
+        { length: months + 1 },
+        (_, index) =>
+          otherAssets -
+          otherLiabilities +
+          (otherProperties ? otherProperties[index] - otherProperties[0] : 0),
+      ),
+    },
+    assumptions: resolveStrategyAssumptions({ scenario, linked }),
+    scenario,
+    linked,
+    investmentIncome,
+    /** The debts the strategy repays, with their name and model, in repayment order. */
+    debts,
+    /** Investment properties with a valuation model, whether or not the scenario follows it. */
+    modeledProperties: properties.filter(isInvestment).length,
+    /** What Net Worth holds outside the recurrence: `opening.otherNetWorth` split by kind. */
+    otherNetWorth: {
+      realEstate: Array.from(
+        { length: months + 1 },
+        (_, index) =>
+          homeValue + (otherProperties ? otherProperties[index] - otherProperties[0] : 0),
+      ),
+      assets: otherAssets - homeValue,
+      liabilities: otherLiabilities,
+    },
+    notices: {
+      unlinkedIncome: {
+        annual: sum(unlinked, ({ annualAmount }) => annualAmount),
+        reinvestedAnnual: sum(unlinked, (item) => item.annualAmount - available(item)),
+        items: unlinked,
+      },
+      unlinkedDebtIds: debts.filter(({ id }) => !(expenses.get(id) > 0)).map(({ id }) => id),
+      models: modelWarnings,
+    },
+  }
+}

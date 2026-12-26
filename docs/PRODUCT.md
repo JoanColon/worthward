@@ -98,13 +98,12 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   garantías ni asesoramiento financiero.
   La parte asignada a deuda amortiza todas las deudas con modelo de amortización (salvo tarjetas de
   crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
-  ocurre con las cuotas una vez canceladas todas: se ahorran (Cost of Life baja y el dinero va a Cash
-  e inversión) o se siguen gastando (Cost of Life no cambia). Por defecto se siguen gastando.
-  Los parámetros de cada tipo de inversión se muestran como Capital appreciation, Investment income
-  yield (dividend, rental o interest yield; hipótesis del escenario, no del Financial Model, que se muestra junto a su retorno) y Expected total return, que
-  es el total fijado: el yield no lo cambia. Las rentas que el modelo marca como disponibles ya
-  cuentan como ahorro, así que la proyección crece cada tipo con el retorno que queda tras ellas
-  (D-017).
+  ocurre con la cuota de cada deuda al liquidarla: se ahorra o se sigue gastando (por defecto).
+  Settings separa las hipótesis económicas (inflación y crecimiento de los ingresos) de las rentabilidades. Cada
+  clase muestra apreciación, yield bruto, impuesto y reinversión, con el origen de cada valor (Financial Model,
+  estimado o propio) y la opción de restaurarlo.
+  Los detalles incluyen el flujo de cada año. Si los gastos superan a los ingresos en algún mes, Your Strategy, Plan y
+  Home indican cuándo y por cuánto, y no muestran cifras posteriores a esa fecha.
 - **Progress:** historia financiera, métricas y milestones.
 - **Financial Freedom:** años de Cost of Life cubiertos por **Available Wealth** = Cash + Investments +
   inmuebles de inversión (alquiler, terreno y otros), en bruto. No resta deudas: sus cuotas ya están

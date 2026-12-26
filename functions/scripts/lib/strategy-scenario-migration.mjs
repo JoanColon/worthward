@@ -1,67 +1,125 @@
-// Migration of the saved Your Strategy scenarios (`workspaces/{id}/modelConfig/whatIfStrategies`) to
-// the current contract: each scenario gains `freedDebtPayments` and loses `selectedLiabilityId` and
-// the manual `investmentYields` (the yield now comes only from the financial model). Planning is pure; the Firestore I/O is at the bottom and the CLI lives in
+// Migration of the saved Your Strategy scenarios (`workspaces/{id}/modelConfig/whatIfStrategies`) from
+// version 2 to version 3 of their contract. The conversion of one scenario is in
+// `strategy-scenario-upgrade.mjs`; planning is pure, the Firestore I/O is below it and the CLI lives in
 // `migrate-strategy-scenarios.mjs`.
 //
-// Only those fields of each scenario change. No other field, scenario, ID, `updatedAt` or
-// `updatedBy` is touched, and a scenario that already has the new contract is left as it is.
+// Only `schemaVersion` and the replaced fields of each scenario change. No other field, scenario, ID,
+// order, `updatedAt` or `updatedBy` is touched, and a version 3 document is left as it is.
 import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
-import {
-  DEFAULT_FREED_DEBT_PAYMENTS,
-  FREED_DEBT_PAYMENT_MODES,
-} from '../../shared/plan/what-if.js'
+import { withEffectiveAsset, effectivePositionContext } from '../../../src/domain/financial/effective-positions.js'
+import { normalizeStrategyScenario, STRATEGY_SCHEMA_VERSION } from '../../shared/plan/what-if.js'
+import { buildAnnualPlan } from '../../shared/positions/annual-plan.js'
 import { decodeValue, encodeValue, sha256 } from './history-transition.mjs'
+import { upgradeSavedScenario } from './strategy-scenario-upgrade.mjs'
 
 const BACKUP_FORMAT = 'worthward-strategy-scenarios-backup@1'
+const PREVIOUS_SCHEMA_VERSION = 2
 const CONFIG_PATH = (workspaceId) => `workspaces/${workspaceId}/modelConfig/whatIfStrategies`
 
-/** The scenario under the new contract, or the same object when it already complies. */
-export function migrateScenario(scenario) {
-  if (!scenario || typeof scenario !== 'object') return scenario
-  const hasMode = FREED_DEBT_PAYMENT_MODES.includes(scenario.freedDebtPayments)
-  const hasLegacySelection = Object.hasOwn(scenario, 'selectedLiabilityId')
-  const hasManualYields = Object.hasOwn(scenario, 'investmentYields')
-  if (hasMode && !hasLegacySelection && !hasManualYields) return scenario
-  const { selectedLiabilityId: _removed, investmentYields: _yields, ...rest } = scenario
-  return { ...rest, freedDebtPayments: hasMode ? scenario.freedDebtPayments : DEFAULT_FREED_DEBT_PAYMENTS }
+/** What a person has to look at before applying the migration, by class. */
+function reviewOf(classes) {
+  return classes.flatMap((report) => [
+    ...(report.negativeAppreciation ? [`${report.type}: negative-appreciation`] : []),
+    ...(report.flooredEstimate ? [`${report.type}: income-above-estimate`] : []),
+    ...(report.removedTaxPercent != null ? [`${report.type}: unused-tax-removed`] : []),
+  ])
 }
 
 /**
- * Plans the migration of one `whatIfStrategies` document. Returns `after: null` when nothing
- * changes. `scenarios` lists what changes in each scenario, for the dry-run report.
+ * Plans the migration of one `whatIfStrategies` document. `upgrade(scenario)` converts one scenario
+ * with the Financial Model of its workspace. Returns `after: null` when nothing is to be written, and
+ * `scenarios` for the dry-run report. A blocked document is never written.
  */
-export function planScenarioMigration(data) {
-  if (!data || !Array.isArray(data.scenarios)) return { after: null, scenarios: [], blockers: ['no-scenarios'] }
-  const scenarios = []
-  const migrated = data.scenarios.map((scenario) => {
-    const next = migrateScenario(scenario)
-    if (next !== scenario) {
-      scenarios.push({
-        id: scenario?.id ?? null,
-        addsFreedDebtPayments: !FREED_DEBT_PAYMENT_MODES.includes(scenario.freedDebtPayments),
-        removesSelectedLiabilityId: Object.hasOwn(scenario, 'selectedLiabilityId'),
-        removesInvestmentYields: Object.hasOwn(scenario, 'investmentYields'),
-      })
+export function planScenarioMigration(data, upgrade) {
+  const blocked = (...blockers) => ({ after: null, scenarios: [], blockers })
+  if (data?.schemaVersion === STRATEGY_SCHEMA_VERSION) return blocked()
+  if (data?.schemaVersion !== PREVIOUS_SCHEMA_VERSION) return blocked('unsupported-version')
+  if (!Array.isArray(data.scenarios) || !data.scenarios.length) return blocked('no-scenarios')
+
+  const blockers = []
+  const upgraded = data.scenarios.map((scenario, index) => {
+    try {
+      const result = upgrade(scenario)
+      // The app must accept the result: it rejects an assumption out of its range.
+      if (!normalizeStrategyScenario(result.scenario)) throw new Error('A scenario needs an id')
+      return result
+    } catch (error) {
+      blockers.push(`${scenario?.id ?? `#${index}`}: ${error.message}`)
+      return { scenario, classes: [] }
     }
-    return next
   })
   return {
-    after: scenarios.length ? { ...data, scenarios: migrated } : null,
-    scenarios,
-    blockers: [],
+    after: blockers.length ?
+      null :
+      {
+        ...data,
+        schemaVersion: STRATEGY_SCHEMA_VERSION,
+        scenarios: upgraded.map(({ scenario }) => scenario),
+      },
+    scenarios: upgraded.map(({ scenario, classes }) => ({
+      id: scenario?.id ?? null,
+      assumptions: scenario?.assumptions ?? {},
+      ...(scenario?.realEstateValuation && { realEstateValuation: scenario.realEstateValuation }),
+      // The classes whose total was split: they earn an income or have a total of the user.
+      classes: classes
+        .filter(({ grossYieldPercent, appreciationPercent }) => grossYieldPercent || appreciationPercent != null)
+        .map(({ type, totalReturnPercent, grossYieldPercent, appreciationPercent }) => ({
+          type,
+          totalReturnPercent,
+          grossYieldPercent,
+          appreciationPercent,
+        })),
+      review: reviewOf(classes),
+    })),
+    blockers,
+  }
+}
+
+/** The Financial Model of a workspace as the app reads it today, for `upgradeSavedScenario`. */
+export async function readFinancialModel(firestore, workspaceId, now = new Date()) {
+  const workspaceRef = firestore.doc(`workspaces/${workspaceId}`)
+  const items = async (name) =>
+    (await workspaceRef.collection(name).get()).docs.map((entry) => ({ ...entry.data(), id: entry.id }))
+  const config = async (name) => (await workspaceRef.collection('modelConfig').doc(name).get()).data() || {}
+  const sections = ['assets', 'liabilities', 'income', 'expenses']
+  const [workspace, collections, configs] = await Promise.all([
+    workspaceRef.get(),
+    Promise.all(['modelAssets', 'modelLiabilities', 'modelIncome', 'modelExpenses'].map(items)),
+    Promise.all(sections.map(config)),
+  ])
+  const models = Object.fromEntries(sections.map((section, index) => [section, collections[index]]))
+  const context = effectivePositionContext({ workspace: workspace.data(), workspaceId, now: now.getTime() })
+  const { asOfDate } = context
+  const category = (id) => models.assets.filter(({ categoryId }) => categoryId === id)
+  return {
+    financialYear: buildAnnualPlan({
+      ...models,
+      year: Number(asOfDate.slice(0, 4)),
+      asOfDate,
+      config: Object.fromEntries(sections.map((section, index) => [section, configs[index]])),
+      workspaceEntitlement: workspace.data()?.entitlement,
+    }),
+    month: asOfDate.slice(5, 7),
+    asOfDate,
+    cashAssets: category('cash'),
+    investmentAssets: category('investment'),
+    realEstateAssets: category('real_estate').map((asset) => withEffectiveAsset(asset, context)),
+    liabilityModels: models.liabilities,
   }
 }
 
 /** One planned document change per workspace that needs it. Reads only. */
-export async function planWorkspaces(firestore, workspaceIds) {
+export async function planWorkspaces(firestore, workspaceIds, { now = new Date() } = {}) {
   const plans = []
   for (const workspaceId of workspaceIds) {
     const path = CONFIG_PATH(workspaceId)
     const snapshot = await firestore.doc(path).get()
     if (!snapshot.exists) continue
     const before = snapshot.data()
-    const plan = planScenarioMigration(before)
-    if (plan.after || plan.blockers.length) plans.push({ workspaceId, path, before, ...plan })
+    if (before.schemaVersion === STRATEGY_SCHEMA_VERSION) continue
+    const model = await readFinancialModel(firestore, workspaceId, now)
+    const plan = planScenarioMigration(before, (scenario) => upgradeSavedScenario({ ...model, scenario }))
+    plans.push({ workspaceId, path, before, ...plan })
   }
   return plans
 }
@@ -117,7 +175,8 @@ export async function applyScenarioMigration(firestore, plans, { backupFile, now
         if (!snapshot.exists || sha256(encodeValue(snapshot.data())) !== sha256(backup.documents[index].before)) {
           return { path: plan.path, status: 'conflict' }
         }
-        transaction.update(reference, { scenarios: plan.after.scenarios })
+        const { schemaVersion, scenarios } = plan.after
+        transaction.update(reference, { schemaVersion, scenarios })
         return { path: plan.path, status: 'written' }
       }),
     )

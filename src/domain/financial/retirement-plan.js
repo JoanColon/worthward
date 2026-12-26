@@ -11,11 +11,12 @@
  * even though they start from them.
  *
  * Money convention: the accumulation projection is nominal, so the starting portfolio, cash and Cost
- * of Life are amounts of the first year of retirement. Income sources are expressed in today's money
- * (the valuation year) and indexed once with their own growth until each year, so inflation is never
- * applied twice. Real values divide nominal ones by the accumulated inflation.
+ * of Life are amounts of the first year of retirement. Income sources are expressed in today's money.
+ * Those of the Financial Model grow until retirement as the accumulation grows them, and with their
+ * own rate from then on; those the user adds grow with their own rate from today. Inflation is never
+ * applied twice.
  */
-import { buildDebtPayoffPlan } from '../../../functions/shared/plan/debt-payoff-plan.js'
+import { compoundReturnFactorForMonths } from '../../../functions/shared/core/rates.js'
 import {
   RETIREMENT_INCOME_TYPES,
   RETIREMENT_ILLUSTRATIVE_DEFAULTS,
@@ -28,13 +29,10 @@ import {
   calendarYearAtProjectionMonth,
   defaultRetirementYear,
   projectedCostBasis,
+  retirementDebtPayments,
   retirementMonthForYear,
   scaleRetirementBalances,
 } from '../../../functions/shared/plan/retirement-start.js'
-import {
-  incomeTaxPercent,
-  investmentTypeDefinitions,
-} from '../../../functions/shared/plan/what-if.js'
 
 export const RETIREMENT_DURATIONS = Object.freeze([20, 30, 40, 50])
 export const MAX_CUSTOM_INCOME_SOURCES = 20
@@ -231,123 +229,123 @@ export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STA
   }
 }
 
-const defaultTotalReturn = (scenario, type) =>
-  Number(
-    scenario.investmentReturns?.[type] ??
-      investmentTypeDefinitions.find(({ id }) => id === type)?.returnPercent ??
-      0,
-  )
-
-/** Contractual payments of the debts that remain at the start of retirement, by retirement year. */
-function remainingDebtPayments({ debtInputs, debtPlan, month, years }) {
-  const remaining = []
-  for (const debt of debtInputs) {
-    const track = debtPlan?.debts?.[debt.id]
-    if (!track) continue
-    const repaid = track.reductions[Math.min(month, track.reductions.length - 1)] || 0
-    const balance =
-      track.payoffMonth != null && track.payoffMonth <= month
-        ? 0
-        : Math.max(0, (Number(debt.balance) || 0) - repaid)
-    if (!(balance > 0)) continue
-    remaining.push({
-      id: debt.id,
-      balance,
-      annualInterestRate: debt.annualInterestRate,
-      monthlyPayment: debt.monthlyPayment,
-      remainingPayments: Number.isInteger(debt.remainingPayments)
-        ? Math.max(0, debt.remainingPayments - month)
-        : null,
-    })
+/**
+ * The income of the Financial Model that goes on, plus the sources the user adds. Rents and pensions
+ * follow Ordinary Income until retirement; investment income without an asset is constant.
+ */
+function incomeSourceRows({ state, reference, assumptions, asOfYear, inflationPercent, month }) {
+  const { value: growthUntilRetirement, source } = assumptions.ordinaryIncomeGrowth
+  // A growth of the user's own is kept in retirement; without it, the source follows inflation.
+  const ordinary = {
+    growthBefore: growthUntilRetirement,
+    growthAfter: source === 'user' ? growthUntilRetirement : inflationPercent,
   }
-  // Contractual payments only: the extra payments of the Your Strategy allocation stop at retirement.
-  const plan = buildDebtPayoffPlan({ debts: remaining, monthlyExtraPayment: 0, months: years * 12 })
-  const payments = Array.from({ length: years }, () => 0)
-  for (const track of Object.values(plan.debts)) {
-    for (const { paymentNumber, payment } of track.schedule) {
-      payments[Math.ceil(paymentNumber / 12) - 1] += payment
-    }
-  }
-  return {
-    payments,
-    monthlyInstallments: remaining.reduce((sum, { monthlyPayment }) => sum + monthlyPayment, 0),
-    ids: remaining.map(({ id }) => id),
-  }
-}
-
-function incomeSourceRows({ state, reference, asOfYear, inflationPercent }) {
-  const overrideOf = (id) => state.sourceOverrides[id] || {}
-  const fromModel = (source, type, growthDefault) => {
-    const override = overrideOf(source.id)
+  const constant = { growthBefore: 0, growthAfter: 0 }
+  const fromModel = (item, type, { growthBefore, growthAfter }) => {
+    const override = state.sourceOverrides[item.id] || {}
+    const amount = override.amount ?? item.annualAmount
     return {
-      id: source.id,
+      id: item.id,
       origin: 'model',
       type,
-      name: source.name,
+      name: item.name,
       enabled: override.enabled ?? true,
-      amount: override.amount ?? source.annualAmount,
-      growthPercent: override.growthPercent ?? growthDefault,
+      amount,
+      amountAtStart: amount * compoundReturnFactorForMonths(growthBefore, month),
+      growthPercent: override.growthPercent ?? growthAfter,
       startYear: override.startYear ?? null,
       endYear: override.endYear ?? null,
       linked: {
         amount: override.amount == null,
         growthPercent: override.growthPercent == null,
       },
-      reference: { amount: source.annualAmount, growthPercent: growthDefault },
-      netGuaranteed: source.netGuaranteed,
+      reference: { amount: item.annualAmount, growthPercent: growthAfter },
+      netGuaranteed: item.netGuaranteed,
     }
   }
-  const custom = state.customSources.map((source) => ({
-    ...source,
-    origin: 'custom',
-    linked: null,
-    reference: null,
-    netGuaranteed: false,
-  }))
   return [
-    ...reference.rentalSources.map((source) => fromModel(source, 'rental', inflationPercent)),
-    ...reference.unassignedDividends.map((source) =>
-      fromModel(source, 'dividends', inflationPercent),
+    ...reference.rentalSources.map((item) => fromModel(item, 'rental', ordinary)),
+    ...reference.pensionSources.map((item) => fromModel(item, 'pension', ordinary)),
+    ...reference.unlinkedIncome.map((item) =>
+      fromModel(item, item.subcategoryId === 'dividends' ? 'dividends' : 'other', constant),
     ),
-    ...custom,
-  ].map((row) => ({ ...row, baseYear: asOfYear }))
+    ...state.customSources.map((custom) => ({
+      ...custom,
+      origin: 'custom',
+      linked: null,
+      reference: null,
+      netGuaranteed: false,
+      baseYear: asOfYear,
+    })),
+  ]
 }
+
+const EMPTY_REFERENCE = Object.freeze({
+  rentalSources: [],
+  pensionSources: [],
+  unlinkedIncome: [],
+  investmentIncome: [],
+  unlinkedDebtIds: [],
+})
 
 /**
  * Builds the retirement hypothesis.
  *
  * - `state`: the transient assumptions (see `DEFAULT_RETIREMENT_STATE`).
- * - `asOfDate` and `horizonYears` (of the selected scenario) decide the default year: the current
- *   year plus the horizon.
- * - `projectionUntil(months)`: `{ monthlyPoints, debtPlan }` of the same strategy with at least that
- *   many months. It runs a temporary projection when the saved horizon is shorter; it never changes
- *   the saved scenario.
- * - `scenario`: the assumptions of the accumulation scenario (returns, cash return, inflation,
- *   investment mix); the retirement assumptions start from them.
+ * - `asOfDate` and the horizon of the scenario decide the default year: the current year plus it.
+ * - `projectionUntil(months)`: the result of `projectStrategy` with at least that many months. It may
+ *   run a longer projection than the saved horizon; it never changes the saved scenario.
+ * - `scenario` and `assumptions`: the accumulation scenario and what `resolveStrategyAssumptions` makes
+ *   of it. The retirement assumptions start from them. The reinvestment does not come along: in
+ *   retirement all the net income can pay expenses.
+ * - `debts`: the debts of the accumulation (`opening.debts`).
  * - `reference`: `buildRetirementReference()` of the Financial Model.
- * - `debtInputs`: the debts of the accumulation simulation (balance, rate, installment).
- * - `liabilities`: whether the workspace has debts and whether all of them have a repayment model.
+ *
+ * An accumulation that runs out of savings before the retirement date does not produce a starting
+ * point (`reason: 'notViable'`). The hypothesis can still run on a portfolio, a Cash reserve and a
+ * Cost of Life set by the user, which then covers every expense, debts included.
  */
 export function buildRetirementPlan({
   state = DEFAULT_RETIREMENT_STATE,
   asOfDate,
-  horizonYears = 20,
   projectionUntil,
   scenario = {},
-  reference,
-  debtInputs = [],
-  liabilities = { present: false, allModeled: true },
+  assumptions,
+  debts: openDebts = [],
+  hasUnmodeledDebts = false,
+  reference = EMPTY_REFERENCE,
 }) {
-  const defaultYear = defaultRetirementYear({ asOfDate, horizonYears })
+  const defaultYear = defaultRetirementYear({ asOfDate, horizonYears: scenario.horizonYears })
   const year = state.retirementYear ?? defaultYear.year
   const yearSource = state.retirementYear == null ? defaultYear.source : 'manual'
   const base = { year, yearSource }
   const when = retirementMonthForYear({ asOfDate, retirementYear: year })
   if (!when.valid) return { ...base, status: 'unavailable', reason: when.reason }
 
-  const { monthlyPoints, debtPlan } = projectionUntil(when.month)
-  const point = monthlyPoints[when.month]
-  if (!point) return { ...base, status: 'unavailable', reason: 'beyondProjection' }
+  const { month } = when
+  const linked = {
+    startingPortfolio: state.startingPortfolio == null,
+    startingCash: state.startingCash == null,
+    annualCost: state.annualCost == null,
+    inflation: state.inflationPercent == null,
+    cashReturn: state.cashReturnPercent == null,
+  }
+  const { monthlyPoints, viability } = projectionUntil(month)
+  const viable = month <= viability.viableThroughMonth
+  const accumulation = {
+    viable,
+    // Calendar year of the first month without savings, for the interface to say when it happens.
+    deficitYear: viable
+      ? null
+      : calendarYearAtProjectionMonth(asOfDate, viability.firstDeficitMonth),
+    deficit: viable ? 0 : viability.deficit,
+  }
+  if (!viable && (linked.startingPortfolio || linked.startingCash || linked.annualCost)) {
+    return { ...base, status: 'unavailable', reason: 'notViable', accumulation }
+  }
+  const [initialPoint] = monthlyPoints
+  // Without a viable accumulation, the last viable point only says how the portfolio is made up.
+  const point = viable ? monthlyPoints[month] : monthlyPoints.at(-1)
 
   const start = buildRetirementStart(point)
   // The estimate of today's gain is by class; one figure from the user replaces it for all of them.
@@ -358,26 +356,18 @@ export function buildRetirementPlan({
     ]),
   )
   const estimatedGainPercent = weightedGainPercent(
-    monthlyPoints[0],
+    initialPoint,
     RETIREMENT_ILLUSTRATIVE_DEFAULTS.unrealizedGainPercent,
   )
   const currentGainPercent = state.currentGainPercent ?? estimatedGainPercent
   const referenceBasis = projectedCostBasis({
-    initialPoint: monthlyPoints[0],
+    initialPoint,
     point,
     currentGainPercent: currentGainByClass,
   })
   const asOfYear = calendarYearAtProjectionMonth(asOfDate, 0)
-  const linked = {
-    startingPortfolio: state.startingPortfolio == null,
-    startingCash: state.startingCash == null,
-    annualCost: state.annualCost == null,
-    inflation: state.inflationPercent == null,
-    cashReturn: state.cashReturnPercent == null,
-  }
-  const scenarioInflation = Number(scenario.inflationAnnualPercent ?? 0)
-  const inflationPercent = state.inflationPercent ?? scenarioInflation
-  const cashReturnPercent = state.cashReturnPercent ?? Number(scenario.cashAnnualReturnPercent ?? 0)
+  const inflationPercent = state.inflationPercent ?? assumptions.inflationPercent
+  const cashReturnPercent = state.cashReturnPercent ?? assumptions.cash.netTotalPercent
 
   const investmentPortfolio = linked.startingPortfolio
     ? start.investmentPortfolio
@@ -393,23 +383,18 @@ export function buildRetirementPlan({
         investmentMix: scenario.investmentMix,
       })
 
-  // Return model by class: Total Return = dividends (net yield) + capital appreciation.
+  // Return model by class: Total Return = gross yield + capital appreciation.
   const classes = RETIREMENT_INVESTMENT_CLASSES.map((type) => {
     const value = composition.balances[type]
-    const referenceReturn = defaultTotalReturn(scenario, type)
-    // The gross yield Your Strategy uses (the income of the financial model, grossed up with the tax,
-    // or none); what the model records is net. Without the scenario's, the model's own is read.
-    const taxPercent = incomeTaxPercent(scenario, type)
-    const referenceYield =
-      scenario.investmentYields?.[type] ??
-      (reference?.dividendYieldPercent?.[type] != null
-        ? reference.dividendYieldPercent[type] / (1 - taxPercent / 100)
-        : null) ??
-      0
-    const totalReturnPercent = state.returnPercent[type] ?? referenceReturn
-    const dividendYieldPercent = state.dividendYieldPercent[type] ?? referenceYield ?? 0
+    const accumulated = assumptions.classes[type]
+    const taxPercent = accumulated.incomeTax.value
+    const totalReturnPercent = state.returnPercent[type] ?? accumulated.grossTotalPercent
+    const dividendYieldPercent = state.dividendYieldPercent[type] ?? accumulated.grossYield.value
     const capitalAppreciationPercent = totalReturnPercent - dividendYieldPercent
-    const netDividendYieldPercent = dividendYieldPercent * (1 - taxPercent / 100)
+    const netDividendYieldPercent =
+      state.dividendYieldPercent[type] == null
+        ? accumulated.netYieldPercent
+        : dividendYieldPercent * (1 - taxPercent / 100)
     // The dividend per share grows like the capital unless the user sets its own rate.
     const dividendGrowthPercent = state.dividendGrowthPercent[type] ?? capitalAppreciationPercent
     // Unrealized gain of the class at retirement: what the projection says (a manual portfolio keeps
@@ -430,7 +415,7 @@ export function buildRetirementPlan({
       totalReturnPercent,
       dividendYieldPercent,
       taxPercent,
-      // What is received: the dividends of the model and of the income are net.
+      // What is received: the income the model records is net.
       netDividendYieldPercent,
       capitalAppreciationPercent,
       dividendGrowthPercent,
@@ -441,34 +426,34 @@ export function buildRetirementPlan({
         dividendGrowth: state.dividendGrowthPercent[type] == null,
       },
       reference: {
-        totalReturnPercent: referenceReturn,
-        dividendYieldPercent: referenceYield,
+        totalReturnPercent: accumulated.grossTotalPercent,
+        dividendYieldPercent: accumulated.grossYield.value,
         dividendGrowthPercent: capitalAppreciationPercent,
       },
     }
   })
 
-  // Expenses: the recurring Cost of Life and the contractual debt payments that outlive retirement.
-  const debts = remainingDebtPayments({
-    debtInputs,
-    debtPlan,
-    month: when.month,
+  // Expenses: the recurring Cost of Life and the debt payments that outlive the accumulation.
+  const debts = retirementDebtPayments({
+    debts: viable ? openDebts : [],
+    balances: point.debts,
+    month,
     years: state.years,
+    spendsFreedPayments: scenario.freedDebtPayments !== 'save',
+    inflationPercent,
   })
-  // With `spend` (the Your Strategy default) the installments of a repaid debt stay in the Cost of
-  // Life as other expenses, so the remaining ones are not split out and nothing drops when they end.
-  const keepsSpendingFreed = scenario.freedDebtPayments !== 'save'
-  const debtPayments = keepsSpendingFreed ? debts.payments.map(() => 0) : debts.payments
-  const installmentsInCost = keepsSpendingFreed
-    ? 0
-    : debts.monthlyInstallments * 12 * (linked.annualCost ? start.inflationFactor || 1 : 1)
-  const recurringCost = Math.max(0, annualCost - Math.min(annualCost, installmentsInCost))
+  // A manual Cost of Life includes the installments: they are not added on top of it.
+  const recurringCost = linked.annualCost
+    ? start.recurringCost
+    : Math.max(0, annualCost - debts.monthlyInstallments * 12)
 
   const sources = incomeSourceRows({
     state,
-    reference: reference || { rentalSources: [], unassignedDividends: [] },
+    reference,
+    assumptions,
     asOfYear,
     inflationPercent,
+    month,
   })
   const inputs = {
     startYear: when.calendarYear,
@@ -498,19 +483,31 @@ export function buildRetirementPlan({
     ),
     cash: { value: cash, returnPercent: cashReturnPercent },
     recurringCostAtStart: recurringCost,
-    debtPayments,
+    debtPayments: debts.payments,
     incomeSources: sources
       .filter(({ enabled }) => enabled)
-      .map(({ id, type, name, amount, baseYear, growthPercent, startYear, endYear }) => ({
-        id,
-        type,
-        name,
-        amount,
-        baseYear,
-        growthPercent,
-        startYear,
-        endYear,
-      })),
+      .map(
+        ({
+          id,
+          type,
+          name,
+          amount,
+          amountAtStart,
+          baseYear,
+          growthPercent,
+          startYear,
+          endYear,
+        }) => ({
+          id,
+          type,
+          name,
+          amount: amountAtStart ?? amount,
+          baseYear: baseYear ?? when.calendarYear,
+          growthPercent,
+          startYear,
+          endYear,
+        }),
+      ),
     surplusDestination: state.surplusDestination,
     capitalGainsTaxPercent: state.capitalGainsTaxPercent,
     targetWithdrawalRatePercent: state.targetWithdrawalRatePercent,
@@ -531,25 +528,21 @@ export function buildRetirementPlan({
   })
   // The same Cost of Life and income as of today, for the figures of the first retirement year to be
   // read against them: the portfolio dividends at today's balances and the sources active today.
-  // The projection rounds its inflation factor, so the exact one is the ratio of the point's costs.
-  const costInflation =
-    point.annualCost > 0
-      ? point.inflationAdjustedAnnualCost / point.annualCost
-      : start.inflationFactor || 1
-  const todayCost = linked.annualCost
-    ? buildRetirementStart(monthlyPoints[0]).annualCost
-    : annualCost / (start.inflationFactor || 1)
+  const costInflation = compoundReturnFactorForMonths(assumptions.inflationPercent, month)
+  const todayStart = buildRetirementStart(initialPoint)
+  // Debt payments do not grow, so only the rest of today's cost is carried to the retirement year.
+  const inflatedAnnualCost = linked.annualCost
+    ? todayStart.recurringCost * costInflation + todayStart.annualCost - todayStart.recurringCost
+    : annualCost
   const today = {
-    annualCost: todayCost,
-    // Today's cost grown by inflation, and the part of it that the debts repaid before retirement no
-    // longer take (their installments leave the Cost of Life; the debts that remain are separate).
-    inflatedAnnualCost: todayCost * costInflation,
-    repaidDebtPayments: linked.annualCost ? Math.max(0, todayCost * costInflation - annualCost) : 0,
+    annualCost: linked.annualCost ? todayStart.annualCost : annualCost / costInflation,
+    inflatedAnnualCost,
+    // Installments of the debts repaid before retirement, which are no longer in its Cost of Life.
+    repaidDebtPayments: linked.annualCost ? Math.max(0, inflatedAnnualCost - annualCost) : 0,
     income:
       classes.reduce(
         (sum, { type, netDividendYieldPercent }) =>
-          sum +
-          ((monthlyPoints[0]?.investmentBalances?.[type] || 0) * netDividendYieldPercent) / 100,
+          sum + ((initialPoint.balances[type] || 0) * netDividendYieldPercent) / 100,
         0,
       ) +
       sources
@@ -560,20 +553,24 @@ export function buildRetirementPlan({
         .reduce((sum, { amount }) => sum + amount, 0),
   }
 
-  const modeledActive = debts.ids
-  const reconciled = new Set(reference?.reconciledLiabilityIds || [])
-  const modelSources = [...(reference?.dividendSources || []), ...(reference?.rentalSources || [])]
+  const unlinkedDebts = new Set(reference.unlinkedDebtIds)
+  const modelSources = [
+    ...reference.investmentIncome,
+    ...reference.rentalSources,
+    ...reference.pensionSources,
+  ]
   return {
     ...base,
     status: 'ready',
-    month: when.month,
+    month,
+    accumulation,
     linked,
     reference: {
       investmentPortfolio: start.investmentPortfolio,
       cash: start.cash,
       annualCost: start.annualCost,
-      inflationPercent: scenarioInflation,
-      cashReturnPercent: Number(scenario.cashAnnualReturnPercent ?? 0),
+      inflationPercent: assumptions.inflationPercent,
+      cashReturnPercent: assumptions.cash.netTotalPercent,
     },
     effective: {
       investmentPortfolio,
@@ -593,14 +590,15 @@ export function buildRetirementPlan({
     },
     sources,
     recurringCost,
-    debtPayments,
+    debtPayments: debts.payments,
     result,
     today,
     excluded: start.excluded,
     warnings: {
-      debtUnmodeled: liabilities.present && !liabilities.allModeled,
-      debtUnreconciled: modeledActive.some((id) => !reconciled.has(id)),
-      unassignedDividends: reference?.unassignedDividends?.length > 0,
+      accumulationNotViable: !viable,
+      debtUnmodeled: hasUnmodeledDebts,
+      debtUnreconciled: debts.ids.some((id) => unlinkedDebts.has(id)),
+      unassignedDividends: reference.unlinkedIncome.length > 0,
       costNotConfigured: linked.annualCost && start.annualCost === 0,
       zeroWealth: investmentPortfolio === 0 && cash === 0,
       yieldAboveReturn: classes.some(
@@ -615,9 +613,7 @@ export function buildRetirementPlan({
 
 /** Today's gain as one figure: the estimate of each class weighted by what is held in it. */
 function weightedGainPercent(initialPoint, gainByClass) {
-  const held = RETIREMENT_INVESTMENT_CLASSES.map(
-    (type) => initialPoint?.investmentBalances?.[type] || 0,
-  )
+  const held = RETIREMENT_INVESTMENT_CLASSES.map((type) => initialPoint?.balances?.[type] || 0)
   const total = held.reduce((sum, value) => sum + value, 0)
   if (total <= 0) return gainByClass.stockMarket
   return RETIREMENT_INVESTMENT_CLASSES.reduce(

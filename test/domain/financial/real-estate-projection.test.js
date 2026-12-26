@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { projectRealEstate } from '../../../functions/shared/assets/real-estate-projection.js'
 import { calculateRealEstateValuation } from '../../../functions/shared/assets/real-estate.js'
-import { deterministicInvestmentGrowthFactor } from '../../../functions/shared/plan/strategy-simulation.js'
+import { compoundReturnFactorForMonths } from '../../../functions/shared/core/rates.js'
 
 const baseModel = {
   purchasePrice: 100_000,
@@ -45,7 +45,7 @@ describe('real estate projection', () => {
       purchaseDate: '2024-01-15',
       annualAppreciationRate: 3.7,
     }
-    const factor = deterministicInvestmentGrowthFactor('realEstate', { realEstate: 3.7 })
+    const factor = compoundReturnFactorForMonths(3.7, 1)
     for (const months of [1, 7, 12, 30, 240]) {
       const date = projectRealEstate({
         ...model,

@@ -12,9 +12,6 @@ import {
   normalizeStrategyScenario,
   normalizeWhatIfConfig,
   normalizeStrategyForOptions,
-  resolveCashAnnualReturnPercent,
-  normalizeInvestmentReturns,
-  usesModelReturn,
 } from '../../../functions/shared/plan/what-if.js'
 
 describe('What If calculations', () => {
@@ -119,7 +116,7 @@ describe('What If calculations', () => {
           name: 'Custom',
           allocation: { cash: 10, invest: 70, debt: 20 },
           investmentMix: { stockMarket: { allocation: 100 } },
-          investmentReturns: { stockMarket: 6 },
+          assumptions: { stockMarket: { appreciationPercent: 6 } },
           selectedLiabilityId: 'mortgage-a',
         },
       ],
@@ -132,7 +129,7 @@ describe('What If calculations', () => {
         {
           allocation: { cash: 10, invest: 70, debt: 20 },
           investmentMix: { stockMarket: { allocation: 100 } },
-          investmentReturns: { stockMarket: 6 },
+          assumptions: { stockMarket: { appreciationPercent: 6 } },
         },
       ],
     })
@@ -167,58 +164,9 @@ describe('What If calculations', () => {
           annualReturnPercent: defaultInvestmentReturns.stockMarket,
         }),
       )
-      const customized = normalizeStrategyScenario({
-        id: 'custom',
-        investmentReturns: { stockMarket: 9.5 },
-      })
-      expect(customized.investmentReturns.stockMarket).toBe(9.5)
-      expect(calculateInvestmentContributionScenario(input)).toEqual(standard)
       expect(
         calculateInvestmentContributionScenario({ ...input, annualReturnPercent: 9.5 }),
       ).not.toEqual(standard)
-    })
-
-    it('starts new strategies from the defaults and keeps configured returns', () => {
-      expect(normalizeStrategyScenario({ id: 'new' }).investmentReturns).toEqual(
-        defaultInvestmentReturns,
-      )
-      const kept = normalizeStrategyScenario({
-        id: 'kept',
-        investmentReturns: { stockMarket: 9.5, crypto: 12 },
-      })
-      expect(kept.investmentReturns).toMatchObject({ stockMarket: 9.5, crypto: 12, realEstate: 5 })
-    })
-
-    it('follows the financial model for real estate unless the scenario chooses its own return', () => {
-      const automatic = normalizeStrategyScenario({ id: 'automatic' })
-      expect(automatic).not.toHaveProperty('returnSources')
-      expect(usesModelReturn(automatic, 'realEstate')).toBe(true)
-
-      const own = normalizeStrategyScenario({
-        id: 'own',
-        returnSources: { realEstate: 'scenario' },
-      })
-      expect(own.returnSources).toEqual({ realEstate: 'scenario' })
-      expect(usesModelReturn(own, 'realEstate')).toBe(false)
-
-      // Anything else is dropped: only a real choice of the scenario is stored.
-      const invalid = normalizeStrategyScenario({
-        id: 'invalid',
-        returnSources: { realEstate: 'model', crypto: 'scenario', stockMarket: 'x' },
-      })
-      expect(invalid).not.toHaveProperty('returnSources')
-    })
-
-    it('lets stock market and fixed income opt into the income of the financial model', () => {
-      const own = normalizeStrategyScenario({
-        id: 'income',
-        returnSources: { stockMarket: 'model', fixedIncome: 'scenario', realEstate: 'scenario' },
-      })
-      // Only the choice that differs from each type's default is stored.
-      expect(own.returnSources).toEqual({ stockMarket: 'model', realEstate: 'scenario' })
-      expect(usesModelReturn(own, 'stockMarket')).toBe(true)
-      expect(usesModelReturn(own, 'fixedIncome')).toBe(false)
-      expect(usesModelReturn(normalizeStrategyScenario({ id: 'none' }), 'stockMarket')).toBe(false)
     })
 
     it('uses the centralized inflation default without any strategy, and keeps it unchanged', () => {
@@ -255,12 +203,9 @@ describe('What If calculations', () => {
         const end = source.indexOf('\nconst ', start + 1)
         return source.slice(start, end === -1 ? undefined : end)
       }
-      const strategySettings =
-        /activeScenario|selectedLiabilityId|effectiveCashAnnualReturnPercent|selectedDebtModel|inflationAnnualPercent/
+      const strategySettings = /activeScenario|useDynamicStrategy|inflationAnnualPercent/
       const whatIfPage = readFileSync('src/pages/WhatIfPage.vue', 'utf8')
-      expect(whatIfPage).not.toMatch(
-        /activeScenario|resolveCashAnnualReturnPercent|selectedLiabilityId/,
-      )
+      expect(whatIfPage).not.toMatch(/activeScenario|useDynamicStrategy/)
       const plan = readFileSync('src/pages/PlanPage.vue', 'utf8')
       for (const name of [
         'safetyImpact',
@@ -280,98 +225,65 @@ describe('What If calculations', () => {
     })
   })
 
-  describe('investmentMix and investmentReturns contract', () => {
-    const scenario = (extra) => ({
-      id: 's',
-      allocation: { cash: 0, invest: 100, debt: 0 },
-      investmentMix: { stockMarket: { allocation: 60 }, crypto: { allocation: 40 } },
-      ...extra,
+  describe('Your Strategy scenario, version 3', () => {
+    const own = (extra) => normalizeStrategyScenario({ id: 's', ...extra })
+
+    it('stores no assumption the user has not set', () => {
+      const scenario = own({})
+      expect(scenario.investmentMix).toEqual({ stockMarket: { allocation: 100 } })
+      for (const field of ['assumptions', 'ordinaryIncomeGrowthPercent', 'realEstateValuation']) {
+        expect(scenario).not.toHaveProperty(field)
+      }
     })
 
-    it('never produces returns inside investmentMix', () => {
-      const fresh = normalizeStrategyScenario({ id: 'new' })
-      expect(fresh.investmentMix).toEqual({ stockMarket: { allocation: 100 } })
-      const normalized = normalizeStrategyScenario(
-        scenario({ investmentReturns: { stockMarket: 9, crypto: 12 } }),
-      )
-      expect(normalized.investmentMix).toEqual({
-        stockMarket: { allocation: 60 },
-        crypto: { allocation: 40 },
-      })
-    })
-
-    it('lets explicit investmentReturns prevail over a contradictory legacy mix value', () => {
-      const normalized = normalizeStrategyScenario(
-        scenario({
-          investmentMix: {
-            stockMarket: { allocation: 60, annualReturnPercent: 7 },
-            crypto: { allocation: 40, annualReturnPercent: 8 },
+    it('keeps the values of the user, zero included, and only the fields that apply', () => {
+      expect(
+        own({
+          assumptions: {
+            stockMarket: { appreciationPercent: 0, incomeTaxPercent: null, unknown: 1 },
+            realEstate: { appreciationPercent: 2, grossYieldPercent: 5 },
+            cash: { reinvestmentPercent: 40 },
+            crypto: {},
           },
-          investmentReturns: { stockMarket: 9.5, crypto: 15 },
+          ordinaryIncomeGrowthPercent: 0,
+          realEstateValuation: 'scenario',
         }),
-      )
-      expect(normalized.investmentReturns).toMatchObject({ stockMarket: 9.5, crypto: 15 })
-    })
-
-    it('keeps zero returns and falls back to the default only when absent', () => {
-      expect(
-        normalizeStrategyScenario(scenario({ investmentReturns: { stockMarket: 0 } }))
-          .investmentReturns.stockMarket,
-      ).toBe(0)
-      const fallback = normalizeStrategyScenario(scenario({})).investmentReturns
-      expect(fallback.stockMarket).toBe(defaultInvestmentReturns.stockMarket)
-      expect(fallback.crypto).toBe(8)
-    })
-
-    it('keeps the assumptions of each scenario independent', () => {
-      const config = normalizeWhatIfConfig({
-        activeScenarioId: 'a',
-        scenarios: [
-          scenario({ id: 'a', investmentReturns: { stockMarket: 4 } }),
-          scenario({ id: 'b', investmentReturns: { stockMarket: 11 } }),
-        ],
-      })
-      expect(
-        config.scenarios.map(({ investmentReturns }) => investmentReturns.stockMarket),
-      ).toEqual([4, 11])
-    })
-  })
-
-  it('keeps cash overrides while leaving scenarios without one in automatic mode', () => {
-    const configured = normalizeWhatIfConfig({
-      activeScenarioId: 'cash-return',
-      scenarios: [
-        {
-          id: 'cash-return',
-          name: 'Cash return',
-          allocation: { cash: 100, invest: 0, debt: 0 },
-          investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 7 } },
-          cashAnnualReturnPercent: 2.5,
+      ).toMatchObject({
+        assumptions: {
+          stockMarket: { appreciationPercent: 0 },
+          realEstate: { appreciationPercent: 2 },
+          cash: { reinvestmentPercent: 40 },
         },
-      ],
+        ordinaryIncomeGrowthPercent: 0,
+        realEstateValuation: 'scenario',
+      })
     })
-    expect(configured.scenarios[0].cashAnnualReturnPercent).toBe(2.5)
-  })
 
-  it('updates automatic Cash returns while preserving manual overrides', () => {
-    expect(resolveCashAnnualReturnPercent({}, 2)).toBe(2)
-    expect(resolveCashAnnualReturnPercent({}, -1.5)).toBe(-1.5)
-    expect(resolveCashAnnualReturnPercent({ cashAnnualReturnPercent: 3 }, 2)).toBe(3)
-    expect(resolveCashAnnualReturnPercent({ cashAnnualReturnPercent: 3 }, 4)).toBe(3)
-  })
+    it.each([
+      ['appreciationPercent', -100],
+      ['grossYieldPercent', -1],
+      ['incomeTaxPercent', 100],
+      ['reinvestmentPercent', 101],
+      ['appreciationPercent', 'x'],
+    ])('identifies %s = %s instead of replacing it', (field, value) => {
+      expect(() => own({ assumptions: { stockMarket: { [field]: value } } })).toThrow(
+        `stockMarket.${field}`,
+      )
+    })
 
-  it('keeps investment returns independent from the contribution allocation', () => {
-    expect(normalizeInvestmentReturns({ crypto: 11 })).toMatchObject({
-      stockMarket: defaultInvestmentReturns.stockMarket,
-      crypto: 11,
-      fixedIncome: 2.5,
+    it('identifies an income growth out of range', () => {
+      expect(() => own({ ordinaryIncomeGrowthPercent: 60 })).toThrow('ordinaryIncomeGrowthPercent')
     })
-    // A return stored inside `investmentMix` is never read.
-    const scenario = normalizeStrategyScenario({
-      id: 's',
-      investmentMix: { stockMarket: { allocation: 100, annualReturnPercent: 6 } },
+
+    it('has none of the fields of version 2', () => {
+      const scenario = own({
+        investmentReturns: { stockMarket: 9 },
+        returnSources: { stockMarket: 'model' },
+        dividendTaxPercent: { stockMarket: 19 },
+        cashAnnualReturnPercent: 2,
+        cashTaxPercent: 19,
+      })
+      expect(Object.keys(scenario).sort()).toEqual(Object.keys(own({})).sort())
     })
-    expect(scenario.investmentReturns.stockMarket).toBe(defaultInvestmentReturns.stockMarket)
-    expect(scenario.investmentMix).toEqual({ stockMarket: { allocation: 100 } })
   })
 })

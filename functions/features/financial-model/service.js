@@ -42,7 +42,7 @@ import {
   assertIncomeLinkTargets,
   assertLinkedMortgage,
   assertRelationsRequest,
-  assertUniquePortfolioIncomeLink,
+  assertPortfolioDividendsNotDuplicated,
   synchronizeDividendCandidate,
   synchronizeExpenseCandidate,
   syncMortgageAssetRelation,
@@ -286,7 +286,7 @@ async function mutateFinancialModel(
       assertAdvancedModelAccess(workspace, { item: requestedItem })
       assertCategoryEnabled(config, requestedItem.categoryId, section)
       assertOwnershipMembers(requestedItem.ownership, workspace.memberIds)
-      assertUniquePortfolioIncomeLink(existingItems, requestedItem)
+      assertPortfolioDividendsNotDuplicated(existingItems, requestedItem)
       assertLinkedMortgage(section, existingItems, requestedItem, null, relatedLiabilities)
       applyDefaultSyncOnLink(section, requestedItem, null)
       assertIncomeLinkTargets(section, requestedItem, null, documents(linkedAssetsSnapshot), workspace)
@@ -349,7 +349,7 @@ async function mutateFinancialModel(
         updated.valueAsOfKind = 'observed'
       }
       assertOwnershipMembers(updated.ownership, workspace.memberIds)
-      assertUniquePortfolioIncomeLink(existingItems, updated, itemReference.id)
+      assertPortfolioDividendsNotDuplicated(existingItems, updated, itemReference.id)
       assertLinkedMortgage(section, existingItems, updated, itemReference.id, relatedLiabilities)
       assertIncomeLinkTargets(section, updated, previous, documents(linkedAssetsSnapshot), workspace)
       synchronizeDividendCandidate(section, updated, previous, documents(linkedAssetsSnapshot))
@@ -725,7 +725,6 @@ function breakdownKnownItems(section, source, breakdown, { config, existingItems
     throw new Error('Add at least one known item')
   }
   const isIncome = section === 'income'
-  const isDividend = (item) => item.categoryId === 'investments' && item.subcategoryId === 'dividends'
   const items = breakdown.items.map((entry) => {
     if (breakdownBlockReason(entry) === 'linked') throw new Error('Link new items after the breakdown')
     if (breakdownBlockReason(entry)) throw new Error('Model new items after the breakdown')
@@ -735,8 +734,8 @@ function breakdownKnownItems(section, source, breakdown, { config, existingItems
     delete supplied.valuePending
     const candidate = { ...supplied, categoryId: source.categoryId, entryMode: 'detailed', ownership: source.ownership }
     if (isIncome) {
-      // The available share of a dividend never changes silently through a breakdown.
-      if (isDividend(candidate)) candidate.disposablePercentage = isDividend(source) ? source.disposablePercentage ?? 100 : 100
+      // The available share of investment income never changes silently through a breakdown.
+      candidate.disposablePercentage = source.disposablePercentage ?? 100
       delete candidate.portfolioIncomeSync
     } else {
       candidate.valueSource = 'manual'

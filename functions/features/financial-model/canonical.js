@@ -24,6 +24,7 @@ import { roundMoneyOrZero } from '../../shared/core/money.js'
 import { calculateFrenchMortgagePaymentStep } from '../../shared/liabilities/mortgage.js'
 import { dateInFinancialTimeZone, isCanonicalDate } from '../../shared/core/dates.js'
 import { getAssetCategory } from '../../shared/assets/categories.js'
+import { isInvestmentIncome } from '../../shared/financial-links/index.js'
 import {
   canonicalModelValueSource,
   financialItemHasControllingModel,
@@ -121,10 +122,10 @@ function validatedCanonicalItem(section, item = {}) {
     assertCanonicalIncomeCalculation(item.calculation)
     assertCanonicalStructure(item, 'income')
     if (item.portfolioAssetId != null) {
-      if (category !== 'investments' || item.subcategoryId !== 'dividends') {
-        throw new Error('Only dividend income can link to an investment portfolio')
+      if (!isInvestmentIncome({ categoryId: category })) {
+        throw new Error('Only investment income can link to an investment or a Cash account')
       }
-      assertCanonicalText(item.portfolioAssetId, 'A valid linked portfolio is required')
+      assertCanonicalText(item.portfolioAssetId, 'A valid linked investment is required')
     }
     if (item.propertyAssetId != null) {
       if (category !== 'rental') throw new Error('Only rental income can link to a property')
@@ -136,9 +137,13 @@ function validatedCanonicalItem(section, item = {}) {
       if (typeof item.portfolioIncomeSync !== 'boolean' || (item.portfolioIncomeSync && !item.portfolioAssetId)) {
         throw new Error('A valid dividend sync setting is required')
       }
+      if (item.portfolioIncomeSync && item.subcategoryId !== 'dividends') {
+        throw new Error('Only dividend income can sync with a portfolio')
+      }
     }
-    const isDividendIncome = category === 'investments' && item.subcategoryId === 'dividends'
-    const disposablePercentage = isDividendIncome ? item.disposablePercentage ?? 100 : 100
+    const disposablePercentage = isInvestmentIncome({ categoryId: category }) ?
+      item.disposablePercentage ?? 100 :
+      100
     assertPercentage(disposablePercentage, 'A valid available-income percentage is required')
     return cleanItem({ ...item, categoryId: category, disposablePercentage })
   }

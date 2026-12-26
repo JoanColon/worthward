@@ -3,7 +3,11 @@ import {
   calculateDebtPayoffImpact,
   calculateStrategyDebtPayoff,
   highestInterestModeledDebt,
+  regularPayoffMonths,
 } from '../../../src/domain/financial/debt-payoff.js'
+import { strategyDebtInput } from '../../../src/domain/financial/calculation-context.js'
+import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
+import { projectStrategy } from '../../../functions/shared/plan/strategy-engine.js'
 
 function mortgage(id, annualInterestRate, balance = 146_230) {
   return {
@@ -79,60 +83,61 @@ describe('Your Strategy debt payoff', () => {
     },
   }
   const home = mortgage('home', 2.4, 60_000)
-  const payoff = (extra) =>
+  const asOfDate = '2026-10-28'
+  // Everything saved goes to the debts; the installments are paid by their own expenses.
+  const payoff = (extra, { debts = [car, home], costOfLife = 1_212, months } = {}) =>
     calculateStrategyDebtPayoff({
-      debts: [home, car],
-      extraMonthlyPayment: extra,
-      asOfDate: '2026-10-28',
+      debts,
+      asOfDate,
+      projection: projectStrategy({
+        opening: {
+          ordinaryIncome: 1_212 + extra,
+          costOfLife,
+          debts: debts.map((debt) => ({
+            ...strategyDebtInput(debt, asOfDate),
+            linkedPayment: debt.detail.mortgage.monthlyPayment,
+          })),
+        },
+        scenario: {
+          allocation: { cash: 0, invest: 0, debt: 100 },
+          freedDebtPayments: 'spend',
+          horizonYears: Math.ceil((months ?? regularPayoffMonths(debts, asOfDate)) / 12),
+        },
+        assumptions: resolveStrategyAssumptions({ scenario: { inflationAnnualPercent: 0 } }),
+      }),
     })
 
   it('repays the highest interest debt first and moves on to the next', () => {
-    const result = payoff(500)
-    expect(result.order).toEqual(['car', 'home'])
-    expect(result.debts.car.accelerated.remainingPayments).toBeLessThan(
-      result.debts.car.remainingPayments,
-    )
-    expect(result.debts.home.accelerated.remainingPayments).toBeLessThan(
-      result.debts.home.remainingPayments,
-    )
+    const { order, debts } = payoff(500)
+    expect(order).toEqual(['car', 'home'])
+    for (const { payoffMonth, regular } of Object.values(debts)) {
+      expect(payoffMonth).toBeLessThan(regular.remainingPayments)
+    }
     // The extra payment is for the car first, so the car is repaid before the mortgage.
-    expect(result.debts.car.accelerated.payoffDate < result.debts.home.accelerated.payoffDate).toBe(
-      true,
-    )
+    expect(debts.car.payoffDate < debts.home.payoffDate).toBe(true)
   })
 
   it('reports when every debt is repaid and what that saves', () => {
     const result = payoff(500)
-    expect(result.allPaidDate).toBe(result.debts.home.accelerated.payoffDate)
-    expect(result.allPaidMonth).toBe(result.debts.home.accelerated.remainingPayments)
+    expect(result.allPaidDate).toBe(result.debts.home.payoffDate)
+    expect(result.allPaidMonth).toBe(result.debts.home.payoffMonth)
     expect(result.monthsEarlier).toBeGreaterThan(0)
     expect(result.interestSaved).toBeGreaterThan(0)
   })
 
   it('matches the regular schedules when there is no extra payment', () => {
     const result = payoff(0)
-    expect(result.monthsEarlier).toBe(0)
-    expect(result.interestSaved).toBe(0)
-    expect(result.debts.car.accelerated.payoffDate).toBe(result.debts.car.payoffDate)
-  })
-
-  it('dates the plan with the dates of the regular schedule', () => {
-    const { debts } = payoff(500)
-    expect(debts.car.accelerated.schedule[0].date).toBe(debts.car.schedule[0].date)
-  })
-
-  it('knows how much is still owed after a number of months', () => {
-    const result = payoff(0)
-    expect(result.remainingBalanceAt(0)).toBe(69_000)
-    expect(result.remainingBalanceAt(12)).toBeLessThan(69_000 - 12 * 400)
-    expect(result.remainingBalanceAt(2_000)).toBe(0)
+    expect(result).toMatchObject({ monthsEarlier: 0, interestSaved: 0 })
+    expect(result.debts.car.payoffDate).toBe(result.debts.car.regular.payoffDate)
+    expect(result.combined.acceleratedSchedule).toEqual(result.combined.normalSchedule)
   })
 
   it('adds all the debts into one chart', () => {
     const { combined, debts, allPaidDate } = payoff(500)
     expect(combined.startingBalance).toBe(69_000)
     expect(combined.normalSchedule[0].remainingBalance).toBeCloseTo(
-      debts.car.schedule[0].remainingBalance + debts.home.schedule[0].remainingBalance,
+      debts.car.regular.schedule[0].remainingBalance +
+        debts.home.regular.schedule[0].remainingBalance,
       2,
     )
     // The regular line ends with the longest debt; the strategy line ends when all are repaid.
@@ -145,8 +150,26 @@ describe('Your Strategy debt payoff', () => {
     expect(combined.acceleratedSchedule.length).toBeLessThan(combined.normalSchedule.length)
   })
 
+  it('has no payoff date when the plan stops being viable first', () => {
+    // Spending above the income from the first month: nothing is ever paid.
+    const result = payoff(0, { costOfLife: 1_300 })
+    expect(result).toMatchObject({
+      allPaidMonth: null,
+      allPaidDate: null,
+      monthsEarlier: null,
+      interestSaved: null,
+    })
+    expect(result.combined.acceleratedSchedule).toEqual([])
+    expect(result.debts.car.payoffDate).toBeNull()
+  })
+
   it('has nothing to report without debts', () => {
-    const result = calculateStrategyDebtPayoff({ extraMonthlyPayment: 500 })
-    expect(result).toMatchObject({ order: [], allPaidMonth: null, allPaidDate: null })
+    expect(payoff(500, { debts: [] })).toMatchObject({
+      order: [],
+      allPaidMonth: null,
+      allPaidDate: null,
+      combined: { normalSchedule: [], startingBalance: 0 },
+    })
+    expect(regularPayoffMonths([])).toBe(0)
   })
 })

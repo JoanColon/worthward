@@ -13,7 +13,7 @@
 ### Fase 2 — lo implementado
 
 - Dominio: `functions/shared/financial-links/` (roles, definiciones, estados, candidatos, cambios).
-- Backend (`mutateFinancialModel`): vínculos Free; `relations` ampliado (`dividendIncomeId`,
+- Backend (`mutateFinancialModel`): vínculos Free; `relations` ampliado (`dividendIncomeId`, hoy `investmentIncomeIds` por D-018,
   `rentalIncomeIds`, `mortgageExpenseSync`) en create y update; referencias propias de Income
   (`propertyAssetId`, `portfolioIncomeSync`) y Expense (`mortgagePaymentSync`); sync explícito `false`
   en vínculos nuevos y ausencia = comportamiento previo; limpieza al borrar activos/hipotecas;
@@ -276,7 +276,7 @@ guardar; entra en el guard de descarte existente); confirmación contextual al p
 
 ## Fuera de alcance
 
-Cash–Interest, vehículos y préstamos, deudas personales, seguros, impuestos, mantenimiento, gastos
+Cash–Interest (incluido después por [D-018](../../DECISIONS.md)), vehículos y préstamos, deudas personales, seguros, impuestos, mantenimiento, gastos
 inmobiliarios secundarios, relaciones genéricas, indicadores de rentabilidad, nuevos modelos avanzados,
 flujos de creación anidados, migraciones sobre producción, commits/despliegues.
 

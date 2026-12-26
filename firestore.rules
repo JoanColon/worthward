@@ -122,7 +122,7 @@ service cloud.firestore {
             && data.keys().hasOnly([
               'schemaVersion', 'activeScenarioId', 'scenarios', 'updatedAt', 'updatedBy'
             ])
-            && data.schemaVersion == 2
+            && data.schemaVersion == 3
             && data.activeScenarioId is string
             && data.scenarios is list
             && data.scenarios.size() > 0

@@ -98,7 +98,7 @@ nada; un irregular guardado con un único importe repetido se reabre como Monthl
 importes). Los dividendos parten siempre de un anual (Manual o Linked
 portfolio) con su Payment distribution; reinvertido + disponible = anual.
 
-`disposableIncomePercent` indica la parte disponible para
+`disposableIncomePercent` (editable en cualquier renta de `investments`) indica la parte disponible para
 el hogar; la diferencia es ingreso reinvertido. Available income, no income bruto, alimenta savings
 capacity.
 
@@ -290,7 +290,7 @@ La cuota contractual se redondea a céntimos, así que tras el último pago pued
 céntimos. El último pago contractual (número ≥ `termMonths`) liquida ese residuo si no supera una cuota
 regular; un déficit mayor es deuda real y no se perdona. Lo aplican el saldo desde ancla (y por tanto
 `isMortgagePaymentDueInCalendarMonth` y el cierre de mes), las tablas de amortización con
-`termMonths` y `buildDebtPayoffPlan` (`remainingPayments`, de `remainingContractualPayments`). Sin plazo
+`termMonths` y `debtInstallment` (`remainingPayments`, de `remainingContractualPayments`). Sin plazo
 no hay último pago y el residuo se amortiza en un pago adicional.
 
 Los tests canónicos viven en `mortgage-amortization.test.js`, `shared-mortgage-semantics.test.js`,
@@ -385,180 +385,104 @@ Es una capacidad Free. No añadas una comprobación Pro a su cálculo o persiste
 
 ## Your Strategy
 
-Implementación: `functions/shared/plan/strategy-simulation.js` y `debt-payoff.js`.
+Proyección mensual de ingresos, gastos, ahorro, activos y deudas (D-019). Es el único motor de Your Strategy,
+Plan, Home, Monte Carlo y la acumulación de Retirement. Ejemplos de referencia y migración de escenarios en
+[`plans/active/dynamic-strategy-contract.md`](plans/active/dynamic-strategy-contract.md).
 
-Strategy distribuye capacidad de ahorro entre Cash, inversión y amortización de deuda según pesos,
-colchón objetivo, rentabilidades, inflación, horizonte y deuda seleccionada. Conserva una distinción
-entre aportaciones, crecimiento, deuda amortizada y valor inmobiliario.
+| Responsabilidad                                    | Módulo                                                    |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| Recurrencia mensual y proyección                   | `functions/shared/plan/strategy-engine.js`                |
+| Hipótesis por clase y su origen                    | `functions/shared/plan/strategy-assumptions.js`           |
+| Orden, cuotas y pago extra de las deudas           | `functions/shared/plan/debt-payoff-plan.js`               |
+| Posición inicial e inmuebles con modelo            | `functions/shared/plan/strategy-simulation.js`            |
+| Lectura del Financial Model, con ownership y scope | `src/domain/financial/strategy-opening.js`                |
+| Cifras de las pantallas y comparación de deudas    | `src/domain/financial/strategy-view.js`, `debt-payoff.js` |
 
-El porcentaje asignado a deuda es un pago adicional a las cuotas, que ya forman parte de Cost of Life,
-por lo que se aplica íntegro a principal. `buildDebtPayoffPlan` (`functions/shared/plan/debt-payoff-plan.js`)
-es la única implementación de la regla:
-
-- Se amortizan todas las deudas con modelo de amortización y cuota positiva, salvo tarjetas de crédito.
-  Las deudas sin modelo no entran: sin tipo de interés ni cuota no hay calendario.
-- El pago extra va primero a la deuda de mayor interés (a igualdad, la de menor saldo y luego el id) y,
-  al liquidarla, pasa a la siguiente en el mismo mes con lo que reste, hasta cancelarlas todas. Cada
-  deuda sigue pagando además su cuota regular.
-- En el mes de liquidación se paga solo lo pendiente. El sobrante y, desde que todas están canceladas,
-  toda la parte de deuda se reparten entre Cash e inversión en la proporción que ambas tienen en el
-  escenario (todo a Cash si ninguna tiene peso). Sin ninguna deuda se aplica el mismo reparto desde el
-  primer mes y la asignación a deuda no está disponible.
-- Una deuda cuya cuota no cubre sus intereses no se puede amortizar: queda fuera del plan. Los
-  criterios de la UI y del motor son uno solo: `strategyEligibleDebts` delega esa decisión en el
-  propio `buildDebtPayoffPlan`, de modo que la asignación a deuda que muestran Your Strategy, Plan y
-  Home es la que el motor ejecuta (si ninguna deuda es amortizable, la asignación a deuda es 0).
-- La UI muestra el plan completo con `calculateStrategyDebtPayoff` (`src/domain/financial/debt-payoff.js`),
-  que ejecuta el mismo `buildDebtPayoffPlan` hasta liquidar todas las deudas y lo compara con el
-  calendario regular de cada una. Your Strategy dibuja todas las deudas como una sola (saldo pendiente
-  total) y lista cada una en su orden de pago; no hay selector de deuda.
-- Las cuotas regulares de las deudas liberadas dependen del ajuste `freedDebtPayments` del escenario
-  (`resolveFreedInstallments`):
-  - `spend` (por defecto): Cost of Life no cambia; el dinero liberado se gasta en otras categorías.
-  - `save`: desde el mes siguiente a cancelar la última deuda (`allPaidMonth + 1`), la suma de las
-    cuotas deja de ser Cost of Life y se añade al ahorro (sin bajar de cero: primero cubre un déficit).
-    Se reparte entre Cash e inversión en la misma proporción que el resto de lo liberado. El Cost of
-    Life proyectado baja en esa cuantía (`strategyMonthlyCosts`), y con él el objetivo de Cash y el
-    denominador de Freedom de cada mes. El ahorro liberado es constante en euros, y el Cost of Life se
-    expresa en euros de hoy y se inflaciona como el resto.
-  - La línea base de Your Strategy (sin ahorro) usa siempre `spend`.
-- Amortizar principal no aumenta Available Wealth para Freedom.
-- Limitación de `save`: `installmentTotal` suma las cuotas del modelo de deuda (ya escaladas por
-  ownership y scope) y `resolveFreedInstallments` las limita a Cost of Life, pero la estrategia solo
-  ve el total de gastos y no puede comprobar que la cuota estuviera registrada en ellos. Si no lo
-  estaba, el Cost of Life proyectado baja por una cuota que nunca incluyó. No se reconcilia ni se
-  corrigen datos del usuario: Settings → Debt payments avisa de esta limitación.
-- Net Worth proyectado resta el principal amortizado por `buildDebtPayoffPlan`
-  (`calculateStrategyNetWorthProjection`); los pasivos fuera del plan conservan su saldo.
-- Freedom proyectado = Available Wealth proyectado de cada mes (`cash + investableValue` de la
-  recurrencia de activos) / Cost of Life de ese mes, con la inflación aplicada una vez. No hay ajuste
-  por principal amortizado ni por pasivos: amortizar una deuda mejora Net Worth, no Freedom. El mes 0
-  coincide con `availableWealthAt` del snapshot real, por scope y ownership. Your Strategy sigue
-  avisando de las deudas pendientes, de las cuotas que pueden faltar en Cost of Life y de que el
-  cálculo no supone liquidarlas.
-
-El indicador de cuotas mensuales de las deudas modeladas
-(`calculateModeledMonthlyLiabilityPayments`) suma solo las deudas con saldo efectivo positivo: una
-deuda liquidada no tiene cuota pendiente.
-
-Una deuda tiene modelo de amortización si es un préstamo con `detail.mortgage` (ver «Préstamos»); la
-categoría no cambia el cálculo.
-
-Your Strategy, Plan y Home construyen la simulación con `buildStrategySimulation`, por lo que un mismo
-escenario da los mismos resultados en las tres pantallas; con Monte Carlo comparten la regla de deuda
-(`resolveStrategyDebtPayoff`) y la selección de la deuda (`selectStrategyDebt`).
-
-El momento en que se alcanza una milestone se obtiene del primer punto que cumple el umbral; no es
-equivalente al resultado final de la simulación. Strategy requiere Pro y solo persiste configuración.
-
-**Inmuebles de inversión.** Un inmueble de inversión (alquiler, terreno u otro) con modelo de
-valoración vale en la proyección exactamente lo que dice su modelo: su valor observado más la
-variación mensual del modelo (`modeledRealEstateSeries`, calculada una vez por simulación). El resto de
-Real estate (inmuebles sin modelo y aportaciones nuevas) crece con `investmentReturns.realEstate`.
-`investmentBalances.realEstate` es el saldo combinado, de modo que Investments, Freedom y Net Worth
-leen el mismo valor, y Monte Carlo solo aplica volatilidad a la parte que sigue el escenario. Si el
-escenario guarda `returnSources.realEstate = 'scenario'`, todo Real estate sigue el supuesto del
-escenario. Los inmuebles que no son de inversión (vivienda habitual) siguen su modelo únicamente en Net
-Worth. No se mezclan en una tasa media: con varios inmuebles de tasas distintas la media subestima el
-valor a largo plazo.
-
-**Elección de la rentabilidad.** La hoja de ajustes de Your Strategy muestra, para cada tipo, la
-rentabilidad esperada del escenario y la rentabilidad del modelo financiero («—» si ningún activo de
-ese tipo tiene una), con una casilla para usar la del modelo. Solo Cash (media de las cuentas con
-rentabilidad) y Real estate (media de los inmuebles de inversión con modelo, ponderada por valor,
-informativa) tienen valor de modelo hoy. Con modelo, la casilla viene marcada; sin él, aparece
-desactivada. Editar la rentabilidad esperada de un tipo con modelo pasa a usar la del escenario.
-Real estate lo guarda en `returnSources`; Cash conserva `cashAnnualReturnPercent` (campo ausente =
-modelo, presente = el del escenario).
-
-**Capacidad de ahorro negativa.** La simulación no modela el déficit: con capacidad negativa ahorra 0
-(`buildStrategySimulation` conserva la capacidad sin recortar en `simulatedSavingsCapacity` y expone
-`monthlySavingsDeficit`). Your Strategy, Plan y Home muestran ese déficit mensual junto a la
-proyección, que no es sostenible con el presupuesto actual. Es un aviso: no cambia ninguna cifra.
-
-**Crecimiento.** `cashGrowth` es el interés de Cash e `investmentGrowth` el crecimiento de las
-inversiones; cada lado concilia por separado (final = inicial + aportaciones + crecimiento).
-El detalle de Investments muestra `investmentGrowth`.
-
-**Cobertura de Safety.** El KPI de cobertura proyectada divide el Cash real entre el Cost of Life
-proyectado del mismo mes (`monthlyCosts`), el mismo que usa el objetivo de Cash.
-
-Cada escenario separa `investmentMix` (solo distribución porcentual del capital) de
-`investmentReturns` (rentabilidad esperada por tipo, única fuente de verdad de Your Strategy). Cada
-escenario conserva sus propias hipótesis editables y las nuevas estrategias parten de
-`defaultInvestmentReturns`, derivado de `investmentTypeDefinitions` (única fuente de los valores por
-defecto).
-
-**Contrato de rentabilidad (D-017).** `investmentReturns` es la rentabilidad bruta de cada tipo. Hay
-dos modos por tipo:
-
-- **Default total return** (modo por defecto): un único número editable (7 % en renta variable). Todo
-  es revalorización: no hay yield, ni impuesto sobre la renta, ni desglose. El impuesto sobre la
-  plusvalía en la venta se trata en Retirement.
-- **Financial model return** (`returnSources: { stockMarket: 'model' }`, solo renta variable y renta
-  fija, aditivo; solo se guarda la elección): el yield es la renta que el modelo de Income registra
-  sobre el valor del tipo. La rentabilidad editable es la **revalorización**; el total guardado es
-  `revalorización + yield bruto`. La cabecera muestra la **rentabilidad tras impuestos**
-  (`revalorización + yield neto`). `dividendTaxPercent` solo se aplica en este modo.
-
-No existe un yield manual: `investmentYields` se eliminó del contrato (migración en
-[`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md)). Como
-consecuencia, en Default Retirement parte con un yield de 0 y vive de vender participaciones; puede
-editar el yield en sus supuestos financieros. Se acepta que los dividendos ya registrados en Income
-puedan solaparse con el Default total return (aviso de rentas disponibles en Your Strategy). Crypto,
-business equity y other no separan rentas: todo su retorno es apreciación. Real estate usa un total
-simple en modo escenario; su renta, si existe, forma parte de Income. Sin rentas vinculadas la cuota
-disponible es 0 y el retorno efectivo no cambia.
+**Flujo de cada mes.** Los importes son nominales y todo lo que depende de un saldo usa el de apertura:
 
 ```text
-Net Yield              = Yield · (1 − Tax)                      (Tax: ver abajo)
-Capital Appreciation   = Total Return − Yield                  (puede ser negativa)
-Available Share        = Σ rentas · %disponible / Σ rentas      (del modelo de Income)
-Effective Return       = Appreciation + Net Yield · (1 − Available Share)
-                       = Total Return − Yield · Available Share   (si Tax = 0)
+Total Net Income = ordinario + rentas sin vincular + rentas netas de cada clase y de Cash
+Available Income = Total Net Income − Direct Reinvestment
+Savings Capacity = Available Income − Living Expenses − Debt Payments
 ```
 
-El Total Return y el Yield son **brutos** del impuesto sobre la renta de cada tipo. Lo que el modelo de
-Income registra es **neto**: con el Financial model return, el yield bruto es el ingreso neto del
-modelo sobre el valor de la clase dividido entre `(1 − Tax)`. El tipo (0–99, renta variable y renta fija, solo con
-Financial model return) se resuelve así: el `dividendTaxPercent` propio del escenario si existe (también
-0); si no, el de las carteras sincronizadas desde Investments a las que están vinculados los dividendos
-del tipo (`1 − neto / bruto` de su resumen, `annualDividendIncome` y `totalDividendsReceived`, con
-`averageTaxPercent` como respaldo), ponderado por sus dividendos brutos y aplicado a todo el tipo, también
-a los dividendos vinculados sin modelo de cartera; y sin ninguna cartera, la estimación
-`DEFAULT_DIVIDEND_TAX_PERCENT` (25 %). Los dividendos introducidos a mano se tratan como netos (aviso
-«net not guaranteed»). Implementación única: `buildInvestmentIncomeReference` (tipo por clase) y
-`resolveInvestmentReturns` (`taxSource`: `manual` | `portfolio` | `default`). Retirement recibe el
-mismo tipo resuelto. El impuesto sale de la posición: ni crece la cartera ni cuenta como ahorro. El Cash tiene su propio
-`cashTaxPercent` sobre su interés: el retorno de Cash del escenario es bruto y `buildStrategySimulation`
-entrega a la simulación (y a Retirement) el retorno neto. Real estate no tiene impuesto sobre la
-renta en el retorno: su renta ya está en Income como ingreso neto y no forma parte del retorno.
+- El ingreso ordinario (alquileres incluidos) crece con `ordinaryIncomeGrowthPercent` (por defecto, la
+  inflación); Living Expenses, con la inflación. El primer mes usa los importes actuales, así que coincide con
+  la capacidad de ahorro de Home.
+- Las cuotas de deuda son nominales. Living Expenses es el Cost of Life menos las cuotas con gasto vinculado;
+  una cuota sin gasto vinculado sigue dentro de Living Expenses, no se libera nunca y se avisa.
+- La renta de una clase es `saldo de apertura · yield neto / 12`, y crece con su activo. Las rentas de inversión
+  sin activo vinculado son constantes y se avisan.
+- `Savings Capacity` se reparte entre Cash, inversión y deuda según el escenario. No se redondea entre meses.
+- Las aportaciones y las rentas reinvertidas suben el Cost Basis; la apreciación, no.
 
-El total es el ancla: con Financial model return, editar la apreciación fija `total = apreciación + yield bruto`. Al cambiar el impuesto, renta variable conserva el total (la apreciación absorbe el cambio del yield bruto); renta fija conserva la apreciación y el total sigue al yield bruto, de modo que su retorno tras impuestos no cambia. Al elegir el modelo, renta fija parte de apreciación 0 (total = yield bruto). La parte disponible de las rentas ya cuenta como capacidad de
-ahorro (`availableIncome − costOfLife`); la parte no disponible solo vive en el retorno. Por eso el
-motor crece cada tipo con el Effective Return y no se cuenta dos veces. Ejemplo (400 000 €, apreciación
-5 %, yield 3 %): disponible 0 % → 8 %, 50 % → 6,5 %, 100 % → 5 %. Implementación única:
-`resolveInvestmentReturns` (`functions/shared/plan/investment-returns.js`) la llama
-`buildStrategySimulation`, de modo que Strategy, Plan, Home, Milestones y Monte Carlo reciben el
-mismo `investmentReturns` efectivo. Solo se vinculan a un tipo los dividendos con su portfolio y los
-alquileres con su inmueble (`buildInvestmentIncomeReference`); un inmueble con modelo de valoración
-no se ajusta (su modelo es solo revalorización y su alquiler disponible queda en el ahorro). La renta
-no vinculada (interés, distribuciones, dividendos o alquileres sin vínculo) no ajusta ningún retorno y
-se avisa en Your Strategy. El retorno efectivo puede ser negativo: el motor determinista y el Monte
-Carlo lo aplican con signo. Cost Basis: las rentas netas que se quedan en la posición (`yield neto · (1 −
-disponible)`) se suman a la base mes a mes (`investmentReinvestedYields`), como las aportaciones.
-Simplificación: la capacidad de ahorro es el importe actual de las rentas, constante durante la
-acumulación, mientras la renta que sale del retorno crece con la cartera, algo conservador.
+**Hipótesis por clase.** Cada clase tiene un solo conjunto: apreciación, yield bruto, impuesto y reinversión.
+Cada valor es el del usuario; si no, el vinculado al Financial Model; si no, el estimado. El origen (`user`,
+`model`, `estimate`) se muestra junto al valor y restaurar es borrar el del usuario.
+
+- **Apreciación:** sugerida `max(0, estimado de la clase − yield bruto)`. Los estimados salen de
+  `investmentTypeDefinitions`. En Real Estate se resta el yield del alquiler vinculado.
+- **Yield e impuesto:** la renta registrada en Income es neta y queda fija: `yield bruto = neto / (1 − impuesto)`.
+  El impuesto es el de las carteras sincronizadas de la clase, ponderado por dividendo bruto (`taxByClass`), o 25 %
+  si ninguna lo informa. Si el usuario fija el yield bruto, manda el bruto.
+- **Reinversión:** la parte no disponible de las rentas vinculadas. Sin rentas vinculadas, 100 %.
+- **Cash:** mismo contrato, con apreciación 0. Su yield es la media ponderada de sus cuentas: el interés vinculado
+  o, sin él, la rentabilidad del modelo de la cuenta, que es una tasa efectiva anual.
+- **Real Estate y Business Equity:** solo apreciación; su renta es ingreso ordinario.
+- `Gross Total = apreciación + yield bruto` y `Net Total = apreciación + yield neto` se calculan, nunca se guardan.
+
+**Inmuebles de inversión.** Uno con modelo de valoración vale lo que dice su modelo: su valor observado más la
+variación mensual (`modeledRealEstateSeries`). El resto de Real Estate y las aportaciones nuevas siguen la
+hipótesis de la clase. Con `realEstateValuation: 'scenario'`, todos siguen la hipótesis. La vivienda habitual sigue
+su modelo únicamente en Net Worth.
+
+**Viabilidad.** Si Savings Capacity es negativa, el plan deja de ser viable ese mes: la proyección termina en el mes
+anterior y nada posterior se muestra. `viability` indica el último mes viable, el primer déficit y su importe. Un
+milestone alcanzado antes sigue siendo válido. Plan y Home solo muestran las cifras finales si el plan llega al
+horizonte; si no, muestran la fecha y el importe del déficit.
+
+**Deudas.**
+
+- Entran todas las deudas con modelo de amortización y cuota positiva, salvo tarjetas de crédito. Una cuya cuota no
+  cubre sus intereses queda fuera (`openDebtTracks`, el mismo criterio en UI y motor).
+- La parte del ahorro asignada a deuda es adicional a las cuotas y va a principal: primero el mayor interés, después
+  el menor saldo y el id. Lo que sobra al liquidarlas todas se reparte entre Cash e inversión en su proporción
+  (todo a Cash si ninguna tiene peso).
+- Cada cuota se libera al mes siguiente de liquidar su deuda. Con `freedDebtPayments: 'save'` aumenta el ahorro,
+  que sigue la asignación completa. Con `spend` (por defecto) pasa a Living Expenses y crece con la inflación desde
+  entonces. Lo que sobra de la última cuota sigue el mismo destino.
+- `calculateStrategyDebtPayoff` compara esa misma proyección con el calendario regular de cada deuda. Si el plan
+  deja de ser viable antes de liquidarlas, no hay fecha ni ahorro de intereses.
+- `calculateModeledMonthlyLiabilityPayments` suma solo las deudas con saldo positivo.
+
+**Resultados.**
+
+- **Cost of Life de un mes:** Living Expenses y Debt Payments del mes siguiente, ya nominales. Lo usan Freedom,
+  Safety y el objetivo de Cash, sin aplicar inflación otra vez.
+- **Freedom:** Available Wealth (Cash más inversiones, sin Business Equity) entre Cost of Life anual. Amortizar
+  deuda mejora Net Worth, no Available Wealth. El mes 0 coincide con `availableWealthAt`.
+- **Net Worth:** lo calcula el motor con sus saldos, más los activos y pasivos que quedan fuera de la recurrencia.
+- **Crecimiento:** cada saldo concilia como `final = inicial + ahorro aportado + crecimiento`, y el crecimiento
+  incluye las rentas reinvertidas.
+- **Desglose anual:** suma de los doce meses de cada línea del flujo.
+- **Línea sin estrategia:** los mismos flujos, sin asignar el ahorro a nada.
+
+Your Strategy requiere Pro y solo persiste configuración. Los meses cerrados y las posiciones observadas no se
+leen ni se escriben más allá del último mes observado, que es el punto de partida.
+
+**Limitaciones.** Un ingreso o gasto puntual se repite cada año, porque la proyección parte de importes anuales. Las
+aportaciones nuevas a Real Estate no generan alquiler. La parte reinvertida de una renta sin vincular no se suma a
+ningún activo. El impuesto es un tipo único por clase.
 
 What If es independiente de Your Strategy y funciona igual sin ninguna estrategia guardada. Usa los
 datos reales del Financial Model y los defaults centrales: rentabilidad de Stock Market de
 `investmentTypeDefinitions` (no editable), inflación `defaultInflationAnnualPercent`, rentabilidad de
 Cash derivada de los modelos Cash reales del workspace y, en Repay Debt, la deuda modelada con mayor
-tipo de interés (`highestInterestModeledDebt`). Nunca lee `investmentReturns`, `investmentMix`,
-inflación, Cash override ni deuda seleccionada de un escenario. Plan separa ambos cálculos: el
+tipo de interés (`highestInterestModeledDebt`). Nunca lee las hipótesis, `investmentMix` ni la inflación de un
+escenario. Plan separa ambos cálculos: el
 resultado de What If usa esos defaults y la proyección de Your Strategy
-(`simulateAllocationStrategy`) usa todos los parámetros del escenario activo. La capacidad de ahorro
-simulada de What If sí alimenta a Strategy; el sentido inverso no existe.
+(`useDynamicStrategy`) usa todos los parámetros del escenario activo. Strategy parte
+siempre del ahorro actual, no del simulado en What If.
 
 ### Retirement sustainability
 
@@ -566,8 +490,9 @@ Hipótesis transitoria con página propia en Plan (no se persiste). Motor canón
 `functions/shared/plan/retirement-engine.js` (`normalizeRetirementInputs`, `retirementYearSettlement`,
 `projectRetirement`, `summarizeRetirement`); la fecha de inicio y los saldos iniciales salen de
 `functions/shared/plan/retirement-start.js`; el ensamblado con valores enlazados o manuales está en
-`src/domain/financial/retirement-plan.js`, y las referencias del modelo (dividendos, alquileres,
-yields ponderados, deudas) en `src/domain/financial/retirement-reference.js`.
+`src/domain/financial/retirement-plan.js`, y los ingresos del modelo que continúan en
+`src/domain/financial/retirement-reference.js`. La acumulación la proyecta el motor dinámico
+(`strategy-engine.js`; [contrato](plans/active/dynamic-strategy-contract.md)).
 
 - Las tasas se expresan en porcentaje (`4` = 4 %). El año de retiro es un año natural que empieza el
   1 de enero. El año por defecto es el año actual + el horizonte del escenario de Your Strategy
@@ -576,14 +501,21 @@ yields ponderados, deudas) en `src/domain/financial/retirement-reference.js`.
 - **Carteras:** Investment portfolio = stockMarket, fixedIncome, crypto y other del punto proyectado;
   Cash reserve = cash proyectado, independiente y con retorno propio. Quedan fuera inmuebles de
   inversión, vivienda y negocio (se avisa). Una cartera manual conserva la composición de la proyección.
-- **Dinero:** las fuentes de ingreso se declaran en euros de hoy y crecen una vez con su propio
-  crecimiento (`importe·(1+g)^(año−añoBase)`), sin inflación adicional. El Cost of Life de la
+- **Acumulación no viable:** si el ahorro se agota antes de la fecha de retiro no hay punto de partida
+  (`reason: 'notViable'`, con año e importe del déficit). Solo se calcula si el usuario fija cartera, cash y
+  Cost of Life, que entonces incluye todas las cuotas. Jubilarse en el año actual siempre es posible.
+- **Ingresos que continúan:** alquileres, pensiones registradas (`pensions_benefits` / `pension`) y rentas de
+  inversión sin activo vinculado; todas desactivables. Salarios, negocio, prestaciones y otros se detienen. Las
+  rentas vinculadas no son una fuente: son el yield de su clase o de Cash.
+- **Dinero:** las fuentes de ingreso se declaran en euros de hoy. Alquileres y pensiones llegan a la
+  jubilación con el crecimiento de Ordinary Income del escenario y después crecen con la inflación de la
+  jubilación (o con ese crecimiento, si el usuario lo fijó); las rentas sin vincular son constantes; las que
+  añade el usuario crecen desde hoy con su tasa. Nunca se aplica inflación adicional. El Cost of Life de la
   proyección es nominal en la jubilación y crece con la inflación de jubilación desde el segundo año.
-- **Gastos:** depende de «Debt payments» del escenario de acumulación. Con `spend` (por defecto) las
-  cuotas liberadas siguen siendo gasto, así que el Cost of Life no baja cuando termina una deuda que
-  sobrevive a la jubilación y no hay pagos de deuda separados. Con `save`, Cost of Life recurrente =
-  coste anual − cuotas contractuales enlazadas a deuda (que no se indexan y terminan cuando la deuda se
-  amortiza; sin amortización extra tras la jubilación), y baja cuando terminan.
+- **Gastos** (`retirementDebtPayments`): el Cost of Life recurrente excluye las cuotas con gasto
+  vinculado, que son pagos nominales, no se indexan y no llevan amortización extra. Con `save` terminan con
+  su deuda; con `spend` (por defecto) el importe liberado sigue como gasto y crece con la inflación desde el
+  mes siguiente. Una cuota sin gasto vinculado queda dentro del Cost of Life, no termina y se avisa.
 - **Liquidación anual:** apertura → dividendos de las participaciones de apertura + ingresos − gastos →
   financiación (ver «Fiscalidad y política de retirada») → apreciación de capital sobre lo que queda →
   retorno del cash sobre (apertura − usado) → excedente al cash al cierre sin retorno, o reinvertido
@@ -608,10 +540,10 @@ yields ponderados, deudas) en `src/domain/financial/retirement-reference.js`.
   - **Cost Basis inicial:** no hay datos de coste de adquisición (los holdings traen coste medio en
     moneda local, no FIFO, y no se convierten). Es una estimación: la posición de hoy arrastra una
     plusvalía latente (estimada por clase, ver defaults; una cifra única del usuario la sustituye en todas) y el dinero invertido después entra por su importe
-    (`projectedCostBasis`: `valorHoy·(1 − plusvalía) + aportaciones acumuladas`; las aportaciones salen
-    de `investmentContributedBalances` de `walkStrategyAssetPath`, sin crecimiento). El usuario puede
+    (`projectedCostBasis`: Cost Basis del motor de acumulación − plusvalía estimada de hoy; el motor suma
+    aportaciones y rentas netas reinvertidas, nunca apreciación). El usuario puede
     fijar por clase el Cost Basis o la plusvalía (se sincronizan; admite minusvalías). Una cartera
-    manual conserva la proporción de plusvalía de cada clase. Las rentas reinvertidas durante el ahorro sí se suman a la base (D-017: `yield · (1 − disponible)`).
+    manual conserva la proporción de plusvalía de cada clase.
   - **Identidades:** `cartera_cierre = apertura − ventas brutas + apreciación + excedente invertido`;
     `base_cierre = base_apertura − base vendida + excedente invertido`; `ingresosUsados + ventasNetas +
 cashUsado + shortfall = gastos`. La tasa efectiva de retirada usa ventas brutas.
@@ -635,14 +567,12 @@ apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tas
   (excedente a cartera) compra participaciones que pagan el mismo dividendo por participación, así que
   los dividendos suben en proporción. Los dividendos son netos y no se gravan; el yield es neto y se
   calcula sobre el valor de toda la clase. El Total Return y el yield son brutos y el impuesto sobre
-  dividendos es el mismo tipo resuelto de Your Strategy (§ Contrato de rentabilidad): el dividendo
+  dividendos es el mismo tipo resuelto de Your Strategy (§ Your Strategy, hipótesis por clase): el dividendo
   inicial es `valor · yield bruto · (1 − tipo)` y la apreciación es `Total − yield bruto`.
   Preparación para Monte Carlo, ignorada en la proyección determinista: `dividendMode`
   (`lower-volatility` por defecto: con una caída `m<1` del capital muestreado, el dividendo se mueve
   `sensibilidad·(m−1)`, 25 % por defecto, y crece a su ritmo en el resto de años; `market-linked`: el
-  dividendo por participación sigue el factor del mercado, yield constante). Los
-  dividendos sin portfolio vinculado y el resto de fuentes crecen con su propio `growthPercent` (por
-  defecto, la inflación). Yield de clase = Σ dividendos vinculados / valor total de la clase
+  dividendo por participación sigue el factor del mercado, yield constante). Yield de clase = Σ dividendos vinculados / valor total de la clase
   (ponderado, nunca media de yields). Los dividendos sin activo vinculado son ingreso manual no
   reducido por ventas y se marcan como no asignados.
 - **Invariantes:** `cartera_cierre = apertura − retiradas + apreciación + excedenteInvertido`;
@@ -654,26 +584,23 @@ gastos`. Ningún saldo es negativo. Tasa efectiva de retirada = retiradas / cart
 - **Limitaciones:** sin comisiones ni otros impuestos que el de plusvalías; liquidación anual simplificada; los importes manuales
   no garantizan estar netos; Monte Carlo de la jubilación retirado (pendiente, el motor acepta
   `growthForYear`).
-- **Solape de acumulación:** resuelto en Your Strategy (D-017). Retirement lee el Total Return y el
-  yield del mismo contrato (yield del escenario si es manual, si no el del modelo) y aplica solo la
-  apreciación al capital; los dividendos pasan a ingreso.
+- **Hipótesis heredadas:** apreciación, yield bruto e impuesto por clase, rentabilidad neta de Cash e
+  inflación salen de `resolveStrategyAssumptions` y se editan aquí sin cambiar el escenario. La
+  reinversión no se hereda: en la jubilación toda la renta neta puede pagar gastos.
 
 ### Monte Carlo
 
 Implementación: `functions/shared/plan/monte-carlo.js`.
 
-**Relación con la proyección determinista.** No es un segundo motor. Cada trayectoria ejecuta
-`walkStrategyAssetPath`, la misma recurrencia mensual que `projectStrategyAssetPath` (crecimiento del
-saldo y después aportación del mes, sin rebalanceo), y sustituye únicamente los factores de
-crecimiento de las inversiones. Con todas las volatilidades a cero el resultado coincide con el
-determinista.
+**Relación con la proyección determinista.** No es un segundo motor. Cada trayectoria ejecuta `walkStrategy`, la
+recurrencia de Your Strategy, y solo sustituye los factores de apreciación. Con todas las volatilidades a cero, el
+resultado coincide con el determinista, también en Net Worth y Freedom.
 
-**Parámetros.** Por tipo de inversión, `investmentReturns` (el Effective Return que recibe el motor,
-ver «Contrato de rentabilidad») es la media del crecimiento anual simple del capital e
-`investmentVolatilities` su desviación estándar: la volatilidad es la del crecimiento patrimonial, no
-la de las rentas, y no hay dividendos aleatorios. Los defaults de volatilidad
-(`defaultInvestmentVolatilities`, derivados de `investmentTypeDefinitions`) son hipótesis ilustrativas
-y editables. La volatilidad es independiente de `investmentMix`.
+**Parámetros.** Por clase, la apreciación del escenario es la media anual e `investmentVolatilities` su desviación
+estándar. La renta es el yield constante sobre el saldo de apertura de cada trayectoria: no hay dividendos
+aleatorios, pero su importe sigue al saldo, y con él varían el ahorro y las aportaciones. Los inmuebles con modelo de
+valoración no varían; el resto de Real Estate sí, también en Net Worth. Los defaults de volatilidad
+(`defaultInvestmentVolatilities`) son hipótesis ilustrativas y editables.
 
 **Modelo.** Lognormal multiperiodo. Con `r` rentabilidad y `σ` volatilidad anuales en tanto por uno:
 
@@ -695,23 +622,18 @@ cada trayectoria, nunca sumando percentiles por activo; una serie de percentiles
 trayectoria. Los valores reales dividen por el factor de inflación determinista del mes. El riesgo de
 pérdida compara, en nominal, el valor final con saldo inicial de inversiones más aportaciones.
 
-**Net Worth.** Con `netWorthContext.fixedValues` (`calculateStrategyNetWorthFixedValues` sobre los
-puntos mensuales de la proyección determinista) cada trayectoria calcula
-`Net Worth = fixedValues[mes] + inversiones − saldo Real estate de la estrategia`. Solo las
-inversiones fuera de Real estate son aleatorias; Cash, inmuebles modelados, otros activos y deuda
-siguen el plan determinista (mismos `calculateStrategyNetWorthProjection` y `debtPlan`). Se agregan
-percentiles y media por año, nominal y real, igual que las inversiones. Con volatilidad cero coincide
-con el Net Worth determinista (±1 céntimo por redondeo de componentes).
+**Trayectorias no viables.** Una trayectoria cuyo ahorro pasa a ser negativo se detiene ese mes y sigue contando en el
+total. Desde entonces ocupa la parte baja de los percentiles: un percentil que cae entre ellas es `null` («not
+sustainable»), y la media también si hay alguna. Se informa de su probabilidad y de su mes mediano, y cuentan como
+pérdida. Detener una no altera los sorteos de las demás.
 
-**Freedom.** Por trayectoria se aplican `calculateInflationAdjustedCoverage` y
-`findCoverageTargetMonth` sobre el Available Wealth bruto proyectado (Cash y `FREEDOM_INVESTMENT_TYPES`;
-Business equity no cuenta), con el mismo contexto que el outcome determinista. Se distinguen
-la probabilidad de alcanzar el objetivo en algún mes del horizonte y la de cumplirlo en el mes final.
-Sin milestone aplicable o sin Cost of Life positivo se omiten estas métricas. No se modifica ninguna
-milestone.
+**Freedom.** Por trayectoria se comprueba el objetivo cada mes sobre Available Wealth y el Cost of Life de ese mes. Se
+distinguen la probabilidad de alcanzarlo en algún mes (antes de dejar de ser viable) y la de cumplirlo al final, que
+exige llegar viable. Sin objetivo o sin Cost of Life positivo se omiten estas métricas. No se modifica ninguna milestone.
 
 **Hipótesis y limitaciones.** Shocks independientes entre tipos de activo y entre meses; inflación,
-rentabilidad de Cash y aportaciones deterministas. No hay correlaciones entre activos, lo que puede
+yields y crecimiento de los ingresos
+deterministas. No hay correlaciones entre activos, lo que puede
 infraestimar la dispersión de una cartera diversificada en una caída general; el muestreo está
 preparado para transformar los shocks en el futuro. El modelo lognormal infraestima colas gruesas y
 cambios de régimen. No se modelan fiscalidad, comisiones, inflación estocástica, cambios salariales,

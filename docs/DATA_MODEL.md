@@ -78,33 +78,22 @@ generado descrito en [`operations/DEMO.md`](operations/DEMO.md): `type: shared`,
 
 Configuración por dominio, incluyendo selecciones de categorías, `whatIf` y `whatIfStrategies`.
 What If y Strategy son documentos separados: guardar Strategy no elimina la configuración Free.
-Cada escenario de `whatIfStrategies` guarda `investmentReturns` e `investmentVolatilities` (porcentaje
-anual por tipo de inversión; volatilidad en 0–200, cero válido). `investmentVolatilities` es aditivo
-dentro de `schemaVersion: 2`: `normalizeStrategyScenario` completa con defaults los escenarios sin el
-campo, sin migración. Los resultados y trayectorias de Monte Carlo nunca se persisten.
-Cada escenario guarda también `freedDebtPayments` (`spend` | `save`, por defecto `spend`): qué hace la
-proyección con las cuotas de deuda una vez canceladas todas (ver
-[`plans/active/strategy-debt-freed-cash-flow.md`](plans/active/strategy-debt-freed-cash-flow.md)).
-El escenario ya no guarda `investmentYields` (yield manual): se eliminó y los datos existentes se migran
-(ver [`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md)).
-`investmentReturns` es la rentabilidad bruta (con signo, −100 a 100).
-Un escenario puede guardar `dividendTaxPercent` (opcional y aditivo, sin migración): el impuesto sobre la
-renta (dividendos, intereses) de `stockMarket` y `fixedIncome`, 0–99, que solo se aplica mientras el tipo
-sigue el Financial model return. Solo guarda el tipo propio del usuario (0 incluido); sin él, el tipo se
-lee de las carteras sincronizadas del tipo o es la estimación del 25 %. Yield y Total Return son brutos y la renta que registra el modelo es neta (ver FINANCIAL_ENGINE §
-Contrato de rentabilidad).
-Un escenario puede guardar `cashTaxPercent` (opcional y aditivo, sin migración): el impuesto sobre el
-interés del Cash, 0–99; solo se persiste un valor mayor que 0. El retorno de Cash del escenario es
-bruto y la simulación crece el Cash con `retorno · (1 − tipo)` (solo un retorno positivo tributa).
-Un escenario puede guardar `returnSources` (opcional y aditivo, sin migración): solo se persiste la
-elección que difiere del defecto de cada tipo, `{ realEstate: 'scenario' }` (usar la rentabilidad del
-escenario para Real estate) o `{ stockMarket: 'model' }` / `{ fixedIncome: 'model' }` (tomar el yield
-del Financial Model; el total sigue siendo `investmentReturns`). Sin el
-campo, los inmuebles de inversión con modelo de valoración siguen su propio modelo y el resto de Real
-estate sigue `investmentReturns.realEstate`.
-`selectedLiabilityId` ya no forma parte del contrato: la estrategia amortiza todas las deudas con modelo (la
-migración [`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md) lo
-elimina de los escenarios guardados y añade `freedDebtPayments`).
+`whatIfStrategies` usa `schemaVersion: 3`. Rules rechaza escribir otra versión y la app rechaza leerla: los
+documentos anteriores se migran
+([`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md)), nunca se convierten al
+leerlos. Cada escenario guarda solo decisiones del usuario:
+
+- `allocation`, `investmentMix` (solo distribución), `inflationAnnualPercent`, `horizonYears`, `cashTargetMonths`;
+- `investmentVolatilities`: porcentaje anual por tipo, 0–200, cero válido;
+- `freedDebtPayments`: `spend` (por defecto) o `save`;
+- `assumptions` (opcional): por clase y `cash`, `appreciationPercent` (−99 a 100), `grossYieldPercent` (0 a 100),
+  `incomeTaxPercent` (0 a 99) y `reinvestmentPercent` (0 a 100). Real Estate y Business Equity solo tienen
+  apreciación;
+- `ordinaryIncomeGrowthPercent` (opcional, −50 a 50): sin él, los ingresos crecen con la inflación;
+- `realEstateValuation: 'scenario'` (opcional): los inmuebles con modelo siguen también la hipótesis de su clase.
+
+Un campo opcional ausente sigue al Financial Model o al estimado; restaurarlo es borrarlo. Un valor fuera de rango es
+un error, no se sustituye. Los totales, las cifras vinculadas y los resultados de Monte Carlo nunca se persisten.
 `expenses`, `assets`, `liabilities` e `income` son server-owned: se escriben mediante
 `mutateFinancialModel` con validación canónica y en la misma transacción que el mes abierto. La
 configuración de categorías de Assets, Liabilities e Income solo guarda `enabled`
@@ -173,10 +162,18 @@ resuelve leyendo ese campo; `functions/shared/financial-links/`):
 
 | Relación                    | Referencia                        | Cardinalidad |
 | --------------------------- | --------------------------------- | ------------ |
-| Portfolio · Dividends       | `modelIncome.portfolioAssetId`    | 1:1          |
+| Asset · Investment income   | `modelIncome.portfolioAssetId`    | 1:N          |
 | Real estate · Rental        | `modelIncome.propertyAssetId`     | 1:N          |
 | Real estate · Mortgage      | `modelAssets.mortgageLiabilityId` | 1:1          |
 | Mortgage · Mortgage payment | `modelExpenses.liabilityId`       | 1:1          |
+
+Cualquier renta de `investments` (dividendos, intereses, cupones, distribuciones, otras) puede
+vincularse al activo que la paga: un activo `investment` o, solo los intereses, una cuenta `cash`
+(`canLinkInvestmentIncome`). El campo conserva el nombre de cuando solo lo usaban los dividendos. Un
+activo puede pagar varias rentas, pero un dividendo sincronizado es el único dividendo de su portfolio:
+la hoja aporta el total y otro dividendo lo duplicaría (`dividendSyncConflict`). Solo los dividendos se
+sincronizan. `disposablePercentage` (la parte no reinvertida) se conserva en todas las rentas de
+`investments`; en el resto de Income es siempre 100.
 
 La automatización del importe es una decisión aparte: `portfolioIncomeSync` (Income) y
 `mortgagePaymentSync` (Expense). Todo ítem vinculado guarda el flag explícito (`false` por defecto) y
@@ -328,11 +325,12 @@ reconstruirse después. Un mes se interpreta solo con lo que registra, nunca con
 | liabilities | `mortgage`              | `originalPrincipal` (o `null`)            |
 | income      | `rental`                | `propertyAssetId` (o `null`)              |
 | income      | dividendos              | `portfolioAssetId`, `portfolioIncomeSync` |
+| income      | otras rentas            | los mismos, si el documento ya los lleva  |
 | expenses    | cuota (`mortgage_rent`) | `liabilityId`, `mortgagePaymentSync`      |
 
 Los préstamos que no son hipoteca registran `originalPrincipal` cuando tienen modelo, y el vehículo y
-sus cuotas registran su referencia cuando el documento ya lleva el campo. Su ausencia en un mes es
-válida.
+sus cuotas, y las rentas de inversión que no son dividendos, registran su referencia cuando el
+documento ya lleva el campo. Su ausencia en un mes es válida.
 
 `ownership` en un ítem de Expenses es el del gasto presupuestado; cada registro del Tracker conserva
 el suyo. `null` significa desconocido (meses migrados) o sin asignación. Cambiar un vínculo, borrar

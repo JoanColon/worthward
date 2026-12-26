@@ -21,7 +21,7 @@ function setup(save = vi.fn().mockResolvedValue(true)) {
 function editEverything(draft) {
   draft.apply({ allocation: edit.setAllocation(draft.scenario.value.allocation, 'cash', 40) })
   draft.apply({ inflationAnnualPercent: 3.5 })
-  draft.apply({ cashAnnualReturnPercent: 2.2 })
+  draft.apply({ ordinaryIncomeGrowthPercent: 2.2 })
   draft.apply({ freedDebtPayments: 'save' })
 }
 
@@ -58,7 +58,7 @@ describe('useScenarioDraft', () => {
     const saved = save.mock.calls[0][0]
     expect(saved.allocation.cash).toBe(40)
     expect(saved.inflationAnnualPercent).toBe(3.5)
-    expect(saved.cashAnnualReturnPercent).toBe(2.2)
+    expect(saved.ordinaryIncomeGrowthPercent).toBe(2.2)
     expect(saved.freedDebtPayments).toBe('save')
     expect(saved.id).toBe(persisted.value.id)
     expect(draft.isOpen.value).toBe(false)
@@ -73,7 +73,7 @@ describe('useScenarioDraft', () => {
       ...persisted.value,
       allocation: edit.setAllocation(persisted.value.allocation, 'cash', 40),
       inflationAnnualPercent: 3.5,
-      cashAnnualReturnPercent: 2.2,
+      ordinaryIncomeGrowthPercent: 2.2,
       freedDebtPayments: 'save',
     })
     expect(save.mock.calls[0][0]).toEqual(direct)
@@ -122,15 +122,6 @@ describe('useScenarioDraft', () => {
     resolve(true)
     expect(await first).toBe(true)
     expect(save).toHaveBeenCalledTimes(1)
-  })
-
-  it('removes the Cash return override to fall back to the suggested value', () => {
-    const { draft } = setup()
-    draft.begin()
-    draft.apply({ cashAnnualReturnPercent: 2.2 })
-    expect(Object.hasOwn(draft.scenario.value, 'cashAnnualReturnPercent')).toBe(true)
-    draft.omit('cashAnnualReturnPercent')
-    expect(Object.hasOwn(draft.scenario.value, 'cashAnnualReturnPercent')).toBe(false)
   })
 
   it('saves an edited volatility, including zero, and discards it on cancel', async () => {

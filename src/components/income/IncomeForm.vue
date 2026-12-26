@@ -186,7 +186,7 @@
             :annual="annualExpectedIncome"
             :reinvested="reinvestedAnnual"
             :disposable="disposableAnnual"
-            :reinvested-percent="dividendReinvestmentPercentage"
+            :reinvested-percent="reinvestmentPercentage"
           />
         </template>
 
@@ -351,9 +351,9 @@
             :disabled="saving"
             @open="openLinked"
           />
-          <div v-if="isDividendIncome && linkable" class="dialog-field dividend-reinvestment-field">
+          <div v-if="isInvestmentForm && linkable" class="dialog-field dividend-reinvestment-field">
             <div class="reinvestment-label">
-              <span>{{ t('income.form.dividendReinvestment') }}</span>
+              <span>{{ reinvestmentLabel }}</span>
               <q-btn
                 flat
                 round
@@ -367,20 +367,26 @@
             </div>
             <div class="reinvestment-selector">
               <q-slider
-                v-model="dividendReinvestmentPercentage"
+                v-model="reinvestmentPercentage"
                 :min="0"
                 :max="100"
                 :step="5"
                 color="primary"
                 label
-                :label-value="`${dividendReinvestmentPercentage}%`"
-                :aria-label="t('income.form.dividendReinvestment')"
+                :label-value="`${reinvestmentPercentage}%`"
+                :aria-label="reinvestmentLabel"
               />
-              <strong>{{ dividendReinvestmentPercentage }}%</strong>
+              <strong>{{ reinvestmentPercentage }}%</strong>
             </div>
             <div class="financial-form-breakdown">
               <div class="financial-form-breakdown__row">
-                <span class="app-caption">{{ t('income.form.reinvestedDividends') }}</span>
+                <span class="app-caption">{{
+                  t(
+                    isDividendIncome
+                      ? 'income.form.reinvestedDividends'
+                      : 'income.form.reinvestedIncome',
+                  )
+                }}</span>
                 <strong class="app-row-value">{{ formatCurrency(reinvestedAnnual) }}</strong>
               </div>
               <div class="financial-form-breakdown__row">
@@ -423,10 +429,7 @@
     </template>
   </AppFormDialog>
 
-  <AppBottomSheet
-    v-model="reinvestmentInfoOpen"
-    :title="t('income.form.dividendReinvestmentInfoTitle')"
-  >
+  <AppBottomSheet v-model="reinvestmentInfoOpen" :title="reinvestmentLabel">
     <div class="app-info-copy">
       <p>{{ t('income.form.dividendReinvestmentHint') }}</p>
     </div>
@@ -482,7 +485,12 @@ import {
   isValidOwnershipAllocation,
 } from '../../../functions/shared/core/ownership.js'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
-import { dividendAutomationEffective } from '../../../functions/shared/financial-links/index.js'
+import {
+  FINANCIAL_LINK_TYPES,
+  canLinkInvestmentIncome,
+  dividendAutomationEffective,
+  isInvestmentIncome,
+} from '../../../functions/shared/financial-links/index.js'
 
 const props = defineProps({
   category: { type: Object, required: true },
@@ -491,7 +499,7 @@ const props = defineProps({
   members: { type: Array, required: true },
   workspaceEntitlement: { type: Object, default: null },
   saving: { type: Boolean, default: false },
-  // A breakdown draft: ownership, links and the dividend share are inherited from the source.
+  // A breakdown draft: ownership, links and the reinvested share are inherited from the source.
   draft: { type: Boolean, default: false },
 })
 const emit = defineEmits(['save', 'cancel'])
@@ -524,11 +532,11 @@ const oneTimeMonth = ref('january')
 const ownership = ref(createEqualMemberOwnership(props.members.map((member) => member.id)))
 const ownershipValid = ref(true)
 const lastAnnualValue = ref(0)
-const dividendReinvestmentPercentage = ref(0)
+const reinvestmentPercentage = ref(0)
 const reinvestmentInfoOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
-// Rental income links to its properties and dividends to their portfolio through the shared
+// Rental income links to its property and investment income to the asset that pays it through the shared
 // "Linked items" section; the dividend sync is the draft's own, independent choice.
 const links = useFinancialLinkDraft({
   section: 'income',
@@ -540,7 +548,7 @@ const links = useFinancialLinkDraft({
   }),
   getEntitlement: () => props.workspaceEntitlement,
   sync: {
-    types: ['portfolio_dividends'],
+    types: [FINANCIAL_LINK_TYPES.INVESTMENT_INCOME],
     preview: (type, row) => ({
       from: annualExpectedIncome.value,
       to: portfolioAnnualDividend(row.item),
@@ -574,6 +582,11 @@ const isRentalForm = computed(() => props.category.id === 'rental')
 const isMethodForm = computed(() => isSalaryForm.value || isRentalForm.value)
 const isDividendIncome = computed(
   () => props.category.id === 'investments' && subcategoryId.value === 'dividends',
+)
+// Any investment income can be linked and partly reinvested; dividends also have their own form.
+const isInvestmentForm = computed(() => isInvestmentIncome({ categoryId: props.category.id }))
+const reinvestmentLabel = computed(() =>
+  t(isDividendIncome.value ? 'income.form.dividendReinvestment' : 'income.form.incomeReinvestment'),
 )
 const SALARY_METHOD_MODES = {
   annual: 'annual_salary',
@@ -627,9 +640,11 @@ const periodicDistributionOptions = computed(() => [
   { value: DISTRIBUTION_SPREAD, label: t('financialForm.spread') },
 ])
 // The portfolio of the draft link; the draft owns whether its sync is on.
-const linkedPortfolio = computed(() => links.rows('portfolio_dividends')[0]?.item || null)
+const linkedPortfolio = computed(
+  () => links.rows(FINANCIAL_LINK_TYPES.INVESTMENT_INCOME)[0]?.item || null,
+)
 const linkedPortfolioId = computed(() => linkedPortfolio.value?.id || null)
-const portfolioSyncOn = computed(() => links.syncEnabled('portfolio_dividends'))
+const portfolioSyncOn = computed(() => links.syncEnabled(FINANCIAL_LINK_TYPES.INVESTMENT_INCOME))
 // The amount is the portfolio's only while its sync is on and still effective (source + Pro).
 const isLinkedDividend = computed(
   () =>
@@ -734,11 +749,8 @@ const salaryBaseAnnual = computed(() => sumMonthlyAmounts(baseAmountsByMonth.val
 const salaryExtrasAnnual = computed(() => sumMonthlyAmounts(extraAmountsByMonth.value) ?? 0)
 
 const disposableSplit = computed(() =>
-  isDividendIncome.value
-    ? splitIncomeByDisposablePercentage(
-        tableAmounts.value,
-        100 - dividendReinvestmentPercentage.value,
-      )
+  isInvestmentForm.value
+    ? splitIncomeByDisposablePercentage(tableAmounts.value, 100 - reinvestmentPercentage.value)
     : null,
 )
 const tableExtraColumns = computed(() => {
@@ -748,7 +760,10 @@ const tableExtraColumns = computed(() => {
       { key: 'extra', label: t('income.form.extra'), amounts: extraAmountsByMonth.value },
     ]
   }
-  if (!disposableSplit.value) return []
+  // Other investment income only shows the split once part of it is reinvested.
+  if (!disposableSplit.value || !(isDividendIncome.value || reinvestmentPercentage.value > 0)) {
+    return []
+  }
   return [
     {
       key: 'reinvested',
@@ -776,6 +791,11 @@ watch(
 watch(() => [props.income, props.defaults, props.category.id], reset, { immediate: true })
 watch(subcategoryId, (value) => {
   if (value === 'dividends' && props.category.id === 'investments') conformToDividend()
+  // An asset chosen for the previous type may not pay this one (a Cash account only pays interest).
+  const income = { categoryId: props.category.id, subcategoryId: value }
+  for (const { type, item } of links.rows(FINANCIAL_LINK_TYPES.INVESTMENT_INCOME)) {
+    if (!canLinkInvestmentIncome(income, item)) links.unlink(type, item.id)
+  }
 })
 
 function createZeroSchedule() {
@@ -871,7 +891,7 @@ function reset() {
   itemName.value = initial?.itemName || ''
   notes.value = initial?.notes || ''
   const disposablePercentage = normalizeDisposableIncomePercent(initial?.disposablePercentage, 100)
-  dividendReinvestmentPercentage.value = 100 - (disposablePercentage ?? 100)
+  reinvestmentPercentage.value = 100 - (disposablePercentage ?? 100)
   ownership.value = initial?.ownership
     ? cloneOwnershipAllocation(initial.ownership)
     : createEqualMemberOwnership(props.members.map((member) => member.id))
@@ -1075,7 +1095,7 @@ function submit() {
     notes: notes.value.trim(),
     calculation: normalizedCalculation.value,
     ownership: cloneOwnershipAllocation(ownership.value),
-    disposablePercentage: isDividendIncome.value ? 100 - dividendReinvestmentPercentage.value : 100,
+    disposablePercentage: isInvestmentForm.value ? 100 - reinvestmentPercentage.value : 100,
     // Links and the dividend sync come from the shared draft (own fields only).
     portfolioAssetId: null,
     ...links.changes().fields,

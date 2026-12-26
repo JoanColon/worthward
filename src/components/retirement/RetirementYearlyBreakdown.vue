@@ -1,33 +1,17 @@
 <template>
-  <div class="retirement-yearly">
-    <div class="retirement-yearly__body">
-      <q-select
-        v-model="selectedYear"
-        :options="yearOptions"
-        emit-value
-        map-options
-        outlined
-        dense
-        options-dense
-        :label="t('retirement.details.yearly.pickYear')"
-      />
-      <p class="app-caption">{{ t('retirement.details.yearly.valuesNote') }}</p>
-      <section v-for="group in groups" :key="group.id" class="retirement-yearly__group">
-        <h4 class="app-section-label">{{ group.title }}</h4>
-        <div v-for="line in group.lines" :key="line.label" class="retirement-yearly__line">
-          <span :class="['app-body', { 'retirement-yearly__sub': line.sub }]">{{
-            line.label
-          }}</span>
-          <strong class="app-row-value">{{ line.value }}</strong>
-        </div>
-      </section>
-    </div>
-  </div>
+  <YearlyBreakdown
+    v-model:year="selectedYear"
+    :year-options="yearOptions"
+    :select-label="t('retirement.details.yearly.pickYear')"
+    :note="t('retirement.details.yearly.valuesNote')"
+    :groups="groups"
+  />
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import YearlyBreakdown from '@/components/financial/YearlyBreakdown.vue'
 import { formatCurrency, formatPercentage } from '@/utils/formatters'
 
 const props = defineProps({
@@ -125,28 +109,3 @@ const groups = computed(() => {
   ]
 })
 </script>
-
-<style scoped>
-.retirement-yearly__body {
-  display: grid;
-  gap: var(--space-4);
-}
-.retirement-yearly__body p,
-.retirement-yearly__group h4 {
-  margin: 0;
-}
-.retirement-yearly__group {
-  display: grid;
-  gap: var(--space-2);
-}
-.retirement-yearly__line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.retirement-yearly__sub {
-  padding-left: var(--space-4);
-  color: var(--color-copy);
-}
-</style>

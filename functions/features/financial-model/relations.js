@@ -1,14 +1,14 @@
 /**
- * Relations between model documents (mortgage with property and expense, dividends with portfolio,
- * rental income with property): their validation, synchronization and unlinking.
+ * Relations between model documents (mortgage with property and expense, investment income with the
+ * asset that pays it, rental income with property): their validation, synchronization and unlinking.
  */
 import { FieldValue } from 'firebase-admin/firestore'
 import { linkedDividendCalculation } from '../../shared/income/calculations.js'
 import { workspaceEntitlementIsPro } from '../../shared/billing/entitlements.js'
 import {
-  isDividendIncome,
+  canLinkInvestmentIncome,
+  dividendSyncConflict,
   isMortgageControllableExpense,
-  isPortfolioAsset,
   isPropertyAsset,
   isRentalIncome,
   mortgageAutomationEffective,
@@ -35,16 +35,19 @@ function recordLinkPatch(patches, section, id, fields) {
 }
 
 /**
- * Validates unique portfolio income link and throws a descriptive error when its contract is not satisfied.
+ * An asset can pay several incomes, but a synced dividend is the only dividend of its portfolio.
  */
-function assertUniquePortfolioIncomeLink(items, candidate, candidateId = null) {
+function assertPortfolioDividendsNotDuplicated(items, candidate, candidateId = null) {
   if (!candidate?.portfolioAssetId) return
   if (
     items.some(
-      (item) => item.id !== candidateId && item.portfolioAssetId === candidate.portfolioAssetId,
+      (item) =>
+        item.id !== candidateId &&
+        item.portfolioAssetId === candidate.portfolioAssetId &&
+        dividendSyncConflict(candidate, item),
     )
   ) {
-    throw new Error('This portfolio is already linked to another dividend income source')
+    throw new Error('A portfolio with synced dividends can only have one dividend income')
   }
 }
 
@@ -215,7 +218,10 @@ function assertIncomeLinkTargets(section, candidate, previous, assets, workspace
   if (section !== 'income') return
   if (candidate.portfolioAssetId) {
     const portfolio = assets.find(({ id }) => id === candidate.portfolioAssetId)
-    if (!isPortfolioAsset(portfolio)) throw new Error('The linked portfolio does not exist')
+    if (!portfolio) throw new Error('The linked investment does not exist')
+    if (!canLinkInvestmentIncome(candidate, portfolio)) {
+      throw new Error('This income cannot be linked to this type of asset')
+    }
     if (candidate.portfolioIncomeSync === true) {
       if (!dividendSyncKeptOn(candidate, previous)) {
         if (!portfolioSuppliesDividends(portfolio)) {
@@ -233,11 +239,21 @@ function assertIncomeLinkTargets(section, candidate, previous, assets, workspace
   }
 }
 
+/** A list of up to 50 distinct item ids. */
+function isCanonicalIdList(ids) {
+  return (
+    Array.isArray(ids) &&
+    ids.length <= 50 &&
+    new Set(ids).size === ids.length &&
+    ids.every((id) => id != null && isOptionalCanonicalId(id))
+  )
+}
+
 /** Validates the shape of the counterpart relations a save may carry. */
 function assertRelationsRequest(section, operation, relations) {
   const allowed = {
     liabilities: ['mortgageAssetId', 'mortgageExpenseId'],
-    assets: ['dividendIncomeId', 'rentalIncomeIds'],
+    assets: ['investmentIncomeIds', 'rentalIncomeIds'],
   }[section]
   const keys = isPlainObject(relations) ? Object.keys(relations) : []
   if (
@@ -245,21 +261,19 @@ function assertRelationsRequest(section, operation, relations) {
     !['create', 'update'].includes(operation) ||
     !keys.length ||
     keys.some((key) => !allowed.includes(key)) ||
-    ['mortgageAssetId', 'mortgageExpenseId', 'dividendIncomeId'].some(
+    ['mortgageAssetId', 'mortgageExpenseId'].some(
       (key) => Object.hasOwn(relations, key) && !isOptionalCanonicalId(relations[key]),
     ) ||
-    (Object.hasOwn(relations, 'rentalIncomeIds') &&
-      (!Array.isArray(relations.rentalIncomeIds) ||
-        relations.rentalIncomeIds.length > 50 ||
-        new Set(relations.rentalIncomeIds).size !== relations.rentalIncomeIds.length ||
-        relations.rentalIncomeIds.some((id) => !isOptionalCanonicalId(id) || id == null)))
+    ['investmentIncomeIds', 'rentalIncomeIds'].some(
+      (key) => Object.hasOwn(relations, key) && !isCanonicalIdList(relations[key]),
+    )
   ) {
     throw new Error('A valid financial model relationship is required')
   }
 }
 
 /**
- * Sets the dividend income and rental incomes linked to an asset. The reference stays on each
+ * Sets the investment incomes and rental incomes linked to an asset. The reference stays on each
  * income; a replaced or removed income keeps its amount and distribution but loses its link and
  * its automation.
  */
@@ -278,24 +292,28 @@ function applyAssetIncomeRelations(
     recordLinkPatch(patches, 'income', document.id, fields)
     transaction.update(document.ref, { ...fields, ...audit })
   }
-  if (Object.hasOwn(relations, 'dividendIncomeId')) {
-    if (!isPortfolioAsset(asset)) throw new Error('Only an investment portfolio can link dividend income')
-    const selected = relations.dividendIncomeId ?
-      incomes.find((document) => document.id === relations.dividendIncomeId) :
-      null
-    if (relations.dividendIncomeId && !selected) throw new Error('The linked dividend income does not exist')
-    if (selected && !isDividendIncome(selected.data())) {
-      throw new Error('Only dividend income can link to an investment portfolio')
-    }
-    if (selected && selected.data().portfolioAssetId && selected.data().portfolioAssetId !== assetId) {
-      throw new Error('This dividend income is already linked to another portfolio')
-    }
+  if (Object.hasOwn(relations, 'investmentIncomeIds')) {
+    const selected = relations.investmentIncomeIds.map((id) => {
+      const document = incomes.find((candidate) => candidate.id === id)
+      if (!document) throw new Error('The linked investment income does not exist')
+      const income = document.data()
+      if (income.entryMode === 'simple' || !canLinkInvestmentIncome(income, asset)) {
+        throw new Error('This income cannot be linked to this type of asset')
+      }
+      if (income.portfolioAssetId && income.portfolioAssetId !== assetId) {
+        throw new Error('This income is already linked to another asset')
+      }
+      return { id, ...income, portfolioAssetId: assetId }
+    })
+    for (const income of selected) assertPortfolioDividendsNotDuplicated(selected, income, income.id)
+    const selectedIds = new Set(relations.investmentIncomeIds)
     for (const document of incomes) {
-      if (document.data()?.portfolioAssetId !== assetId || document.id === selected?.id) continue
-      relink(document, { portfolioAssetId: null, portfolioIncomeSync: false })
-    }
-    if (selected && selected.data().portfolioAssetId !== assetId) {
-      relink(selected, { portfolioAssetId: assetId, portfolioIncomeSync: false })
+      const linkedHere = document.data()?.portfolioAssetId === assetId
+      if (linkedHere && !selectedIds.has(document.id)) {
+        relink(document, { portfolioAssetId: null, portfolioIncomeSync: false })
+      } else if (!linkedHere && selectedIds.has(document.id)) {
+        relink(document, { portfolioAssetId: assetId, portfolioIncomeSync: false })
+      }
     }
   }
   if (Object.hasOwn(relations, 'rentalIncomeIds')) {
@@ -447,4 +465,4 @@ function assertMortgageExpenseEligibility(expense) {
   }
 }
 
-export { applyAssetIncomeRelations, applyDefaultSyncOnLink, assertIncomeLinkTargets, assertLinkedMortgage, assertRelationsRequest, assertUniquePortfolioIncomeLink, synchronizeDividendCandidate, synchronizeExpenseCandidate, syncMortgageAssetRelation, syncMortgageExpenseRelation, unlinkAssetIncome, unlinkMortgageRelations }
+export { applyAssetIncomeRelations, applyDefaultSyncOnLink, assertIncomeLinkTargets, assertLinkedMortgage, assertRelationsRequest, assertPortfolioDividendsNotDuplicated, synchronizeDividendCandidate, synchronizeExpenseCandidate, syncMortgageAssetRelation, syncMortgageExpenseRelation, unlinkAssetIncome, unlinkMortgageRelations }

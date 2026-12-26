@@ -125,7 +125,12 @@
                 @update:model-value="selectedScenarioId = $event"
               />
               <p class="app-caption">
-                {{ t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`) }}
+                {{
+                  t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`, {
+                    year: retirementPlan?.accumulation?.deficitYear,
+                    deficit: formatCurrency(retirementPlan?.accumulation?.deficit || 0),
+                  })
+                }}
               </p>
               <InlineValueEdit
                 :value="retirementPlan?.year ?? 0"
@@ -138,6 +143,25 @@
                 <strong class="app-row-value">{{ retirementPlan?.year ?? '—' }}</strong>
                 <q-icon name="edit" aria-hidden="true" />
               </InlineValueEdit>
+              <template v-if="retirementPlan?.reason === 'notViable'">
+                <div v-for="row in manualStartRows" :key="row.field" class="retirement-manual-row">
+                  <span class="app-body">{{ row.label }}</span>
+                  <InlineValueEdit
+                    :value="retirementState[row.field] ?? 0"
+                    :label="row.label"
+                    :prefix="currencySymbol"
+                    :step="1"
+                    @save="updateRetirement({ [row.field]: $event })"
+                  >
+                    <strong class="app-row-title">{{
+                      retirementState[row.field] == null
+                        ? '—'
+                        : formatCurrency(retirementState[row.field])
+                    }}</strong>
+                    <q-icon name="edit" aria-hidden="true" />
+                  </InlineValueEdit>
+                </div>
+              </template>
               <q-btn
                 flat
                 dense
@@ -174,6 +198,7 @@ import { defaultStrategyScenario } from '../../functions/shared/plan/what-if.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
+import { currencySymbol, formatCurrency } from '@/utils/formatters'
 
 const { t } = useI18n()
 const model = useFinancialModel()
@@ -229,7 +254,6 @@ const {
   plan: retirementPlan,
 } = useRetirementPlan({
   scenario: () => scenario.value,
-  translate: t,
   enabled: () => hasScenario.value && !loading.value && !error.value,
 })
 // What a source of the model overrides, rebuilt from its row so an edit never loses another one.
@@ -273,6 +297,13 @@ function saveSource(edit) {
   }
   setSourceOverride(edit.id, override)
 }
+
+// Without a viable accumulation, the retirement starts from these three amounts of the user.
+const manualStartRows = computed(() => [
+  { field: 'startingPortfolio', label: t('retirement.startingPortfolio') },
+  { field: 'startingCash', label: t('retirement.startingCash') },
+  { field: 'annualCost', label: t('retirement.settings.costOfLife') },
+])
 
 function parseRetirementYear(raw) {
   const value = raw === '' || raw === null ? NaN : Number(raw)
@@ -353,6 +384,12 @@ async function prepare(force = false) {
 .retirement-unavailable {
   display: grid;
   align-content: start;
+  gap: var(--space-3);
+}
+.retirement-manual-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
 }
 

@@ -29,7 +29,7 @@
           <div v-for="kpi in kpis" :key="kpi.id" :class="{ 'is-median': kpi.id === 'p50' }">
             <dt class="app-kpi-label">{{ kpi.label }}</dt>
             <dd :class="kpi.id === 'p50' ? 'app-kpi-value' : 'app-kpi-value-secondary'">
-              {{ formatCurrency(kpi.value) }}
+              {{ formatOutcome(kpi.value) }}
             </dd>
           </div>
         </dl>
@@ -37,12 +37,33 @@
         <StrategyMonteCarloChart
           :points="chartPoints"
           :deterministic-values="deterministicValues"
-          :as-of-date="inputs.simulation.asOfDate"
+          :as-of-date="asOfDate"
           :aria-label="t(`whatIf.strategy.monteCarlo.chartAria.${measure}`)"
         />
         <p class="app-caption monte-carlo__note">
           {{ t('whatIf.strategy.monteCarlo.chartNote') }}
         </p>
+
+        <section class="monte-carlo__section">
+          <h3 class="app-section-label">{{ t('whatIf.strategy.monteCarlo.viability.title') }}</h3>
+          <dl class="monte-carlo__rows">
+            <div>
+              <dt class="app-body">
+                {{ t('whatIf.strategy.monteCarlo.viability.probability', { years: horizonYears }) }}
+              </dt>
+              <dd class="app-row-title">{{ formatProbability(result.nonViable.probability) }}</dd>
+            </div>
+            <div v-if="result.nonViable.medianMonth != null">
+              <dt class="app-body">{{ t('whatIf.strategy.monteCarlo.viability.median') }}</dt>
+              <dd class="app-row-title">
+                {{ formatMonthYear(projectionMonthDate(asOfDate, result.nonViable.medianMonth)) }}
+              </dd>
+            </div>
+          </dl>
+          <p v-if="result.nonViable.probability > 0" class="app-caption monte-carlo__note">
+            {{ t('whatIf.strategy.monteCarlo.viability.note') }}
+          </p>
+        </section>
 
         <section class="monte-carlo__section">
           <h3 class="app-section-label">{{ t('whatIf.strategy.monteCarlo.freedom.title') }}</h3>
@@ -83,12 +104,7 @@
                   {{ t('whatIf.strategy.monteCarlo.freedom.coverageRange') }}
                 </dt>
                 <dd class="app-row-title">
-                  {{
-                    t('whatIf.strategy.monteCarlo.freedom.coverageRangeValue', {
-                      low: formatNumber(result.freedom.coverage.p10),
-                      high: formatNumber(result.freedom.coverage.p90),
-                    })
-                  }}
+                  {{ coverageRange }}
                 </dd>
               </div>
               <div>
@@ -149,7 +165,7 @@
               <dt class="app-body">
                 {{ t('whatIf.strategy.monteCarlo.details.totalContributions') }}
               </dt>
-              <dd class="app-row-title">{{ formatCurrency(result.contributions) }}</dd>
+              <dd class="app-row-title">{{ formatOutcome(result.contributions) }}</dd>
             </div>
             <div>
               <dt class="app-body">{{ t('whatIf.strategy.monteCarlo.details.belowCapital') }}</dt>
@@ -179,7 +195,10 @@
                   {{ t('whatIf.strategy.monteCarlo.assumptions.assetType') }}
                 </th>
                 <th scope="col" class="app-table-header">
-                  {{ t('whatIf.strategy.effectiveReturn') }}
+                  {{ t('whatIf.strategy.assetReturns.appreciation') }}
+                </th>
+                <th scope="col" class="app-table-header">
+                  {{ t('whatIf.strategy.assetReturns.netYield') }}
                 </th>
                 <th scope="col" class="app-table-header">
                   {{ t('whatIf.strategy.monteCarlo.volatility.label') }}
@@ -189,7 +208,12 @@
             <tbody>
               <tr v-for="type in investmentTypeDefinitions" :key="type.id">
                 <th scope="row" class="app-body">{{ t(`plan.investments.${type.id}`) }}</th>
-                <td class="app-row-title">{{ formatRate(scenario.investmentReturns[type.id]) }}</td>
+                <td class="app-row-title">
+                  {{ formatRate(assumptions.classes[type.id].appreciation.value) }}
+                </td>
+                <td class="app-row-title">
+                  {{ formatRate(assumptions.classes[type.id].netYieldPercent) }}
+                </td>
                 <td class="app-row-title">
                   {{ formatRate(scenario.investmentVolatilities[type.id]) }}
                 </td>
@@ -252,15 +276,13 @@ import AppFormDialog from '@/components/ui/AppFormDialog.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import StrategyMonteCarloChart from '@/components/what-if/StrategyMonteCarloChart.vue'
 import { useMonteCarloSimulation } from '@/composables/useMonteCarloSimulation'
-import { formatCurrency } from '@/utils/formatters'
+import { presentValue } from '@/domain/financial/strategy-view'
+import { projectionMonthDate } from '@/utils/chart-time-axis'
+import { formatCurrency, formatMonthYear } from '@/utils/formatters'
 import {
   DEFAULT_MONTE_CARLO_SIMULATIONS,
   MONTE_CARLO_PERCENTILES,
 } from '../../../functions/shared/plan/monte-carlo.js'
-import {
-  calculateInflationFactorAtMonth,
-  calculatePresentValue,
-} from '../../../functions/shared/plan/strategy-simulation.js'
 import { investmentTypeDefinitions } from '../../../functions/shared/plan/what-if.js'
 
 const props = defineProps({
@@ -273,8 +295,9 @@ const props = defineProps({
   freedomTitle: { type: String, default: '' },
   // Annual points of the deterministic projection for the same inputs.
   deterministicPoints: { type: Array, required: true },
-  // Annual Net Worth points ({ month, value }) of the same projection.
-  deterministicNetWorthPoints: { type: Array, required: true },
+  asOfDate: { type: String, required: true },
+  // What the first month of the deterministic projection invests.
+  monthlyContribution: { type: Number, required: true },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -294,6 +317,7 @@ watch(
 )
 
 const scenario = computed(() => props.inputs.simulation.scenario)
+const assumptions = computed(() => props.inputs.simulation.assumptions)
 const horizonYears = computed(() => scenario.value.horizonYears)
 const simulationCount = new Intl.NumberFormat('en').format(DEFAULT_MONTE_CARLO_SIMULATIONS)
 const subtitle = computed(() =>
@@ -313,27 +337,21 @@ const basisLabel = computed(
 
 // Both money bases come in the same result: switching never re-runs the simulation.
 const years = computed(() => {
-  if (props.measure === 'netWorth' && result.value?.netWorth) return result.value.netWorth.years
+  if (props.measure === 'netWorth') return result.value?.netWorth.years || []
   return result.value?.years || []
 })
 const chartPoints = computed(() =>
   years.value.map((year) => ({ month: year.month, ...year[basis.value] })),
 )
-const deterministicValues = computed(() => {
-  if (props.measure === 'netWorth') {
-    return props.deterministicNetWorthPoints.map((point) =>
-      basis.value === 'real'
-        ? calculatePresentValue(
-            point.value,
-            calculateInflationFactorAtMonth(scenario.value.inflationAnnualPercent, point.month),
-          )
-        : point.value,
-    )
-  }
-  return props.deterministicPoints.map((point) =>
-    basis.value === 'real' ? point.realInvestmentValue : point.investmentValue,
-  )
-})
+// A deterministic projection that is not viable until the horizon has fewer points: the line ends there.
+const deterministicValues = computed(() =>
+  years.value.map(({ month }) => {
+    const point = props.deterministicPoints.find((candidate) => candidate.month === month)
+    if (!point) return null
+    const value = point[props.measure === 'netWorth' ? 'netWorth' : 'investmentValue']
+    return basis.value === 'real' ? presentValue(value, point) : value
+  }),
+)
 const final = computed(() => chartPoints.value.at(-1))
 const kpis = computed(() =>
   [
@@ -343,44 +361,35 @@ const kpis = computed(() =>
   ].map(([id, key]) => ({
     id,
     label: t(`whatIf.strategy.monteCarlo.kpis.${key}`),
-    value: final.value?.[id] ?? 0,
+    value: final.value?.[id],
   })),
 )
 const detailRows = computed(() => [
   ...MONTE_CARLO_PERCENTILES.map((percentile) => ({
     id: `p${percentile}`,
     label: `P${percentile}`,
-    value: formatCurrency(final.value?.[`p${percentile}`] ?? 0),
+    value: formatOutcome(final.value?.[`p${percentile}`]),
   })),
   {
     id: 'mean',
     label: t('whatIf.strategy.monteCarlo.details.mean'),
-    value: formatCurrency(final.value?.mean ?? 0),
+    value: formatOutcome(final.value?.mean),
   },
 ])
 const assumptionRows = computed(() => {
-  const { startingPosition, simulatedMonthlySavings } = props.inputs.simulation
-  const investments = Object.values(startingPosition.investmentBalances || {}).reduce(
-    (sum, value) => sum + (Number(value) || 0),
-    0,
-  )
+  const { opening } = props.inputs.simulation
   const row = (id, value) => ({
     id,
     label: t(`whatIf.strategy.monteCarlo.assumptions.${id}`),
     value,
   })
   return [
-    row('startingInvestments', formatCurrency(investments)),
-    row('startingCash', formatCurrency(startingPosition.cash)),
-    row(
-      'monthlyContribution',
-      formatCurrency(
-        (Math.max(0, simulatedMonthlySavings) * scenario.value.allocation.invest) / 100,
-      ),
-    ),
+    row('startingInvestments', formatCurrency(result.value.startingInvestments)),
+    row('startingCash', formatCurrency(opening.cash)),
+    row('monthlyContribution', formatCurrency(props.monthlyContribution)),
     row('horizon', t('whatIf.strategy.yearsValue', { years: horizonYears.value })),
-    row('inflation', formatRate(scenario.value.inflationAnnualPercent)),
-    row('cashReturn', formatRate(scenario.value.cashAnnualReturnPercent)),
+    row('inflation', formatRate(assumptions.value.inflationPercent)),
+    row('cashReturn', formatRate(assumptions.value.cash.netTotalPercent)),
     row('distribution', t('whatIf.strategy.monteCarlo.assumptions.distributionValue')),
     row('simulations', simulationCount),
   ]
@@ -394,7 +403,20 @@ function formatRate(value) {
   return `${Number(value || 0).toFixed(1)}%`
 }
 
+// Percentiles count the trajectories that stop being viable, which have no value.
+const notViable = computed(() => t('whatIf.strategy.monteCarlo.notViable'))
+const formatOutcome = (value) => (value == null ? notViable.value : formatCurrency(value))
+const coverageRange = computed(() => {
+  const { p10, p90 } = result.value.freedom.coverage
+  if (p10 == null) return `${notViable.value} – ${formatCoverage(p90)}`
+  return t('whatIf.strategy.monteCarlo.freedom.coverageRangeValue', {
+    low: formatNumber(p10),
+    high: formatNumber(p90),
+  })
+})
+
 function formatCoverage(years) {
+  if (years == null) return notViable.value
   return t('whatIf.strategy.yearsValue', { years: formatNumber(years) })
 }
 

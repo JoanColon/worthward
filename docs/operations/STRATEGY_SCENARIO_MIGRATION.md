@@ -1,20 +1,29 @@
 # Migración de los escenarios de Your Strategy
 
-Adapta los escenarios guardados en `workspaces/{id}/modelConfig/whatIfStrategies` al contrato que
-amortiza todas las deudas (ver [`../plans/active/strategy-debt-freed-cash-flow.md`](../plans/active/strategy-debt-freed-cash-flow.md)):
-cada escenario gana `freedDebtPayments` (`spend` por defecto) y pierde `selectedLiabilityId`.
-También pierde `investmentYields` (rentabilidad por dividendos manual): el yield procede solo del
-modelo financiero (ver [`../FINANCIAL_ENGINE.md`](../FINANCIAL_ENGINE.md)).
+Convierte `workspaces/{id}/modelConfig/whatIfStrategies` de `schemaVersion: 2` a `3`. Las reglas de conversión están
+en el [contrato](../plans/active/dynamic-strategy-contract.md#8-migración-v2--v3) y los campos, en
+[`DATA_MODEL.md`](../DATA_MODEL.md).
 
-No cambia ningún otro campo, escenario, ID, `updatedAt` ni `updatedBy`. Un escenario que ya cumple el
-contrato se deja como está, y el script es idempotente.
+Solo cambian `schemaVersion` y los campos sustituidos de cada escenario. IDs, nombres, orden, escenario activo,
+`updatedAt` y `updatedBy` se conservan. Un documento en versión 3 no se toca, así que se puede repetir.
 
-La app ya no lee `selectedLiabilityId` ni `investmentYields`: el normalizador los descarta. Aun así, la migración se aplica
-cuando la versión que lo retira esté desplegada, para que ningún cliente antiguo lo siga usando.
+El script lee también el Financial Model de cada workspace, sin escribirlo, para separar cada rentabilidad total en
+apreciación y renta. El resultado depende de las rentas vinculadas en ese momento.
 
-Los comandos se ejecutan desde `functions/`. Contra producción añade
-`--project cost-of-life-f23b2 --credential firebase-cli`. El backup contiene datos financieros: el
-script exige que viva fuera del repositorio.
+Los comandos se ejecutan desde `functions/`, con el repositorio completo. Contra producción añade
+`--project cost-of-life-f23b2 --credential firebase-cli`. El backup contiene datos financieros: el script exige que
+viva fuera del repositorio.
+
+## Orden de publicación
+
+Cada paso contra producción necesita autorización expresa.
+
+1. Dry-run y revisión.
+2. Publicar las Rules. Desde aquí, las apps antiguas no pueden guardar estrategias y no sobrescriben las migradas.
+3. Repetir el dry-run y aplicar, con backup.
+4. Publicar Functions y app sin demora. Hasta entonces, la app antigua muestra las estrategias migradas con
+   rentabilidades por defecto; después, la nueva da error con las que no estén migradas.
+5. Volver a cargar el demo ([`DEMO.md`](DEMO.md)): el script no lo incluye.
 
 ## 1. Dry-run (solo lectura)
 
@@ -22,9 +31,20 @@ script exige que viva fuera del repositorio.
 node scripts/migrate-strategy-scenarios.mjs apply --project <id> [--workspace <id>]
 ```
 
-Lista, por workspace, los escenarios que cambiarían y qué campo se añade o se quita. Sin
-`--workspace` incluye todos salvo el demo. Un documento sin `scenarios` aparece como bloqueo y no se
-escribe nada.
+Sin `--workspace` incluye todos los workspaces salvo el demo. Por escenario muestra las hipótesis resultantes y, por
+clase, el total guardado, el yield bruto y la apreciación. `appreciationPercent: null` significa que el total era el
+estimado y pasa a seguir al modelo.
+
+`review` lista lo que conviene revisar; no impide migrar:
+
+| Aviso                   | Significado                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `negative-appreciation` | El total guardado es menor que la renta vinculada: la apreciación queda negativa.     |
+| `income-above-estimate` | La renta supera al estimado de la clase: la apreciación queda en 0 % y sube el total. |
+| `unused-tax-removed`    | Había un impuesto guardado que no se aplicaba y se elimina.                           |
+
+`blockers` impide migrar: versión desconocida, documento sin escenarios, escenario sin id o un valor fuera de rango. Un
+bloqueo detiene toda la ejecución. Se corrige el documento o se migran los demás con `--workspace`.
 
 ## 2. Aplicar
 
@@ -33,9 +53,8 @@ WORTHWARD_TRANSITION_CONFIRM=<id> node scripts/migrate-strategy-scenarios.mjs ap
   --project <id> --backup-dir <directorio> --apply
 ```
 
-Guarda y verifica un backup de cada documento antes de escribir. Cada documento se escribe en una
-transacción y solo si no cambió desde la lectura; `status: "partial"` indica conflictos: se repite el
-dry-run y se vuelve a ejecutar.
+Guarda y verifica un backup de cada documento antes de escribir. Cada documento se escribe en una transacción y solo si
+no cambió desde la lectura; `status: "partial"` indica conflictos: se repite el dry-run y se vuelve a ejecutar.
 
 ## 3. Deshacer
 
@@ -43,4 +62,5 @@ dry-run y se vuelve a ejecutar.
 node scripts/migrate-strategy-scenarios.mjs restore --project <id> --backup <archivo> [--apply]
 ```
 
-Sin `--apply` solo informa. Los documentos editados después de la migración se dejan intactos.
+Sin `--apply` solo informa. Los documentos editados después de la migración se dejan intactos. Deshacer exige volver
+también a las Rules y la app anteriores.

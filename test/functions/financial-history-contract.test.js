@@ -640,9 +640,9 @@ describe('open month follows links stored on other sections', () => {
 
   it('linking and unlinking dividends from the portfolio updates Income', async () => {
     const workspace = createWorkspace()
-    await relate(workspace, 'assets', 'modelAssets', 'portfolio', { dividendIncomeId: 'dividends' })
+    await relate(workspace, 'assets', 'modelAssets', 'portfolio', { investmentIncomeIds: ['dividends'] })
     expect(workspace.item(2026, 'income', 'dividends').portfolioAssetId).toBe('portfolio')
-    await relate(workspace, 'assets', 'modelAssets', 'portfolio', { dividendIncomeId: null })
+    await relate(workspace, 'assets', 'modelAssets', 'portfolio', { investmentIncomeIds: [] })
     expect(workspace.item(2026, 'income', 'dividends').portfolioAssetId).toBeNull()
   })
 

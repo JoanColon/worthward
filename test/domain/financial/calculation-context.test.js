@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildStrategyCalculationContext,
+  calculateScopedCashAnnualReturn,
   extractPositionLiabilities,
   modeledLiabilitiesForPositions,
+  modeledRealEstateForPositions,
 } from '../../../src/domain/financial/calculation-context.js'
 
 const financialYear = {
@@ -74,7 +75,7 @@ describe('financial calculation context', () => {
         },
       },
     }
-    const context = buildStrategyCalculationContext({
+    const properties = modeledRealEstateForPositions({
       financialYear,
       month: '10',
       memberId: 'alice',
@@ -100,13 +101,12 @@ describe('financial calculation context', () => {
       ],
     })
 
-    expect(context.modeledRealEstateAssets[0]).toMatchObject({
+    expect(properties[0]).toMatchObject({
       currentValue: 45_000,
       model: { purchasePrice: 30_000 },
     })
-    expect(modeledLiabilitiesForPositions(context.liabilities, [mortgageModel])[0].balance).toBe(
-      40_000,
-    )
+    const liabilities = extractPositionLiabilities(financialYear, '10', 'alice')
+    expect(modeledLiabilitiesForPositions(liabilities, [mortgageModel])[0].balance).toBe(40_000)
   })
 
   it('weights Cash returns with ownership-scoped snapshot balances', () => {
@@ -138,19 +138,19 @@ describe('financial calculation context', () => {
     ]
 
     expect(
-      buildStrategyCalculationContext({
+      calculateScopedCashAnnualReturn({
         financialYear: cashFinancialYear,
         month: '10',
         cashAssets,
-      }).suggestedCashAnnualReturnPercent,
+      }),
     ).toBe(2)
     expect(
-      buildStrategyCalculationContext({
+      calculateScopedCashAnnualReturn({
         financialYear: cashFinancialYear,
         month: '10',
         memberId: 'alice',
         cashAssets,
-      }).suggestedCashAnnualReturnPercent,
+      }),
     ).toBeCloseTo(4 / 3)
   })
 })

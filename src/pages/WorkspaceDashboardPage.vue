@@ -79,15 +79,13 @@ import { assetCategories } from '@/config/asset-categories'
 import { expenseCategories } from '@/config/expense-categories'
 import { FINANCIAL_MODEL_MODULES } from '@/config/financial-model'
 import { incomeCategories } from '@/config/income-categories'
-import { liabilityCategoryName } from '@/config/liability-categories'
 import {
   financialMonthForWorkspace,
   financialYearForWorkspace,
   isDemoWorkspaceId,
 } from '@/domain/access/demo-workspace'
 import { liabilityCategories } from '@/config/liability-categories'
-import { buildStrategySimulation } from '@/domain/financial/strategy-projection'
-import { calculateStrategyDebtPayoff } from '@/domain/financial/debt-payoff'
+import { currentStrategyFlow } from '@/domain/financial/strategy-view'
 import {
   buildMonthlyFlowSeries,
   buildNetWorthSeries,
@@ -109,10 +107,6 @@ import {
 } from '../../functions/shared/positions/metrics.js'
 import { roundMoneyOrZero } from '../../functions/shared/core/money.js'
 import {
-  findLatestObservedPositionMonth,
-  simulateAllocationStrategy,
-} from '../../functions/shared/plan/strategy-simulation.js'
-import {
   listDiscretionaryExpenses,
   resolveWhatIfSavingsInputs,
 } from '../../functions/shared/plan/discretionary-expenses.js'
@@ -128,6 +122,7 @@ import { useExpenseTrackingStore } from '@/stores/expense-tracking-store'
 import { useFinancialYearsStore } from '@/stores/financial-years-store'
 import { useIncomeStore } from '@/stores/income-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
+import { useDynamicStrategy } from '@/composables/useDynamicStrategy'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useMilestonesStore } from '@/stores/milestones-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
@@ -151,6 +146,7 @@ import {
   sectionHasInformation,
 } from '@/domain/financial/model-categories'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
+import { projectionMonthDate } from '@/utils/chart-time-axis'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -343,6 +339,12 @@ const activeScenario = computed(
     whatIfStore.config.scenarios.find(({ id }) => id === whatIfStore.config.activeScenarioId) ||
     whatIfStore.config.scenarios[0],
 )
+// The projection of Your Strategy itself, so both pages show the same figures.
+const {
+  strategy,
+  projection: strategyProjection,
+  debtPayoff: strategyDebtPayoff,
+} = useDynamicStrategy({ scenario: () => activeScenario.value })
 // When the plan lacks data, point to the module that provides it instead of workspace settings.
 const planAddDataRoute = computed(() => {
   const needsIncome = !availability.value.known.income || !(dashboardData.value.income > 0)
@@ -385,68 +387,59 @@ const planData = computed(() => {
     }
   }
 
-  const { debts, allocation, monthlySavings, monthlySavingsDeficit, input } =
-    buildStrategySimulation({
-      financialYear: financialYear.value,
-      month: findLatestObservedPositionMonth(financialYear.value, currentMonth.value),
-      memberId: selectedMemberId.value,
-      scenario: activeScenario.value,
-      cashAssets: assetsStore.itemsForCategory('cash'),
-      realEstateAssets: assetsStore.itemsForCategory('real_estate'),
-      investmentAssets: assetsStore.itemsForCategory('investment'),
-      asOfDate: financialAsOfDate(workspaceId.value),
-      liabilityModels: liabilitiesStore.allItems,
-      resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),
-    })
-  const projection = simulateAllocationStrategy(input)
-  const monthlyDebtPayment = (monthlySavings * allocation.debt) / 100
-  const debtPayoff = calculateStrategyDebtPayoff({
-    debts,
-    extraMonthlyPayment: monthlyDebtPayment,
-    asOfDate: financialAsOfDate(workspaceId.value),
-  })
+  const { allocation, viability, points } = strategyProjection.value
+  // Only a strategy that is viable until its horizon has a projected result to summarize.
+  const final = viability.firstDeficitMonth == null ? points.at(-1) : null
+  const { savingsCapacity } = currentStrategyFlow(strategyProjection.value)
+  const { debts } = strategy.value
 
   return {
     state: 'strategy',
     name: activeScenario.value.name,
-    monthlyAmount: monthlySavings,
-    outcomes: [
-      ...(monthlySavingsDeficit > 0
-        ? [
-            {
-              id: 'deficit',
-              label: t('plan.outcomes.deficitLabel'),
-              result: t('plan.outcomes.deficitResult', {
-                amount: formatCurrency(monthlySavingsDeficit),
-              }),
-            },
-          ]
-        : []),
-      {
-        id: 'cash',
-        label: t('whatIf.cash.title'),
-        result: strategyCashOutcome(projection.strategy, activeScenario.value.horizonYears),
-      },
-      {
-        id: 'invest',
-        label: t('whatIf.invest.title'),
-        result:
-          allocation.invest > 0
-            ? t('plan.outcomes.inYears', {
-                amount: formatCurrency(projection.strategy.investmentValue),
-                years: activeScenario.value.horizonYears,
-              })
-            : t('plan.outcomes.notIncluded'),
-      },
-      {
-        id: 'debt',
-        label: t('whatIf.debt.title'),
-        result:
-          allocation.debt > 0
-            ? debtOutcome(debtPayoff, debts, monthlyDebtPayment)
-            : t('plan.outcomes.notIncluded'),
-      },
-    ],
+    monthlyAmount: Math.max(0, savingsCapacity),
+    outcomes: final
+      ? [
+          {
+            id: 'cash',
+            label: t('whatIf.cash.title'),
+            result: strategyAmountOutcome(final.cash),
+          },
+          {
+            id: 'invest',
+            label: t('whatIf.invest.title'),
+            result:
+              allocation.invest > 0
+                ? strategyAmountOutcome(final.investmentValue)
+                : t('plan.outcomes.notIncluded'),
+          },
+          {
+            id: 'debt',
+            label: t('whatIf.debt.title'),
+            result:
+              allocation.debt > 0
+                ? debtOutcome(
+                    strategyDebtPayoff.value,
+                    debts,
+                    (Math.max(0, savingsCapacity) * allocation.debt) / 100,
+                  )
+                : t('plan.outcomes.notIncluded'),
+          },
+        ]
+      : [
+          {
+            id: 'deficit',
+            label: t('plan.outcomes.deficitLabel'),
+            result: t('plan.outcomes.deficitResult', {
+              amount: formatCurrency(viability.deficit),
+              date: formatMonthYear(
+                projectionMonthDate(
+                  financialAsOfDate(workspaceId.value),
+                  viability.firstDeficitMonth,
+                ),
+              ),
+            }),
+          },
+        ],
   }
 })
 
@@ -864,10 +857,10 @@ async function loadTracker(id) {
   ])
 }
 
-function strategyCashOutcome(strategy, horizonYears) {
+function strategyAmountOutcome(amount) {
   return t('plan.outcomes.inYears', {
-    amount: formatCurrency(strategy.cash),
-    years: horizonYears,
+    amount: formatCurrency(amount),
+    years: activeScenario.value.horizonYears,
   })
 }
 

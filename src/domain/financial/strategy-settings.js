@@ -1,10 +1,3 @@
-import {
-  MAX_DIVIDEND_TAX_PERCENT,
-  investmentTypeDefinitions,
-  maxInvestmentVolatilityPercent,
-  returnSourceIsOptIn,
-} from '../../../functions/shared/plan/what-if.js'
-
 // Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
 // investment mix; persistence and normalisation stay with the scenario draft and the what-if store.
 
@@ -98,62 +91,25 @@ export function removeInvestmentType(currentMix, id) {
   return mix
 }
 
-export function clampInflation(value) {
-  return clampPercent(value)
-}
-
-/** The Total Return is signed: a bond can pay a high yield and still lose value. */
-export function clampInvestmentReturn(value) {
-  return Math.min(100, Math.max(-100, Number(value) || 0))
-}
-
-export function clampDividendTax(value) {
-  return Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number(value) || 0))
-}
-
-export function clampInvestmentVolatility(value) {
-  return Math.min(maxInvestmentVolatilityPercent, Math.max(0, Number(value) || 0))
-}
-
-export function clampCashReturn(value) {
-  return Math.min(100, Math.max(-100, Number(value) || 0))
-}
+export const INFLATION_RANGE = Object.freeze([0, 100])
 
 /**
- * The `returnSources` of a scenario after choosing, for one asset type, between the return of the
- * financial model and the scenario's own. Only the choice that differs from the type's default is
- * stored: the model for real estate is the default, the scenario for stock market and fixed income.
+ * Parser of a percent field: the number, or `null` when it is not one or is out of its range. An
+ * assumption out of range is rejected while editing, never replaced by the nearest valid one.
  */
-export function setReturnSource(returnSources, type, useModel) {
-  const next = { ...returnSources }
-  // Real estate follows the model by default; stock market and fixed income follow the scenario.
-  const optIn = returnSourceIsOptIn(type)
-  if (useModel === !optIn) delete next[type]
-  else next[type] = optIn ? 'model' : 'scenario'
+export function percentInRange([min, max]) {
+  return (raw) => {
+    const value = Number(raw)
+    return raw === '' || raw == null || !(value >= min && value <= max) ? null : value
+  }
+}
+
+/** The user's assumptions after changing some fields of a type; a `null` field is removed. */
+export function setAssumptions(assumptions = {}, type, changes) {
+  const own = Object.fromEntries(
+    Object.entries({ ...assumptions[type], ...changes }).filter(([, value]) => value != null),
+  )
+  const next = { ...assumptions, [type]: own }
+  if (!Object.keys(own).length) delete next[type]
   return next
-}
-
-/**
- * The scenario changes that bring one investment type back to its defaults: its expected return and
- * volatility, and the financial model as the source of its return when `hasModelReturn`.
- */
-export function restoreInvestmentDefaults(scenario, type, { hasModelReturn = false } = {}) {
-  const definition = investmentTypeDefinitions.find(({ id }) => id === type)
-  const changes = {
-    investmentReturns: { ...scenario.investmentReturns, [type]: definition.returnPercent },
-    investmentVolatilities: {
-      ...scenario.investmentVolatilities,
-      [type]: definition.volatilityPercent,
-    },
-    // And the tax on its income back to none.
-    dividendTaxPercent: Object.fromEntries(
-      Object.entries(scenario.dividendTaxPercent || {}).filter(([key]) => key !== type),
-    ),
-  }
-  if (hasModelReturn) {
-    changes.returnSources = setReturnSource(scenario.returnSources, type, true)
-  } else if (returnSourceIsOptIn(type) && scenario.returnSources?.[type]) {
-    changes.returnSources = setReturnSource(scenario.returnSources, type, false)
-  }
-  return changes
 }

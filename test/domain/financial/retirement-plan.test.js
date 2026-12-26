@@ -5,70 +5,78 @@ import {
   normalizeRetirementState,
 } from '../../../src/domain/financial/retirement-plan.js'
 import { buildRetirementReference } from '../../../src/domain/financial/retirement-reference.js'
-import { simulateAllocationStrategy } from '../../../functions/shared/plan/strategy-simulation.js'
+import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
+import { projectStrategy } from '../../../functions/shared/plan/strategy-engine.js'
 
-const input = {
-  startingPosition: {
-    cash: 40_000,
-    investmentBalances: {
-      stockMarket: 200_000,
-      fixedIncome: 50_000,
-      realEstate: 100_000,
-      businessEquity: 50_000,
-    },
+const opening = {
+  ordinaryIncome: 5_000,
+  costOfLife: 3_000,
+  cash: 40_000,
+  balances: {
+    stockMarket: 200_000,
+    fixedIncome: 50_000,
+    realEstate: 100_000,
+    businessEquity: 50_000,
   },
-  scenario: {
-    allocation: { cash: 20, invest: 80, debt: 0 },
-    investmentMix: { stockMarket: { allocation: 100 } },
-    investmentReturns: { stockMarket: 7, fixedIncome: 2, realEstate: 4 },
-    cashAnnualReturnPercent: 2,
-    inflationAnnualPercent: 2,
-    horizonYears: 10,
-  },
-  simulatedMonthlySavings: 2_000,
-  simulatedMonthlyCost: 3_000,
 }
+const scenario = {
+  allocation: { cash: 20, invest: 80, debt: 0 },
+  investmentMix: { stockMarket: { allocation: 100 } },
+  assumptions: {
+    fixedIncome: { appreciationPercent: 2 },
+    realEstate: { appreciationPercent: 4 },
+    cash: { grossYieldPercent: 2 },
+  },
+  inflationAnnualPercent: 2,
+  horizonYears: 10,
+}
+const saving = { ...scenario, freedDebtPayments: 'save' }
 
 const emptyReference = {
-  dividendSources: [],
-  unassignedDividends: [],
   rentalSources: [],
-  dividendYieldPercent: {},
-  currentDividends: 0,
-  reconciledLiabilityIds: [],
+  pensionSources: [],
+  unlinkedIncome: [],
+  investmentIncome: [],
+  unlinkedDebtIds: [],
+}
+
+/** `yields` are the net yields the model links to each class (without tax, to keep them readable). */
+const project = (options = {}, months = 0) => {
+  const base = { ...scenario, ...options.scenario }
+  const full = { ...base, horizonYears: Math.max(base.horizonYears, Math.ceil(months / 12)) }
+  const linked = Object.fromEntries(
+    Object.entries(options.yields || {}).map(([type, netYieldPercent]) => [
+      type,
+      { netYieldPercent, taxPercent: options.taxPercent ?? 0 },
+    ]),
+  )
+  const assumptions = resolveStrategyAssumptions({ scenario: full, linked })
+  return {
+    assumptions,
+    scenario: base,
+    run: projectStrategy({
+      opening: { ...opening, ...options.opening },
+      scenario: full,
+      assumptions,
+    }),
+  }
 }
 
 function plan(state = {}, options = {}) {
-  const {
-    asOfDate = '2026-01-01',
-    horizon = 10,
-    reference = emptyReference,
-    debtInputs = [],
-    extra,
-    liabilities,
-    scenario = input.scenario,
-  } = options
+  const { asOfDate = '2026-01-01', reference = emptyReference, hasUnmodeledDebts } = options
+  const base = project(options)
   return buildRetirementPlan({
     state: { ...DEFAULT_RETIREMENT_STATE, ...state },
     asOfDate,
-    horizonYears: horizon,
-    liabilities,
-    scenario,
+    scenario: base.scenario,
+    assumptions: base.assumptions,
+    debts: options.opening?.debts,
+    hasUnmodeledDebts,
     reference,
-    debtInputs,
-    projectionUntil: (months) => {
-      const years = Math.max(horizon, Math.ceil(months / 12))
-      const run = simulateAllocationStrategy({
-        ...input,
-        scenario: { ...input.scenario, horizonYears: years },
-        ...extra,
-      })
-      return { monthlyPoints: run.strategy.monthlyPoints, debtPlan: run.debtPlan }
-    },
+    projectionUntil: (months) => project(options, months).run,
   })
 }
-const pointAt = (month, extra = {}) =>
-  simulateAllocationStrategy({ ...input, ...extra }).strategy.monthlyPoints[month]
+const pointAt = (month, options = {}) => project(options, month).run.monthlyPoints[month]
 
 describe('Retirement plan: linked values', () => {
   it('splits the projection into financial investments, cash and what is left out', () => {
@@ -76,11 +84,11 @@ describe('Retirement plan: linked values', () => {
     const point = pointAt(120)
     expect(result.status).toBe('ready')
     expect(result.month).toBe(120)
-    const financial = point.investmentBalances.stockMarket + point.investmentBalances.fixedIncome
+    const financial = point.balances.stockMarket + point.balances.fixedIncome
     expect(result.effective.investmentPortfolio).toBeCloseTo(financial, 1)
     expect(result.effective.cash).toBeCloseTo(point.cash, 1)
-    expect(result.effective.annualCost).toBe(point.inflationAdjustedAnnualCost)
-    expect(result.excluded.realEstate).toBe(point.investmentBalances.realEstate)
+    expect(result.effective.annualCost).toBeCloseTo(point.costOfLife * 12, 2)
+    expect(result.excluded.realEstate).toBe(point.balances.realEstate)
     expect(result.warnings.excludedAssets).toBe(true)
     // The cash and the property are not in the portfolio the engine sells.
     expect(result.result.summary.initialInvestmentPortfolio).toBeCloseTo(financial, 1)
@@ -107,10 +115,10 @@ describe('Retirement plan: linked values', () => {
   })
 
   it('uses the default retirement year and reports a past year as unavailable', () => {
-    expect(plan({}, { horizon: 10 })).toMatchObject({ year: 2036, yearSource: 'horizon' })
+    expect(plan({})).toMatchObject({ year: 2036, yearSource: 'horizon' })
     // It follows the horizon of the scenario while it is linked, and a manual year is respected.
-    expect(plan({}, { horizon: 15 }).year).toBe(2041)
-    expect(plan({ retirementYear: 2038 }, { horizon: 15 })).toMatchObject({
+    expect(plan({}, { scenario: { horizonYears: 15 } }).year).toBe(2041)
+    expect(plan({ retirementYear: 2038 }, { scenario: { horizonYears: 15 } })).toMatchObject({
       year: 2038,
       yearSource: 'manual',
     })
@@ -154,14 +162,11 @@ describe('Retirement plan: manual values', () => {
 })
 
 describe('Retirement plan: dividends and return model', () => {
-  const reference = {
-    ...emptyReference,
-    dividendYieldPercent: { stockMarket: 3 },
-    currentDividends: 1,
-  }
+  // The stock market pays 3% of dividends, so its estimated 7% is 4% of appreciation.
+  const yields = { stockMarket: 3 }
 
   it('splits the total return into dividends and capital appreciation', () => {
-    const result = plan({ retirementYear: 2036, returnPercent: { stockMarket: 8 } }, { reference })
+    const result = plan({ retirementYear: 2036, returnPercent: { stockMarket: 8 } }, { yields })
     const stock = result.classes.find(({ type }) => type === 'stockMarket')
     expect(stock).toMatchObject({
       totalReturnPercent: 8,
@@ -178,11 +183,11 @@ describe('Retirement plan: dividends and return model', () => {
   })
 
   it('starts from the return of the scenario and lets retirement edit it independently', () => {
-    const linked = plan({ retirementYear: 2036 }, { reference })
+    const linked = plan({ retirementYear: 2036 }, { yields })
     expect(linked.classes.find(({ type }) => type === 'stockMarket').totalReturnPercent).toBe(7)
     const edited = plan(
       { retirementYear: 2036, dividendYieldPercent: { stockMarket: 1.5 } },
-      { reference },
+      { yields },
     )
     const stock = edited.classes.find(({ type }) => type === 'stockMarket')
     expect(stock.dividendYieldPercent).toBe(1.5)
@@ -193,7 +198,7 @@ describe('Retirement plan: dividends and return model', () => {
   it('warns when the dividend yield is above the total return', () => {
     const result = plan(
       { retirementYear: 2036, dividendYieldPercent: { stockMarket: 9 } },
-      { reference },
+      { yields },
     )
     expect(result.warnings.yieldAboveReturn).toBe(true)
   })
@@ -206,8 +211,18 @@ describe('Retirement plan: income sources', () => {
       { id: 'flat', name: 'Flat', annualAmount: 12_000, netGuaranteed: false },
       { id: 'garage', name: 'Garage', annualAmount: 3_000, netGuaranteed: false },
     ],
-    unassignedDividends: [{ id: 'div', name: 'Loose', annualAmount: 1_000, netGuaranteed: false }],
-    dividendSources: [],
+    pensionSources: [
+      { id: 'widow', name: 'Widow pension', annualAmount: 6_000, netGuaranteed: false },
+    ],
+    unlinkedIncome: [
+      {
+        id: 'div',
+        subcategoryId: 'dividends',
+        name: 'Loose',
+        annualAmount: 1_000,
+        netGuaranteed: false,
+      },
+    ],
   }
   const years = (result) => result.result.years
 
@@ -222,25 +237,53 @@ describe('Retirement plan: income sources', () => {
       },
       { reference },
     )
-    expect(result.sources.map(({ id }) => id)).toEqual(['flat', 'garage', 'div'])
+    expect(result.sources.map(({ id }) => id)).toEqual(['flat', 'garage', 'widow', 'div'])
     expect(result.sources.find(({ id }) => id === 'flat').enabled).toBe(false)
     expect(
       years(result)
         .map((row) => row.income.rental)
         .slice(0, 3),
-    ).toEqual([5_000 * 1.02 ** 10, 5_000 * 1.02 ** 11, 0])
+    ).toEqual([expect.closeTo(5_000 * 1.02 ** 10, 4), expect.closeTo(5_000 * 1.02 ** 11, 4), 0])
     // The reference of the model is intact.
     expect(reference.rentalSources[1].annualAmount).toBe(3_000)
   })
 
-  it('brings today’s amounts to the year of retirement with their own growth, once', () => {
-    // Without the default interest yield of fixed income, only the manual dividend remains.
+  it('continues the rents and the registered pensions from their projected amount', () => {
+    const [first, second] = years(plan({ retirementYear: 2036 }, { reference }))
+    expect(first.income.rental).toBeCloseTo(15_000 * 1.02 ** 10)
+    expect(first.income.pension).toBeCloseTo(6_000 * 1.02 ** 10)
+    expect(second.income.pension).toBeCloseTo(6_000 * 1.02 ** 11)
+  })
+
+  it('keeps the growth of ordinary income until retirement when retirement inflation changes', () => {
+    const [first, second] = years(
+      plan({ retirementYear: 2036, inflationPercent: 5 }, { reference }),
+    )
+    expect(first.income.rental).toBeCloseTo(15_000 * 1.02 ** 10)
+    expect(second.income.rental).toBeCloseTo(15_000 * 1.02 ** 10 * 1.05)
+  })
+
+  it('inherits the growth of ordinary income the user set in the scenario', () => {
     const result = plan(
-      { retirementYear: 2036, dividendYieldPercent: { fixedIncome: 0, stockMarket: 0 } },
+      { retirementYear: 2036 },
+      { reference, scenario: { ordinaryIncomeGrowthPercent: 3 } },
+    )
+    expect(years(result)[1].income.rental).toBeCloseTo(15_000 * 1.03 ** 11)
+  })
+
+  it('lets a registered pension be turned off', () => {
+    const result = plan(
+      { retirementYear: 2036, sourceOverrides: { widow: { enabled: false } } },
       { reference },
     )
-    expect(years(result)[0].income.rental).toBeCloseTo(15_000 * 1.02 ** 10)
-    expect(years(result)[0].income.netDividends).toBeCloseTo(1_000 * 1.02 ** 10)
+    expect(years(result)[0].income.pension).toBe(0)
+  })
+
+  it('keeps investment income without an asset constant', () => {
+    const result = plan({ retirementYear: 2036 }, { reference })
+    expect(years(result)[0].income.netDividends).toBe(1_000)
+    expect(years(result)[29].income.netDividends).toBe(1_000)
+    expect(result.warnings.unassignedDividends).toBe(true)
   })
 
   it('adds a pension that starts years after retirement', () => {
@@ -278,88 +321,71 @@ describe('Retirement plan: expenses and debts', () => {
     balance: 150_000,
     annualInterestRate: 3,
     monthlyPayment: 1_000,
+    linkedPayment: 1_000,
   }
+  const debts = [mortgage]
+  const retire = { retirementYear: 2036 }
 
-  const saving = { ...input.scenario, freedDebtPayments: 'save' }
-
-  it('keeps the installments in the Cost of Life when the freed payments are spent', () => {
-    // The default: the money of a repaid debt goes to other expenses, so expenses do not drop.
-    const result = plan(
-      { retirementYear: 2036, annualCost: 36_000 },
-      { debtInputs: [mortgage], extra: { debts: [mortgage] } },
-    )
-    expect(result.debtPayments.every((value) => value === 0)).toBe(true)
-    expect(result.recurringCost).toBe(36_000)
-    const { years } = result.result
-    expect(years[0].expenses.total).toBeCloseTo(36_000, 0)
-    expect(years[29].expenses.total).toBeCloseTo(36_000 * 1.02 ** 29, 0)
+  it('starts from the projected cost: inflated living expenses plus the nominal installments', () => {
+    const result = plan(retire, { opening: { debts } })
+    expect(result.recurringCost).toBeCloseTo(2_000 * 12 * 1.02 ** 10, 0)
+    expect(result.debtPayments[0]).toBe(12_000)
+    expect(result.effective.annualCost).toBeCloseTo(result.recurringCost + 12_000, 1)
+    expect(result.result.years[0].expenses.total).toBeCloseTo(result.effective.annualCost, 1)
   })
 
-  it('separates the debt payments from the Cost of Life and ends them when they are saved', () => {
-    const result = plan(
-      { retirementYear: 2036, annualCost: 36_000 },
-      {
-        debtInputs: [mortgage],
-        scenario: saving,
-        extra: { debts: [mortgage], scenario: saving },
-      },
-    )
-    const payments = result.debtPayments
-    expect(payments.length).toBe(30)
-    expect(payments[0]).toBeCloseTo(12_000, 0)
-    // The mortgage ends inside the retirement and its payments are not indexed.
-    expect(payments.at(-1)).toBe(0)
-    const lastWithDebt = payments.findLastIndex((value) => value > 0)
-    expect(lastWithDebt).toBeGreaterThanOrEqual(4)
-    expect(lastWithDebt).toBeLessThan(29)
-    expect(payments[1]).toBeCloseTo(12_000, 0)
-    // A manual Cost of Life includes the contractual payments: they are not added on top of it.
-    expect(result.recurringCost).toBeCloseTo(24_000, 0)
-    expect(result.result.years[0].expenses.total).toBeCloseTo(36_000, 0)
-    expect(result.result.years[29].expenses.total).toBeCloseTo(24_000 * 1.02 ** 29, 0)
+  it('ends the payments with the debt when they are saved, without indexing them', () => {
+    const { debtPayments, recurringCost, result } = plan(retire, {
+      opening: { debts },
+      scenario: saving,
+    })
+    const last = debtPayments.findLastIndex((value) => value > 0)
+    expect(debtPayments.slice(0, last)).toEqual(Array.from({ length: last }, () => 12_000))
+    expect(debtPayments[last]).toBeLessThan(12_000)
+    expect(result.years[29].expenses.total).toBeCloseTo(recurringCost * 1.02 ** 29, 0)
+  })
+
+  it('keeps spending the installment of a repaid debt, which then grows with inflation', () => {
+    const spent = plan(retire, { opening: { debts } }).debtPayments
+    const saved = plan(retire, { opening: { debts }, scenario: saving }).debtPayments
+    const last = saved.findLastIndex((value) => value > 0)
+    expect(spent[last]).toBeGreaterThanOrEqual(12_000)
+    expect(spent[last + 1]).toBeGreaterThan(12_000)
+    expect(spent[last + 2] / spent[last + 1]).toBeCloseTo(1.02, 6)
   })
 
   it('does not take the extra payments of the accumulation into retirement', () => {
-    const withExtra = {
-      extra: {
-        debts: [mortgage],
-        scenario: { ...saving, allocation: { cash: 10, invest: 10, debt: 80 } },
-      },
-      debtInputs: [mortgage],
-      scenario: saving,
-    }
-    const result = plan({ retirementYear: 2036, annualCost: 36_000 }, withExtra)
+    const result = plan(retire, {
+      opening: { debts },
+      scenario: { ...saving, allocation: { cash: 10, invest: 10, debt: 80 } },
+    })
     // The extra payments repay the mortgage before 2036: nothing is left to pay.
     expect(result.debtPayments.every((value) => value === 0)).toBe(true)
-    expect(result.recurringCost).toBe(36_000)
   })
 
-  it('warns about debts it cannot reconcile or amortize', () => {
-    const unmodeled = plan(
-      { retirementYear: 2036 },
-      { liabilities: { present: true, allModeled: false } },
-    )
-    expect(unmodeled.warnings.debtUnmodeled).toBe(true)
-    const modeled = plan(
-      { retirementYear: 2036, annualCost: 36_000 },
-      { debtInputs: [mortgage], extra: { debts: [mortgage] } },
-    )
-    expect(modeled.warnings.debtUnreconciled).toBe(true)
-    const reconciled = plan(
-      { retirementYear: 2036, annualCost: 36_000 },
-      {
-        debtInputs: [mortgage],
-        extra: { debts: [mortgage] },
-        reference: { ...emptyReference, reconciledLiabilityIds: ['mortgage'] },
-      },
-    )
-    expect(reconciled.warnings.debtUnreconciled).toBe(false)
+  it('takes the installments out of a manual Cost of Life, which includes them', () => {
+    const result = plan({ ...retire, annualCost: 36_000 }, { opening: { debts } })
+    expect(result.recurringCost).toBe(24_000)
+    expect(result.result.years[0].expenses.total).toBe(36_000)
+  })
+
+  it('leaves an installment without a linked expense in the Cost of Life, and says so', () => {
+    const result = plan(retire, {
+      opening: { debts: [{ ...mortgage, linkedPayment: 0 }] },
+      reference: { ...emptyReference, unlinkedDebtIds: ['mortgage'] },
+    })
+    expect(result.debtPayments.every((value) => value === 0)).toBe(true)
+    expect(result.recurringCost).toBeCloseTo(3_000 * 12 * 1.02 ** 10, 0)
+    expect(result.warnings.debtUnreconciled).toBe(true)
+    expect(plan(retire, { opening: { debts } }).warnings.debtUnreconciled).toBe(false)
+  })
+
+  it('warns about debts without a repayment model', () => {
+    expect(plan(retire, { hasUnmodeledDebts: true }).warnings.debtUnmodeled).toBe(true)
   })
 
   it('tells an unconfigured Cost of Life apart from a confirmed zero', () => {
-    const noCost = {
-      extra: { simulatedMonthlyCost: 0 },
-    }
+    const noCost = { opening: { costOfLife: 0 } }
     expect(plan({ retirementYear: 2036 }, noCost).warnings.costNotConfigured).toBe(true)
     const confirmed = plan({ retirementYear: 2036, annualCost: 0 }, noCost)
     expect(confirmed.warnings.costNotConfigured).toBe(false)
@@ -414,7 +440,6 @@ describe('Retirement state', () => {
 // Reading the Financial Model
 // ---------------------------------------------------------------------------------------------
 
-const MEMBERS = { m1: 'm1', m2: 'm2' }
 function incomeItem(monthly, { shares = { m1: 1 }, ...extra } = {}) {
   return {
     itemName: extra.itemName || 'Item',
@@ -426,33 +451,6 @@ function incomeItem(monthly, { shares = { m1: 1 }, ...extra } = {}) {
     ...extra,
   }
 }
-function assetItem(total, shares = { m1: 1 }) {
-  return {
-    itemName: 'Asset',
-    total,
-    memberValues: Object.fromEntries(
-      Object.entries(shares).map(([id, share]) => [id, total * share]),
-    ),
-  }
-}
-function financialYear({ dividends = {}, rentals = {}, other = {}, assets = {}, expenses = {} }) {
-  const month = {
-    income: {
-      categories: {
-        investments: { subcategories: { dividends: { items: dividends } } },
-        rental: { subcategories: { rental: { items: rentals } } },
-        salary: { subcategories: { salary: { items: other } } },
-      },
-    },
-    assets: { categories: { investment: { subcategories: assets } } },
-    expenses: { categories: { housing: { subcategories: { mortgage: { items: expenses } } } } },
-  }
-  return {
-    months: Object.fromEntries(
-      Array.from({ length: 12 }, (_, index) => [String(index + 1).padStart(2, '0'), month]),
-    ),
-  }
-}
 const deepFreeze = (value) => {
   if (value && typeof value === 'object') {
     Object.values(value).forEach(deepFreeze)
@@ -462,129 +460,132 @@ const deepFreeze = (value) => {
 }
 
 describe('Reading the Financial Model for the retirement', () => {
-  const year = deepFreeze(
-    financialYear({
-      assets: {
-        brokerage: {
-          items: { b1: assetItem(300_000), b2: assetItem(100_000, { m1: 0.5, m2: 0.5 }) },
+  const month = {
+    income: {
+      categories: {
+        rental: {
+          subcategories: {
+            rental: {
+              items: {
+                r1: incomeItem(800, { itemName: 'Flat' }),
+                r2: incomeItem(500, { itemName: 'Studio', shares: { m1: 0.25, m2: 0.75 } }),
+              },
+            },
+          },
         },
-        bonds: { items: { f1: assetItem(100_000) } },
-        crypto: { items: { c1: assetItem(20_000) } },
+        pensions_benefits: {
+          subcategories: {
+            pension: { items: { p1: incomeItem(600, { itemName: 'Pension' }) } },
+            benefits: { items: { b1: incomeItem(200) } },
+          },
+        },
+        employment: { subcategories: { salary: { items: { s1: incomeItem(4_000) } } } },
       },
-      dividends: {
-        d1: incomeItem(1_000, {
-          itemName: 'Broker A',
-          portfolioAssetId: 'b1',
-          portfolioIncomeSync: true,
-        }),
-        d2: incomeItem(250, {
-          itemName: 'Broker B',
-          portfolioAssetId: 'b2',
-          shares: { m1: 0.5, m2: 0.5 },
-          disposablePercentage: 40,
-        }),
-        d3: incomeItem(100, { itemName: 'Bonds', portfolioAssetId: 'f1' }),
-        d4: incomeItem(50, { itemName: 'Loose dividends' }),
-      },
-      rentals: {
-        r1: incomeItem(800, { itemName: 'Flat', propertyAssetId: 'p1' }),
-        r2: incomeItem(500, {
-          itemName: 'Studio',
-          propertyAssetId: 'p2',
-          shares: { m1: 0.25, m2: 0.75 },
-        }),
-      },
-      other: { s1: incomeItem(4_000, { itemName: 'Salary' }) },
-      expenses: { e1: { itemName: 'Mortgage payment', total: 900, liabilityId: 'loan-1' } },
-    }),
-  )
-  const balances = { stockMarket: 400_000, fixedIncome: 100_000, crypto: 20_000, other: 0 }
-  const read = (memberId = 'all') =>
-    buildRetirementReference({
-      financialYear: year,
-      month: '12',
-      memberId,
-      startingBalances: balances,
-    })
-
-  it('weights the yield of a class by the value of its portfolios, not by averaging yields', () => {
-    const reference = read()
-    // Broker A pays 12 000 on 300 000 (4 %), broker B 3 000 on 100 000 (3 %): 15 000 / 400 000.
-    expect(reference.dividendYieldPercent.stockMarket).toBeCloseTo(3.75)
-    expect(reference.dividendYieldPercent.fixedIncome).toBeCloseTo(1.2)
-    expect(reference.dividendYieldPercent.crypto).toBeNull()
+    },
+  }
+  const financialYear = deepFreeze({
+    months: Object.fromEntries(
+      Array.from({ length: 12 }, (_, index) => [String(index + 1).padStart(2, '0'), month]),
+    ),
   })
+  const amounts = (sources) => sources.map(({ id, annualAmount }) => [id, annualAmount])
 
-  it('keeps every dividend and rental source apart and leaves out salaries', () => {
-    const reference = read()
-    expect(reference.dividendSources.map(({ id }) => id).sort()).toEqual(['d1', 'd2', 'd3', 'd4'])
-    expect(reference.rentalSources.map(({ id, annualAmount }) => [id, annualAmount])).toEqual([
+  it('continues rents and pensions, and leaves out salaries and benefits', () => {
+    const reference = buildRetirementReference({ financialYear })
+    expect(amounts(reference.rentalSources)).toEqual([
       ['r1', 9_600],
       ['r2', 6_000],
     ])
-    expect(reference.dividendSources.find(({ id }) => id === 'd1').netGuaranteed).toBe(true)
-    expect(reference.dividendSources.find(({ id }) => id === 'd3').netGuaranteed).toBe(false)
+    expect(amounts(reference.pensionSources)).toEqual([['p1', 7_200]])
   })
 
-  it('leaves the dividends without a portfolio as income not tied to capital', () => {
-    const reference = read()
-    expect(reference.unassignedDividends.map(({ id }) => id)).toEqual(['d4'])
-    expect(reference.currentDividends).toBeCloseTo(12_000 + 3_000 + 1_200)
-  })
-
-  it('respects ownership and member scope', () => {
-    const m2 = buildRetirementReference({
-      financialYear: year,
-      month: '12',
-      memberId: 'm2',
-      startingBalances: { stockMarket: 50_000 },
-    })
-    // m2 owns half of Broker B and its dividends only.
-    expect(m2.dividendSources.map(({ id }) => id)).toEqual(['d2'])
-    expect(m2.dividendYieldPercent.stockMarket).toBeCloseTo((1_500 / 50_000) * 100)
-    expect(m2.rentalSources.map(({ id, annualAmount }) => [id, annualAmount])).toEqual([
-      ['r2', 4_500],
-    ])
-  })
-
-  it('reads the debts whose payment is recorded as an expense, without changing the model', () => {
-    expect(read().reconciledLiabilityIds).toEqual(['loan-1'])
-    // `year` is deeply frozen: any write would have thrown.
-    expect(Object.isFrozen(year.months['12'])).toBe(true)
+  it('respects the member scope', () => {
+    const reference = buildRetirementReference({ financialYear, memberId: 'm2' })
+    expect(amounts(reference.rentalSources)).toEqual([['r2', 4_500]])
+    expect(reference.pensionSources).toEqual([])
   })
 })
 
-describe('Retirement plan with the Financial Model', () => {
-  it('runs from several portfolios, dividends and rentals at once', () => {
-    const year = financialYear({
-      assets: {
-        brokerage: { items: { b1: assetItem(150_000), b2: assetItem(50_000) } },
-        bonds: { items: { f1: assetItem(50_000) } },
-      },
-      dividends: {
-        d1: incomeItem(500, { portfolioAssetId: 'b1', portfolioIncomeSync: true }),
-        d2: incomeItem(100, { portfolioAssetId: 'b2' }),
-      },
-      rentals: { r1: incomeItem(600), r2: incomeItem(400) },
-    })
-    const reference = buildRetirementReference({
-      financialYear: year,
-      month: '12',
-      startingBalances: { stockMarket: 200_000, fixedIncome: 50_000 },
-    })
-    const result = plan({ retirementYear: 2036 }, { reference })
-    expect(result.sources.filter(({ type }) => type === 'rental')).toHaveLength(2)
+describe('Retirement plan: from the accumulation', () => {
+  const yields = { stockMarket: 3, fixedIncome: 2 }
+
+  it('starts with the income of the balances it receives, neither lost nor counted twice', () => {
+    const result = plan({ retirementYear: 2036 }, { yields })
+    const point = pointAt(120, { yields })
+    const next = pointAt(121, { yields })
     const first = result.result.years[0]
-    expect(first.income.rental).toBeCloseTo((7_200 + 4_800) * 1.02 ** 10)
-    expect(first.income.netDividends).toBeGreaterThan(0)
-    expect(first.income.sources.map(({ id }) => id)).toEqual(['r1', 'r2'])
+    expect(first.income.portfolioDividends).toBeCloseTo(
+      point.balances.stockMarket * 0.03 + point.balances.fixedIncome * 0.02,
+      1,
+    )
+    // The first month after retirement would have paid a twelfth of it.
+    expect(next.flow.investmentIncome * 12).toBeCloseTo(first.income.portfolioDividends, 0)
+  })
+
+  it('brings the reinvested income in the balance and frees all of it in retirement', () => {
+    const reinvesting = (reinvestmentPercent) => ({
+      yields,
+      scenario: { assumptions: { ...scenario.assumptions, stockMarket: { reinvestmentPercent } } },
+    })
+    const none = plan({ retirementYear: 2036 }, reinvesting(0))
+    const all = plan({ retirementYear: 2036 }, reinvesting(100))
+    const stock = (result) => result.classes.find(({ type }) => type === 'stockMarket')
+    for (const result of [none, all]) {
+      expect(stock(result).dividendAtStart).toBeCloseTo(stock(result).value * 0.03, 4)
+    }
+  })
+
+  it('has no jump in wealth, cash or cost at the retirement date', () => {
+    const point = pointAt(120)
+    const [first] = plan({ retirementYear: 2036 }).result.years
+    expect(first.investments.opening).toBeCloseTo(
+      point.balances.stockMarket + point.balances.fixedIncome,
+      1,
+    )
+    expect(first.cash.opening).toBe(point.cash)
+    expect(first.expenses.total).toBeCloseTo(point.costOfLife * 12, 1)
+  })
+
+  describe('without enough savings to get there', () => {
+    // Without income growth, the savings end before 2036.
+    const tight = {
+      opening: { ordinaryIncome: 3_300 },
+      scenario: { ordinaryIncomeGrowthPercent: 0 },
+    }
+
+    it('does not present a starting point, and says when and by how much it falls short', () => {
+      const result = plan({ retirementYear: 2036 }, tight)
+      expect(result).toMatchObject({ status: 'unavailable', reason: 'notViable' })
+      expect(result.accumulation.deficitYear).toBe(2030)
+      expect(result.accumulation.deficit).toBeGreaterThan(0)
+      expect(result).not.toHaveProperty('result')
+    })
+
+    it('still works for a date before the deficit, or today', () => {
+      expect(plan({ retirementYear: 2028 }, tight).status).toBe('ready')
+      const deficitToday = { opening: { ordinaryIncome: 1_000 } }
+      expect(plan({ retirementYear: 2026 }, deficitToday)).toMatchObject({
+        status: 'ready',
+        month: 0,
+      })
+    })
+
+    it('needs the portfolio, the cash and the cost to run on manual values', () => {
+      const manual = { retirementYear: 2036, startingPortfolio: 500_000, startingCash: 10_000 }
+      expect(plan(manual, tight).status).toBe('unavailable')
+      const result = plan({ ...manual, annualCost: 30_000 }, tight)
+      expect(result.status).toBe('ready')
+      expect(result.warnings.accumulationNotViable).toBe(true)
+      expect(result.result.summary.initialInvestmentPortfolio).toBeCloseTo(500_000)
+      expect(result.result.years[0].expenses.total).toBe(30_000)
+    })
   })
 })
 
 describe('Retirement plan: today as a reference for the first year', () => {
   it('reports the Cost of Life and the income of today, below their projection to retirement', () => {
     const result = plan({ retirementYear: 2036 })
-    expect(result.today.annualCost).toBeCloseTo(pointAt(0).inflationAdjustedAnnualCost)
+    expect(result.today.annualCost).toBeCloseTo(pointAt(0).costOfLife * 12)
     expect(result.today.annualCost).toBeLessThan(result.effective.annualCost)
     expect(result.today.income).toBeGreaterThanOrEqual(0)
     const first = result.result.years[0]
@@ -594,23 +595,25 @@ describe('Retirement plan: today as a reference for the first year', () => {
 })
 
 describe('Retirement plan: Cost of Life against today', () => {
-  const loan = { id: 'loan', balance: 20_000, annualInterestRate: 0, monthlyPayment: 500 }
-  const saving = { ...input.scenario, freedDebtPayments: 'save' }
-  const withLoan = (scenario) => ({
-    debtInputs: [loan],
-    extra: { debts: [loan], scenario: { ...scenario, horizonYears: 10 } },
-  })
+  const loan = {
+    id: 'loan',
+    balance: 20_000,
+    annualInterestRate: 0,
+    monthlyPayment: 500,
+    linkedPayment: 500,
+  }
 
   it('keeps the inflated cost of today when no debt is repaid before retirement', () => {
     const result = plan({ retirementYear: 2036 })
-    expect(result.today.repaidDebtPayments).toBe(0)
+    // The projection shows cents a month, so a year can differ by a few.
+    expect(result.today.repaidDebtPayments).toBeCloseTo(0, 0)
     expect(result.effective.annualCost).toBeCloseTo(result.today.inflatedAnnualCost, 0)
   })
 
   it('removes the payments of the debts repaid before retirement, once, from the inflated cost', () => {
-    const result = plan({ retirementYear: 2036 }, withLoan(saving))
+    const result = plan({ retirementYear: 2036 }, { opening: { debts: [loan] }, scenario: saving })
     // The loan is repaid in 40 months: the freed installments no longer count as Cost of Life.
-    expect(result.today.repaidDebtPayments).toBeGreaterThan(0)
+    expect(result.today.repaidDebtPayments).toBeCloseTo(6_000, 1)
     expect(result.today.inflatedAnnualCost - result.effective.annualCost).toBeCloseTo(
       result.today.repaidDebtPayments,
       0,
@@ -621,17 +624,11 @@ describe('Retirement plan: Cost of Life against today', () => {
 
 describe('Retirement plan: tax on dividends', () => {
   it('splits the total on the gross yield and starts from the net dividends', () => {
-    const scenario = {
-      ...input.scenario,
-      returnSources: { stockMarket: 'model' },
-      dividendTaxPercent: { stockMarket: 20 },
-    }
-    const reference = { ...emptyReference, dividendYieldPercent: { stockMarket: 2.4 } }
-    const result = plan({ retirementYear: 2036 }, { scenario, reference })
+    const result = plan({ retirementYear: 2036 }, { yields: { stockMarket: 2.4 }, taxPercent: 20 })
     const row = result.classes.find(({ type }) => type === 'stockMarket')
     expect(row.dividendYieldPercent).toBeCloseTo(3)
     expect(row.taxPercent).toBe(20)
-    expect(row.netDividendYieldPercent).toBeCloseTo(2.4)
+    expect(row.netDividendYieldPercent).toBe(2.4)
     expect(row.capitalAppreciationPercent).toBeCloseTo(row.totalReturnPercent - 3)
     expect(row.dividendAtStart).toBeCloseTo(row.value * 0.024)
     expect(result.result.years[0].income.portfolioDividends).toBeCloseTo(
@@ -639,22 +636,13 @@ describe('Retirement plan: tax on dividends', () => {
     )
   })
 
-  it('grosses up the net yield of the model with the tax', () => {
-    const reference = { ...emptyReference, dividendYieldPercent: { stockMarket: 2.4 } }
-    const taxed = plan(
-      { retirementYear: 2036 },
-      {
-        reference,
-        scenario: {
-          ...input.scenario,
-          returnSources: { stockMarket: 'model' },
-          dividendTaxPercent: { stockMarket: 20 },
-        },
-      },
+  it('taxes the yield the user sets for the retirement', () => {
+    const result = plan(
+      { retirementYear: 2036, dividendYieldPercent: { stockMarket: 5 } },
+      { yields: { stockMarket: 2.4 }, taxPercent: 20 },
     )
-    const row = taxed.classes.find(({ type }) => type === 'stockMarket')
-    expect(row.dividendYieldPercent).toBeCloseTo(3)
-    expect(row.netDividendYieldPercent).toBeCloseTo(2.4)
+    const row = result.classes.find(({ type }) => type === 'stockMarket')
+    expect(row.netDividendYieldPercent).toBeCloseTo(4)
   })
 })
 
@@ -670,10 +658,9 @@ describe('Retirement plan: dividend growth', () => {
   })
 
   it('takes a manual growth apart from the appreciation and moves the final yield', () => {
-    const reference = { ...emptyReference, dividendYieldPercent: { stockMarket: 2 } }
     const result = plan(
       { retirementYear: 2036, dividendGrowthPercent: { stockMarket: 0 } },
-      { reference },
+      { yields: { stockMarket: 2 } },
     )
     const row = stockOf(result)
     expect(row.linked.dividendGrowth).toBe(false)
@@ -719,8 +706,7 @@ describe('Retirement plan: cost basis, tax and withdrawal rate', () => {
     const start = pointAt(0)
     const point = pointAt(120)
     const stock = classOf(result, 'stockMarket')
-    const expected =
-      start.investmentBalances.stockMarket * 0.6 + point.investmentContributedBalances.stockMarket
+    const expected = point.costBasis.stockMarket - start.balances.stockMarket * 0.4
     expect(stock.costBasis).toBeCloseTo(expected, 0)
     // Market growth is not in the basis, so the gain at retirement is above the 40 % of today.
     expect(stock.gainPercent).toBeGreaterThan(40)
@@ -738,14 +724,13 @@ describe('Retirement plan: cost basis, tax and withdrawal rate', () => {
       ['fixedIncome', 5],
     ]) {
       expect(basis(base, type)).toBeCloseTo(
-        start.investmentBalances[type] * (1 - gain / 100) +
-          point.investmentContributedBalances[type],
+        point.costBasis[type] - (start.balances[type] * gain) / 100,
         0,
       )
     }
     const flat = plan({ retirementYear: 2036, currentGainPercent: 50 })
     expect(basis(flat, 'fixedIncome')).toBeCloseTo(
-      start.investmentBalances.fixedIncome * 0.5 + point.investmentContributedBalances.fixedIncome,
+      point.costBasis.fixedIncome - start.balances.fixedIncome * 0.5,
       0,
     )
     expect(flat.taxes.estimatedGainPercent).toBeCloseTo(base.taxes.estimatedGainPercent)
@@ -820,7 +805,7 @@ describe('Retirement plan: cost basis, tax and withdrawal rate', () => {
 
 describe('Retirement plan: default yield', () => {
   it('starts without income in the default total return: all of it is appreciation', () => {
-    const result = plan({ retirementYear: 2036 }, { reference: emptyReference })
+    const result = plan({ retirementYear: 2036 })
     for (const type of ['stockMarket', 'fixedIncome', 'crypto']) {
       const row = result.classes.find((entry) => entry.type === type)
       expect(row.dividendYieldPercent).toBe(0)

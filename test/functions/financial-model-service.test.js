@@ -820,7 +820,7 @@ describe('atomic financial model mutations', () => {
     expect(financialYearValue(financialYear, 'income')).toBe(3500)
   })
 
-  it('prevents two dividend income sources from linking to the same portfolio', async () => {
+  it('keeps a synced dividend as the only dividend income of its portfolio', async () => {
     const existing = {
       id: 'dividends-a',
       categoryId: 'investments',
@@ -829,6 +829,7 @@ describe('atomic financial model mutations', () => {
       notes: '',
       calculation: { mode: 'recurring', amount: 600, frequency: 'yearly' },
       portfolioAssetId: 'portfolio-a',
+      portfolioIncomeSync: true,
       disposablePercentage: 100,
       ownership,
     }
@@ -845,9 +846,14 @@ describe('atomic financial model mutations', () => {
         userId: 'member-a',
         section: 'income',
         operation: 'create',
-        item: { ...existing, id: undefined, itemName: 'Duplicate dividends' },
+        item: {
+          ...existing,
+          id: undefined,
+          itemName: 'Duplicate dividends',
+          portfolioIncomeSync: false,
+        },
       }),
-    ).rejects.toThrow('already linked')
+    ).rejects.toThrow('can only have one dividend income')
     expect(writes).toEqual([])
   })
 
@@ -1853,7 +1859,7 @@ describe('atomic financial model mutations', () => {
       })
       await mutateFinancialModel(firestore, {
         ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
-        relations: { dividendIncomeId: 'dividends-a' },
+        relations: { investmentIncomeIds: ['dividends-a'] },
       })
       expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
         portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false,
@@ -1862,9 +1868,9 @@ describe('atomic financial model mutations', () => {
       await expect(
         mutateFinancialModel(firestore, {
           ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
-          relations: { dividendIncomeId: 'dividends-b' },
+          relations: { investmentIncomeIds: ['dividends-b'] },
         }),
-      ).rejects.toThrow('already linked to another portfolio')
+      ).rejects.toThrow('already linked to another asset')
     })
 
     it('unlinks dividends from the portfolio and switches their sync off', async () => {
@@ -1874,7 +1880,7 @@ describe('atomic financial model mutations', () => {
       })
       await mutateFinancialModel(firestore, {
         ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
-        relations: { dividendIncomeId: null },
+        relations: { investmentIncomeIds: [] },
       })
       expect(write(writes, '/modelIncome/dividends-a')).toMatchObject({
         portfolioAssetId: null, portfolioIncomeSync: false,
@@ -1903,7 +1909,7 @@ describe('atomic financial model mutations', () => {
           ...base, section: 'income', operation: 'update', itemId: 'dividends-a',
           item: { ...dividends(), portfolioAssetId: 'portfolio-a' },
         }),
-      ).rejects.toThrow('linked portfolio does not exist')
+      ).rejects.toThrow('linked investment does not exist')
     })
 
     it('refuses dividend sync without an active Google Sheet', async () => {
@@ -2071,6 +2077,87 @@ describe('atomic financial model mutations', () => {
       ).rejects.toThrow('already linked to another property')
     })
 
+    const coupon = (extra = {}) =>
+      dividends({ id: 'coupon-a', subcategoryId: 'bond_income', itemName: 'Coupons', ...extra })
+    const interest = (extra = {}) =>
+      dividends({ id: 'interest-a', subcategoryId: 'interest', itemName: 'Interest', ...extra })
+    const account = () =>
+      portfolio({ id: 'account-a', categoryId: 'cash', subcategoryId: 'savings_account' })
+
+    it('links several incomes of different types to one investment', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'assets', collection: 'modelAssets', category: 'investment', items: [portfolio()],
+        linkedIncome: [dividends(), coupon(), interest()], entitlement: free,
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
+        relations: { investmentIncomeIds: ['dividends-a', 'coupon-a', 'interest-a'] },
+      })
+      for (const id of ['dividends-a', 'coupon-a', 'interest-a']) {
+        expect(write(writes, `/modelIncome/${id}`)).toMatchObject({
+          portfolioAssetId: 'portfolio-a', portfolioIncomeSync: false,
+        })
+      }
+    })
+
+    it('refuses a second dividend next to a synced one, but accepts other income', async () => {
+      const setup = () =>
+        createFirestore({
+          section: 'assets', collection: 'modelAssets', category: 'investment', items: [portfolio()],
+          linkedIncome: [
+            dividends({ portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true }),
+            dividends({ id: 'dividends-b' }),
+            coupon(),
+          ],
+        })
+      const relate = ({ firestore }, investmentIncomeIds) =>
+        mutateFinancialModel(firestore, {
+          ...base, section: 'assets', operation: 'update', itemId: 'portfolio-a', item: portfolio(),
+          relations: { investmentIncomeIds },
+        })
+      await expect(relate(setup(), ['dividends-a', 'dividends-b'])).rejects.toThrow(
+        'can only have one dividend income',
+      )
+      const accepted = setup()
+      await relate(accepted, ['dividends-a', 'coupon-a'])
+      expect(write(accepted.writes, '/modelIncome/coupon-a').portfolioAssetId).toBe('portfolio-a')
+      // The synced dividend was already linked: nothing of it is rewritten.
+      expect(accepted.writes.some(({ path }) => path.endsWith('/modelIncome/dividends-a'))).toBe(false)
+    })
+
+    it('links interest to a Cash account and keeps its reinvested share', async () => {
+      const { firestore, writes } = createFirestore({
+        section: 'income', collection: 'modelIncome', category: 'investments',
+        items: [interest()], linkedAssets: [account()], configCategory: { enabled: true },
+      })
+      await mutateFinancialModel(firestore, {
+        ...base, section: 'income', operation: 'update', itemId: 'interest-a',
+        item: { ...interest(), portfolioAssetId: 'account-a', disposablePercentage: 40 },
+      })
+      expect(write(writes, '/modelIncome/interest-a')).toMatchObject({
+        portfolioAssetId: 'account-a', portfolioIncomeSync: false, disposablePercentage: 40,
+      })
+    })
+
+    it('only accepts interest on a Cash account and never syncs other income', async () => {
+      const save = (item, linkedAssets) =>
+        mutateFinancialModel(
+          createFirestore({
+            section: 'income', collection: 'modelIncome', category: 'investments',
+            items: [coupon()], linkedAssets, configCategory: { enabled: true },
+          }).firestore,
+          { ...base, section: 'income', operation: 'update', itemId: 'coupon-a', item },
+        )
+      await expect(
+        save({ ...coupon(), portfolioAssetId: 'account-a' }, [account()]),
+      ).rejects.toThrow('cannot be linked to this type of asset')
+      await expect(
+        save({ ...coupon(), portfolioAssetId: 'portfolio-a', portfolioIncomeSync: true }, [
+          connectedPortfolio(),
+        ]),
+      ).rejects.toThrow('Only dividend income can sync')
+    })
+
     it('rejects an incompatible income as rental or dividends', async () => {
       const { firestore } = createFirestore({
         section: 'assets', collection: 'modelAssets', category: 'real_estate', items: [property()],
@@ -2085,9 +2172,9 @@ describe('atomic financial model mutations', () => {
       await expect(
         mutateFinancialModel(firestore, {
           ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(),
-          relations: { dividendIncomeId: 'dividends-a' },
+          relations: { investmentIncomeIds: ['dividends-a'] },
         }),
-      ).rejects.toThrow('Only an investment portfolio')
+      ).rejects.toThrow('cannot be linked to this type of asset')
     })
 
     it('links a rental income from the income side and keeps its amount', async () => {
@@ -2142,7 +2229,7 @@ describe('atomic financial model mutations', () => {
       const { firestore, writes } = createFirestore({
         section: 'assets', collection: 'modelAssets', category: 'real_estate', items: [property()],
       })
-      for (const relations of [{}, { unknown: 'x' }, { rentalIncomeIds: 'rental-a' }, { dividendIncomeId: 5 }]) {
+      for (const relations of [{}, { unknown: 'x' }, { rentalIncomeIds: 'rental-a' }, { investmentIncomeIds: 5 }]) {
         await expect(
           mutateFinancialModel(firestore, {
             ...base, section: 'assets', operation: 'update', itemId: 'property-a', item: property(), relations,
