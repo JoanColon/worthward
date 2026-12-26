@@ -82,6 +82,19 @@
       @click="openAdd"
     />
 
+    <div class="income-sources__total">
+      <span class="income-source__copy">
+        <strong class="app-row-title">{{ t('retirement.sources.total') }}</strong>
+        <small class="app-caption">
+          {{ t('retirement.sources.totalCaption', { year: plan.year }) }}
+          <template v-if="sources.length">{{ t('retirement.sources.totalTodayNote') }}</template>
+        </small>
+      </span>
+      <strong class="app-row-value app-tone-positive">{{
+        formatCurrency(firstIncome.total)
+      }}</strong>
+    </div>
+
     <RetirementIncomeSourceDialog
       v-model="dialogOpen"
       :source="editing"
@@ -92,19 +105,32 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RetirementIncomeSourceDialog from '@/components/retirement/RetirementIncomeSourceDialog.vue'
 import { formatCurrency, formatPercentage } from '@/utils/formatters'
 
-defineProps({
-  // Income the model produces by itself, shown without editing: `{ id, label, caption, amount }`.
-  modeled: { type: Array, default: () => [] },
-  // `plan.sources`: the sources of the model and the ones the user added, with their assumptions.
-  sources: { type: Array, required: true },
+const props = defineProps({
+  // A ready plan from `buildRetirementPlan`.
+  plan: { type: Object, required: true },
 })
 const emit = defineEmits(['toggle', 'save', 'restore', 'remove'])
 const { t } = useI18n()
+
+// The sources of the model and the ones the user added, with their assumptions.
+const sources = computed(() => props.plan.sources)
+const firstIncome = computed(() => props.plan.result.years[0].income)
+// What the portfolio and the cash produce by themselves in the first year, shown without editing.
+const modeled = computed(() =>
+  ['portfolioDividends', 'cashInterest']
+    .filter((id) => firstIncome.value[id] > 0)
+    .map((id) => ({
+      id,
+      label: t(`retirement.sources.${id}`),
+      caption: t(`retirement.sources.${id}Help`),
+      amount: firstIncome.value[id],
+    })),
+)
 
 const dialogOpen = ref(false)
 const editing = ref(null)
@@ -139,8 +165,13 @@ function toggle(source, enabled) {
 .income-sources__add {
   justify-self: start;
 }
-.income-sources p {
-  margin: 0;
+.income-sources__total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
 }
 .income-sources__list {
   display: grid;

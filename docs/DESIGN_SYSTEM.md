@@ -21,6 +21,7 @@ src/css/
     _member-avatar.scss            avatar de miembro
     _financial-overview.scss       overview de nivel 1/2 (FinancialKpiOverview)
     _financial-list.scss           listados editables de nivel 1/2 (.financial-list)
+    _financial-settings.scss       ajustes financieros por pestañas (Your Strategy y Retirement)
   _mixins.scss                     patrones financieros reutilizables
 ```
 
@@ -115,6 +116,10 @@ padre, `q-card-section`, margen del hijo y `gap` para expresar una única separa
 - elementos relacionados: 8 px;
 - filas: 12–16 px verticales y objetivo táctil mínimo de 44 px.
 
+El ancho máximo del contenido es común a las páginas del workspace: 80rem
+(`--content-max-width`), aplicado con el mixin `financial-shell`. Los formularios de una columna
+(Setup, Account) pueden ser más estrechos. Ninguna otra página define su propio `max-width`.
+
 Las cards principales usan radio de 16 px, borde `--color-line` y sombra discreta. Los radios de 8 y
 12 px pertenecen a iconos y controles secundarios. La información descriptiva se separa con
 espacio o divisores, no mediante cards anidadas.
@@ -152,7 +157,8 @@ mismos roles; las media queries adaptan estructura, wrapping, tablas, formulario
 Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy--compact`, `app-separator`, `.financial-progress` (también para barras de distribución) y `AppConfirmDialog`, que reutiliza el mixin `financial-simple-dialog`. `/design-system` los muestra junto con inputs, `AppFormDialog`, `AppBottomSheet`, `ProFeatureGate` y un gráfico de líneas.
 
 - `AppPageHeader`: título de ruta, subtítulo, back, acciones y acceso contextual a Learn.
-- `AppCard`: superficie, padding, heading, icono y acciones. `tone` cambia acentos, no inventa otra
+- `AppCard`: superficie, padding, heading, icono y acciones. Una card que es un único desplegable usa
+  `app-card__expansion-header` en su cabecera, que no suma su altura al padding (Detailed results). `tone` cambia acentos, no inventa otra
   jerarquía de cards.
 - `AppConfirmDialog`: confirmación, sizing, cancelar/cerrar y loading.
 - `AppBottomSheet`: única implementación de bottom sheet. Bottom sheet bajo `sm` (600px) y card
@@ -169,6 +175,22 @@ Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy--compact`, `app
 - `AppEmptyState`: estado vacío y acción contextual.
 - `FinancialKpiOverview`: composición KPI/chart responsive con slot `period`; base de
   `FinancialOverviewCard` (nivel 1) y `FinancialCategoryOverviewCard` (nivel 2).
+- `AssetReturnItem` y `AssumptionRow` (`src/components/financial/`): clase de activo desplegable con su
+  rentabilidad neta y fila de hipótesis (enlazada, propia con restauración, o solo lectura). Los usan
+  Your Strategy y Retirement con `_financial-settings.scss`; iconos y tonos de cada clase salen de
+  `src/config/investment-types.js`. No crees otra variante para ajustes de rentabilidad.
+- `ScenarioActions` (`src/components/financial/`): selector y gestión de escenarios guardados de Your Strategy y
+  Retirement; el menú empieza por New scenario y `actions` decide el resto. En la cabecera va tras Financial
+  assumptions (mixin `scenario-page-header`). Hasta 760 px (`useCompactLayout`) la cabecera solo conserva el selector:
+  Assumptions pasa a `.app-card__footer`, el pie de acciones en columnas iguales de la primera card, junto a Allocation
+  (Your Strategy) o Setup (`RetirementSetupSummary`, que abre el setup en un `AppBottomSheet`).
+- `DetailedResults` (`src/components/financial/`): card desplegable de Your Strategy y Retirement con «Year by year»
+  (slot) y «How it works» (`topics`).
+- `MonteCarloDialog` (`src/components/financial/`): marco común de los Monte Carlo de Your Strategy y Retirement
+  (cabecera, estado, «Detailed results» y «Simulation assumptions» cerrados, y footer). Dentro, `MonteCarloOutcomes`
+  (selector Nominal / Today's money, P10, P50 destacado, P90 y `MonteCarloFanChart`), `MonteCarloProbability` y
+  `MonteCarloPercentileTable`, con `_monte-carlo.scss`. El resumen abrevia importes (`formatSummaryCurrency`) y los
+  exactos van en la tabla. Las probabilidades usan `formatProbability`, que nunca redondea a 0 % o 100 %.
 - `.financial-list`: listado editable independiente de nivel 1 y 2 (`_financial-list.scss`).
 - Record (Expense Tracker) agrupa las filas por categoría dentro de una única card
   (`financial-list__group--plain`): cabecera estática compacta (nombre en negrita) y filas
@@ -492,6 +514,8 @@ pero su label solo adopta el estado activo cuando la ruta actual es Tracker.
 ## Terminología
 
 - **Cost of Life**, no “Cost of Living”, para el modelo de gastos.
+- Las secciones de Plan se muestran como **Save more**, **Build wealth** y **Plan retirement**. En código,
+  rutas y documentación conservan sus nombres internos: What If, Your Strategy y Retirement Sustainability.
 - **Available income** es ingreso disponible; **savings capacity** es lo restante tras Cost of Life.
 - **Net worth** es assets menos liabilities.
 - **Wealth creation** describe el cambio; **wealth composition**, la composición.

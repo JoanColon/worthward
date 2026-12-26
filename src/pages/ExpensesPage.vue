@@ -591,7 +591,7 @@ async function runSaving(operation) {
 }
 
 .expenses-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 
 @include financial-page-states;

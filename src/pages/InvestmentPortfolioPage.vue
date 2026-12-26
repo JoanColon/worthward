@@ -903,7 +903,7 @@ function tableColumn(name, label, align, width, sortField = null) {
   @include financial-page;
 }
 .portfolio-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 .error-state > .q-icon {
   font-size: 3rem;

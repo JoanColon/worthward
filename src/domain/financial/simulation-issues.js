@@ -105,9 +105,13 @@ export function strategyIssues({ strategy, projection, deficitDate = null }) {
   ]
 }
 
-/** @param plan the result of `buildRetirementPlan`, ready or not. */
+/**
+ * @param plan the result of `buildRetirementPlan`, ready or not.
+ * @param strategy `null` when the Your Strategy scenario it uses was deleted.
+ */
 export function retirementIssues({ strategy, plan }) {
   const own = {
+    strategyScenarioDeleted: () => error('strategyScenarioDeleted'),
     notViable: () =>
       error('retirementDeficit', {
         params: { amount: plan.accumulation.deficit, year: plan.accumulation.deficitYear },
@@ -124,6 +128,8 @@ export function retirementIssues({ strategy, plan }) {
     ...(active.accumulationNotViable ? [warning('ownStartingValues')] : []),
     ...(active.zeroWealth ? [warning('noWealth')] : []),
     ...(active.yieldAboveReturn ? [warning('yieldAboveReturn')] : []),
-    ...modelIssues(strategy).filter(({ id }) => !(ownCost && id === 'costOfLifeZero')),
+    ...(strategy ? modelIssues(strategy) : []).filter(
+      ({ id }) => !(ownCost && id === 'costOfLifeZero'),
+    ),
   ]
 }

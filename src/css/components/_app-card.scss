@@ -48,6 +48,43 @@
   gap: var(--space-2);
 }
 
+// Actions of the whole card, in equal columns under a divider. The height of the buttons already
+// gives the space around them, so the footer takes most of the bottom padding of the card.
+.app-card__footer {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin-top: var(--space-2);
+  margin-bottom: calc(var(--space-1) - var(--card-padding));
+  border-top: 1px solid var(--color-line);
+}
+
+.app-card__footer .q-btn:not(.q-btn--round) {
+  padding-inline: 0;
+}
+
+// Each action starts where its column does, in line with the content above.
+.app-card__footer .q-btn__content {
+  justify-content: flex-start;
+}
+
+.app-card__footer .q-btn + .q-btn {
+  padding-left: var(--space-4);
+}
+
+// Header of a card that is one expansion item. Its touch height already gives the space around the
+// title: it takes most of the padding of the card instead of adding to it.
+.q-item.app-card__expansion-header {
+  align-items: center;
+  gap: var(--space-5);
+  margin-block: calc(var(--space-1) - var(--card-padding));
+  padding: 0;
+}
+
+.app-card__expansion-header > .q-item__section--side {
+  padding-right: 0;
+}
+
 .app-card__icon {
   display: grid;
   place-items: center;
@@ -83,6 +120,10 @@
 @media (max-width: bp.$content-compact-max) {
   .app-card__header {
     flex-wrap: wrap;
+  }
+
+  .app-card__expansion-header {
+    justify-content: space-between;
   }
 
   .app-card__heading {

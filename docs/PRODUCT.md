@@ -75,18 +75,32 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   Pro como Your Strategy. Responde si el patrimonio financia la jubilación: gastos (Cost of Life y
   cuotas de deuda) cubiertos con ingresos de jubilación (dividendos netos, intereses de Cash, alquileres, pensión, otros),
   después ventas de la Investment portfolio y la Cash reserve; lo que no se cubre es Funding Shortfall.
-  Todos los importes son nominales (del dinero de cada año). La cabecera tiene el botón Financial assumptions (diálogo con las pestañas
-  Returns —apreciación, yield neto, crecimiento del dividendo y total por clase, cash e inflación—, Taxes & cash —Capital gains tax
-  rate, Cost Basis o plusvalía latente estimados y destino del excedente— e Income —fuentes de
-  ingreso—; las ventas tributan solo por su plusvalía realizada). La página muestra una banda
+  Todos los importes son nominales (del dinero de cada año). La cabecera tiene el botón Financial assumptions, que abre
+  tres pestañas de menor a mayor complejidad: Returns (clases con saldo y Cash plegadas, con su
+  rentabilidad neta y el detalle editable, e inflación), Income (fuentes de ingreso y Total annual
+  income del primer año) y Advanced (secciones plegadas con su resumen: Portfolio allocation, Target annual withdrawal rate, destino del excedente, Capital
+  gains tax rate y Cost Basis o plusvalía latente estimados; las ventas tributan solo por su
+  plusvalía realizada). **Portfolio allocation** conserva la composición de Your Strategy (por defecto) o la redistribuye
+  una única vez al empezar la jubilación entre Stock market, Fixed income, Crypto y Other assets, con un campo por clase. Si la
+  suma no es 100 % lo avisa en rojo y la proyección conserva el último reparto válido. Muestra
+  la cartera original, el impuesto estimado de las ventas y la cartera inicial resultante, que también aparecen en
+  Retirement setup. No cambia Your Strategy ni la Cash reserve y no hay rebalanceos posteriores. La página muestra una banda
   determinista (años financiados, tasa de retirada media, cartera y cash finales), la proyección
-  (solo resultados: gráfico con el selector Income & Expenses / Investments & Cash), las Retirement
-  assumptions (escenario, año, duración, cartera, cash, Annual Cost of Life editable (nunca inferior a las cuotas de deuda abiertas), Retirement
-  income agregado con acceso a la gestión de sus fuentes y slider Target annual withdrawal rate) y
+  (solo resultados: gráfico con el selector Income & Expenses / Investments & Cash), el panel
+  Retirement setup (escenario, año y duración; cartera y cash iniciales;
+  Cost of Life editable, nunca inferior a las cuotas de deuda abiertas,
+  Retirement income con acceso a sus fuentes, y el excedente o la necesidad de financiación anual) y
   «Detailed results» (totales con tasa de retirada inicial y máxima, desglose año a año con la
-  necesidad neta de financiación y «How it works»). El escenario de acumulación se elige en la
-  propia página sin cambiar el activo. Los parámetros son transitorios (memoria de sesión por
-  workspace, miembro y escenario). Contrato en
+  necesidad neta de financiación y «How it works»). En mobile el setup se abre en un bottom sheet
+  desde una card inicial con año y duración, que también da acceso a Assumptions. El botón **Monte Carlo** estima, con 10.000 simulaciones, la
+  probabilidad de financiar todos los gastos de todos los años, su evolución y el rango de patrimonio, con
+  volatilidades editables que no cambian Your Strategy. Un 100 % solo aparece si ninguna simulación falla; la evolución
+  de la probabilidad pasa a «Detailed results» cuando no hay ningún déficit. **Escenarios guardados:** con el mismo selector que
+  Your Strategy se crean (vinculados al modelo), cargan, duplican, renombran y eliminan hasta 10 escenarios, independientes de los de Your Strategy. Cada cambio se
+  guarda en el escenario activo. Cada uno guarda su escenario de acumulación, elegido sin cambiar el activo de Your
+  Strategy, y sus hipótesis por miembro seleccionado, también las volatilidades de Monte Carlo; nunca resultados. Si se elimina en Your Strategy el escenario de
+  acumulación que usa, la proyección se detiene con un error hasta elegir otro y conserva las demás hipótesis. Plan muestra el escenario activo de
+  Retirement. Contrato en
   [FINANCIAL_ENGINE.md](FINANCIAL_ENGINE.md#retirement-sustainability).
 - **Your Strategy:** asignación futura entre Cash, inversión y deuda; requiere Pro. Incluye una
   simulación Monte Carlo que complementa la proyección determinista con la distribución del valor
@@ -97,7 +111,9 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   Your Strategy y Plan muestran un aviso fijo: las proyecciones son estimaciones ilustrativas, no
   garantías ni asesoramiento financiero.
   La parte asignada a deuda amortiza todas las deudas con modelo de amortización (salvo tarjetas de
-  crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
+  crédito), de mayor a menor interés. La página empieza
+  con la card **Savings allocation** (ahorro actual, mensual o anual, y su reparto); su botón Edit y **Financial
+  assumptions**, en la cabecera (en mobile, ambos al pie de la card), abren Settings, cuya pestaña **Debt payments** decide qué
   ocurre con la cuota de cada deuda al liquidarla: se ahorra o se sigue gastando (por defecto).
   La pestaña **Assumptions** tiene dos vistas del mismo borrador. **Basic** (por defecto) muestra inflación, crecimiento
   de los ingresos, una rentabilidad anual neta por clase y la reinversión de las clases
@@ -106,7 +122,8 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   Ambas indican el origen de cada hipótesis (Financial Model, estimado o propio) y permiten restaurarla.
   Your Strategy y Retirement reúnen sus incidencias en un contenedor plegable y fijo bajo el título, con acceso a cada
   elemento afectado: los **warnings** permiten simular y los **errors** dejan sin proyección. Sin incidencias no aparece.
-  Los detalles incluyen el flujo de cada año. Si los gastos superan a los ingresos en algún mes, Your Strategy, Plan y
+  **Detailed results**, común a todos los resultados, incluye el flujo de cada año y «How it works», cuyo último
+  apartado explica el resultado seleccionado (en mobile, todos). Si los gastos superan a los ingresos en algún mes, Your Strategy, Plan y
   Home indican cuándo y por cuánto, y no muestran cifras posteriores a esa fecha.
 - **Progress:** historia financiera, métricas y milestones.
 - **Financial Freedom:** años de Cost of Life cubiertos por **Available Wealth** = Cash + Investments +

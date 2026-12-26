@@ -149,11 +149,8 @@
                 </ul>
               </div>
             </template>
-            <p
-              v-else-if="retirementPlan?.reason === 'notViable'"
-              class="plan-action__result app-card-subtitle"
-            >
-              {{ t('plan.retirement.notViable') }}
+            <p v-else-if="retirementNotice" class="plan-action__result app-card-subtitle">
+              {{ retirementNotice }}
             </p>
             <div v-else-if="!workspaceHasPro" class="plan-action__locked">
               <span class="plan-action__icon" aria-hidden="true"><q-icon name="lock" /></span>
@@ -212,6 +209,7 @@ import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useRetirementPlan } from '@/composables/useRetirementPlan'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
+import { useRetirementScenariosStore } from '@/stores/retirement-scenarios-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { useEntitlementsStore } from '@/stores/entitlements-store'
 import { resolveWorkspaceHasPro } from '@/domain/access/workspace-entitlements'
@@ -233,6 +231,7 @@ const model = useFinancialModel()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
+const retirementScenariosStore = useRetirementScenariosStore()
 const entitlementsStore = useEntitlementsStore()
 const { workspaceId, workspace, selectedMemberId } = useWorkspaceContext()
 const pageError = ref(null)
@@ -243,12 +242,17 @@ const workspaceHasPro = computed(() =>
 const financialYear = computed(() => model.plan.value)
 const loading = computed(
   () =>
-    model.isPending.value || whatIfStore.loading || liabilitiesStore.loading || assetsStore.loading,
+    model.isPending.value ||
+    whatIfStore.loading ||
+    retirementScenariosStore.loading ||
+    liabilitiesStore.loading ||
+    assetsStore.loading,
 )
 const error = computed(
   () =>
     pageError.value ||
     whatIfStore.error ||
+    (workspaceHasPro.value && retirementScenariosStore.error) ||
     assetsStore.error ||
     liabilitiesStore.error ||
     (model.hasError.value ? model.error.value || true : null),
@@ -383,14 +387,19 @@ const whatIfOutcomes = computed(() => [
     result: debtOutcome(whatIfDebtPayoff.value, Boolean(whatIfDebtModel.value)),
   },
 ])
-// Retirement Sustainability of the active scenario, with the same hypotheses its page opens with.
+// The active Retirement scenario, the one its page opens with.
 const { plan: retirementPlan } = useRetirementPlan({
-  scenario: () => activeScenario.value,
   enabled: () => workspaceHasPro.value && !loading.value && !error.value,
 })
 const retirementSummary = computed(() =>
   retirementPlan.value?.status === 'ready' ? retirementPlan.value.result.summary : null,
 )
+const retirementNotice = computed(() => {
+  const reason = retirementPlan.value?.reason
+  return ['notViable', 'strategyScenarioDeleted'].includes(reason)
+    ? t(`plan.retirement.${reason}`)
+    : ''
+})
 const strategyOutcomes = computed(() => {
   const { allocation, viability } = projection.value
   const debtAvailable = strategy.value.debts.length > 0
@@ -476,6 +485,7 @@ async function load(force = false) {
     await Promise.all([
       model.ensureLoaded(workspaceId.value, { force }),
       whatIfStore.load(workspaceId.value, force, { includeStrategy: workspaceHasPro.value }),
+      workspaceHasPro.value && retirementScenariosStore.load(workspaceId.value, force),
     ])
   } catch (loadError) {
     pageError.value = loadError
@@ -505,7 +515,7 @@ function debtOutcome(payoff, hasDebt) {
   @include financial-page;
 }
 .plan-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 .state {
   color: var(--color-copy);

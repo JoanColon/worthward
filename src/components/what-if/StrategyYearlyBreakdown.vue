@@ -1,24 +1,11 @@
 <template>
-  <q-expansion-item
-    class="strategy-yearly"
-    expand-icon="expand_more"
-    header-class="strategy-yearly__header"
-  >
-    <template #header>
-      <span class="strategy-yearly__title">
-        <strong class="app-row-title">{{ label('title') }}</strong>
-        <small class="app-caption">{{ label('description') }}</small>
-      </span>
-    </template>
-    <YearlyBreakdown
-      v-model:year="selectedYear"
-      class="strategy-yearly__body"
-      :year-options="yearOptions"
-      :select-label="label('pickYear')"
-      :note="label('note')"
-      :groups="groups"
-    />
-  </q-expansion-item>
+  <YearlyBreakdown
+    v-model:year="selectedYear"
+    :year-options="yearOptions"
+    :select-label="label('pickYear')"
+    :note="label('note')"
+    :groups="groups"
+  />
 </template>
 
 <script setup>
@@ -102,21 +89,3 @@ const groups = computed(() => {
   ]
 })
 </script>
-
-<style scoped lang="scss">
-.strategy-yearly {
-  margin-top: var(--space-4);
-  border-top: 1px solid var(--color-line);
-}
-.strategy-yearly :deep(.strategy-yearly__header) {
-  padding: var(--space-3) 0;
-}
-.strategy-yearly__title {
-  display: grid;
-  flex: 1;
-  gap: var(--space-1);
-}
-.strategy-yearly__body {
-  padding-bottom: var(--space-3);
-}
-</style>

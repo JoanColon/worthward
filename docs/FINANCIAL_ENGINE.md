@@ -500,7 +500,7 @@ siempre del ahorro actual, no del simulado en What If.
 
 ### Retirement sustainability
 
-Hipótesis transitoria con página propia en Plan (no se persiste). Motor canónico en
+Página propia en Plan. Se guardan las hipótesis ([contrato](DATA_MODEL.md#configuración-y-modelo-fuente)), nunca los resultados, que se recalculan al cargar. Motor canónico en
 `functions/shared/plan/retirement-engine.js` (`normalizeRetirementInputs`, `retirementYearSettlement`,
 `projectRetirement`, `summarizeRetirement`); la fecha de inicio y los saldos iniciales salen de
 `functions/shared/plan/retirement-start.js`; el ensamblado con valores enlazados o manuales está en
@@ -515,6 +515,19 @@ Hipótesis transitoria con página propia en Plan (no se persiste). Motor canón
 - **Carteras:** Investment portfolio = stockMarket, fixedIncome, crypto y other del punto proyectado;
   Cash reserve = cash proyectado, independiente y con retorno propio. Quedan fuera inmuebles de
   inversión, vivienda y negocio (se avisa). Una cartera manual conserva la composición de la proyección.
+- **Redistribución inicial** (`functions/shared/plan/retirement-allocation.js`, `redistributeRetirementPortfolio`):
+  opcional; por defecto se conserva la composición de Your Strategy. Transforma una sola vez, antes del primer año, el
+  valor y el Cost Basis de cada clase que recibe el motor; no hay rebalanceo posterior y Cash, inmuebles y negocio no
+  participan. Con `Vᵢ` el valor, `wᵢ` el peso objetivo (suman 100 %; si no, la configuración no es válida) y
+  `tᵢ = tasa · max(0, 1 − costBasisᵢ/Vᵢ)`, la cartera después de impuestos es la solución exacta de
+  `F = V − Σ max(0, Vᵢ − wᵢ·F)·tᵢ`. Solo se vende el exceso sobre `wᵢ·F`, con la misma regla de venta del motor
+  (`investmentSale`: base proporcional, sin impuesto ni compensación por pérdidas); el impuesto lo paga la cartera y las
+  compras entran por su importe. Si cada clase está a menos de medio céntimo de su objetivo no hay operaciones.
+  Ejemplo: 1.000.000 € en stockMarket con base 600.000 € e impuesto 25 %, objetivo 50/50 → venta 526.315,79 €, impuesto
+  52.631,58 €, cartera inicial 947.368,42 €. El impuesto de la transición no forma parte de los resultados anuales.
+  El dividendo inicial es el yield neto de cada clase sobre su nuevo valor; una clase nueva usa las hipótesis del
+  escenario (yield 0 si no hay renta definida). La plusvalía editable por clase es la previa a la redistribución. Se
+  recalcula con el plan, y determinista y Monte Carlo reciben las mismas entradas.
 - **Acumulación no viable:** si el ahorro se agota antes de la fecha de retiro no hay punto de partida
   (`reason: 'notViable'`, con año e importe del déficit). Solo se calcula si el usuario fija cartera, cash y
   Cost of Life, que entonces incluye todas las cuotas. Jubilarse en el año actual siempre es posible.
@@ -569,15 +582,13 @@ Hipótesis transitoria con página propia en Plan (no se persiste). Motor canón
     `base_cierre = base_apertura − base vendida + excedente invertido`; `ingresosUsados + ventasNetas +
 cashUsado + shortfall = gastos`. La tasa efectiva de retirada usa ventas brutas.
   - **Limitaciones fiscales:** tipo único, sin normativa por país, tramos, compensación de pérdidas,
-    deducciones ni FIFO por lotes.
+    deducciones ni FIFO por lotes. La redistribución inicial comparte estas limitaciones.
 - **Tasas de retirada:** la tasa anual efectiva de un año es `ventas brutas de inversión / cartera de
 apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tasa objetivo) y es
   no aplicable sin cartera de apertura. `summarizeRetirement` expone la inicial
   (`initialEffectiveWithdrawalRate`, primer año), la media aritmética de los años con cartera
   (`averageEffectiveWithdrawalRate`, cuenta como 0 los años sin ventas) y la máxima
   (`maximumEffectiveWithdrawalRate`); `null` si ningún año tiene cartera de apertura.
-- **Monte Carlo (preparación):** `retirementYearSettlement` recibe el estado de apertura (valor, Cost
-  Basis y participaciones por clase, y cash), de modo que cada trayectoria llevará los suyos.
 - **Dividendos:** Total Return (editable) = Net Dividend Yield + Capital Appreciation; el motor aplica
   solo la apreciación al capital. Dividendo de una clase en el año `y` =
   `dividendoInicial·participaciones·índiceDividendo`, donde `índiceDividendo` es el crecimiento acumulado del dividendo
@@ -590,10 +601,8 @@ apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tas
   calcula sobre el valor de toda la clase. El Total Return y el yield son brutos y el impuesto sobre
   dividendos es el de Your Strategy (§ Your Strategy, hipótesis por clase), aplicado solo a la renta con bruto
   conocido; el resto ya es neto y no vuelve a tributar. El dividendo inicial es `valor · yield neto` y la apreciación es `Total − yield bruto`.
-  Preparación para Monte Carlo, ignorada en la proyección determinista: `dividendMode`
-  (`lower-volatility` por defecto: con una caída `m<1` del capital muestreado, el dividendo se mueve
-  `sensibilidad·(m−1)`, 25 % por defecto, y crece a su ritmo en el resto de años; `market-linked`: el
-  dividendo por participación sigue el factor del mercado, yield constante). Yield de clase = Σ dividendos vinculados / valor total de la clase
+  Con mercados muestreados (Monte Carlo) el dividendo por participación conserva su crecimiento: una caída del
+  precio sin ventas no lo reduce. Yield de clase = Σ dividendos vinculados / valor total de la clase
   (ponderado, nunca media de yields). Los dividendos sin activo vinculado son ingreso manual no
   reducido por ventas y se marcan como no asignados.
 - **Invariantes:** `cartera_cierre = apertura − retiradas + apreciación + excedenteInvertido`;
@@ -603,15 +612,43 @@ gastos`. Ningún saldo es negativo. Tasa efectiva de retirada = retiradas / cart
 - **Pensión:** ingreso de pensión del Estado configurado por el usuario; los activos de pensión
   privada siguen asignados a stockMarket como hasta ahora.
 - **Limitaciones:** sin comisiones ni otros impuestos que el de plusvalías; liquidación anual simplificada; los importes manuales
-  no garantizan estar netos (se indica en cada fuente); Monte Carlo de la jubilación retirado (pendiente, el motor acepta
-  `growthForYear`).
+  no garantizan estar netos (se indica en cada fuente); el dividendo no
+  reacciona a las caídas del mercado.
 - **Hipótesis heredadas:** apreciación, yield bruto e impuesto por clase, rentabilidad neta de Cash e
   inflación salen de `resolveStrategyAssumptions` y se editan aquí sin cambiar el escenario. La
   reinversión no se hereda: en la jubilación toda la renta neta puede pagar gastos.
 
+#### Monte Carlo de Retirement
+
+Implementación: `functions/shared/plan/retirement-monte-carlo.js`, con la estadística común de
+`monte-carlo-statistics.js` (ver [Monte Carlo](#monte-carlo)).
+
+- **Pregunta:** si se llega a la jubilación con esta posición, ¿con qué probabilidad se financian todos los gastos?
+  Todas las trayectorias parten de los saldos de la proyección determinista o de los manuales, después de la redistribución
+  inicial si la hay; no se combina con el
+  Monte Carlo de la acumulación.
+- **Relación con el determinista:** cada trayectoria recorre `walkRetirement` (la misma `retirementYearSettlement`) y
+  solo sustituye el factor anual de apreciación de cada clase. Con volatilidad cero coincide exactamente.
+- **Modelo:** factor anual lognormal con media `1 + Capital Appreciation` (no el Total Return: los dividendos son
+  ingreso aparte) y desviación igual a la volatilidad, independiente entre clases y años. Dividendo por
+  participación, otros ingresos, Cash, inflación e impuestos son deterministas. Cada trayectoria reserva los sorteos de la
+  duración máxima, de modo que cambiar la duración conserva los mercados de los años comunes.
+- **Volatilidades:** las del escenario (`investmentVolatilities`), editables por clase solo en Retirement.
+- **Éxito:** ningún año con Funding Shortfall. Un déficit en cualquier año hace fallida la trayectoria aunque después se
+  recupere; terminar sin patrimonio no la hace fallida. Las fallidas continúan y siguen en todos los denominadores.
+- **Resultados:** probabilidad de financiación total y acumulada por año (nunca creciente), probabilidad de déficit, año
+  mediano del primer déficit y déficit acumulado (P10, P50, P90) de las fallidas, y percentiles del patrimonio (cartera +
+  Cash) por año y de cartera, Cash y total al final. Cada percentil se calcula por separado: los de cartera y Cash no suman
+  el del total. Los importes reales del motor usan la inflación de la jubilación y el dinero de su primer año; la
+  interfaz los divide además por la inflación del escenario hasta la jubilación (`plan.today.inflationFactor`, igual en
+  todas las trayectorias) y muestra «Today's money», la misma referencia que Your Strategy.
+- **Limitaciones:** las del modelo lognormal sin correlaciones, y sin inflación estocástica, retirada dinámica ni
+  acumulación aleatoria.
+
 ### Monte Carlo
 
-Implementación: `functions/shared/plan/monte-carlo.js`.
+Implementación: `functions/shared/plan/monte-carlo.js`. El generador con semilla, el modelo lognormal y los percentiles
+están en `monte-carlo-statistics.js`, compartidos con el [Monte Carlo de Retirement](#monte-carlo-de-retirement).
 
 **Relación con la proyección determinista.** No es un segundo motor. Cada trayectoria ejecuta `walkStrategy`, la
 recurrencia de Your Strategy, y solo sustituye los factores de apreciación. Con todas las volatilidades a cero, el
@@ -658,7 +695,7 @@ deterministas. No hay correlaciones entre activos, lo que puede
 infraestimar la dispersión de una cartera diversificada en una caída general; el muestreo está
 preparado para transformar los shocks en el futuro. El modelo lognormal infraestima colas gruesas y
 cambios de régimen. No se modelan fiscalidad, comisiones, inflación estocástica, cambios salariales,
-ventas ni retiradas, por lo que las probabilidades no son de éxito de un plan de jubilación.
+ventas ni retiradas, por lo que las probabilidades no son de éxito de un plan de jubilación (esa la da Retirement).
 
 ## Progress y milestones
 

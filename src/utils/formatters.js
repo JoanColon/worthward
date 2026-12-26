@@ -59,6 +59,18 @@ export function formatCompactCurrency(value) {
   }).format(value)
 }
 
+/** Compact amount with three significant digits (`€1.08M`), for summaries whose exact value is elsewhere. */
+export function formatSummaryCurrency(value) {
+  if (Math.abs(value) < 1000) return formatCurrency(value)
+  return new Intl.NumberFormat('en-IE', {
+    notation: 'compact',
+    style: 'currency',
+    currency: activeCurrency.value,
+    minimumSignificantDigits: 3,
+    maximumSignificantDigits: 3,
+  }).format(value)
+}
+
 /** Month and year of an ISO `YYYY-MM-DD` date. */
 export function formatMonthYear(value) {
   if (!value) return '—'

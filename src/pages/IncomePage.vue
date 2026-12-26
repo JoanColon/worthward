@@ -448,7 +448,7 @@ async function persist(action) {
 }
 
 .income-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 
 .category-dialog {

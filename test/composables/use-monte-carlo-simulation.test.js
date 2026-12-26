@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope, ref } from 'vue'
 import { useMonteCarloSimulation } from '../../src/composables/useMonteCarloSimulation.js'
-import { DEFAULT_MONTE_CARLO_SEED } from '../../functions/shared/plan/monte-carlo.js'
+import { DEFAULT_MONTE_CARLO_SEED } from '../../functions/shared/plan/monte-carlo-statistics.js'
 
 function setup() {
   const inputs = ref({

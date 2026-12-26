@@ -130,11 +130,8 @@
   --shadow-dialog: 0 24px 70px rgb(11 22 51 / 18%);
   --shadow-control: 0 1px 3px rgb(23 43 64 / 7%);
   --shadow-control-selected: 0 1px 3px rgb(23 43 64 / 12%);
-  // Layout widths: use one of these instead of page-specific values.
-  --layout-width-standard: 72rem;
-  --layout-width-wide: 80rem;
-  --layout-width-analytical: 90rem;
-  --content-max-width: var(--layout-width-wide);
+  // Shared content width: use it instead of page-specific values.
+  --content-max-width: 80rem;
   --mobile-nav-height: 74px;
   // Responsive composition roles.
   --page-padding-block: clamp(0.75rem, 1.8vh, 1.15rem);

@@ -554,6 +554,44 @@ describe.skipIf(!hasEmulator)('Firestore demo workspace rules', () => {
     )
   })
 
+  test('accepts Retirement scenarios only from members of a Pro workspace, never in the demo', async () => {
+    await environment.withSecurityRulesDisabled((context) =>
+      setDoc(doc(context.firestore(), 'workspaces', 'pro-ws'), {
+        memberIds: ['member'],
+        entitlement: { tier: 'pro', expiresAt: new Date('2099-01-01T00:00:00Z') },
+      }),
+    )
+    const member = environment.authenticatedContext('member').firestore()
+    const outsider = environment.authenticatedContext('outsider').firestore()
+    const reference = (firestore, workspaceId) =>
+      doc(firestore, 'workspaces', workspaceId, 'modelConfig', 'retirementScenarios')
+    const scenario = { id: 'a', name: 'A', strategyScenarioId: 'plan', hypotheses: {} }
+    const scenarios = (extra = {}, updatedBy = 'member') => ({
+      schemaVersion: 1,
+      activeScenarioId: 'a',
+      scenarios: [scenario],
+      updatedAt: serverTimestamp(),
+      updatedBy,
+      ...extra,
+    })
+    await assertSucceeds(setDoc(reference(member, 'pro-ws'), scenarios()))
+    await assertSucceeds(getDoc(reference(member, 'pro-ws')))
+    await assertFails(getDoc(reference(outsider, 'pro-ws')))
+    await assertFails(setDoc(reference(outsider, 'pro-ws'), scenarios({}, 'outsider')))
+    await assertFails(setDoc(reference(member, 'ordinary'), scenarios()))
+    await assertFails(setDoc(reference(member, 'worthward_demo'), scenarios()))
+    for (const invalid of [
+      { schemaVersion: 2 },
+      { scenarios: [] },
+      { scenarios: Array(11).fill(scenario) },
+      { results: [] },
+      { updatedBy: 'other' },
+    ]) {
+      await assertFails(setDoc(reference(member, 'pro-ws'), scenarios(invalid)))
+    }
+    await assertFails(deleteDoc(reference(member, 'pro-ws')))
+  })
+
   test('never lets a member write the category configuration of assets, liabilities or income', async () => {
     const member = environment.authenticatedContext('member').firestore()
     const valid = {

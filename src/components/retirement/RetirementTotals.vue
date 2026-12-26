@@ -67,10 +67,20 @@ const firstGapText = computed(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/css/foundation/breakpoints' as bp;
+
 .retirement-totals {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+
+/* Two columns, so that long amounts keep one line. */
+@media (max-width: bp.$content-compact-max) {
+  .retirement-totals.four-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-2);
+  }
 }
 </style>

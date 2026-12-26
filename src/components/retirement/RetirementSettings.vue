@@ -1,13 +1,18 @@
 <template>
-  <div class="retirement-settings">
-    <section class="retirement-group" :aria-label="t('retirement.settings.title')">
-      <div class="retirement-field">
-        <span class="app-body retirement-field__label">
+  <div class="retirement-setup">
+    <section class="retirement-setup__group" :aria-label="t('retirement.settings.title')">
+      <div class="retirement-setup__scenario">
+        <span class="app-body">
           {{ t('retirement.settings.accumulationScenario') }}
-          <q-icon name="info_outline" size="xs" aria-hidden="true" />
-          <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">
-            {{ t('retirement.settings.accumulationHelp') }}
-          </q-tooltip>
+          <q-icon
+            name="info_outline"
+            tabindex="0"
+            :aria-label="t('retirement.settings.accumulationHelp')"
+          >
+            <q-tooltip anchor="top middle" self="bottom middle" max-width="20rem">
+              {{ t('retirement.settings.accumulationHelp') }}
+            </q-tooltip>
+          </q-icon>
         </span>
         <q-select
           :model-value="scenarioId"
@@ -21,194 +26,85 @@
           @update:model-value="emit('select-scenario', $event)"
         />
       </div>
-
-      <div class="retirement-row">
-        <span class="app-body">{{ t('retirement.year') }}</span>
-        <span class="retirement-row__value">
-          <InlineValueEdit
-            :value="plan.year"
-            :label="t('retirement.year')"
-            :parse="parseYear"
-            :step="1"
-            inputmode="numeric"
-            @save="emit('update', { retirementYear: $event })"
-          >
-            <strong class="app-row-title">{{ plan.year }}</strong>
-            <q-icon name="edit" aria-hidden="true" />
-            <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">
-              {{ t(`retirement.yearSource.${plan.yearSource}`) }}
-            </q-tooltip>
-          </InlineValueEdit>
-          <q-btn
-            v-if="plan.yearSource === 'manual'"
-            flat
-            round
-            dense
-            size="sm"
-            icon="link"
-            :aria-label="t('retirement.useDefault')"
-            @click="emit('reset-field', 'retirementYear')"
-          >
-            <q-tooltip>{{ t('retirement.useDefault') }}</q-tooltip>
-          </q-btn>
-        </span>
-      </div>
-
-      <div class="retirement-row">
+      <AssumptionRow
+        :label="t('retirement.year')"
+        :help="t(`retirement.yearSource.${plan.yearSource}`)"
+        :value="plan.year"
+        :display="`${plan.year}`"
+        :parse="parseYear"
+        :step="1"
+        inputmode="numeric"
+        :restorable="plan.yearSource === 'manual'"
+        :restore-label="t('retirement.useDefault')"
+        @save="emit('update', { retirementYear: $event })"
+        @restore="emit('reset-field', 'retirementYear')"
+      />
+      <div class="retirement-setup__duration">
         <span class="app-body">{{ t('retirement.duration') }}</span>
         <AppPeriodSwitch
           variant="compact"
+          size="responsive"
           :model-value="state.years"
           :options="durationOptions"
           :aria-label="t('retirement.duration')"
           @update:model-value="emit('update', { years: $event })"
         />
       </div>
+    </section>
 
-      <div v-for="row in moneyRows" :key="row.field" class="retirement-row">
-        <span class="retirement-row__label">
-          <span class="app-body">{{ row.label }}</span>
-          <small
-            class="app-caption"
-            :title="t('retirement.startingValueHelp', { year: plan.year })"
-            >{{ t('retirement.startingValueCaption', { year: plan.year }) }}</small
-          >
-        </span>
-        <span class="retirement-row__value">
-          <InlineValueEdit
-            :value="row.value"
-            :label="row.label"
-            :prefix="currencySymbol"
-            :step="1"
-            @save="emit('update', { [row.field]: $event })"
-          >
-            <strong class="app-row-title">{{ formatCurrency(row.value) }}</strong>
-            <q-icon :name="row.linked ? 'link' : 'edit'" aria-hidden="true" />
-            <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">
-              {{ row.hint }}
-            </q-tooltip>
-          </InlineValueEdit>
-          <q-btn
-            v-if="!row.linked"
-            flat
-            round
-            dense
-            size="sm"
-            icon="link"
-            :aria-label="t('retirement.useProjection')"
-            @click="emit('reset-field', row.field)"
-          >
-            <q-tooltip>
-              {{ t('retirement.useProjection') }} · {{ formatCurrency(row.reference) }}
-            </q-tooltip>
-          </q-btn>
-        </span>
-      </div>
+    <section class="retirement-setup__group">
+      <h3 class="app-row-title">
+        {{ t('retirement.settings.startingPosition', { year: plan.year }) }}
+      </h3>
+      <AssumptionRow v-bind="amountProps(portfolioRow)" />
+      <template v-if="allocation.changed">
+        <AssumptionRow
+          :label="t('retirement.allocation.tax')"
+          :display="formatCurrency(-allocation.capitalGainsTax || 0)"
+        />
+        <AssumptionRow
+          total
+          :label="t('retirement.allocation.starting')"
+          :help="compositionText(allocation.shares)"
+          :display="formatCurrency(allocation.startingPortfolio)"
+          action="tune"
+          :action-label="t('retirement.allocation.edit')"
+          @action="emit('manage-allocation')"
+        />
+      </template>
+      <AssumptionRow v-bind="amountProps(cashRow)" />
+    </section>
 
-      <div class="retirement-row">
-        <span class="retirement-row__label">
-          <span class="app-body">{{ t('retirement.settings.costOfLife') }}</span>
-          <small class="app-caption">{{
-            t('retirement.startingValueCaption', { year: plan.year })
-          }}</small>
-        </span>
-        <span class="retirement-row__value">
-          <InlineValueEdit
-            :value="plan.effective.annualCost"
-            :label="t('retirement.settings.costOfLife')"
-            :prefix="currencySymbol"
-            :step="1"
-            :parse="moneyAtLeast(plan.minimumAnnualCost)"
-            :invalid-message="costInvalidMessage"
-            @save="emit('update', { annualCost: $event })"
-          >
-            <strong class="app-row-title">{{ formatCurrency(plan.effective.annualCost) }}</strong>
-            <q-icon :name="plan.linked.annualCost ? 'link' : 'edit'" aria-hidden="true" />
+    <section class="retirement-setup__group">
+      <h3 class="app-row-title">
+        {{ t('retirement.settings.cashFlow', { year: plan.year }) }}
+      </h3>
+      <AssumptionRow v-bind="amountProps(costRow)" />
+      <AssumptionRow
+        :label="t('retirement.settings.income')"
+        :help="incomeHelp"
+        :display="formatCurrency(firstYear.income.total)"
+        action="tune"
+        :action-label="t('retirement.settings.manageIncome')"
+        @action="emit('manage-income')"
+      />
+      <div
+        class="retirement-setup__balance"
+        :class="balance.surplus ? 'app-result--positive' : 'app-result--negative'"
+      >
+        <span class="app-row-title">
+          {{ t(`retirement.settings.${balance.surplus ? 'surplus' : 'need'}`) }}
+          <q-icon v-if="expensesNote" name="info_outline" tabindex="0" :aria-label="expensesNote">
             <q-tooltip anchor="top middle" self="bottom middle" max-width="20rem">
-              {{ costHelp }}
-            </q-tooltip>
-          </InlineValueEdit>
-          <q-btn
-            v-if="!plan.linked.annualCost"
-            flat
-            round
-            dense
-            size="sm"
-            icon="link"
-            :aria-label="t('retirement.useProjection')"
-            @click="emit('reset-field', 'annualCost')"
-          >
-            <q-tooltip>
-              {{ t('retirement.useProjection') }} · {{ formatCurrency(plan.reference.annualCost) }}
-            </q-tooltip>
-          </q-btn>
-        </span>
-      </div>
-
-      <div class="retirement-row">
-        <span class="retirement-row__label">
-          <span class="app-body">{{ t('retirement.settings.income') }}</span>
-          <small class="app-caption">{{
-            t('retirement.startingValueCaption', { year: plan.year })
-          }}</small>
-        </span>
-        <span class="retirement-row__value">
-          <strong class="app-row-title">{{ formatCurrency(firstYear.income.total) }}</strong>
-          <q-icon name="info_outline" size="xs" tabindex="0" :aria-label="incomeHelp">
-            <q-tooltip anchor="top middle" self="bottom middle" max-width="20rem">
-              {{ incomeHelp }}
+              {{ expensesNote }}
             </q-tooltip>
           </q-icon>
-          <q-btn
-            flat
-            round
-            dense
-            size="sm"
-            icon="tune"
-            :aria-label="t('retirement.settings.manageIncome')"
-            @click="emit('manage-income')"
-          >
-            <q-tooltip>{{ t('retirement.settings.manageIncome') }}</q-tooltip>
-          </q-btn>
         </span>
-      </div>
-
-      <div class="retirement-divider" />
-
-      <div class="retirement-field">
-        <span class="retirement-row">
-          <span class="app-body retirement-field__label">
-            {{ t('retirement.targetRate.label') }}
-            <q-icon name="info_outline" size="xs" aria-hidden="true" />
-            <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">
-              {{ t('retirement.targetRate.help') }}
-            </q-tooltip>
-          </span>
-          <span class="retirement-row__value">
-            <strong class="app-row-title">{{ targetRateText }}</strong>
-            <q-btn
-              v-if="state.targetWithdrawalRatePercent !== defaults.targetWithdrawalRatePercent"
-              flat
-              round
-              dense
-              size="sm"
-              icon="link"
-              :aria-label="t('retirement.targetRate.useDefault')"
-              @click="emit('reset-field', 'targetWithdrawalRatePercent')"
-            >
-              <q-tooltip>{{ t('retirement.targetRate.useDefault') }}</q-tooltip>
-            </q-btn>
-          </span>
-        </span>
-        <q-slider
-          :model-value="state.targetWithdrawalRatePercent"
-          :min="rateRange.min"
-          :max="rateRange.max"
-          :step="rateRange.step"
-          color="primary"
-          :aria-label="t('retirement.targetRate.label')"
-          @update:model-value="emit('update', { targetWithdrawalRatePercent: $event })"
-        />
+        <strong
+          class="app-row-value"
+          :class="balance.surplus ? 'app-tone-positive' : 'app-tone-negative'"
+          >{{ formatCurrency(balance.amount) }}</strong
+        >
       </div>
     </section>
   </div>
@@ -217,79 +113,116 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AssumptionRow from '@/components/financial/AssumptionRow.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
-import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
-import {
-  DEFAULT_RETIREMENT_STATE,
-  RETIREMENT_DURATIONS,
-  TARGET_WITHDRAWAL_RATE_RANGE,
-  moneyAtLeast,
-} from '@/domain/financial/retirement-plan'
+import { RETIREMENT_DURATIONS, moneyAtLeast } from '@/domain/financial/retirement-plan'
 import { currencySymbol, formatCurrency, formatPercentage } from '@/utils/formatters'
 
 const props = defineProps({
   // A ready plan from `buildRetirementPlan`.
   plan: { type: Object, required: true },
   state: { type: Object, required: true },
-  // The Your Strategy scenario that projects the accumulation, chosen only on this page.
+  // The Your Strategy scenario that projects the accumulation, saved in the Retirement scenario.
   scenarioId: { type: String, required: true },
   scenarioOptions: { type: Array, required: true },
 })
-const emit = defineEmits(['select-scenario', 'update', 'reset-field', 'manage-income'])
+const emit = defineEmits([
+  'select-scenario',
+  'update',
+  'reset-field',
+  'manage-income',
+  'manage-allocation',
+])
 const { t } = useI18n()
 
-const defaults = DEFAULT_RETIREMENT_STATE
-const rateRange = TARGET_WITHDRAWAL_RATE_RANGE
-const targetRateText = computed(() =>
-  props.state.targetWithdrawalRatePercent === 0
-    ? `${formatPercentage(0, 2)} · ${t('retirement.targetRate.zero')}`
-    : formatPercentage(props.state.targetWithdrawalRatePercent, 2),
-)
 const durationOptions = RETIREMENT_DURATIONS.map((years) => ({ value: years, label: `${years}y` }))
-const compositionText = computed(() => {
-  const { balances } = props.plan.composition
-  const total = Object.values(balances).reduce((sum, value) => sum + value, 0)
-  if (!(total > 0)) return t('retirement.compositionEmpty')
-  const share = (type) => formatPercentage((balances[type] / total) * 100, 0)
+const parseMoney = moneyAtLeast(0)
+const allocation = computed(() => props.plan.allocation)
+function compositionText(shares) {
+  if (!(allocation.value.originalPortfolio > 0)) return t('retirement.compositionEmpty')
+  const share = (type) => formatPercentage(shares[type], 0)
   return t('retirement.composition', {
     stock: share('stockMarket'),
     fixed: share('fixedIncome'),
     crypto: share('crypto'),
     other: share('other'),
   })
-})
+}
 
-// Amounts at retirement that follow the projection until the user sets them: one row each.
-const moneyRows = computed(() => {
-  const { plan } = props
-  return [
-    {
-      field: 'startingPortfolio',
-      label: t('retirement.startingPortfolio'),
-      value: plan.effective.investmentPortfolio,
-      linked: plan.linked.startingPortfolio,
-      reference: plan.reference.investmentPortfolio,
-      hint: `${t('retirement.startingPortfolioHelp')} ${compositionText.value}`,
-    },
-    {
-      field: 'startingCash',
-      label: t('retirement.startingCash'),
-      value: plan.effective.cash,
-      linked: plan.linked.startingCash,
-      reference: plan.reference.cash,
-      hint: t('retirement.startingCashHelp'),
-    },
-  ]
+// Amounts at retirement that follow the projection until the user sets them.
+const portfolioRow = computed(() => {
+  const { effective, linked, reference } = props.plan
+  return {
+    field: 'startingPortfolio',
+    // With a redistribution, this is the portfolio before it; the one it leaves is shown below.
+    label: t(
+      allocation.value.changed ? 'retirement.allocation.original' : 'retirement.startingPortfolio',
+    ),
+    help: `${t('retirement.startingPortfolioHelp')} ${compositionText(allocation.value.originalShares)}`,
+    value: effective.investmentPortfolio,
+    linked: linked.startingPortfolio,
+    reference: reference.investmentPortfolio,
+  }
 })
+const cashRow = computed(() => {
+  const { effective, linked, reference } = props.plan
+  return {
+    field: 'startingCash',
+    label: t('retirement.startingCash'),
+    help: t('retirement.startingCashHelp'),
+    value: effective.cash,
+    linked: linked.startingCash,
+    reference: reference.cash,
+  }
+})
+const costRow = computed(() => {
+  const { effective, linked, reference, minimumAnnualCost } = props.plan
+  return {
+    field: 'annualCost',
+    label: t('retirement.settings.costOfLife'),
+    help: costHelp.value,
+    value: effective.annualCost,
+    linked: linked.annualCost,
+    reference: reference.annualCost,
+    parse: moneyAtLeast(minimumAnnualCost),
+    invalidMessage:
+      minimumAnnualCost > 0
+        ? t('retirement.settings.costOfLifeMinimum', {
+            minimum: formatCurrency(minimumAnnualCost),
+          })
+        : '',
+  }
+})
+function amountProps({ field, reference, ...row }) {
+  return {
+    parse: parseMoney,
+    ...row,
+    prefix: currencySymbol.value,
+    step: 1,
+    display: formatCurrency(row.value),
+    restorable: !row.linked,
+    restoreLabel: `${t('retirement.useProjection')} · ${formatCurrency(reference)}`,
+    onSave: (value) => emit('update', { [field]: value }),
+    onRestore: () => emit('reset-field', field),
+  }
+}
 
 const firstYear = computed(() => props.plan.result.years[0])
-const costInvalidMessage = computed(() =>
-  props.plan.minimumAnnualCost > 0
-    ? t('retirement.settings.costOfLifeMinimum', {
-        minimum: formatCurrency(props.plan.minimumAnnualCost),
+// The balance the engine funds: what the income leaves over, or what the wealth has to cover.
+const balance = computed(() => {
+  const { surplus, need } = firstYear.value.funding
+  return need > 0 ? { surplus: false, amount: need } : { surplus: true, amount: surplus }
+})
+// A debt that ends within the year makes its expenses differ from the annual Cost of Life.
+const expensesNote = computed(() => {
+  const { total } = firstYear.value.expenses
+  return Math.abs(total - props.plan.effective.annualCost) < 1
+    ? ''
+    : t('retirement.settings.expensesNote', {
+        year: props.plan.year,
+        amount: formatCurrency(total),
       })
-    : undefined,
-)
+})
 const costHelp = computed(() => {
   const { today, effective, year } = props.plan
   const base = t('retirement.settings.costOfLifeHelp', {
@@ -321,48 +254,52 @@ function parseYear(raw) {
 </script>
 
 <style scoped lang="scss">
-.retirement-settings {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: var(--space-4);
-}
-.retirement-group {
+@use '@/css/foundation/breakpoints' as bp;
+
+.retirement-setup {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
-.retirement-row {
+.retirement-setup__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.retirement-setup__group + .retirement-setup__group {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.retirement-setup__group h3 {
+  margin: 0 0 var(--space-2);
+}
+.retirement-setup__scenario {
+  display: grid;
+  gap: var(--space-2);
+}
+.retirement-setup__duration,
+.retirement-setup__balance {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  min-height: var(--touch-target-min);
 }
-.retirement-row :deep(.inline-value-trigger) {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+/* In a narrow card the options go below their label and shrink to its width. */
+@media (min-width: bp.$content-compact-max + 1px) {
+  .retirement-setup__duration {
+    flex-wrap: wrap;
+  }
+  .retirement-setup__duration .app-period-switch {
+    flex: 0 1 14.5rem;
+    min-width: 0;
+  }
+  .retirement-setup__duration .app-period-switch :deep(button) {
+    min-width: 0;
+  }
 }
-.retirement-row__label {
-  display: grid;
-}
-.retirement-row__value {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.retirement-divider {
-  border-top: 1px solid var(--color-line);
-}
-.retirement-field {
-  display: grid;
-  gap: var(--space-2);
-}
-.retirement-field__label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.retirement-field__switch {
-  width: 100%;
+.retirement-setup__balance {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
 }
 </style>

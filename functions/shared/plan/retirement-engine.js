@@ -2,8 +2,8 @@
  * Retirement Sustainability engine: the yearly settlement of a retirement that is funded by its own
  * income, an investment portfolio and a cash reserve. It is pure and portable (no Vue, Quasar,
  * stores, Firestore or DOM) and it is the only implementation of these rules: the deterministic
- * projection calls it with constant growth factors and a future Monte Carlo will call the same
- * `retirementYearSettlement` with sampled ones.
+ * projection walks it with constant growth factors and Monte Carlo (`retirement-monte-carlo.js`) with
+ * sampled ones (`walkRetirement`).
  *
  * Conventions (all amounts nominal, years y = 1..N counted from the start of retirement):
  *
@@ -38,12 +38,8 @@
  *   Dividends depend on the shares still held, not on the market value: selling x % of a class cuts
  *   the dividends of the following years by x %, and what is invested buys shares that pay the same
  *   dividend per share as the ones already held (all dividends are net, see Taxes).
- * - Dividend behavior with sampled markets (Monte Carlo, later): `dividendMode` is `lower-volatility`
- *   (default) or `market-linked`. The deterministic projection always grows the dividend by its
- *   growth rate. With a sampled capital factor `m`: `market-linked` grows the dividend per share by
- *   `m` (constant yield over the market value); `lower-volatility` keeps the growth rate unless the
- *   market falls (`m < 1`), when the dividend moves by `dividendDownsideSensitivityPercent` of the
- *   fall (25 %: a 20 % fall cuts the dividend by 5 %).
+ *   With sampled markets (Monte Carlo) the dividend per share keeps its own growth rate: a fall of the
+ *   price without sales does not change it.
  * - Income sources: `amount * (1 + growth) ^ (y - baseYear)` in the calendar years in which they are
  *   active. `amount` is expressed in the money of `baseYear`, so inflation or growth is applied once.
  * - Expenses: the recurring Cost of Life starts at the retirement-year amount and grows with the
@@ -67,7 +63,6 @@ export const RETIREMENT_INVESTMENT_CLASSES = Object.freeze([
 ])
 export const RETIREMENT_INCOME_TYPES = Object.freeze(['rental', 'pension', 'dividends', 'other'])
 export const SURPLUS_DESTINATIONS = Object.freeze(['cash', 'portfolio'])
-export const DIVIDEND_MODES = Object.freeze(['lower-volatility', 'market-linked'])
 export const MAX_RETIREMENT_YEARS = 100
 
 /**
@@ -77,8 +72,6 @@ export const MAX_RETIREMENT_YEARS = 100
 export const RETIREMENT_ILLUSTRATIVE_DEFAULTS = Object.freeze({
   capitalGainsTaxPercent: 25,
   targetWithdrawalRatePercent: 4,
-  // Share of a market fall that a dividend follows when it is sampled (`lower-volatility` mode).
-  dividendDownsideSensitivityPercent: 25,
   // Unrealized gain of today's holdings by class: stocks and funds bought over the years carry a
   // moderate gain, fixed income stays near par, crypto is bought low and volatile.
   unrealizedGainPercent: Object.freeze({ stockMarket: 40, fixedIncome: 5, crypto: 60, other: 30 }),
@@ -183,10 +176,6 @@ export function normalizeRetirementInputs(inputs = {}) {
       ]
     }),
   )
-  const dividendMode = inputs.dividendMode ?? DIVIDEND_MODES[0]
-  if (!DIVIDEND_MODES.includes(dividendMode)) {
-    throw new RangeError('Retirement input "dividendMode" must be "lower-volatility" or "market-linked"')
-  }
   const debtPayments = Array.from({ length: years }, (_, index) =>
     requireNonNegative(`debtPayments[${index}]`, inputs.debtPayments?.[index] ?? 0),
   )
@@ -213,12 +202,6 @@ export function normalizeRetirementInputs(inputs = {}) {
       inputs.targetWithdrawalRatePercent,
       100,
     ),
-    dividendMode,
-    dividendDownsideSensitivityPercent: requirePercentBetween(
-      'dividendDownsideSensitivityPercent',
-      inputs.dividendDownsideSensitivityPercent,
-      RETIREMENT_ILLUSTRATIVE_DEFAULTS.dividendDownsideSensitivityPercent,
-    ),
   }
 }
 
@@ -240,6 +223,26 @@ export function targetRateWithdrawalCeiling({ portfolio, inputs }) {
 }
 
 const sum = (values) => values.reduce((total, value) => total + value, 0)
+
+/**
+ * The tax rule of a sale, shared with the initial redistribution (`retirement-allocation.js`): the sale
+ * takes its proportional part of the cost basis and only a positive gain is taxed, class by class.
+ */
+export function investmentSale({ value, costBasis }, sold, taxRate) {
+  const costBasisSold = value > 0 ? (costBasis * sold) / value : 0
+  const realizedGain = sold - costBasisSold
+  return {
+    sold,
+    costBasisSold,
+    realizedGain,
+    capitalGainsTax: Math.max(0, realizedGain) * taxRate,
+  }
+}
+
+/** Tax per unit of gross sale of a class (see `investmentSale`). */
+export function taxPerGrossSale({ value, costBasis }, taxRate) {
+  return taxRate * (value > 0 ? Math.max(0, 1 - costBasis / value) : 0)
+}
 
 /** Opening state of a projection: every class holds all of its shares (`1`) if it has capital. */
 export function openingState(inputs) {
@@ -338,16 +341,14 @@ export function retirementYearSettlement({
     const { value, costBasis, shares, dividendIndex } = opening.classes[type]
     const sold = portfolio > 0 ? (grossSales * value) / portfolio : 0
     const remaining = value - sold
-    const basisSold = value > 0 ? (costBasis * sold) / value : 0
-    const realizedGain = sold - basisSold
-    const tax = Math.max(0, realizedGain) * taxRate
+    const {
+      costBasisSold: basisSold,
+      realizedGain,
+      capitalGainsTax: tax,
+    } = investmentSale(opening.classes[type], sold, taxRate)
     const sharesAfterSale = value > 0 ? (shares * remaining) / value : 0
     const factor = growth.classes?.[type] ?? 1 + inputs.classes[type].capitalAppreciationPercent / 100
-    const dividendFactor = dividendGrowthFactor({
-      inputs,
-      type,
-      sampledCapitalFactor: growth.classes?.[type],
-    })
+    const dividendFactor = 1 + inputs.classes[type].dividendGrowthPercent / 100
     const afterGrowth = Math.max(0, remaining * factor)
     classRows[type] = {
       opening: value,
@@ -448,13 +449,12 @@ export function retirementYearSettlement({
 }
 
 /**
- * Projects a whole retirement. `growthForYear(year)` optionally supplies the growth multipliers of a
- * year (see `retirementYearSettlement`): none for the deterministic projection, sampled for Monte
- * Carlo. The recurrence is the same in both.
+ * Walks a retirement year by year from normalized inputs and hands every row to `onYear`.
+ * `growthForYear(year)` optionally supplies the growth multipliers of a year (see
+ * `retirementYearSettlement`): none for the deterministic projection, sampled for Monte Carlo. The
+ * recurrence is the same in both.
  */
-export function projectRetirement(rawInputs, { growthForYear } = {}) {
-  const inputs = normalizeRetirementInputs(rawInputs)
-  const rows = []
+export function walkRetirement(inputs, { growthForYear, onYear }) {
   let state = openingState(inputs)
   for (let year = 1; year <= inputs.years; year += 1) {
     const step = retirementYearSettlement({
@@ -463,9 +463,16 @@ export function projectRetirement(rawInputs, { growthForYear } = {}) {
       opening: state,
       growth: growthForYear?.(year),
     })
-    rows.push(step.row)
+    onYear(step.row)
     state = step.closing
   }
+}
+
+/** Projects a whole retirement, with the deterministic growth unless `growthForYear` replaces it. */
+export function projectRetirement(rawInputs, { growthForYear } = {}) {
+  const inputs = normalizeRetirementInputs(rawInputs)
+  const rows = []
+  walkRetirement(inputs, { growthForYear, onYear: (row) => rows.push(row) })
   return { inputs, years: rows, summary: summarizeRetirement(rows, inputs) }
 }
 
@@ -520,27 +527,13 @@ function classDividend(inputs, opening, type) {
   return inputs.classes[type].dividendAtStart * shares * dividendIndex
 }
 
-/**
- * Growth multiplier of the dividend per share of a class in a year (see the module comment).
- * `sampledCapitalFactor` is the capital factor of a sampled market; without it the projection is
- * deterministic and the dividend grows by its own rate.
- */
-export function dividendGrowthFactor({ inputs, type, sampledCapitalFactor }) {
-  const own = 1 + inputs.classes[type].dividendGrowthPercent / 100
-  if (sampledCapitalFactor == null) return Math.max(0, own)
-  if (inputs.dividendMode === 'market-linked') return Math.max(0, sampledCapitalFactor)
-  if (sampledCapitalFactor >= 1) return Math.max(0, own)
-  return Math.max(0, 1 + (inputs.dividendDownsideSensitivityPercent / 100) * (sampledCapitalFactor - 1))
-}
-
 /** Net proceeds per unit of a sale spread over the classes by value, after the tax of each class. */
 function netProceedsPerGrossSale(opening, taxRate, portfolio) {
   if (!(portfolio > 0)) return 0
   return sum(
     RETIREMENT_INVESTMENT_CLASSES.map((type) => {
-      const { value, costBasis } = opening.classes[type]
-      const gainFraction = value > 0 ? Math.max(0, 1 - costBasis / value) : 0
-      return (value / portfolio) * (1 - taxRate * gainFraction)
+      const position = opening.classes[type]
+      return (position.value / portfolio) * (1 - taxPerGrossSale(position, taxRate))
     }),
   )
 }

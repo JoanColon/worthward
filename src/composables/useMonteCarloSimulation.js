@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { DEFAULT_MONTE_CARLO_SEED } from '../../functions/shared/plan/monte-carlo.js'
+import { DEFAULT_MONTE_CARLO_SEED } from '../../functions/shared/plan/monte-carlo-statistics.js'
 
 function createMonteCarloWorker() {
   return new Worker(new URL('../workers/monte-carlo.worker.js', import.meta.url), {
@@ -12,12 +12,12 @@ function createRandomSeed() {
 }
 
 /**
- * Lifecycle of the Your Strategy Monte Carlo run. Nothing is simulated until `open` or `runAgain`
+ * Lifecycle of a Monte Carlo run, of Your Strategy or Retirement Sustainability. Nothing is simulated until `open` or `runAgain`
  * is called. The last aggregated result is kept in memory and reused while `inputs` is unchanged;
  * any change to it discards the result and cancels the run in flight.
  *
  * `inputs` returns `{ workspaceId, memberId, simulation }`, where `simulation` holds the options of
- * `simulateMonteCarlo`. Workspace and member only take part in the invalidation key.
+ * the simulation and, for a retirement, `kind: 'retirement'` (see the worker). Workspace and member only take part in the invalidation key.
  */
 export function useMonteCarloSimulation({
   inputs,

@@ -29,19 +29,32 @@
       </div>
       <template v-else>
         <AppPageHeader
+          class="retirement-header"
           :title="t('retirement.title')"
           :subtitle="t('retirement.tagline')"
           :back-label="t('navigation.plan')"
           :back-to="{ name: 'plan', params: { workspaceId } }"
         >
-          <template v-if="retirementPlan?.status === 'ready'" #actions>
+          <template #actions>
             <q-btn
+              v-if="!compact && retirementPlan?.status === 'ready'"
               outline
               no-caps
               color="primary"
               icon="tune"
               :label="t('retirement.settings.financialAssumptions')"
               @click="openFinancial()"
+            />
+            <ScenarioActions
+              :active-scenario-id="activeScenario.id"
+              :scenario-options="retirementScenarioOptions"
+              :scenario-count="retirementScenarios.length"
+              :actions="['rename', 'duplicate', 'delete']"
+              @select="scenarioActions.select"
+              @add="askScenarioName('newScenario', '', scenarioActions.add)"
+              @rename="askScenarioName('rename', activeScenario.name, scenarioActions.rename)"
+              @duplicate="askScenarioName('duplicate', copyName, scenarioActions.duplicate)"
+              @delete="scenarioActions.remove"
             />
           </template>
         </AppPageHeader>
@@ -50,6 +63,13 @@
 
         <div class="retirement-overview">
           <template v-if="retirementPlan?.status === 'ready'">
+            <RetirementSetupSummary
+              v-if="compact"
+              :year="retirementPlan.year"
+              :duration="retirementState.years"
+              @setup="setupOpen = true"
+              @assumptions="openFinancial()"
+            />
             <AppCard compact>
               <RetirementOutcomes :plan="retirementPlan" />
             </AppCard>
@@ -58,16 +78,36 @@
               <AppCard padded :title="t('retirement.projection.title')">
                 <template #actions>
                   <AppPeriodSwitch
+                    v-if="!compact"
                     v-model="chartView"
                     variant="compact"
                     :options="chartViewOptions"
                     :aria-label="t('retirement.chart.view.label')"
                   />
+                  <q-btn
+                    outline
+                    dense
+                    no-caps
+                    no-wrap
+                    color="primary"
+                    icon="insights"
+                    class="monte-carlo-action"
+                    :label="t('retirement.monteCarlo.action')"
+                    @click="openMonteCarlo"
+                  />
                 </template>
+                <AppPeriodSwitch
+                  v-if="compact"
+                  class="retirement-view"
+                  v-model="chartView"
+                  variant="compact"
+                  :options="chartViewOptions"
+                  :aria-label="t('retirement.chart.view.label')"
+                />
                 <RetirementProjection :plan="retirementPlan" :view="chartView" />
               </AppCard>
 
-              <AppCard padded :title="t('retirement.settings.title')">
+              <AppCard v-if="!compact" padded :title="t('retirement.settings.title')">
                 <template #actions>
                   <q-btn
                     flat
@@ -82,12 +122,13 @@
                 <RetirementSettings
                   :plan="retirementPlan"
                   :state="retirementState"
-                  :scenario-id="scenario.id"
-                  :scenario-options="scenarioOptions"
-                  @select-scenario="selectedScenarioId = $event"
+                  :scenario-id="strategyScenario.id"
+                  :scenario-options="strategyScenarioOptions"
+                  @select-scenario="scenarioActions.selectStrategyScenario"
                   @update="updateRetirement"
                   @reset-field="resetRetirementField"
                   @manage-income="openFinancial('income')"
+                  @manage-allocation="openFinancial('advanced')"
                 />
               </AppCard>
             </div>
@@ -95,6 +136,34 @@
             <AppCard padded>
               <RetirementDetails :plan="retirementPlan" />
             </AppCard>
+
+            <AppBottomSheet
+              v-if="compact"
+              v-model="setupOpen"
+              :title="t('retirement.settings.shortTitle')"
+            >
+              <RetirementSettings
+                :plan="retirementPlan"
+                :state="retirementState"
+                :scenario-id="strategyScenario.id"
+                :scenario-options="strategyScenarioOptions"
+                @select-scenario="scenarioActions.selectStrategyScenario"
+                @update="updateRetirement"
+                @reset-field="resetRetirementField"
+                @manage-income="openFinancial('income')"
+                @manage-allocation="openFinancial('advanced')"
+              />
+              <template #actions>
+                <q-btn outline no-caps :label="t('retirement.reset')" @click="resetRetirement" />
+                <q-btn
+                  unelevated
+                  no-caps
+                  color="primary"
+                  :label="t('common.close')"
+                  @click="setupOpen = false"
+                />
+              </template>
+            </AppBottomSheet>
 
             <RetirementFinancialAssumptionsDialog
               v-model="financialOpen"
@@ -111,25 +180,35 @@
               @restore-source="setSourceOverride($event, null)"
               @remove-source="removeCustomSource"
             />
+
+            <RetirementMonteCarloDialog
+              v-if="monteCarloMounted"
+              v-model="monteCarloOpen"
+              :plan="retirementPlan"
+              :workspace-id="workspaceId"
+              :member-id="selectedMemberId"
+              @set-class="setClassValue"
+            />
           </template>
 
           <AppCard v-else padded :title="t('retirement.settings.title')">
             <div class="retirement-unavailable">
               <q-select
-                :model-value="scenario.id"
-                :options="scenarioOptions"
+                :model-value="strategyScenario?.id ?? null"
+                :options="strategyScenarioOptions"
                 emit-value
                 map-options
                 outlined
                 dense
                 options-dense
                 :label="t('retirement.settings.accumulationScenario')"
-                @update:model-value="selectedScenarioId = $event"
+                @update:model-value="scenarioActions.selectStrategyScenario"
               />
               <p class="app-caption">
                 {{ t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`) }}
               </p>
               <InlineValueEdit
+                v-if="strategyScenario"
                 :value="retirementPlan?.year ?? 0"
                 :label="t('retirement.year')"
                 :parse="parseRetirementYear"
@@ -160,6 +239,7 @@
                 </InlineValueEdit>
               </div>
               <q-btn
+                v-if="strategyScenario"
                 flat
                 dense
                 no-caps
@@ -176,65 +256,74 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
+import ScenarioActions from '@/components/financial/ScenarioActions.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import RetirementDetails from '@/components/retirement/RetirementDetails.vue'
 import RetirementFinancialAssumptionsDialog from '@/components/retirement/RetirementFinancialAssumptionsDialog.vue'
 import RetirementOutcomes from '@/components/retirement/RetirementOutcomes.vue'
 import RetirementProjection from '@/components/retirement/RetirementProjection.vue'
+import RetirementSetupSummary from '@/components/retirement/RetirementSetupSummary.vue'
 import RetirementSettings from '@/components/retirement/RetirementSettings.vue'
 import SimulationIssues from '@/components/financial/SimulationIssues.vue'
 import { useRetirementPlan } from '@/composables/useRetirementPlan'
+import { useCompactLayout } from '@/composables/useCompactLayout'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { defaultStrategyScenario } from '../../functions/shared/plan/what-if.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
+import { useRetirementScenariosStore } from '@/stores/retirement-scenarios-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { moneyAtLeast } from '@/domain/financial/retirement-plan'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 
+const RetirementMonteCarloDialog = defineAsyncComponent(
+  () => import('@/components/retirement/RetirementMonteCarloDialog.vue'),
+)
+
+const $q = useQuasar()
 const { t } = useI18n()
 const model = useFinancialModel()
 const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
-const { workspaceId } = useWorkspaceContext()
+const retirementScenariosStore = useRetirementScenariosStore()
+const { workspaceId, selectedMemberId } = useWorkspaceContext()
 const pageError = ref(null)
 
 const loading = computed(
   () =>
-    model.isPending.value || assetsStore.loading || whatIfStore.loading || liabilitiesStore.loading,
+    model.isPending.value ||
+    assetsStore.loading ||
+    whatIfStore.loading ||
+    retirementScenariosStore.loading ||
+    liabilitiesStore.loading,
 )
 const error = computed(
   () =>
     pageError.value ||
     assetsStore.error ||
     whatIfStore.error ||
+    retirementScenariosStore.error ||
     (model.hasError.value ? model.error.value || true : null),
 )
 
-// The accumulation scenario is local to this page: choosing one never changes the active scenario
-// of Your Strategy. Until the user chooses, the active one is used.
-const selectedScenarioId = ref(null)
-const scenarios = computed(() => whatIfStore.config.scenarios)
-const scenario = computed(
-  () =>
-    scenarios.value.find(({ id }) => id === selectedScenarioId.value) ||
-    scenarios.value.find(({ id }) => id === whatIfStore.config.activeScenarioId) ||
-    scenarios.value[0],
-)
-const scenarioOptions = computed(() =>
-  scenarios.value.map(({ id, name }) => ({ value: id, label: name })),
+const strategyScenarioOptions = computed(() =>
+  whatIfStore.config.scenarios.map(({ id, name }) => ({ value: id, label: name })),
 )
 // A workspace that has not saved its first scenario only has the built-in default.
 const hasScenario = computed(
-  () => isDemoWorkspaceId(workspaceId.value) || scenario.value.id !== defaultStrategyScenario.id,
+  () =>
+    isDemoWorkspaceId(workspaceId.value) ||
+    whatIfStore.config.scenarios.some(({ id }) => id !== defaultStrategyScenario.id),
 )
 const strategyRoute = computed(() => ({
   name: 'what-if-strategy',
@@ -250,12 +339,40 @@ const {
   setSourceOverride,
   saveCustomSource,
   removeCustomSource,
+  scenarios: {
+    scenarios: retirementScenarios,
+    activeScenario,
+    strategyScenario,
+    ...scenarioActions
+  },
   plan: retirementPlan,
   issues,
 } = useRetirementPlan({
-  scenario: () => scenario.value,
   enabled: () => hasScenario.value && !loading.value && !error.value,
+  onSaveError: () =>
+    $q.notify({ type: 'negative', message: t('retirement.saveError'), position: 'top' }),
 })
+const retirementScenarioOptions = computed(() =>
+  retirementScenarios.value.map(({ id, name }) => ({ value: id, label: name })),
+)
+const copyName = computed(() =>
+  t('retirement.copyName', { name: activeScenario.value.name }).slice(0, 80),
+)
+function askScenarioName(title, model, save) {
+  $q.dialog({
+    title: t(`whatIf.strategy.${title}`),
+    prompt: {
+      model,
+      type: 'text',
+      label: t('whatIf.strategy.scenarioName'),
+      outlined: true,
+      maxlength: 80,
+      isValid: (name) => name.trim().length > 0,
+    },
+    cancel: true,
+  }).onOk(save)
+}
+
 // What a source of the model overrides, rebuilt from its row so an edit never loses another one.
 function modelOverride(row) {
   const override = { enabled: row.enabled }
@@ -325,11 +442,22 @@ function parseRetirementYear(raw) {
   return Number.isInteger(value) ? value : null
 }
 
+// On compact screens the setup is a sheet opened from its summary.
+const compact = useCompactLayout()
+const setupOpen = ref(false)
 const financialOpen = ref(false)
 const financialTab = ref('returns')
 function openFinancial(tab = 'returns') {
   financialTab.value = tab
   financialOpen.value = true
+}
+
+// Mounted on first use. It lives with a ready plan: one with errors has nothing to simulate.
+const monteCarloMounted = ref(false)
+const monteCarloOpen = ref(false)
+function openMonteCarlo() {
+  monteCarloMounted.value = true
+  monteCarloOpen.value = true
 }
 
 // Only changes what the chart draws.
@@ -339,9 +467,8 @@ const chartViewOptions = computed(() => [
   { value: 'wealth', label: t('retirement.chart.view.wealth') },
 ])
 
-// Another workspace never inherits the scenario chosen here.
 watch(workspaceId, () => {
-  selectedScenarioId.value = null
+  monteCarloOpen.value = false
 })
 watch(workspaceId, () => prepare(), { immediate: true })
 
@@ -351,6 +478,7 @@ async function prepare(force = false) {
     await Promise.all([
       model.ensureLoaded(workspaceId.value, { force }),
       whatIfStore.load(workspaceId.value, force),
+      retirementScenariosStore.load(workspaceId.value, force),
     ])
   } catch (loadError) {
     pageError.value = loadError
@@ -367,7 +495,6 @@ async function prepare(force = false) {
 }
 .retirement-shell {
   @include financial-shell;
-  max-width: 80rem;
 }
 .page-state {
   display: grid;
@@ -377,6 +504,9 @@ async function prepare(force = false) {
   min-height: 28rem;
   color: var(--color-copy);
   text-align: center;
+}
+.retirement-header {
+  @include scenario-page-header;
 }
 .retirement-overview {
   display: grid;
@@ -396,6 +526,17 @@ async function prepare(force = false) {
   display: flex;
   flex-direction: column;
 }
+/* The title keeps one line: when the controls do not fit beside it, they go below. */
+.retirement-main :deep(.app-card__header),
+.retirement-main :deep(.app-card__actions) {
+  flex-wrap: wrap;
+}
+.retirement-main :deep(.app-card__heading) {
+  flex: 1 0 auto;
+}
+.retirement-main :deep(.app-card__actions) {
+  flex: 0 1 auto;
+}
 .retirement-unavailable {
   display: grid;
   align-content: start;
@@ -411,6 +552,23 @@ async function prepare(force = false) {
 @media (max-width: bp.$md-max) {
   .retirement-main {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The title and Monte Carlo share a line; the views of the chart take the next one. */
+@media (max-width: bp.$content-compact-max) {
+  .retirement-main :deep(.app-card__header) {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .retirement-main :deep(.app-card__heading) {
+    flex: 1 1 auto;
+  }
+  .retirement-main :deep(.app-card__actions) {
+    flex-shrink: 0;
+  }
+  .retirement-view {
+    margin-bottom: var(--space-2);
   }
 }
 </style>

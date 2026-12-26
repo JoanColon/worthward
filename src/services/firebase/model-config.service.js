@@ -1,5 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '@/firebase/firebase'
+import { RETIREMENT_SCENARIOS_SCHEMA_VERSION } from '@/domain/financial/retirement-scenarios'
 import { STRATEGY_SCHEMA_VERSION } from '../../../functions/shared/plan/what-if.js'
 
 const defaults = {
@@ -16,6 +17,11 @@ const defaults = {
   },
   whatIfStrategies: {
     schemaVersion: STRATEGY_SCHEMA_VERSION,
+    activeScenarioId: 'default',
+    scenarios: [],
+  },
+  retirementScenarios: {
+    schemaVersion: RETIREMENT_SCENARIOS_SCHEMA_VERSION,
     activeScenarioId: 'default',
     scenarios: [],
   },

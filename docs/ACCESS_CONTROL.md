@@ -167,7 +167,7 @@ Rules deniega:
 - escritura cliente de modelos fuente, `expenseTracking` y `financialYears`;
 - escritura cliente de `modelConfig/expenses`, `assets`, `liabilities` e `income`, cuya configuración
   (categorías, valores simples y ownership) se confirma con el modelo y la proyección mediante
-  callable; solo `whatIf` y `whatIfStrategies` (esta última requiere Pro) son del cliente;
+  callable; solo `whatIf`, `whatIfStrategies` y `retirementScenarios` (estas dos requieren Pro) son del cliente;
 - acceso cliente a invitaciones y compras;
 - escritura en el demo;
 - acceso no contemplado mediante fallback final.
@@ -208,7 +208,7 @@ workspace activo y demo de las operaciones transaccionales del modelo. No añade
 - proyecta visibilidad contextual Pro sin modificar la cuenta;
 - todas las escrituras se bloquean en UI, servicios, Rules y Admin SDK;
 - triggers, schedules y mantenimiento automático lo omiten;
-- What If y Strategy se pueden explorar en memoria, sin persistencia.
+- What If, Strategy y Retirement se pueden explorar en memoria, sin persistencia.
 
 La oferta del demo en la UI depende de `DEMO_ACCESS_ENABLED` (activo): el workspace se lista junto a
 los reales de cualquier usuario autenticado. Desactivada, la instancia no se carga ni se ofrece, pero

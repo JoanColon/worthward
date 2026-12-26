@@ -461,8 +461,8 @@ no sustituyen este registro.
   other; sin cash, inmuebles de inversión, vivienda ni negocio), la Cash reserve (retorno propio, nunca
   negativa), los ingresos (dividendos netos, alquileres, pensión del Estado y otros, con inicio, fin
   opcional y crecimiento propios; sin salarios) y los gastos (Cost of Life recurrente más cuotas
-  contractuales de deuda, que terminan durante la jubilación). Los parámetros son transitorios (memoria
-  de sesión por workspace, miembro y escenario), nunca se escriben en Firestore; cada valor sigue el
+  contractuales de deuda, que terminan durante la jubilación). Los parámetros se guardan
+  por escenario de Retirement (ver Escenarios guardados), nunca los resultados; cada valor sigue el
   modelo o la proyección salvo que el usuario lo fije, y «Reset» lo vuelve a enlazar.
 - **Total Return:** el retorno de cada clase = Net Dividend Yield + Capital Appreciation. El motor paga
   los dividendos como ingreso y solo aplica la apreciación; vender un x % de una clase reduce x % de sus
@@ -476,11 +476,6 @@ no sustituyen este registro.
   neto. El impuesto es el tipo resuelto de Your Strategy (D-017, ver abajo), y el dividendo inicial de
   Retirement es `valor de la clase · yield bruto · (1 − tipo)`. El yield se calcula sobre el valor de
   toda la clase, no de un portfolio.
-- **Preparación de Monte Carlo (sin implementar):** el motor acepta `dividendMode`
-  (`lower-volatility` por defecto o `market-linked`) y `dividendDownsideSensitivityPercent` (25 %). La
-  proyección determinista ignora ambos. Con mercados muestreados, `lower-volatility` mantiene el
-  crecimiento propio salvo en las caídas, donde el dividendo se mueve el 25 % de la caída;
-  `market-linked` lo mueve con el mercado (yield constante).
 - **Excedente:** cuando los ingresos superan los gastos, el excedente va a la Cash reserve (por
   defecto) o se reinvierte en la cartera de forma proporcional, a elección del usuario.
 - **Fiscalidad y política de retirada (fase 2B):** las ventas tributan con un tipo único sobre la
@@ -491,9 +486,19 @@ no sustituyen este registro.
   contrato persistido). Tasa objetivo de retirada (defecto 4 %, 0–10 %): techo flexible de ventas
   brutas; el cash completa la necesidad y, si no basta, se vende por encima del techo.
 - **Cost Basis y rentas:** las rentas reinvertidas durante la acumulación se suman a la base (D-017).
-- **Monte Carlo de la jubilación:** retirado (el motor antiguo se elimina). Pendiente de reintroducir
-  sobre este motor, que ya acepta factores de crecimiento externos. El Monte Carlo de Your Strategy no
-  cambia.
+- **Monte Carlo de la jubilación (2026-12-26):** reintroducido sobre este motor. Solo es aleatoria la apreciación del
+  capital; parte de la posición determinista o manual y no se combina con el Monte Carlo de Your Strategy. Éxito =
+  todos los años financiados. El dividendo por participación crece siempre a su ritmo, por lo que se eliminan
+  `dividendMode` y `dividendDownsideSensitivityPercent`. Pendientes: simulación conjunta con la acumulación,
+  correlaciones, inflación estocástica y retirada dinámica.
+- **Redistribución inicial (2026-12-26):** la cartera puede cambiar de composición una sola vez, al empezar la jubilación.
+  Es una transformación del estado inicial, no un motor nuevo: las ventas tributan con la regla existente, el impuesto
+  sale de la propia cartera y el objetivo se cumple después de impuestos. Los pesos se guardan con las demás
+  hipótesis. Quedan fuera los rebalanceos periódicos y el ajuste gradual del riesgo.
+- **Escenarios guardados (2026-12-26):** documento propio (`retirementScenarios`), independiente de Your Strategy y con
+  sus mismas reglas: Pro, 10 escenarios, guardado inmediato y demo en memoria. Las hipótesis siguen separadas por miembro
+  porque sus importes dependen de lo que posee cada scope. La referencia a un escenario de Your Strategy eliminado
+  detiene la proyección en lugar de pasar al activo, que cambiaría las cifras sin aviso.
 - **Contrato:** `docs/FINANCIAL_ENGINE.md` § Retirement sustainability.
 
 ### D-017 — Apreciación e Investment Income Yield en Your Strategy

@@ -20,12 +20,21 @@
         <AppPageHeader
           class="strategy-header"
           :title="t('whatIf.strategy.title')"
+          :subtitle="t('whatIf.strategy.tagline')"
           :back-label="t('navigation.plan')"
           :back-to="{ name: 'plan', params: { workspaceId } }"
-          inline-actions
         >
           <template #actions>
-            <StrategyScenarioActions
+            <q-btn
+              v-if="!compact"
+              outline
+              no-caps
+              color="primary"
+              icon="tune"
+              :label="t('whatIf.strategy.financialAssumptions')"
+              @click="openSettings('financial')"
+            />
+            <ScenarioActions
               :active-scenario-id="activeScenario.id"
               :scenario-options="scenarioOptions"
               :scenario-count="config.scenarios.length"
@@ -40,124 +49,14 @@
         <SimulationIssues :issues="issues" @action="openSettings('financial')" />
 
         <div class="strategy-overview">
-          <AppCard>
-            <div class="overview-section-heading">
-              <h2 class="app-card-title">{{ t('whatIf.strategy.settings') }}</h2>
-              <AppPeriodSwitch
-                v-model="capacityPeriod"
-                size="responsive"
-                :aria-label="t('plan.periodSelector')"
-                :options="capacityPeriodOptions"
-              />
-            </div>
-
-            <div class="overview-settings-content">
-              <section :aria-label="t('whatIf.strategy.savingsAllocation')">
-                <div class="allocation-overview-heading">
-                  <h3 class="app-section-label">{{ t('whatIf.strategy.savingsAllocation') }}</h3>
-                  <p>
-                    <small v-if="currentSavings < 0" class="app-caption">{{
-                      t('plan.shortfall')
-                    }}</small>
-                    <strong
-                      :class="[
-                        'app-kpi-value-secondary',
-                        { 'app-tone-negative': currentSavings < 0 },
-                      ]"
-                      >{{ formatCurrency(currentSavings * periodMonths) }}</strong
-                    >
-                    <span class="app-caption">{{
-                      capacityPeriod === 'annual' ? t('plan.perYear') : t('whatIf.perMonth')
-                    }}</span>
-                  </p>
-                </div>
-
-                <p class="app-caption">
-                  {{ t('whatIf.strategy.savingsToday') }}
-                </p>
-
-                <StrategyAllocationBar
-                  :allocation="allocation"
-                  :debt-available="hasStrategyDebts"
-                  :labels="allocationLabels"
-                  :aria-label="t('whatIf.strategy.allocation')"
-                  :show-shares="false"
-                />
-
-                <div class="allocation-overview-metrics">
-                  <article class="cash">
-                    <span class="financial-list__icon"><q-icon name="health_and_safety" /></span>
-                    <small class="app-caption">{{ t('whatIf.cash.title') }}</small>
-                    <strong class="app-row-value">{{ allocation.cash }}%</strong>
-                    <span class="app-caption"
-                      >{{ formatCurrency(monthlyFor(allocation.cash) * periodMonths)
-                      }}{{ periodShortLabel }}</span
-                    >
-                  </article>
-                  <article class="invest">
-                    <span class="financial-list__icon"><q-icon name="trending_up" /></span>
-                    <small class="app-caption">{{ t('whatIf.strategy.investments') }}</small>
-                    <strong class="app-row-value">{{ allocation.invest }}%</strong>
-                    <span class="app-caption"
-                      >{{ formatCurrency(monthlyFor(allocation.invest) * periodMonths)
-                      }}{{ periodShortLabel }}</span
-                    >
-                  </article>
-                  <article v-if="hasStrategyDebts" class="debt">
-                    <span class="financial-list__icon"><q-icon name="home" /></span>
-                    <small class="app-caption">{{ t('whatIf.debt.title') }}</small>
-                    <strong class="app-row-value">{{ allocation.debt }}%</strong>
-                    <span class="app-caption"
-                      >{{ formatCurrency(monthlyFor(allocation.debt) * periodMonths)
-                      }}{{ periodShortLabel }}</span
-                    >
-                  </article>
-                </div>
-              </section>
-
-              <section
-                class="settings-summary"
-                :aria-label="t('whatIf.strategy.financialParameters')"
-              >
-                <div class="settings-summary__content">
-                  <h3 class="app-section-label">{{ t('whatIf.strategy.financialParameters') }}</h3>
-                  <dl>
-                    <div>
-                      <dt class="app-body">{{ t('whatIf.strategy.inflation') }}</dt>
-                      <dd class="app-row-title">
-                        {{ formatRate(strategy.assumptions.inflationPercent) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="app-body">{{ t('whatIf.strategy.incomeGrowth.label') }}</dt>
-                      <dd class="app-row-title">
-                        {{ formatRate(strategy.assumptions.ordinaryIncomeGrowth.value) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="app-body">{{ t('whatIf.strategy.cashReturn') }}</dt>
-                      <dd class="app-row-title">
-                        {{ formatRate(strategy.assumptions.cash.netTotalPercent) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="app-body">{{ t('whatIf.strategy.investmentReturnsLabel') }}</dt>
-                      <dd class="app-row-title">{{ t('whatIf.strategy.byAssetType') }}</dd>
-                    </div>
-                  </dl>
-                </div>
-                <div class="overview-settings-actions">
-                  <button
-                    type="button"
-                    class="text-link overview-heading-link"
-                    @click="openSettings()"
-                  >
-                    <q-icon name="edit" /> {{ t('whatIf.strategy.editSplit') }}
-                  </button>
-                </div>
-              </section>
-            </div>
-          </AppCard>
+          <StrategySavingsCard
+            :savings="currentSavings"
+            :allocation="allocation"
+            :labels="allocationLabels"
+            :has-debts="hasStrategyDebts"
+            @edit="openSettings('allocation')"
+            @assumptions="openSettings('financial')"
+          />
 
           <AppCard v-if="!hasProjection" padded :title="t('whatIf.strategy.projectedOutcomes')">
             <p class="app-body">{{ t('whatIf.strategy.nothingToProject') }}</p>
@@ -189,13 +88,9 @@
                     <q-icon :name="outcome.icon" />
                   </span>
                   <strong class="app-row-title">{{ outcome.title }}</strong>
-                  <q-icon name="chevron_right" class="outcome-arrow" />
                 </span>
                 <span class="app-row-value">{{ outcome.overviewValue }}</span>
                 <small class="app-caption">{{ outcome.overviewLabel }}</small>
-                <span :class="['outcome-status', 'app-caption', outcome.status]">
-                  <q-icon :name="STATUS_ICONS[outcome.status]" />{{ outcome.result }}
-                </span>
               </button>
             </div>
           </AppCard>
@@ -445,9 +340,17 @@
               :calculation-info-label="t('whatIf.strategy.calculationInfoAction')"
               @calculation-info="calculationInfoDialogOpen = true"
             />
-            <StrategyYearlyBreakdown :projection="projection" :as-of-date="projectionAsOfDate" />
           </AppCard>
         </div>
+
+        <AppCard v-if="hasProjection" padded class="strategy-details-card">
+          <StrategyDetails
+            :projection="projection"
+            :as-of-date="projectionAsOfDate"
+            :outcome="$q.screen.gt.sm ? selectedDesktopOutcomeKind : ''"
+            :has-debts="hasStrategyDebts"
+          />
+        </AppCard>
       </template>
     </main>
 
@@ -596,7 +499,7 @@
                   </h3>
                 </div>
                 <div class="mix-list">
-                  <article class="investment-mix-card cash-return-card">
+                  <article class="investment-mix-card">
                     <span class="mix-card-icon cash-return"><q-icon name="trending_up" /></span>
                     <div class="mix-card-identity">
                       <strong class="app-row-title">{{ t('whatIf.strategy.inflation') }}</strong>
@@ -624,7 +527,7 @@
                       ><q-icon name="edit" aria-hidden="true"
                     /></InlineValueEdit>
                   </article>
-                  <article class="investment-mix-card cash-return-card">
+                  <article class="investment-mix-card">
                     <span class="mix-card-icon cash-return"><q-icon name="payments" /></span>
                     <div class="mix-card-identity">
                       <strong class="app-row-title">{{
@@ -688,7 +591,7 @@
                   <article
                     v-for="entry in basicReturnEntries"
                     :key="entry.id"
-                    class="investment-mix-card investment-return-card"
+                    class="investment-mix-card"
                   >
                     <span :class="['mix-card-icon', entry.tone]"
                       ><q-icon :name="entry.icon"
@@ -803,32 +706,15 @@
                   </p>
                 </div>
                 <div class="mix-list sheet-mix-list">
-                  <q-expansion-item
+                  <AssetReturnItem
                     v-for="entry in sheetReturnEntries"
                     :key="entry.id"
                     group="strategy-investment-assumptions"
-                    expand-icon="expand_more"
-                    header-class="investment-return-header"
+                    :type="entry.id"
+                    :label="entry.label"
+                    :caption="entry.description"
+                    :value="formatRate(entry.assumptions.netTotalPercent)"
                   >
-                    <template #header>
-                      <span class="investment-mix-card investment-return-card">
-                        <span :class="['mix-card-icon', entry.tone]">
-                          <q-icon :name="entry.icon" />
-                        </span>
-                        <span class="mix-card-identity">
-                          <strong class="app-row-title">{{ entry.label }}</strong>
-                          <small class="app-caption">{{ entry.description }}</small>
-                        </span>
-                        <span class="mix-card-metric return-metric">
-                          <strong class="app-row-value">{{
-                            formatRate(entry.assumptions.netTotalPercent)
-                          }}</strong>
-                          <small class="app-caption">{{
-                            t('whatIf.strategy.assetReturns.net')
-                          }}</small>
-                        </span>
-                      </span>
-                    </template>
                     <StrategyAssetAssumptions
                       :type="entry.id"
                       :label="entry.label"
@@ -843,7 +729,7 @@
                       @update:follows-property-models="setPropertyValuation"
                       @restore="restoreDefaults(entry.id)"
                     />
-                  </q-expansion-item>
+                  </AssetReturnItem>
                 </div>
               </template>
             </section>
@@ -907,7 +793,6 @@
       :measure="monteCarloMeasure"
       :inputs="monteCarloInputs"
       :scenario-name="activeScenario.name"
-      :freedom-title="monteCarloFreedomTitle"
       :deterministic-points="projection.points"
       :as-of-date="projectionAsOfDate"
       :monthly-contribution="Math.max(0, currentFlow.toInvestments)"
@@ -1145,30 +1030,6 @@
           :calculation-info-label="t('whatIf.strategy.calculationInfoAction')"
           @calculation-info="calculationInfoDialogOpen = true"
         />
-        <StrategyYearlyBreakdown :projection="projection" :as-of-date="projectionAsOfDate" />
-      </div>
-    </AppBottomSheet>
-
-    <AppBottomSheet v-model="debtInfoDialogOpen" :title="t('whatIf.strategy.debtInfoTitle')">
-      <div class="app-info-copy">
-        <p>{{ debtInfoText }}</p>
-      </div>
-    </AppBottomSheet>
-
-    <AppBottomSheet v-model="freedomInfoDialogOpen" :title="t('whatIf.strategy.freedomInfoTitle')">
-      <template #leading>
-        <span class="mini-icon freedom"><q-icon name="flight_takeoff" /></span>
-      </template>
-      <div class="app-info-copy freedom-info-copy">
-        <p>{{ t('whatIf.strategy.freedomInfoDescription') }}</p>
-        <div>
-          <strong>{{ t('whatIf.strategy.freedomInfoIncludedTitle') }}</strong>
-          <p>{{ t('whatIf.strategy.freedomInfoIncluded') }}</p>
-        </div>
-        <div>
-          <strong>{{ t('whatIf.strategy.freedomInfoExcludedTitle') }}</strong>
-          <p>{{ t('whatIf.strategy.freedomInfoExcluded') }}</p>
-        </div>
       </div>
     </AppBottomSheet>
 
@@ -1284,9 +1145,9 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import { useCompactLayout } from '@/composables/useCompactLayout'
 import { useScenarioDraft } from '@/composables/useScenarioDraft'
 import * as settingsEdit from '@/domain/financial/strategy-settings'
-import StrategyAllocationBar from '@/components/what-if/StrategyAllocationBar.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import MortgageComparisonChart from '@/components/liabilities/MortgageComparisonChart.vue'
@@ -1296,11 +1157,13 @@ import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vu
 import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vue'
 import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChart.vue'
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
+import AssetReturnItem from '@/components/financial/AssetReturnItem.vue'
+import ScenarioActions from '@/components/financial/ScenarioActions.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
 import SimulationIssues from '@/components/financial/SimulationIssues.vue'
 import { useDynamicStrategy } from '@/composables/useDynamicStrategy'
-import StrategyYearlyBreakdown from '@/components/what-if/StrategyYearlyBreakdown.vue'
-import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
+import StrategyDetails from '@/components/what-if/StrategyDetails.vue'
+import StrategySavingsCard from '@/components/what-if/StrategySavingsCard.vue'
 import {
   alignedPoints,
   currentStrategyFlow,
@@ -1325,6 +1188,7 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { ACCENT_COLORS } from '@/config/chart-theme'
+import { INVESTMENT_TYPE_META } from '@/config/investment-types'
 import {
   formatCurrency,
   formatDuration,
@@ -1341,6 +1205,7 @@ const StrategyMonteCarloDialog = defineAsyncComponent(
 )
 
 const $q = useQuasar()
+const compact = useCompactLayout()
 const { t } = useI18n()
 const router = useRouter()
 const model = useFinancialModel()
@@ -1348,9 +1213,7 @@ const assetsStore = useAssetsStore()
 const liabilitiesStore = useLiabilitiesStore()
 const whatIfStore = useWhatIfStore()
 const pageError = ref(null)
-const freedomInfoDialogOpen = ref(false)
 const calculationInfoDialogOpen = ref(false)
-const debtInfoDialogOpen = ref(false)
 const investmentTypeDialogOpen = ref(false)
 const pendingInvestmentType = ref(null)
 const initialScenarioDialogOpen = ref(false)
@@ -1376,7 +1239,6 @@ const assumptionsViewOptions = computed(() =>
     label: t(`whatIf.strategy.assumptionsView.${value}`),
   })),
 )
-const STATUS_ICONS = { positive: 'check_circle', progress: 'schedule', negative: 'error_outline' }
 const { workspaceId, selectedMemberId } = useWorkspaceContext()
 const allocationLabels = computed(() => ({
   cash: t('whatIf.cash.title'),
@@ -1387,15 +1249,6 @@ const investmentMixOpen = ref(false)
 const detailSheetOpen = ref(false)
 const detailSheetKind = ref('projection')
 const selectedDesktopOutcomeKind = ref('freedom')
-const capacityPeriod = ref('monthly')
-const capacityPeriodOptions = computed(() => [
-  { value: 'annual', label: t('dashboard.costOfLife.annual') },
-  { value: 'monthly', label: t('dashboard.costOfLife.monthly') },
-])
-const periodMonths = computed(() => (capacityPeriod.value === 'annual' ? 12 : 1))
-const periodShortLabel = computed(() =>
-  t(capacityPeriod.value === 'annual' ? 'whatIf.perYearShort' : 'whatIf.perMonthShort'),
-)
 const config = computed(() => whatIfStore.config)
 const loading = computed(
   () =>
@@ -1489,11 +1342,6 @@ const debtOrderRows = computed(() =>
     }
   }),
 )
-const debtInfoText = computed(() =>
-  debtPayoffChart.value.normalSchedule.length
-    ? t('whatIf.strategy.modeledDebtDisclaimer')
-    : t('whatIf.strategy.debtDisclaimer'),
-)
 // The investment types Available Wealth counts (Business equity is not one of them).
 const FREEDOM_BREAKDOWN_TYPES = ['stockMarket', 'realEstate', 'fixedIncome', 'crypto', 'other']
 // Freedom charts Available Wealth: Cash plus the investments Freedom counts, never Business equity.
@@ -1540,31 +1388,11 @@ const cashTargetOptions = computed(() =>
     label: t('whatIf.strategy.monthsValue', { months }),
   })),
 )
-const mixMeta = {
-  stockMarket: {
-    labelKey: 'plan.investments.stockMarket',
-    icon: 'trending_up',
-    tone: 'stock-market',
-  },
-  realEstate: { labelKey: 'plan.investments.realEstate', icon: 'apartment', tone: 'real-estate' },
-  fixedIncome: {
-    labelKey: 'plan.investments.fixedIncome',
-    icon: 'account_balance',
-    tone: 'fixed-income',
-  },
-  crypto: { labelKey: 'plan.investments.crypto', icon: 'currency_bitcoin', tone: 'crypto' },
-  businessEquity: {
-    labelKey: 'plan.investments.businessEquity',
-    icon: 'business_center',
-    tone: 'business',
-  },
-  other: { labelKey: 'plan.investments.other', icon: 'category', tone: 'other' },
-}
 const sheetMix = computed(() =>
   Object.entries(sheetScenario.value.investmentMix).map(([id, value]) => ({
     id,
-    ...mixMeta[id],
-    label: t(mixMeta[id].labelKey),
+    ...INVESTMENT_TYPE_META[id],
+    label: t(INVESTMENT_TYPE_META[id].labelKey),
     description: t(`whatIf.strategy.investmentTypes.${id}`),
     ...value,
   })),
@@ -1578,9 +1406,8 @@ const sheetReturnEntries = computed(() => {
   return [
     {
       id: 'cash',
-      icon: 'savings',
-      tone: 'cash-return',
-      label: t('whatIf.cash.title'),
+      ...INVESTMENT_TYPE_META.cash,
+      label: t(INVESTMENT_TYPE_META.cash.labelKey),
       description: t('whatIf.strategy.cashDescription'),
       assumptions: assumptions.cash,
       volatility: null,
@@ -1589,8 +1416,8 @@ const sheetReturnEntries = computed(() => {
       .filter(({ id }) => opening.balances[id] > 0 || sheetScenario.value.investmentMix[id])
       .map(({ id }) => ({
         id,
-        ...mixMeta[id],
-        label: t(mixMeta[id].labelKey),
+        ...INVESTMENT_TYPE_META[id],
+        label: t(INVESTMENT_TYPE_META[id].labelKey),
         description: t(`whatIf.strategy.investmentTypes.${id}`),
         assumptions: assumptions.classes[id],
         volatility: sheetScenario.value.investmentVolatilities[id],
@@ -1633,14 +1460,9 @@ const sheetMixOptions = computed(() =>
     .filter(({ id }) => !sheetScenario.value.investmentMix[id])
     .map(({ id }) => ({
       value: id,
-      label: t(mixMeta[id].labelKey),
-      icon: mixMeta[id].icon,
+      label: t(INVESTMENT_TYPE_META[id].labelKey),
+      icon: INVESTMENT_TYPE_META[id].icon,
     })),
-)
-const monteCarloFreedomTitle = computed(() =>
-  freedomMilestone.value
-    ? t('whatIf.strategy.freedomMilestoneTitle', { years: freedomMilestone.value.target })
-    : '',
 )
 const monteCarloMeasure = ref('investments')
 function openMonteCarlo(measure) {
@@ -2274,7 +2096,6 @@ function formatNumber(value) {
 }
 .strategy-shell {
   @include financial-shell;
-  max-width: 80rem;
 }
 .page-state {
   display: grid;
@@ -2306,29 +2127,6 @@ function formatNumber(value) {
   gap: 1rem;
   margin-top: 0.75rem;
 }
-.overview-settings-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--space-6);
-  margin-top: var(--space-4);
-}
-.allocation-overview-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  margin-bottom: var(--space-3);
-}
-.allocation-overview-heading h3,
-.allocation-overview-heading p {
-  margin: 0;
-}
-.allocation-overview-heading p {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-}
 .overview-section-heading {
   display: flex;
   align-items: baseline;
@@ -2337,11 +2135,6 @@ function formatNumber(value) {
 }
 .overview-section-heading h2 {
   margin: 0;
-}
-.overview-settings-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-3);
 }
 .text-link {
   display: inline-flex;
@@ -2357,70 +2150,11 @@ function formatNumber(value) {
   font-weight: 700;
   cursor: pointer;
 }
-.overview-heading-link {
-  min-height: 1.4rem;
-  padding: 0;
-  line-height: 1.3;
-}
-.allocation-overview-metrics {
-  --financial-list-icon-size: var(--icon-size-card);
-
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: var(--space-4);
-}
-.allocation-overview-metrics article {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-3);
-  border-right: 1px solid var(--color-line);
-  text-align: center;
-}
-.allocation-overview-metrics article:last-child {
-  border: 0;
-}
-.allocation-overview-metrics .cash {
-  --financial-list-item-accent: var(--color-chart-cash);
-}
-.allocation-overview-metrics .invest {
-  --financial-list-item-accent: var(--color-chart-investments);
-}
-.allocation-overview-metrics .debt {
-  --financial-list-item-accent: var(--color-chart-lifestyle);
-}
-.settings-summary {
-  display: flex;
-  flex-direction: column;
-  padding-left: var(--space-6);
-  border-left: 1px solid var(--color-line);
-}
-.settings-summary__content {
-  margin-block: auto;
-}
-.settings-summary h3 {
-  margin: 0 0 var(--space-2);
-}
-.settings-summary dl {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-.settings-summary dl > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-.settings-summary dt,
-.settings-summary dd {
-  margin: 0;
-}
 .overview-outcome-list {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: var(--space-2);
+  gap: 0;
   // Items pad their own sides so the selected background has room around the content; the negative
   // margin keeps unselected content aligned with the card heading.
   margin: var(--space-2) calc(var(--space-2) * -1) 0;
@@ -2433,7 +2167,8 @@ function formatNumber(value) {
   align-content: start;
   gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  position: relative;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -2441,6 +2176,22 @@ function formatNumber(value) {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.overview-outcome:first-child {
+  padding-left: var(--space-2);
+}
+// A border would follow the rounded corners of the item: the divider is its own straight line.
+.overview-outcome:not(:first-child)::before {
+  position: absolute;
+  inset: var(--space-2) auto var(--space-2) 0;
+  width: 1px;
+  background: var(--color-line);
+  content: '';
+}
+// The background of the selected item already separates it from its neighbours.
+.overview-outcome[aria-pressed='true']::before,
+.overview-outcome[aria-pressed='true'] + .overview-outcome::before {
+  content: none;
 }
 .overview-outcome:focus-visible {
   @include focus-ring;
@@ -2461,17 +2212,6 @@ function formatNumber(value) {
 }
 .overview-outcome > .app-row-value {
   overflow-wrap: anywhere;
-}
-.overview-outcome .outcome-status {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-.outcome-status > .q-icon {
-  align-self: center;
-}
-.outcome-arrow {
-  color: var(--color-copy);
 }
 .desktop-projections {
   display: grid;
@@ -2496,9 +2236,6 @@ function formatNumber(value) {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.monte-carlo-action {
-  padding: 0 var(--space-3);
-}
 .desktop-strategy-chart,
 .desktop-mortgage-chart {
   margin-top: 0.25rem;
@@ -2515,22 +2252,6 @@ function formatNumber(value) {
 }
 .sheet-subheading p {
   margin-top: 0.3rem;
-}
-.settings-tab-content {
-  padding-top: var(--space-3);
-}
-.settings-tabs {
-  flex: 0 0 auto;
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--color-line);
-  color: var(--color-copy);
-}
-.settings-tab-content :deep(.q-panel),
-.settings-tab-content :deep(.q-tab-panel) {
-  background: transparent;
-}
-.settings-tab-content :deep(.q-tab-panel) {
-  padding: 0;
 }
 .sheet-settings-section {
   min-width: 0;
@@ -2658,12 +2379,6 @@ function formatNumber(value) {
   line-height: 1.35;
 }
 .allocation-list,
-.mix-list {
-  display: grid;
-  gap: 0.45rem;
-  min-width: 0;
-  margin-top: 0.75rem;
-}
 :deep(.mini-icon) {
   display: inline-flex !important;
   align-items: center;
@@ -2711,89 +2426,6 @@ function formatNumber(value) {
 }
 .allocation-total strong:last-child {
   text-align: right;
-}
-.investment-mix-card {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(5.5rem, 1fr) 4.4rem 5.1rem minmax(3.75rem, auto) auto;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3) 0;
-}
-.sheet-mix-list {
-  gap: 0;
-}
-.sheet-mix-list > .q-expansion-item + .q-expansion-item {
-  border-top: 1px solid var(--color-line);
-}
-.sheet-mix-list :deep(.investment-return-header) {
-  padding: 0;
-}
-.investment-return-header .investment-mix-card {
-  flex: 1;
-}
-.cash-return-card {
-  grid-template-columns: 2.5rem minmax(5.5rem, 1fr) auto;
-}
-.investment-return-card {
-  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
-}
-.mix-card-icon {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius-button);
-  font-size: 1.3rem;
-}
-.mix-card-icon.cash-return {
-  background: var(--color-green-soft);
-  color: var(--color-success-dark);
-}
-.mix-card-icon.stock-market {
-  background: var(--color-blue-soft);
-  color: var(--color-primary);
-}
-.mix-card-icon.real-estate {
-  background: var(--color-warning-soft);
-  color: var(--color-warning);
-}
-.mix-card-icon.fixed-income {
-  background: var(--color-green-soft);
-  color: var(--color-success-dark);
-}
-.mix-card-icon.crypto {
-  background: var(--color-purple-soft);
-  color: var(--color-purple);
-}
-.mix-card-icon.business {
-  background: #e6f7f6;
-  color: #087f7a;
-}
-.mix-card-icon.other {
-  background: var(--color-surface-soft);
-  color: var(--color-copy);
-}
-.mix-card-identity,
-.mix-card-metric {
-  display: grid;
-  min-width: 0;
-}
-.mix-card-identity small,
-.mix-card-metric small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mix-card-metric {
-  min-height: 2.4rem;
-  align-content: center;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
 }
 .editable-metric {
   cursor: pointer;
@@ -2941,66 +2573,36 @@ function formatNumber(value) {
 .scenario-name-dialog p {
   margin: 0.4rem 0 1.25rem;
 }
-.freedom-info-copy {
-  display: grid;
-  gap: 1rem;
-}
-.freedom-info-copy div {
-  display: grid;
-  gap: 0.2rem;
-}
 @media (max-width: bp.$desktop-min - 1px) {
   .desktop-projections {
     display: none;
   }
 }
 
-@media (max-width: bp.$content-compact-max) {
-  .strategy-header {
-    align-items: flex-end;
-    flex-direction: row;
-    gap: var(--space-2);
-  }
-  .strategy-header :deep(.app-page-header__actions) {
-    width: auto;
-  }
+.strategy-header {
+  @include scenario-page-header;
 }
-
-// Narrow phones: the scenario selector takes its own line under the title.
-@media (max-width: bp.$xs-max) {
-  .strategy-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .strategy-header :deep(.app-page-header__controls),
-  .strategy-header :deep(.app-page-header__actions) {
-    width: 100%;
-    margin-left: 0;
-  }
+.strategy-details-card {
+  margin-top: 1rem;
 }
 
 @media (max-width: bp.$md-max) {
-  .overview-settings-content {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-  .settings-summary {
-    padding: var(--space-4) 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--color-line);
-  }
   .overview-outcome-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: row;
+    row-gap: var(--space-4);
+  }
+  .overview-outcome:nth-child(odd) {
+    padding-left: var(--space-2);
+  }
+  .overview-outcome:nth-child(odd)::before {
+    content: none;
   }
 }
 
 @media (max-width: bp.$content-compact-max) {
   .strategy-overview {
     gap: 0.8rem;
-  }
-  .allocation-overview-metrics article {
-    padding: 0 var(--space-1);
   }
   .detail-sheet-section {
     padding: 0.75rem 0.75rem 0;
@@ -3011,38 +2613,6 @@ function formatNumber(value) {
   }
   .large-detail-values {
     grid-template-columns: 1fr;
-  }
-  .investment-mix-card {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      'icon identity action'
-      'icon allocation return'
-      'icon amount amount';
-    gap: 0.45rem 0.7rem;
-  }
-  .investment-return-card {
-    grid-template-areas: 'icon identity return';
-  }
-  .cash-return-card {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'icon identity return';
-  }
-  .mix-card-icon {
-    grid-area: icon;
-    align-self: start;
-    width: 2.6rem;
-    height: 2.6rem;
-  }
-  .mix-card-identity {
-    grid-area: identity;
-  }
-  .return-metric {
-    grid-area: return;
-  }
-  .mix-card-metric {
-    min-height: auto;
-    padding-left: 0;
-    border-left: 0;
   }
   .allocation-total {
     grid-template-columns: 1fr auto;

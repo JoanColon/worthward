@@ -256,7 +256,7 @@ function returnRule(value) {
 }
 
 .cash-model-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
   display: grid;
   gap: 1rem;
 }

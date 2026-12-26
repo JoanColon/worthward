@@ -1,5 +1,9 @@
-// Monte Carlo dialogs of Your Strategy.
+// Monte Carlo of Your Strategy and Retirement: the button that opens it and its dialogs.
 @use '../foundation/breakpoints' as bp;
+
+.monte-carlo-action {
+  padding: 0 var(--space-3);
+}
 
 // Quasar caps non-maximized dialogs at 560px; the chart needs the full dialog width.
 .monte-carlo-dialog {
@@ -8,12 +12,13 @@
 
 .monte-carlo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-  min-width: 0;
 }
 
 .monte-carlo p,
 .monte-carlo h3,
+.monte-carlo h4,
 .monte-carlo dl,
 .monte-carlo dt,
 .monte-carlo dd {
@@ -31,11 +36,11 @@
 .monte-carlo__kpis {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
-  align-items: end;
 }
 
 .monte-carlo__kpis > div {
   display: grid;
+  align-content: end;
   gap: var(--space-1);
   min-width: 0;
   padding: 0 var(--space-2);
@@ -56,26 +61,18 @@
 
 .monte-carlo__section {
   display: grid;
+  // Charts and tables must not keep the column from shrinking.
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+.monte-carlo > * + .monte-carlo__section {
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-line);
 }
 
-.monte-carlo__probability {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.monte-carlo__probability > div {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.monte-carlo__bar {
-  --financial-progress-color: var(--color-purple);
+.monte-carlo__range {
+  text-align: center;
 }
 
 .monte-carlo__rows {
@@ -98,10 +95,6 @@
   border-top: 1px solid var(--color-line);
 }
 
-.monte-carlo__expansion + .monte-carlo__expansion {
-  margin-top: calc(var(--space-4) * -1);
-}
-
 .monte-carlo__expansion .monte-carlo__expansion-header {
   padding: var(--space-2) 0;
   font-weight: 600;
@@ -116,6 +109,11 @@
 .monte-carlo__table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.monte-carlo__table caption {
+  padding-bottom: var(--space-1);
+  text-align: left;
 }
 
 .monte-carlo__table th,
@@ -152,31 +150,34 @@
   text-align: center;
 }
 
-// Three amounts don't fit side by side on a phone: one row per percentile.
+// Tables with several amounts scroll on their own instead of widening the dialog.
+.monte-carlo__scroll {
+  overflow-x: auto;
+}
+
+.monte-carlo__scroll .monte-carlo__table :is(th, td) + :is(th, td) {
+  padding-left: var(--space-2);
+}
+
 @media (max-width: bp.$content-compact-max) {
   .monte-carlo__basis .app-period-switch {
     width: 100%;
   }
 
-  .monte-carlo__kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  // The compact amounts stay side by side, so the chart is not pushed down.
   .monte-carlo__kpis > div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-2) 0;
-    text-align: left;
+    padding: 0 var(--space-1);
   }
 
-  .monte-carlo__kpis > div + div {
-    border-top: 1px solid var(--color-line);
-    border-left: 0;
+  .monte-carlo__kpis .app-kpi-label {
+    font-size: var(--font-size-caption);
   }
 
-  .monte-carlo__kpis dd {
-    white-space: nowrap;
+  .monte-carlo__kpis .app-kpi-value {
+    font-size: var(--font-size-kpi-value-secondary);
+  }
+
+  .monte-carlo__kpis .app-kpi-value-secondary {
+    font-size: var(--font-size-hero-kpi-secondary);
   }
 }

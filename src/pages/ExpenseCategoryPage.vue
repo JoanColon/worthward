@@ -904,7 +904,7 @@ useEditFromQuery({ items: allExpenses, open: edit })
 }
 
 .category-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 
 @include financial-page-states;

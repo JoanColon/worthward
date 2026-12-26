@@ -615,7 +615,7 @@ function currentPeriod(workspaceId = String(route.params.workspaceId || '')) {
 }
 
 .tracker-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 
 .state {

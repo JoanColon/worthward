@@ -92,7 +92,8 @@ service cloud.firestore {
     function validModelConfigId(configId) {
       return configId in [
         'whatIf',
-        'whatIfStrategies'
+        'whatIfStrategies',
+        'retirementScenarios'
       ];
     }
 
@@ -123,6 +124,17 @@ service cloud.firestore {
               'schemaVersion', 'activeScenarioId', 'scenarios', 'updatedAt', 'updatedBy'
             ])
             && data.schemaVersion == 3
+            && data.activeScenarioId is string
+            && data.scenarios is list
+            && data.scenarios.size() > 0
+            && data.scenarios.size() <= 10
+          )
+          || (
+            configId == 'retirementScenarios'
+            && data.keys().hasOnly([
+              'schemaVersion', 'activeScenarioId', 'scenarios', 'updatedAt', 'updatedBy'
+            ])
+            && data.schemaVersion == 1
             && data.activeScenarioId is string
             && data.scenarios is list
             && data.scenarios.size() > 0
@@ -245,7 +257,7 @@ service cloud.firestore {
         allow create, update: if canWriteWorkspaceData(workspaceId)
           && validModelConfig(configId, request.resource.data)
           && (
-            configId != 'whatIfStrategies'
+            configId == 'whatIf'
             || workspaceIsPro(workspaceById(workspaceId))
           );
         allow delete: if false;

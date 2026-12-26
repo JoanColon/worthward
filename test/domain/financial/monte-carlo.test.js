@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   MONTE_CARLO_PERCENTILES,
   createSeededRandom,
-  lognormalMonthlyParameters,
+  lognormalParameters,
   percentileOfSorted,
-  simulateMonteCarlo,
-} from '../../../functions/shared/plan/monte-carlo.js'
+} from '../../../functions/shared/plan/monte-carlo-statistics.js'
+import { simulateMonteCarlo } from '../../../functions/shared/plan/monte-carlo.js'
 import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
 import {
   findFreedomMonth,
@@ -237,10 +237,7 @@ describe('Monte Carlo: statistical calibration', () => {
     'reproduces the annual mean and volatility of $id',
     ({ id, returnPercent }) => {
       const volatility = id === 'crypto' ? 40 : defaultInvestmentVolatilities[id]
-      const { monthlyLogMean, monthlyLogStdDev } = lognormalMonthlyParameters(
-        returnPercent,
-        volatility,
-      )
+      const { logMean, logStdDev } = lognormalParameters(returnPercent, volatility, 12)
       const random = createSeededRandom(99)
       const samples = 200_000
       let sum = 0
@@ -249,7 +246,7 @@ describe('Monte Carlo: statistical calibration', () => {
         let logGrowth = 0
         for (let month = 0; month < 12; month += 1) {
           const normal = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
-          logGrowth += monthlyLogMean + monthlyLogStdDev * normal
+          logGrowth += logMean + logStdDev * normal
         }
         const annualReturn = Math.exp(logGrowth) - 1
         sum += annualReturn
@@ -269,11 +266,11 @@ describe('Monte Carlo: statistical calibration', () => {
       simulations: 60_000,
       seed: 5,
     }).years.at(-1)
-    const { monthlyLogMean, monthlyLogStdDev } = lognormalMonthlyParameters(7, 18)
+    const { logMean, logStdDev } = lognormalParameters(7, 18, 12)
     expect(nominal.mean / 100_000).toBeCloseTo(1.07, 2)
-    expect(nominal.p50 / 100_000).toBeCloseTo(Math.exp(monthlyLogMean * 12), 2)
+    expect(nominal.p50 / 100_000).toBeCloseTo(Math.exp(logMean * 12), 2)
     expect(Math.log(nominal.p90 / nominal.p10) / (2 * 1.28155)).toBeCloseTo(
-      monthlyLogStdDev * Math.sqrt(12),
+      logStdDev * Math.sqrt(12),
       2,
     )
   })

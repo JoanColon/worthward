@@ -422,6 +422,6 @@ useEditFromQuery({ items: allCategoryIncome, open: edit })
   @include financial-page;
 }
 .category-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 </style>

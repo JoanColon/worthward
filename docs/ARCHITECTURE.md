@@ -160,25 +160,31 @@ desglose anual. Reglas en FINANCIAL_ENGINE § Your Strategy.
 Monte Carlo se ejecuta en el cliente, en un Web Worker (`src/workers/monte-carlo.worker.js`), sin Cloud Functions ni
 APIs externas. `functions/shared/plan/monte-carlo.js` recorre la misma recurrencia (`walkStrategy`) con la misma
 entrada. `useMonteCarloSimulation` gestiona ejecución bajo demanda, cancelación y reutilización en memoria, con
-workspace y miembro dentro de la clave de invalidación. `StrategyMonteCarloDialog` y `StrategyMonteCarloChart` se
-cargan de forma diferida.
+workspace y miembro dentro de la clave de invalidación. `StrategyMonteCarloDialog` se
+carga de forma diferida. Comparte con Retirement los componentes `MonteCarlo*` de `src/components/financial/` y
+`src/domain/financial/monte-carlo-view.js`, que solo selecciona, formatea y convierte salidas de los motores.
 
 ### Retirement Sustainability
 
 Página propia (`RetirementPage`, ruta `what-if-retirement`, `requiresPro`) con componentes en
-`src/components/retirement/`. `useRetirementPlan(scenario)` ensambla el plan (proyección del
-escenario con `useDynamicStrategy`, referencias del modelo con `buildRetirementReference`, estado
-transitorio de `useRetirementPlanState` y `buildRetirementPlan`); Plan lo reutiliza para su card. El
-escenario de acumulación es local a la página y nunca se persiste. El motor puro está en
-`functions/shared/plan/retirement-engine.js` y `retirement-start.js` (con `projectedCostBasis`), sin
-dependencia de la UI; `RetirementDetails` (`RetirementTotals`, `RetirementYearlyBreakdown` y
-`RetirementHowItWorks`) solo muestra salidas del motor. No hay
-Monte Carlo de jubilación; el worker solo ejecuta el de Your Strategy.
+`src/components/retirement/`. `useRetirementPlan()` ensambla el plan (proyección del
+escenario con `useDynamicStrategy`, referencias del modelo con `buildRetirementReference`, hipótesis del
+escenario de Retirement activo y `buildRetirementPlan`); Plan lo reutiliza para su card. `useRetirementScenarios`
+gestiona los escenarios guardados (`retirement-scenarios-store`, `retirement-scenarios.service` y el contrato de
+`src/domain/financial/retirement-scenarios.js`) y `useRetirementPlanState` sus ediciones. Los stores de What If y de
+Retirement comparten `src/stores/workspace-config.js` (carga por workspace, guardado optimista en cola, demo en
+memoria): de varias ediciones seguidas del mismo documento solo se escribe la última. El motor puro está en
+`functions/shared/plan/retirement-engine.js`, `retirement-start.js` (con `projectedCostBasis`) y
+`retirement-allocation.js` (redistribución inicial opcional), sin dependencia de la UI; `RetirementDetails` (`RetirementTotals`, `RetirementYearlyBreakdown` y
+`DetailedResults`) solo muestra salidas del motor. Su
+Monte Carlo (`retirement-monte-carlo.js`) usa el mismo worker (`kind: 'retirement'`) y `useMonteCarloSimulation`; lo
+muestra `RetirementMonteCarloDialog`, de carga diferida y solo con un plan `ready`. Editar una hipótesis descarta el
+resultado y no recalcula hasta pedirlo.
 
 ### Escrituras directas controladas por Rules
 
 - `modelConfig/whatIf`: miembros, incluido Free;
-- `modelConfig/whatIfStrategies`: miembros con entitlement Pro vigente;
+- `modelConfig/whatIfStrategies` y `modelConfig/retirementScenarios`: miembros con entitlement Pro vigente;
 - `achievements` y `milestoneTracking`: miembros de un workspace activo;
 - preferencias del usuario: exclusivamente el propio usuario y campos permitidos.
 

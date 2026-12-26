@@ -1,0 +1,160 @@
+// Settings of Your Strategy and Retirement: tabs of the sheet and lists of asset types.
+@use '../foundation/breakpoints' as bp;
+
+.settings-tabs {
+  flex: 0 0 auto;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-copy);
+}
+
+.settings-tab-content {
+  padding-top: var(--space-3);
+}
+
+.settings-tab-content .q-panel,
+.settings-tab-content .q-tab-panel {
+  background: transparent;
+}
+
+.settings-tab-content .q-tab-panel {
+  padding: 0;
+}
+
+.mix-list {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  margin-top: 0.75rem;
+}
+
+.mix-list.sheet-mix-list {
+  gap: 0;
+}
+
+.sheet-mix-list > .q-expansion-item + .q-expansion-item {
+  border-top: 1px solid var(--color-line);
+}
+
+.sheet-mix-list .investment-return-header {
+  padding: 0;
+}
+
+.investment-mix-card {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) 0;
+}
+
+.investment-return-header .investment-mix-card {
+  flex: 1;
+}
+
+.mix-card-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-button);
+  font-size: 1.3rem;
+}
+
+.mix-card-icon.cash-return,
+.mix-card-icon.fixed-income {
+  background: var(--color-green-soft);
+  color: var(--color-success-dark);
+}
+
+.mix-card-icon.stock-market {
+  background: var(--color-blue-soft);
+  color: var(--color-primary);
+}
+
+.mix-card-icon.real-estate {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.mix-card-icon.crypto {
+  background: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.mix-card-icon.business {
+  background: #e6f7f6;
+  color: #087f7a;
+}
+
+.mix-card-icon.other {
+  background: var(--color-surface-soft);
+  color: var(--color-copy);
+}
+
+.mix-card-identity,
+.mix-card-metric {
+  display: grid;
+  min-width: 0;
+}
+
+.mix-card-identity small,
+.mix-card-metric small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mix-card-metric {
+  min-height: 2.4rem;
+  align-content: center;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+// The assumptions of an asset, indented under its text column with a quiet left rule.
+.asset-assumptions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3) var(--space-5);
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--color-line);
+}
+
+.asset-assumptions p {
+  margin: 0;
+}
+
+@media (max-width: bp.$content-compact-max) {
+  .investment-mix-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'icon identity return';
+    gap: 0.45rem 0.7rem;
+  }
+
+  .mix-card-icon {
+    grid-area: icon;
+    align-self: start;
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
+  .mix-card-identity {
+    grid-area: identity;
+  }
+
+  .return-metric {
+    grid-area: return;
+  }
+
+  .mix-card-metric {
+    min-height: auto;
+    padding-left: 0;
+    border-left: 0;
+  }
+}

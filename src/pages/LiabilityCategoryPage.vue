@@ -585,7 +585,7 @@ useEditFromQuery({ items: allCategoryLiabilities, open: edit })
 }
 
 .category-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 
 .resume-mortgage-dialog {

@@ -29,6 +29,11 @@ import {
   projectRetirement,
 } from '../../../functions/shared/plan/retirement-engine.js'
 import {
+  normalizeRetirementAllocation,
+  portfolioShares,
+  redistributeRetirementPortfolio,
+} from '../../../functions/shared/plan/retirement-allocation.js'
+import {
   buildRetirementStart,
   calendarYearAtProjectionMonth,
   defaultRetirementYear,
@@ -37,10 +42,15 @@ import {
   retirementMonthForYear,
   scaleRetirementBalances,
 } from '../../../functions/shared/plan/retirement-start.js'
+import {
+  maxInvestmentVolatilityPercent,
+  normalizeInvestmentVolatilities,
+} from '../../../functions/shared/plan/what-if.js'
 
 export const RETIREMENT_DURATIONS = Object.freeze([20, 30, 40, 50])
 export const MAX_CUSTOM_INCOME_SOURCES = 20
 export const TARGET_WITHDRAWAL_RATE_RANGE = Object.freeze({ min: 0, max: 10, step: 0.25 })
+export const ALLOCATION_MODES = Object.freeze(['strategy', 'custom'])
 const MAX_APPRECIATION_DROP = -99
 
 export const DEFAULT_RETIREMENT_STATE = Object.freeze({
@@ -49,6 +59,10 @@ export const DEFAULT_RETIREMENT_STATE = Object.freeze({
   startingPortfolio: null,
   startingCash: null,
   annualCost: null,
+  // Whether the portfolio is redistributed when retirement starts, and the target shares (percent by
+  // class, 100 in total); `null` = the ones of the projection.
+  allocationMode: 'strategy',
+  allocation: null,
   surplusDestination: 'cash',
   // Sales ceiling (% of the opening portfolio) and tax on realized gains: illustrative defaults.
   targetWithdrawalRatePercent: RETIREMENT_ILLUSTRATIVE_DEFAULTS.targetWithdrawalRatePercent,
@@ -64,6 +78,8 @@ export const DEFAULT_RETIREMENT_STATE = Object.freeze({
   dividendYieldPercent: Object.freeze({}),
   // Annual growth of the dividend per share by class; absent = linked to the capital appreciation.
   dividendGrowthPercent: Object.freeze({}),
+  // Annual volatility by class, only for Monte Carlo; absent = the one of the scenario.
+  volatilityPercent: Object.freeze({}),
   // Changes to a source of the Financial Model, by source id; absent = as the model says.
   sourceOverrides: Object.freeze({}),
   // Sources the user adds (a state pension, a business...).
@@ -92,6 +108,7 @@ const RETURN_RANGE = [-50, 100]
 const GAIN_RANGE = [-200, 100]
 const YIELD_RANGE = [0, 100]
 const GROWTH_RANGE = [-50, 50]
+export const VOLATILITY_RANGE = Object.freeze([0, maxInvestmentVolatilityPercent])
 
 function normalizeClassMap(next, previous, range) {
   const merged = { ...previous, ...next }
@@ -136,8 +153,8 @@ function normalizeCustomSource(source, index) {
 
 /**
  * Clamps an edited state to what the engine accepts; an invalid value keeps the previous one.
- * `returnPercent`, `dividendYieldPercent`, `dividendGrowthPercent` and `sourceOverrides` merge by key; a `null` value removes
- * the key (back to linked).
+ * The assumptions by class and `sourceOverrides` merge by key; a `null` value removes the key (back to
+ * linked).
  */
 export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STATE) {
   const merged = { ...previous, ...next }
@@ -151,6 +168,14 @@ export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STA
   const scalarPercent = (key) => {
     if (merged[key] == null) return null
     return between(...PERCENT_RANGES[key])(merged[key]) ? Number(merged[key]) : previous[key]
+  }
+  // The edited classes over the previous ones; a `null` removes the class (back to linked).
+  const classMap = (key, range) => {
+    const edits = Object.entries(next?.[key] || {}).filter(([, value]) => value != null)
+    const kept = Object.entries(previous[key] || {}).filter(
+      ([type]) => next?.[key]?.[type] !== null,
+    )
+    return normalizeClassMap(Object.fromEntries(edits), Object.fromEntries(kept), range)
   }
   const overrides = { ...previous.sourceOverrides, ...(next?.sourceOverrides || {}) }
   for (const [id, value] of Object.entries(next?.sourceOverrides || {})) {
@@ -170,6 +195,14 @@ export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STA
     startingPortfolio: nullable('startingPortfolio', nonNegative),
     startingCash: nullable('startingCash', nonNegative),
     annualCost: nullable('annualCost', nonNegative),
+    allocationMode: keep('allocationMode', merged.allocationMode, (value) =>
+      ALLOCATION_MODES.includes(value),
+    ),
+    // All or nothing: shares that do not add up to 100 keep the previous ones.
+    allocation:
+      merged.allocation == null
+        ? null
+        : (normalizeRetirementAllocation(merged.allocation) ?? previous.allocation),
     surplusDestination: keep('surplusDestination', merged.surplusDestination, (value) =>
       SURPLUS_DESTINATIONS.includes(value),
     ),
@@ -184,52 +217,13 @@ export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STA
       between(0, 100),
     ),
     currentGainPercent: nullable('currentGainPercent', between(...GAIN_RANGE)),
-    gainPercent: normalizeClassMap(
-      Object.fromEntries(
-        Object.entries(next?.gainPercent || {}).filter(([, value]) => value != null),
-      ),
-      Object.fromEntries(
-        Object.entries(previous.gainPercent || {}).filter(
-          ([type]) => next?.gainPercent?.[type] !== null,
-        ),
-      ),
-      GAIN_RANGE,
-    ),
+    gainPercent: classMap('gainPercent', GAIN_RANGE),
     inflationPercent: scalarPercent('inflationPercent'),
     cashReturnPercent: scalarPercent('cashReturnPercent'),
-    returnPercent: normalizeClassMap(
-      Object.fromEntries(
-        Object.entries(next?.returnPercent || {}).filter(([, value]) => value != null),
-      ),
-      Object.fromEntries(
-        Object.entries(previous.returnPercent || {}).filter(
-          ([type]) => next?.returnPercent?.[type] !== null,
-        ),
-      ),
-      RETURN_RANGE,
-    ),
-    dividendYieldPercent: normalizeClassMap(
-      Object.fromEntries(
-        Object.entries(next?.dividendYieldPercent || {}).filter(([, value]) => value != null),
-      ),
-      Object.fromEntries(
-        Object.entries(previous.dividendYieldPercent || {}).filter(
-          ([type]) => next?.dividendYieldPercent?.[type] !== null,
-        ),
-      ),
-      YIELD_RANGE,
-    ),
-    dividendGrowthPercent: normalizeClassMap(
-      Object.fromEntries(
-        Object.entries(next?.dividendGrowthPercent || {}).filter(([, value]) => value != null),
-      ),
-      Object.fromEntries(
-        Object.entries(previous.dividendGrowthPercent || {}).filter(
-          ([type]) => next?.dividendGrowthPercent?.[type] !== null,
-        ),
-      ),
-      RETURN_RANGE,
-    ),
+    returnPercent: classMap('returnPercent', RETURN_RANGE),
+    dividendYieldPercent: classMap('dividendYieldPercent', YIELD_RANGE),
+    dividendGrowthPercent: classMap('dividendGrowthPercent', RETURN_RANGE),
+    volatilityPercent: classMap('volatilityPercent', VOLATILITY_RANGE),
     sourceOverrides: Object.freeze(
       Object.fromEntries(
         Object.entries(overrides).map(([id, value]) => [id, normalizeOverride(value)]),
@@ -393,9 +387,31 @@ export function buildRetirementPlan({
         investmentMix: scenario.investmentMix,
       })
 
+  const scenarioVolatilities = normalizeInvestmentVolatilities(scenario.investmentVolatilities)
+  // Unrealized gain of each class at retirement: what the projection says (a manual portfolio keeps the
+  // proportion) or the user's figure. A class with no reference holds the estimate.
+  const holdings = Object.fromEntries(
+    RETIREMENT_INVESTMENT_CLASSES.map((type) => {
+      const value = composition.balances[type]
+      const referenceValue = start.balances[type]
+      const referenceGainPercent =
+        referenceValue > 0
+          ? (1 - referenceBasis[type] / referenceValue) * 100
+          : currentGainByClass[type]
+      const gainPercent = state.gainPercent[type] ?? referenceGainPercent
+      return [
+        type,
+        { value, costBasis: value * (1 - gainPercent / 100), gainPercent, referenceGainPercent },
+      ]
+    }),
+  )
+  const allocation = retirementAllocation({ state, holdings })
+
   // Return model by class: Total Return = gross yield + capital appreciation.
   const classes = RETIREMENT_INVESTMENT_CLASSES.map((type) => {
-    const value = composition.balances[type]
+    const original = holdings[type]
+    // What retirement starts with, after the redistribution when there is one.
+    const { value, costBasis } = allocation.classes[type]
     const accumulated = assumptions.classes[type]
     // The tax on all the income of the class: the part without a known gross pays none on top.
     const grossYield = accumulated.grossYield.value
@@ -412,21 +428,15 @@ export function buildRetirementPlan({
         : dividendYieldPercent * (1 - taxPercent / 100)
     // The dividend per share grows like the capital unless the user sets its own rate.
     const dividendGrowthPercent = state.dividendGrowthPercent[type] ?? capitalAppreciationPercent
-    // Unrealized gain of the class at retirement: what the projection says (a manual portfolio keeps
-    // the proportion) or the user's figure. A class with no reference holds the estimate.
-    const referenceValue = start.balances[type]
-    const referenceGainPercent =
-      referenceValue > 0
-        ? (1 - referenceBasis[type] / referenceValue) * 100
-        : currentGainByClass[type]
-    const gainPercent = state.gainPercent[type] ?? referenceGainPercent
     return {
       type,
       value,
-      costBasis: value * (1 - gainPercent / 100),
-      gainPercent,
+      costBasis,
+      // Before the redistribution, with the gain it is taxed on.
+      original: { value: original.value, costBasis: original.costBasis },
+      gainPercent: original.gainPercent,
       gainLinked: state.gainPercent[type] == null,
-      referenceGainPercent,
+      referenceGainPercent: original.referenceGainPercent,
       totalReturnPercent,
       dividendYieldPercent,
       taxPercent,
@@ -435,16 +445,20 @@ export function buildRetirementPlan({
       netDividendYieldPercent,
       capitalAppreciationPercent,
       dividendGrowthPercent,
+      // The projection ignores it: only Monte Carlo reads it.
+      volatilityPercent: state.volatilityPercent[type] ?? scenarioVolatilities[type],
       dividendAtStart: value > 0 ? (value * netDividendYieldPercent) / 100 : 0,
       linked: {
         totalReturn: state.returnPercent[type] == null,
         dividendYield: state.dividendYieldPercent[type] == null,
         dividendGrowth: state.dividendGrowthPercent[type] == null,
+        volatility: state.volatilityPercent[type] == null,
       },
       reference: {
         totalReturnPercent: accumulated.grossTotalPercent,
         dividendYieldPercent: grossYield,
         dividendGrowthPercent: capitalAppreciationPercent,
+        volatilityPercent: scenarioVolatilities[type],
       },
     }
   })
@@ -564,6 +578,8 @@ export function buildRetirementPlan({
     ? todayStart.recurringCost * costInflation + todayStart.annualCost - todayStart.recurringCost
     : annualCost
   const today = {
+    // Inflation from today to the start of retirement: takes amounts of its first year to today's money.
+    inflationFactor: costInflation,
     annualCost: linked.annualCost ? todayStart.annualCost : annualCost / costInflation,
     inflatedAnnualCost,
     // Installments of the debts repaid before retirement, which are no longer in its Cost of Life.
@@ -604,7 +620,9 @@ export function buildRetirementPlan({
       inflationPercent,
       cashReturnPercent,
     },
+    // How the portfolio is made up before the redistribution.
     composition,
+    allocation,
     classes: classesWithFinalYield,
     taxes: {
       capitalGainsTaxPercent: state.capitalGainsTaxPercent,
@@ -622,11 +640,34 @@ export function buildRetirementPlan({
     /** What only this hypothesis can say; the Financial Model has its own notices. */
     warnings: {
       accumulationNotViable: !viable,
-      zeroWealth: investmentPortfolio === 0 && cash === 0,
+      zeroWealth: allocation.startingPortfolio === 0 && cash === 0,
       yieldAboveReturn: classes.some(
         ({ value, capitalAppreciationPercent }) => value > 0 && capitalAppreciationPercent < 0,
       ),
     },
+  }
+}
+
+/**
+ * The position retirement starts with. Keeping the allocation of Your Strategy hands over the holdings
+ * as they are; a custom one redistributes them once (see `retirement-allocation.js`).
+ */
+function retirementAllocation({ state, holdings }) {
+  const originalShares = portfolioShares(
+    Object.fromEntries(Object.entries(holdings).map(([type, { value }]) => [type, value])),
+  )
+  const custom = state.allocationMode === 'custom' ? state.allocation : null
+  return {
+    ...redistributeRetirementPortfolio({
+      classes: holdings,
+      allocation: custom,
+      capitalGainsTaxPercent: state.capitalGainsTaxPercent,
+    }),
+    mode: state.allocationMode,
+    // Without shares of the user, the target is the composition of the projection.
+    linked: state.allocation == null,
+    shares: custom ?? originalShares,
+    originalShares,
   }
 }
 
@@ -639,4 +680,14 @@ function weightedGainPercent(initialPoint, gainByClass) {
     (sum, type, index) => sum + (held[index] / total) * gainByClass[type],
     0,
   )
+}
+
+/** Options of `simulateRetirementMonteCarlo` for a ready plan: the same inputs its projection ran on. */
+export function retirementMonteCarloOptions({ result, classes }) {
+  return {
+    inputs: result.inputs,
+    volatilities: Object.fromEntries(
+      classes.map(({ type, volatilityPercent }) => [type, volatilityPercent]),
+    ),
+  }
 }

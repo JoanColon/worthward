@@ -743,7 +743,7 @@ function signedYears(value) {
   @include financial-page;
 }
 .progress-shell {
-  @include financial-shell(analytical);
+  @include financial-shell;
 }
 
 .progress-tabs {

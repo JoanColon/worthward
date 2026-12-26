@@ -831,7 +831,7 @@ function moneyColumn(name, labelKey) {
 }
 
 .mortgage-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
 }
 
 .error-state > .q-icon {

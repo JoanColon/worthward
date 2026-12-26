@@ -397,6 +397,21 @@
             </div>
           </AppCard>
         </div>
+        <AppCard title="Financial settings" compact>
+          <div class="mix-list sheet-mix-list">
+            <AssetReturnItem type="stockMarket" label="Stock market" caption="€10,000" value="6.6%">
+              <AssumptionRow
+                label="Linked value"
+                note="From your scenario"
+                display="5.7%"
+                :value="5.7"
+                :parse="Number"
+                linked
+              />
+              <AssumptionRow label="Net total return" display="6.6%" total />
+            </AssetReturnItem>
+          </div>
+        </AppCard>
         <AppConfirmDialog
           v-model="confirmOpen"
           title="Delete this item?"
@@ -454,6 +469,8 @@ import AppBottomSheet from '@/components/ui/AppBottomSheet.vue'
 import { ref } from 'vue'
 import FinancialCategoryOverviewCard from '@/components/financial/FinancialCategoryOverviewCard.vue'
 import FinancialOverviewCard from '@/components/financial/FinancialOverviewCard.vue'
+import AssetReturnItem from '@/components/financial/AssetReturnItem.vue'
+import AssumptionRow from '@/components/financial/AssumptionRow.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import FinancialRowActions from '@/components/financial/FinancialRowActions.vue'
@@ -617,7 +634,7 @@ const swatches = [
   @include financial-page;
 }
 .design-system-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
   display: grid;
   gap: var(--space-8);
 }

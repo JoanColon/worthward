@@ -300,6 +300,7 @@ import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useMilestonesStore } from '@/stores/milestones-store'
 import { useQuickLinksStore } from '@/stores/quick-links-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useRetirementScenariosStore } from '@/stores/retirement-scenarios-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
 import { setWorkspaceCurrency } from '@/utils/formatters'
 import { getWorkspaceMembers, isSharedWorkspace } from '@/utils/workspace-members'
@@ -326,6 +327,7 @@ const financialYearsStore = useFinancialYearsStore()
 const financialModel = useFinancialModel()
 const workspaceStore = useWorkspaceStore()
 const whatIfStore = useWhatIfStore()
+const retirementScenariosStore = useRetirementScenariosStore()
 const { closeLearn } = useLearn()
 
 const drawerOpen = ref($q.screen.gt.sm)
@@ -612,6 +614,7 @@ function resetApplicationState() {
   financialYearsStore.reset()
   workspaceStore.reset()
   whatIfStore.reset()
+  retirementScenariosStore.reset()
 }
 
 function refreshFinancialPeriod() {

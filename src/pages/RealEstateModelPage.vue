@@ -443,7 +443,7 @@ function rateRule(value) {
   @include financial-page;
 }
 .model-shell {
-  @include financial-shell(wide);
+  @include financial-shell;
   display: grid;
   gap: 1.2rem;
 }

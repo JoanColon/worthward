@@ -51,7 +51,7 @@ const FUNDING_PARTS = computed(() => [
   [
     'cashInterest',
     t('retirement.chart.cashInterest'),
-    CHART_COLORS.success,
+    CHART_COLORS.blue,
     (r) => r.income.cashInterest,
   ],
   ['rental', t('retirement.chart.rental'), CHART_COLORS.teal, (r) => r.income.rental],

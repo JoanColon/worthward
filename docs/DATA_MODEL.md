@@ -76,7 +76,7 @@ generado descrito en [`operations/DEMO.md`](operations/DEMO.md): `type: shared`,
 
 ### `workspaces/{id}/modelConfig/{section}`
 
-Configuración por dominio, incluyendo selecciones de categorías, `whatIf` y `whatIfStrategies`.
+Configuración por dominio, incluyendo selecciones de categorías, `whatIf`, `whatIfStrategies` y `retirementScenarios`.
 What If y Strategy son documentos separados: guardar Strategy no elimina la configuración Free.
 `whatIfStrategies` usa `schemaVersion: 3`. Rules rechaza escribir otra versión y la app rechaza leerla: los
 documentos anteriores se migran
@@ -94,6 +94,19 @@ leerlos. Cada escenario guarda solo decisiones del usuario:
 
 Un campo opcional ausente sigue al Financial Model o al estimado; restaurarlo es borrarlo. Un valor fuera de rango es
 un error, no se sustituye. Los totales, las cifras vinculadas y los resultados de Monte Carlo nunca se persisten.
+
+`retirementScenarios` (`schemaVersion: 1`, `activeScenarioId`, de 1 a 10 `scenarios`) guarda los escenarios de
+Retirement, separados de los de Your Strategy. No existe hasta el primer cambio. Cada escenario tiene:
+
+- `id` y `name`;
+- `strategyScenarioId`: el escenario de Your Strategy que proyecta la acumulación. Si ya no existe, la referencia se
+  conserva y no hay proyección hasta elegir otro; nunca se sustituye por el activo;
+- `hypotheses`: por scope (`all` o ID de miembro), las hipótesis de `DEFAULT_RETIREMENT_STATE`
+  (`src/domain/financial/retirement-plan.js`). `null`, o una clave ausente en los mapas por clase y en
+  `sourceOverrides`, significa vinculado; un valor es manual. Un scope ausente tiene todo por defecto.
+
+Un valor inválido o de otra versión es un error al leer. No guarda resultados ni valores resueltos.
+
 `expenses`, `assets`, `liabilities` e `income` son server-owned: se escriben mediante
 `mutateFinancialModel` con validación canónica y en la misma transacción que el mes abierto. La
 configuración de categorías de Assets, Liabilities e Income solo guarda `enabled`

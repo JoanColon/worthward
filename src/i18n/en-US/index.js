@@ -677,7 +677,7 @@ export default {
       },
     },
     benefits: {
-      strategy: 'Your Strategy planning',
+      strategy: 'Build wealth planning',
       models: 'Advanced models and projections',
       workspaces: 'Additional and shared workspaces',
     },
@@ -981,9 +981,9 @@ export default {
         income: 'Income overview',
         expenses: 'Expenses overview',
         plan: 'Plan overview',
-        whatIf: 'What if…',
-        strategy: 'Your Strategy',
-        retirement: 'Retirement Sustainability',
+        whatIf: 'Save more',
+        strategy: 'Build wealth',
+        retirement: 'Plan retirement',
         evolution: 'Evolution',
         history: 'History',
         achievements: 'Achievements',
@@ -998,12 +998,12 @@ export default {
       title: 'Plan',
       subtitle: 'Put your money to work',
       scenarioSubtitle: '{name}: {amount}/month',
-      whatIfLabel: 'What if…',
+      whatIfLabel: 'Save more',
       extraSavings: '+{amount} per month compared with today',
       extraSavingsGenerated: 'extra savings per month',
       comparedWithToday: 'compared with your current path',
       emptyTitle: 'Your plan needs a little more data',
-      emptyDescription: 'Add income and Cost of Life data to see your What if results.',
+      emptyDescription: 'Add income and Cost of Life data to see your Save more results.',
       action: 'View plan',
       addData: 'Add financial data',
     },
@@ -1103,7 +1103,7 @@ export default {
     periodSelector: 'Savings capacity period',
     whatIf: {
       eyebrow: 'What if',
-      title: 'What If',
+      title: 'Save more',
       tagline: 'Explore the impact of extra savings.',
       description: 'See the impact of saving a bit more each month.',
       action: 'Explore scenarios',
@@ -1113,7 +1113,7 @@ export default {
     },
     strategy: {
       eyebrow: 'Your strategy',
-      title: 'Your Strategy',
+      title: 'Build wealth',
       tagline: 'Plan your complete financial path.',
       description: 'Plan your finances from your current situation.',
       action: 'Manage your strategy',
@@ -1123,10 +1123,12 @@ export default {
       debtFreeDate: 'Debt-free by',
     },
     retirement: {
-      title: 'Retirement Sustainability',
-      tagline: 'Understand how long your wealth could sustain your retirement.',
+      title: 'Plan retirement',
+      tagline: 'How long your wealth could sustain your retirement.',
       action: 'Plan your retirement',
       notViable: 'Your strategy stops being sustainable before you retire.',
+      strategyScenarioDeleted:
+        'The Build wealth scenario it used was deleted. Choose another one to see the projection.',
     },
     current: {
       title: 'Your current plan',
@@ -1321,7 +1323,7 @@ export default {
     },
   },
   whatIf: {
-    title: 'What if you saved more?',
+    title: 'Save more',
     subtitle: 'See what a small change today could unlock over time.',
     loading: 'Building your current path…',
     perMonth: ' / month',
@@ -1403,15 +1405,14 @@ export default {
         'Without a loan model, the projected balance stays unchanged because interest and contractual repayments cannot be calculated reliably.',
     },
     strategy: {
-      title: 'Your Strategy',
+      title: 'Build wealth',
+      tagline: 'See how your financial strategy shapes your future.',
       cardDescription: 'Combine options around your goals.',
       description: 'Split the same monthly savings capacity into a realistic mix.',
       total: 'Total allocation',
       combinedResults: 'Combined results',
       loading: 'Building your strategy…',
       nothingToProject: 'There is no saving to project yet.',
-      savingsToday:
-        'What you save today. It changes over the projection with your income, expenses, investments and debts.',
       scenario: 'Saved scenario',
       newScenario: 'New scenario',
       scenarioName: 'Scenario name',
@@ -1421,11 +1422,15 @@ export default {
       impactTitle: 'Outcomes',
       scenarioActions: 'Scenario actions',
       reset: 'Reset to default',
+      rename: 'Rename scenario',
+      duplicate: 'Duplicate scenario',
       delete: 'Delete scenario',
       allocation: 'Allocation',
-      savingsAllocation: 'Savings allocation',
       allocationDescription: 'Split your {amount}/month between cash, investments and debt.',
-      settings: 'Settings',
+      savingsAllocation: 'Savings allocation',
+      savingsCard: {
+        edit: 'Edit savings allocation',
+      },
       allocationTab: 'Allocation',
       financialParameters: 'Assumptions',
       financialParametersDescription:
@@ -1434,10 +1439,9 @@ export default {
       modelParameters: 'Model parameters',
       modelParametersDescription:
         'Set the assumptions used to calculate your long-term projections.',
-      editSplit: 'Edit',
-      editAllocation: 'Edit',
       editSettings: 'Settings',
       editSettingsDescription: 'Allocate your current savings and adjust projection assumptions.',
+      financialAssumptions: 'Financial assumptions',
       currentSavings: {
         title: 'Current monthly savings',
         description: 'Future savings vary with your income and expenses.',
@@ -1505,7 +1509,6 @@ export default {
         liabilities: 'Liabilities',
       },
       cashDescription: 'Emergency fund',
-      cashReturn: 'Cash return (after tax)',
       inflation: 'Inflation',
       inflationDescription:
         'Grows your living expenses and expresses outcomes in today’s money. Debt payments do not grow.',
@@ -1581,9 +1584,40 @@ export default {
       percentRange: 'Enter a value between {min} and {max}',
       whenYears: 'in {years} years',
       whenDate: 'by {date}',
+      howItWorks: {
+        flow: 'Monthly savings',
+        flowBody:
+          'Every month starts with your income after tax. The income you reinvest directly, your living expenses and your debt payments are taken out, and what is left is your savings. Ordinary income grows at the rate you set, living expenses grow with inflation and regular debt payments do not change.',
+        allocation: 'Where the savings go',
+        allocationBody:
+          'The savings of each month are split with your savings allocation, and the investment part follows your investment mix. The percentages stay the same, but the amounts change as your income and expenses do.',
+        growth: 'Growth of your assets',
+        growthBody:
+          'Each asset class appreciates at its own rate and can also pay income, such as dividends, net of its tax. Reinvested income stays invested and the rest is available to spend or save. Cash earns interest.',
+        debts: 'Debt repayment',
+        debtsBody:
+          'Extra repayments go to the debt with the highest interest rate first and then to the next one. The month after a debt is repaid, its regular payment is saved or spent, as you choose in Debt payments. When no debts are left, the extra repayments go to cash and investments. Credit cards and debts without a repayment model are not included.',
+        limits: 'Limits of the projection',
+        limitsBody:
+          'It is an estimate with constant rates, not a forecast: real returns change every year. If your expenses exceed your income in a month, the projection stops before it. Amounts are in the money of each date unless they say today’s money.',
+        netWorth: 'How Net worth is calculated',
+        netWorthBody:
+          'Everything you own minus everything you owe. Unlike Freedom, it includes your primary home, business equity and other valuables, and it deducts your debts.',
+        freedom: 'How Freedom is calculated',
+        freedomBody:
+          'Freedom estimates how many years of your future, inflation-adjusted Cost of Life could be funded by assets that can be invested, sold, or used to generate income.',
+        freedomIncluded:
+          'Included: cash, brokerage accounts, pensions, bonds, crypto, precious metals, other investments, rental property, land, and other non-primary real estate, at their full value. Debts are not deducted: their payments are already part of your Cost of Life.',
+        freedomExcluded:
+          'Not included: your primary home, business equity, vehicles, collectibles, and other valuables. Freedom is not your net worth and does not assume that selling assets is free of costs or taxes.',
+        cash: 'How Safety is calculated',
+        cashBody:
+          'Your projected cash divided by the monthly Cost of Life of that date: living expenses plus the debt payments you still have. Investments do not count.',
+        debt: 'How the debt results are calculated',
+        debtBody:
+          'Your plan is compared with the regular schedule of each debt. Extra repayments reduce the term while the regular payment stays unchanged, so the debts finish earlier and less interest is paid.',
+      },
       yearly: {
-        title: 'Year by year',
-        description: 'Where the money comes from and where it goes.',
         pickYear: 'Choose a period',
         note: 'Amounts come straight from the projection, in the money of that year.',
         income: 'Income',
@@ -1617,15 +1651,11 @@ export default {
       reachIn: 'Reach in',
       allocatedMonthly: 'Allocated / month',
       emergencyFundTarget: 'Emergency fund target',
-      debtInfoAction: 'About extra debt repayments',
-      debtInfoTitle: 'About extra debt repayments',
       debtDisclaimer:
         'Your extra payments go toward the balance. Add a repayment model to see your payoff date and interest savings.',
       addRepaymentModel: 'Add a repayment model to see your payoff date and interest savings.',
       repaymentModelRequired: 'Repayment model required',
       allocatedToDebtMonthly: 'Allocated to debt / month',
-      modeledDebtDisclaimer:
-        'Extra repayments reduce the term while the regular payment stays unchanged.',
       finishEarlier: 'Finish earlier',
       interestSaved: 'Interest saved',
       modeledDebtResult: 'Paid off by {date}',
@@ -1720,7 +1750,7 @@ export default {
       yearsValue: '{years} years',
       inflationAdjustedQualifier: 'Inflation-adjusted',
       projectedResultContext: '{value} in today’s money {when}',
-      projectedBalanceQualifier: 'Projected remaining balance',
+      projectedBalanceQualifier: 'Remaining balance',
       calculationInfoAction: 'How inflation-adjusted coverage is calculated',
       calculationInfoTitle: 'Inflation-adjusted coverage',
       calculationInfoDescription:
@@ -1730,36 +1760,12 @@ export default {
       editAllocationFor: 'Edit {title} allocation',
       projectedCashLabel: 'Projected cash',
       fundedYearsLabel: 'Years funded',
-      investmentReturnsLabel: 'Investment returns',
       monteCarlo: {
         action: 'Monte Carlo',
-        title: 'Monte Carlo simulation',
-        subtitle: '{scenario} · {years} years · {count} simulations',
-        basisSelector: 'Value basis',
-        nominal: 'Nominal',
-        real: "Today's money",
-        kpiDescription: {
-          investments:
-            'Simulated value of your investments in {years} years. Percentiles describe the range of outcomes and are not guaranteed.',
-          netWorth:
-            'Simulated net worth in {years} years. Only the appreciation of your investments is random; properties with their own model, your home and other assets are not. Percentiles are not guaranteed.',
-        },
-        kpis: {
-          conservative: 'Conservative · P10',
-          median: 'Median · P50',
-          optimistic: 'Optimistic · P90',
-        },
-        outerBand: 'P10–P90 (80% of outcomes)',
-        innerBand: 'P25–P75 (50% of outcomes)',
-        medianLine: 'Median (P50)',
-        deterministicLine: 'Deterministic projection',
-        tooltip: {
-          p90: 'P90',
-          p75: 'P75',
-          p50: 'Median (P50)',
-          p25: 'P25',
-          p10: 'P10',
-          deterministic: 'Deterministic',
+        title: 'Build wealth\u00a0· Monte Carlo',
+        outcomes: {
+          netWorth: 'Projected net worth in {year}',
+          investments: 'Projected investments in {year}',
         },
         chartAria: {
           investments:
@@ -1767,40 +1773,36 @@ export default {
           netWorth:
             'Range of simulated net worth by year, with the median and the deterministic projection',
         },
-        chartNote:
-          'Each percentile is calculated year by year and is not the path of a single simulation. With volatility, the median is usually below the deterministic projection, which compounds the expected return.',
-        notViable: 'Not sustainable',
-        viability: {
-          title: 'Sustainability',
-          probability: 'Chance of your savings turning negative within {years} years',
-          median: 'When it happens, half of the cases by',
-          note: 'Those simulations stop there. They count in every percentage and take the lowest percentiles, shown as “Not sustainable”.',
-        },
         freedom: {
-          title: 'Freedom analysis',
-          metAtEnd: 'Chance of meeting it at the end of {years} years',
-          medianCoverage: 'Median Cost of Life coverage',
-          coverageRange: 'Coverage range (P10–P90)',
-          coverageRangeValue: '{low} – {high} years',
-          reached: 'Chance of reaching it at any point within {years} years',
+          title: 'Financial freedom',
+          target: 'Target: {years} years of expenses',
+          metAtEnd: 'Probability of meeting the target in {year}',
+          medianCoverage: 'Median expense coverage',
+          coverageRange: '80% outcome range',
           disclaimer:
-            'Uses the same Freedom criteria as Your Strategy. This is not the probability that a retirement plan succeeds: withdrawals are not simulated.',
+            'Expense coverage uses the Freedom criteria of Build wealth. It does not simulate withdrawals during retirement.',
           unavailable:
             'Freedom probabilities need an applicable Freedom milestone and a Cost of Life above zero.',
         },
+        cashFlow: {
+          title: 'Cash flow risk',
+          probability: 'Chance of monthly savings turning negative by {year}',
+          median: 'When it happens, half of the cases by',
+          note: 'Those simulations stop there. They count in every percentage and take the lowest percentiles, shown as “Not sustainable”.',
+        },
         details: {
-          title: 'Detailed results',
-          outcome: 'Outcome',
-          mean: 'Mean',
-          startingCapital: 'Starting investments',
+          netWorth: 'Net worth',
+          investments: 'Investments',
+          freedomReached: 'Chance of reaching the Freedom target at any point by {year}',
+          startingCapital: 'Starting investments (nominal)',
           startingNetWorth: 'Starting net worth',
-          totalContributions: 'New contributions (median)',
+          totalContributions: 'New contributions (median, nominal)',
           belowCapital: 'Chance of ending below starting investments plus contributions',
           belowCapitalNote:
-            'Starting investments, contributions and this comparison are nominal, and simulations that stop being sustainable count as below. The mean can be well above the median when volatility is high, because a few very good simulations pull it up.',
+            'Starting investments, contributions and this comparison are nominal, and simulations that stop being sustainable count as below.',
         },
         assumptions: {
-          title: 'Simulation assumptions',
+          scenario: 'Scenario',
           assetType: 'Asset type',
           startingInvestments: 'Starting investments',
           startingCash: 'Starting cash',
@@ -1813,6 +1815,8 @@ export default {
           simulations: 'Simulations',
           independence:
             'Only the capital appreciation is random; yields stay constant. It is drawn independently for each asset type and each month. Correlations between assets are not modeled, so the range for a diversified portfolio can look narrower than it would be in a market-wide downturn.',
+          netWorth:
+            'Properties with their own model, your home and other assets are part of net worth but are not random.',
           excluded:
             'Capital gains tax, fees, variable inflation, asset sales and retirement withdrawals are not included. Business equity is simulated but does not count towards Freedom.',
           limitations:
@@ -1821,14 +1825,8 @@ export default {
         volatility: {
           label: 'Annual volatility',
         },
-        belowOnePercent: '<1%',
-        aboveNinetyNine: '>99%',
-        running: 'Running {count} simulations…',
         stale: 'Your strategy or data changed. Run the simulation again to see updated results.',
-        error: 'The simulation could not be completed. Try running it again.',
-        runAgain: 'Run again',
       },
-      byAssetType: 'By asset type',
       projectedCashSummary: '{value} projected cash',
       fundedYearsSummary: '{years} inflation-adjusted years funded',
       projectedNetWorthSummary: '{value} projected net worth',
@@ -1850,21 +1848,11 @@ export default {
       freedomProjected: '{years} years funded at the end of the projection',
       freedomProjectedWithInflationKpi:
         '{adjustedYears} years of future Cost of Life funded after inflation.',
-      freedomInfoAction: 'What Freedom includes',
-      freedomInfoTitle: 'What counts towards Freedom?',
-      freedomInfoDescription:
-        'Freedom estimates how many years of your future, inflation-adjusted Cost of Life could be funded by assets that can be invested, sold, or used to generate income.',
-      freedomInfoIncludedTitle: 'Included',
-      freedomInfoIncluded:
-        'Cash, brokerage accounts, pensions, bonds, crypto, precious metals, other investments, rental property, land, and other non-primary real estate, at their full value. Debts are not deducted: their payments are already part of your Cost of Life.',
-      freedomInfoExcludedTitle: 'Not included',
-      freedomInfoExcluded:
-        'Your primary home, business equity, vehicles, collectibles, and other valuables. Freedom is not your net worth and does not assume that selling assets is free of costs or taxes.',
     },
     errors: {
-      loadTitle: 'We could not load What If',
+      loadTitle: 'We could not load Save more',
       load: 'Check your connection and try again.',
-      save: 'We could not save your What If settings.',
+      save: 'We could not save your Save more settings.',
     },
   },
   simulationIssues: {
@@ -1892,6 +1880,11 @@ export default {
         title: 'This plan stops being sustainable in {date}',
         description:
           'Your living expenses and debt payments exceed your available income by {amount} that month. The projection is shown until the month before.',
+      },
+      strategyScenarioDeleted: {
+        title: 'Accumulation scenario deleted',
+        description:
+          'The Build wealth scenario this retirement scenario used no longer exists, so nothing is projected. Choose another one; your other assumptions are kept.',
       },
       retirementDeficit: {
         title: 'Your savings run out before you retire',
@@ -1964,22 +1957,74 @@ export default {
       },
     },
   },
+  // Shared by the Monte Carlo dialogs of Build wealth and Plan retirement.
+  monteCarlo: {
+    subtitle: '{count} simulations · {start}–{end}',
+    basis: {
+      selector: 'Value basis',
+      nominal: 'Nominal',
+      real: "Today's money",
+    },
+    outcomes: {
+      p10: 'Lower outcome (P10)',
+      p50: 'Median outcome (P50)',
+      p90: 'Upper outcome (P90)',
+      range: '80% of simulated outcomes fall within this range.',
+    },
+    chart: {
+      outerBand: 'P10–P90 (80% of outcomes)',
+      innerBand: 'P25–P75 (50% of outcomes)',
+      medianLine: 'Median (P50)',
+      deterministicLine: 'Deterministic projection',
+    },
+    tooltip: {
+      p90: 'P90',
+      p75: 'P75',
+      p50: 'Median (P50)',
+      p25: 'P25',
+      p10: 'P10',
+      deterministic: 'Deterministic',
+    },
+    range: '{low} – {high}',
+    notViable: 'Not sustainable',
+    details: {
+      title: 'Detailed results',
+      caption: 'Final values in {year} · {basis}',
+      percentile: 'Percentile',
+      mean: 'Mean',
+      percentileNote:
+        'Percentiles describe the range of simulated outcomes: they are not investment strategies or guaranteed results. Each one is calculated on its own for every year, so it is not the path of a single simulation.',
+      medianNote:
+        'With volatility, the median is usually below the deterministic projection, which compounds the expected return, and below the mean, which a few very good simulations pull up.',
+    },
+    assumptions: {
+      title: 'Simulation assumptions',
+    },
+    running: 'Running {count} simulations…',
+    error: 'The simulation could not be completed. Try running it again.',
+    runAgain: 'Run again',
+  },
+  detailedResults: {
+    title: 'Detailed results',
+    yearly: 'Year by year',
+    howItWorks: 'How it works',
+  },
   retirement: {
-    title: 'Retirement Sustainability',
-    tagline: 'Understand how long your wealth could sustain your retirement.',
+    title: 'Plan retirement',
+    tagline: 'How long your wealth could sustain your retirement.',
     loading: 'Building your retirement projection…',
     error: 'We could not load your retirement projection.',
-    noScenario: 'Create a scenario in Your Strategy to project your retirement.',
-    openStrategy: 'Open Your Strategy',
+    saveError: 'We could not save your retirement scenario.',
+    copyName: '{name} (copy)',
+    noScenario: 'Create a scenario in Build wealth to project your retirement.',
+    openStrategy: 'Open Build wealth',
+    editInStrategy: 'Edit accumulation in Build wealth',
     reset: 'Reset',
     resetAll: 'Reset to projection',
     useProjection: 'Use projection',
     useModel: 'Use model value',
     useScenario: 'Use scenario value',
     useDefault: 'Use suggested year',
-    startingValueHelp:
-      'Initial value in {year}, the first year of retirement, in that year’s money.',
-    startingValueCaption: 'Initial value in {year}',
     outcomes: {
       title: 'Retirement outcomes',
     },
@@ -1987,15 +2032,22 @@ export default {
       title: 'Retirement projection',
     },
     settings: {
-      title: 'Retirement assumptions',
+      title: 'Retirement setup',
+      shortTitle: 'Setup',
+      assumptions: 'Assumptions',
+      startingPosition: 'Starting position in {year}',
+      cashFlow: 'Annual cash flow in {year}',
+      surplus: 'Annual surplus',
+      need: 'Annual funding need',
+      expensesNote:
+        'Your expenses in {year} are {amount}: a debt payment changes during that year.',
       accumulationScenario: 'Accumulation scenario',
       accumulationHelp:
-        'The Your Strategy scenario that projects your wealth until retirement. Choosing one here does not change your active scenario.',
+        'The Build wealth scenario that projects your wealth until retirement. Choosing one here does not change your active scenario in Build wealth.',
       financialAssumptions: 'Financial assumptions',
       financialAssumptionsHelp:
-        'Retirement assumptions start from your scenario and the model, and editing them never changes Your Strategy.',
-      editInStrategy: 'Edit accumulation in Your Strategy',
-      costOfLife: 'Annual Cost of Life',
+        'They start from your scenario. Changes here never edit Build wealth.',
+      costOfLife: 'Cost of Life',
       costOfLifeHelp:
         'Your Cost of Life in the first year of retirement ({year}). Today it is {today} a year; adjusted by inflation ({inflation} a year) until {year} it would be {inflated}.',
       costOfLifeRepaidHelp:
@@ -2009,7 +2061,7 @@ export default {
     },
     year: 'Retirement year',
     yearSource: {
-      horizon: 'This year plus the horizon of the selected Your Strategy scenario.',
+      horizon: 'This year plus the horizon of the selected Build wealth scenario.',
       manual: 'The year you chose.',
     },
     duration: 'Duration',
@@ -2022,11 +2074,37 @@ export default {
     composition: 'Stock market {stock} · Fixed income {fixed} · Crypto {crypto} · Other {other}',
     compositionEmpty: 'No investments at that date.',
     surplus: {
-      title: 'Income surplus',
-      label: 'Income surplus goes to',
+      title: 'Income surplus destination',
       cash: 'Cash',
       portfolio: 'Portfolio',
       help: 'When the income exceeds the expenses, the surplus is added to the cash reserve or invested in your classes in proportion to their value.',
+    },
+    allocation: {
+      title: 'Portfolio allocation',
+      modes: {
+        strategy: 'Keep the Build wealth allocation',
+        custom: 'Customize retirement allocation',
+      },
+      total: 'Total allocation',
+      restore: 'Restore the original allocation',
+      original: 'Original portfolio',
+      originalHelp:
+        'Your investments when retirement starts, before redistributing them. The cash reserve is separate and does not change.',
+      tax: 'Estimated reallocation tax',
+      taxHelp:
+        'Sales of {sales} realize net gains of {gains}. The gain of each class sold at a profit is taxed at {rate}, and the portfolio itself pays the tax.',
+      starting: 'Starting portfolio',
+      edit: 'Edit portfolio allocation',
+      sell: 'Sells {amount}',
+      buy: 'Buys {amount}',
+      unchanged: 'No change',
+      invalidTotal:
+        'Your allocation adds up to {total}. It must be exactly 100%. Until then, the projection keeps your last valid allocation.',
+      invalidShare:
+        'Each share must be between 0% and 100%. Until then, the projection keeps your last valid allocation.',
+      note: 'Portfolio redistribution takes place only at the beginning of retirement.',
+      costBasisNote:
+        'These figures are before the initial redistribution: sales reduce them in proportion and purchases enter at their cost.',
     },
     targetRate: {
       label: 'Target annual withdrawal rate',
@@ -2037,12 +2115,14 @@ export default {
     sources: {
       title: 'Retirement income',
       add: 'Add income',
+      total: 'Total annual income',
+      totalCaption: 'First year of retirement · {year}',
+      totalTodayNote: ' · Added sources are listed in today’s money.',
       modelSource: 'From your model',
       portfolioDividends: 'Portfolio dividends',
-      portfolioDividendsHelp:
-        'From your model · net of tax, first year ({year}) · follows your portfolio',
+      portfolioDividendsHelp: 'Net of tax · Follows portfolio',
       cashInterest: 'Cash interest',
-      cashInterestHelp: 'Net of tax, first year ({year}) · follows your cash reserve',
+      cashInterestHelp: 'Net of tax · Follows cash reserve',
       perYear: '/ year',
       active: 'Active',
       from: 'from {year}',
@@ -2074,20 +2154,23 @@ export default {
       },
     },
     financial: {
-      totalReturn: 'Total return',
-      dividendYield: 'Dividend yield',
+      fromScenario: 'From your scenario',
+      ownValue: 'Your value',
+      followsAppreciation: 'Follows capital appreciation',
+      totalReturnBeforeTax: 'Total return before tax',
+      netTotalReturn: 'Net total return',
+      incomeTax: 'Tax on income',
+      incomeTaxHelp: 'Set in Build wealth. What you receive is net of it.',
       grossYield: 'Gross income yield',
       netYield: 'Net income yield',
-      netYieldCaption: 'Received: {value} after {tax} tax',
       dividendGrowth: 'Dividend growth',
       dividendGrowthHelp:
         'Annual growth of the dividend per share. By default it equals the capital appreciation, so the yield stays the same; set your own and the yield moves over the years. Selling shares reduces the dividends in proportion and investing adds them.',
       useAppreciation: 'Use capital appreciation',
       finalYield: 'Yield in the last year: {value}',
       appreciation: 'Capital appreciation',
-      totalReturnHelp: 'Total return: dividends plus capital appreciation, per year.',
       dividendYieldHelp:
-        'Annual dividends over the value of the whole class, not of a single portfolio. Capital appreciation is the total return minus this yield, so dividends are never counted twice. The tax on dividends is set in Your Strategy; what you receive is net of it.',
+        'Annual dividends over the value of the whole class, not of a single portfolio. Capital appreciation is the total return minus this yield, so dividends are never counted twice. The tax on dividends is set in Build wealth; what you receive is net of it.',
       appreciationHelp: 'Total return − dividend yield. Only this part grows the capital.',
       classes: {
         stockMarket: 'Stock market',
@@ -2095,31 +2178,35 @@ export default {
         crypto: 'Crypto',
         other: 'Other assets',
       },
-      cashReturn: 'Cash return',
-      inflation: 'Default inflation',
+      cashReturn: 'Net return',
+      cashReturnHelp: 'Yearly interest after tax. It is paid as income, not added to the balance.',
+      inflation: 'Inflation',
       inflationHelp: 'Applied to your Cost of Life from the second year of retirement.',
-      excluded: 'Excluded assets: {amount} of investment real estate and business equity.',
-      growthTitle: 'Growth assumptions',
+      withdrawalTitle: 'Withdrawal strategy',
+      withdrawalSummary: 'Target rate {rate} · Surplus to {destination}',
+      taxSummary: 'Capital gains tax {tax} · Unrealized gain today {gain}',
       taxTitle: 'Tax assumptions',
-      tabs: { returns: 'Returns', taxes: 'Taxes & cash', income: 'Income' },
-      estimatedGain: 'estimated gain',
-      manualGain: 'gain',
+      tabs: { returns: 'Returns', income: 'Income', advanced: 'Advanced' },
+      estimatedGain: 'Estimated unrealized gain',
       tax: 'Capital gains tax rate',
       taxHelp:
         'Flat rate on the positive gains realized when investments are sold. It is an illustrative 25% by default: set your own, or 0%. Dividends and rents are net amounts and are not taxed again.',
-      useDefaultTax: 'Use default (25%)',
+      useDefaultTax: 'Use default',
       costBasisTitle: 'Cost basis at retirement',
+      costBasisCaption: 'What you paid for the investments you will hold',
       costBasisHelp:
-        'What you paid for the investments you will hold at retirement. There is no acquisition-cost data in your model, so it is estimated: today’s holdings carry the gain below, the money you invest from now on enters at its full amount, and market appreciation never changes it. Edit the cost basis or the gain of a class; they stay in sync.',
-      currentGain: 'Unrealized gain today (estimate)',
+        'There is no acquisition-cost data in your model, so it is estimated: today’s holdings carry the gain below, the money you invest from now on enters at its full amount, and market appreciation never changes it. Edit the cost basis or the gain of a class; they stay in sync.',
+      currentGain: 'Unrealized gain today',
       currentGainHelp:
         'Share of today’s investments that is gain. By default it is estimated by type (stocks 40%, fixed income 5%, crypto 60%, other 30%) and shown here as the weighted figure; one figure of your own replaces it for all types.',
       useEstimate: 'Use estimate',
-      costBasis: 'Cost basis',
+      costBasis: '{asset} cost basis',
       gain: 'Unrealized gain',
       useProjectionBasis: 'Use projected value',
     },
     unavailable: {
+      strategyScenarioDeleted:
+        'Choose the Build wealth scenario that projects your wealth until retirement.',
       invalid: 'Enter a valid year.',
       past: 'That year has already passed. Choose the current year or a later one.',
       costBelowDebtPayments: 'Raise the Cost of Life to see your projection.',
@@ -2181,10 +2268,57 @@ export default {
       depleted: 'Depleted in {year}',
       finalCash: 'Final cash reserve',
     },
+    monteCarlo: {
+      action: 'Monte Carlo',
+      title: 'Plan retirement\u00a0· Monte Carlo',
+      successRate: 'Retirement success rate',
+      fundedCount: '{funded} out of {count} simulations covered every retirement year.',
+      shortfall: 'Chance of a funding shortfall',
+      overTime: 'Funding probability over time',
+      overTimeNote:
+        'Share of simulations that have funded every year so far. A shortfall counts from then on, even if later years are funded again.',
+      overTimeAria:
+        'Probability of having funded every year, by year of retirement. It ends at {value} after {years} years.',
+      overTimePoint: 'Funding probability',
+      startPoint: 'Start of retirement ({year})',
+      yearPoint: '{year} · after {elapsed} year | {year} · after {elapsed} years',
+      medianFirstShortfall: 'Median first shortfall year (failed simulations)',
+      medianFirstShortfallValue: 'Year {year} ({calendarYear})',
+      totalShortfall: 'Median accumulated shortfall (failed simulations)',
+      totalShortfallRange: 'Accumulated shortfall, P10–P90 (failed simulations)',
+      wealth: 'Remaining financial wealth in {year}',
+      wealthCaption: 'Portfolio and cash reserve at the end of retirement.',
+      wealthAria:
+        'Range of simulated financial wealth by year of retirement, with the median and the deterministic projection',
+      portfolio: 'Portfolio',
+      cash: 'Cash',
+      totalWealth: 'Total wealth',
+      columnsNote:
+        'Portfolio, cash and total wealth are calculated separately, so portfolio and cash do not have to add up to the total. Failed simulations are included.',
+      assumptions: {
+        help: 'Annual capital appreciation and volatility by investment class. Your changes stay in Plan retirement and never change Build wealth.',
+        assetClass: 'Asset class',
+        appreciation: 'Appreciation',
+        volatility: 'Volatility',
+        range: 'Enter a value between {min} and {max}.',
+        empty: 'There are no investments at the start of retirement, so nothing is random.',
+        model:
+          'Only the capital appreciation is random: one lognormal draw a year for each class, independent of the other classes. A market-wide downturn would hit them together, so the real range can be wider.',
+        fixed:
+          'Dividends per share grow at their own fixed rate and only fall when shares are sold. Rents, pensions, inflation, taxes and the return of cash are fixed, and every simulation starts from the same position.',
+        todayMoney:
+          'Today’s money discounts the inflation of your scenario until {year} and the retirement inflation from then on.',
+        limitations:
+          'Monte Carlo only explores the uncertainty implied by these returns and volatilities. Real markets have crashes and fat tails that a lognormal model understates, so no result is a guarantee.',
+      },
+      stale:
+        'Your retirement assumptions changed. Run the simulation again to see updated results.',
+    },
     details: {
-      title: 'Detailed results',
       howItWorks: {
-        title: 'How it works',
+        reallocation: 'Initial redistribution',
+        reallocationBody:
+          'By default you retire with the allocation Build wealth projects. If you customize it, the classes above their target are sold once, before the first year, the capital gains tax is paid from the portfolio and the rest buys the other classes, so the target applies to what is left after tax. This tax is not part of the yearly results, and nothing is rebalanced later.',
         order: 'Funding order',
         orderBody:
           'Each year the expenses (Cost of Life and debt payments) are paid first with your retirement income, Cash interest included. What is left is the net need. It is funded by (1) selling investments up to the target withdrawal rate, (2) the cash reserve, (3) more investment sales if the cash is not enough, and only then (4) it is recorded as a funding shortfall. If the income covers everything, nothing is sold.',
@@ -2202,7 +2336,6 @@ export default {
           'A single flat rate on realized gains, calculated class by class: no country rules, brackets, loss offsetting between classes, deductions or lot-by-lot (FIFO) cost. The cost basis is an estimate, and dividends reinvested while saving are not added to it. Dividends, rents and other income are taken as net.',
       },
       yearly: {
-        title: 'Year by year',
         year: 'Year',
         pickYear: 'Choose a year',
         valuesNote: 'Amounts come straight from the projection.',

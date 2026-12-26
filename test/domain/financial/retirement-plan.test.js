@@ -4,9 +4,11 @@ import {
   buildRetirementPlan,
   moneyAtLeast,
   normalizeRetirementState,
+  retirementMonteCarloOptions,
 } from '../../../src/domain/financial/retirement-plan.js'
 import { buildRetirementReference } from '../../../src/domain/financial/retirement-reference.js'
 import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
+import { simulateRetirementMonteCarlo } from '../../../functions/shared/plan/retirement-monte-carlo.js'
 import { projectStrategy } from '../../../functions/shared/plan/strategy-engine.js'
 
 const opening = {
@@ -823,5 +825,148 @@ describe('Retirement plan: default yield', () => {
       expect(row.dividendYieldPercent).toBe(0)
       expect(row.capitalAppreciationPercent).toBeCloseTo(row.totalReturnPercent)
     }
+  })
+})
+
+describe('Retirement plan: volatilities', () => {
+  const volatile = { scenario: { investmentVolatilities: { stockMarket: 22, fixedIncome: 5 } } }
+  const volatilities = (state, options = volatile) =>
+    retirementMonteCarloOptions(plan(state, options)).volatilities
+
+  it('start from the scenario and are edited apart from it', () => {
+    expect(volatilities({})).toMatchObject({ stockMarket: 22, fixedIncome: 5 })
+    const edited = plan({ volatilityPercent: { stockMarket: 12 } }, volatile)
+    const stockMarket = edited.classes.find(({ type }) => type === 'stockMarket')
+    expect(stockMarket).toMatchObject({
+      volatilityPercent: 12,
+      linked: { volatility: false },
+      reference: { volatilityPercent: 22 },
+    })
+    expect(volatile.scenario.investmentVolatilities.stockMarket).toBe(22)
+    expect(volatilities({ volatilityPercent: { stockMarket: 0 } }).stockMarket).toBe(0)
+  })
+
+  it('never change the deterministic projection', () => {
+    const { result } = plan({ volatilityPercent: { stockMarket: 80 } }, volatile)
+    expect(result).toEqual(plan({}, volatile).result)
+  })
+
+  it('merge by class, link back with null and ignore values out of range', () => {
+    const edited = normalizeRetirementState({ volatilityPercent: { stockMarket: 12, crypto: 90 } })
+    const next = normalizeRetirementState(
+      { volatilityPercent: { stockMarket: null, crypto: 500 } },
+      edited,
+    )
+    expect(next.volatilityPercent).toEqual({})
+    expect(
+      normalizeRetirementState({ volatilityPercent: { other: 10 } }, edited).volatilityPercent,
+    ).toEqual({ stockMarket: 12, crypto: 90, other: 10 })
+  })
+})
+
+describe('Retirement plan: portfolio allocation', () => {
+  const custom = (allocation, state = {}) => ({
+    retirementYear: 2036,
+    allocationMode: 'custom',
+    allocation,
+    ...state,
+  })
+  const target = { stockMarket: 30, fixedIncome: 50, crypto: 20 }
+  const classOf = (result, type) => result.classes.find((entry) => entry.type === type)
+
+  it('keeps the projection by default, and as the target of a custom one until it is edited', () => {
+    const base = plan({ retirementYear: 2036 })
+    expect(base.allocation).toMatchObject({ mode: 'strategy', changed: false, capitalGainsTax: 0 })
+    expect(base.allocation.startingPortfolio).toBe(base.allocation.originalPortfolio)
+    for (const allocation of [null, base.allocation.shares]) {
+      const same = plan(custom(allocation))
+      expect(same.allocation.changed).toBe(false)
+      expect(same.result).toEqual(base.result)
+    }
+    // The shares are remembered, not applied, while the projection is kept.
+    expect(plan(custom(target, { allocationMode: 'strategy' })).result).toEqual(base.result)
+  })
+
+  it('hands the engine the redistributed balances, basis and income, and nothing else', () => {
+    const options = { yields: { stockMarket: 3, fixedIncome: 2 } }
+    const base = plan({ retirementYear: 2036 }, options)
+    const result = plan(custom(target), options)
+    const { allocation } = result
+    expect(allocation.capitalGainsTax).toBeGreaterThan(0)
+    expect(allocation.startingPortfolio).toBeCloseTo(
+      allocation.originalPortfolio - allocation.capitalGainsTax,
+    )
+    const { classes, ...rest } = result.result.inputs
+    const { classes: baseClasses, ...baseRest } = base.result.inputs
+    expect(rest).toEqual(baseRest)
+    for (const [type, share] of Object.entries(target)) {
+      expect(classes[type].value).toBeCloseTo((share / 100) * allocation.startingPortfolio)
+      expect(classes[type].capitalAppreciationPercent).toBe(
+        baseClasses[type].capitalAppreciationPercent,
+      )
+    }
+    expect(classes.fixedIncome.dividendAtStart).toBeCloseTo(classes.fixedIncome.value * 0.02)
+    // A new class has the hypotheses of the scenario and no income that nobody defined.
+    expect(classes.crypto).toMatchObject({ dividendAtStart: 0 })
+    expect(classes.crypto.costBasis).toBeCloseTo(classes.crypto.value)
+    expect(classOf(result, 'crypto').totalReturnPercent).toBeGreaterThan(0)
+    // The tax of the transition is paid before the first year and not again in it.
+    const [first] = result.result.years
+    expect(first.investments.opening).toBeCloseTo(allocation.startingPortfolio)
+    expect(first.cash.opening).toBe(base.result.years[0].cash.opening)
+  })
+
+  it('taxes the gain of the original holdings, which stays editable', () => {
+    const loss = plan(custom({ fixedIncome: 100 }, { gainPercent: { stockMarket: -10 } }))
+    expect(loss.allocation.capitalGainsTax).toBe(0)
+    expect(loss.allocation.startingPortfolio).toBeCloseTo(loss.allocation.originalPortfolio)
+    const gain = plan(custom({ fixedIncome: 100 }, { gainPercent: { stockMarket: 50 } }))
+    const { original, gainPercent } = classOf(gain, 'stockMarket')
+    expect(gainPercent).toBe(50)
+    expect(original.costBasis).toBeCloseTo(original.value / 2)
+    expect(gain.allocation.capitalGainsTax).toBeCloseTo(original.value * 0.5 * 0.25)
+    const free = plan(custom({ fixedIncome: 100 }, { capitalGainsTaxPercent: 0 }))
+    expect(free.allocation.capitalGainsTax).toBe(0)
+  })
+
+  it('is calculated again for another year, accumulation or starting portfolio', () => {
+    const tax = (state, options) => plan(custom(target, state), options).allocation
+    const base = tax()
+    const later = tax({ retirementYear: 2041 })
+    expect(later.originalPortfolio).toBeGreaterThan(base.originalPortfolio)
+    expect(later.capitalGainsTax).not.toBeCloseTo(base.capitalGainsTax)
+    expect(later.shares).toEqual(base.shares)
+    const other = { scenario: { allocation: { cash: 80, invest: 20, debt: 0 } } }
+    expect(tax({}, other).capitalGainsTax).not.toBeCloseTo(base.capitalGainsTax)
+    const manual = tax({ startingPortfolio: base.originalPortfolio * 2 })
+    expect(manual.capitalGainsTax).toBeCloseTo(base.capitalGainsTax * 2, 1)
+  })
+
+  it('gives Monte Carlo the same starting position: exact with zero volatility', () => {
+    const zero = { stockMarket: 0, fixedIncome: 0, crypto: 0, other: 0 }
+    const result = plan(custom(target, { volatilityPercent: zero, annualCost: 60_000 }))
+    const simulation = simulateRetirementMonteCarlo({
+      ...retirementMonteCarloOptions(result),
+      simulations: 3,
+    })
+    expect(simulation.years[0].nominal.p50).toBeCloseTo(
+      result.allocation.startingPortfolio + result.effective.cash,
+      2,
+    )
+    result.result.years.forEach(({ year, investments, cash }) => {
+      expect(simulation.years[year].nominal.p50).toBeCloseTo(investments.closing + cash.closing, 2)
+    })
+  })
+
+  it('rejects shares that do not add up to 100 and restores the original ones', () => {
+    const state = normalizeRetirementState({ allocationMode: 'custom', allocation: target })
+    expect(state.allocation).toEqual({ ...target, other: 0 })
+    const invalid = { allocation: { stockMarket: 50 }, allocationMode: 'nope' }
+    expect(normalizeRetirementState(invalid, state)).toEqual(state)
+    expect(() => plan(custom({ stockMarket: 50 }))).toThrow(RangeError)
+    const restored = normalizeRetirementState({ allocation: null }, state)
+    expect(plan({ ...restored, retirementYear: 2036 }).result).toEqual(
+      plan({ retirementYear: 2036 }).result,
+    )
   })
 })

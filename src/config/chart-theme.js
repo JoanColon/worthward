@@ -23,6 +23,7 @@ export const CHART_COLORS = Object.freeze({
   danger: '#bb6268',
   purple: '#8271b8',
   teal: '#42968c',
+  blue: '#518eb9',
   warning: '#c18a32',
 })
 
