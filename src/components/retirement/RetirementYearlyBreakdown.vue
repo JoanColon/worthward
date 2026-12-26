@@ -57,6 +57,9 @@ const groups = computed(() => {
       lines: [
         { label: label('income'), value: money(income.total) },
         { label: label('dividendsPortfolio'), value: money(portfolioDividends), sub: true },
+        ...(income.cashInterest > 0
+          ? [{ label: label('cashInterest'), value: money(income.cashInterest), sub: true }]
+          : []),
         ...sourceLines,
       ],
     },
@@ -100,7 +103,7 @@ const groups = computed(() => {
         { label: label('surplusCash'), value: money(cash.surplusAdded), sub: true },
         { label: label('surplusInvested'), value: money(investments.surplusInvested), sub: true },
         { label: label('appreciation'), value: money(investments.capitalAppreciation) },
-        { label: label('cashReturn'), value: money(cash.returns) },
+        ...(cash.loss > 0 ? [{ label: label('cashLoss'), value: money(-cash.loss) }] : []),
         { label: label('closingPortfolio'), value: money(investments.closing) },
         { label: label('closingCostBasis'), value: money(investments.costBasisClosing) },
         { label: label('closingCash'), value: money(cash.closing) },

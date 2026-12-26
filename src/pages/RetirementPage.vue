@@ -46,6 +46,8 @@
           </template>
         </AppPageHeader>
 
+        <SimulationIssues :issues="issues" />
+
         <div class="retirement-overview">
           <template v-if="retirementPlan?.status === 'ready'">
             <AppCard compact>
@@ -125,12 +127,7 @@
                 @update:model-value="selectedScenarioId = $event"
               />
               <p class="app-caption">
-                {{
-                  t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`, {
-                    year: retirementPlan?.accumulation?.deficitYear,
-                    deficit: formatCurrency(retirementPlan?.accumulation?.deficit || 0),
-                  })
-                }}
+                {{ t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`) }}
               </p>
               <InlineValueEdit
                 :value="retirementPlan?.year ?? 0"
@@ -143,25 +140,25 @@
                 <strong class="app-row-value">{{ retirementPlan?.year ?? '—' }}</strong>
                 <q-icon name="edit" aria-hidden="true" />
               </InlineValueEdit>
-              <template v-if="retirementPlan?.reason === 'notViable'">
-                <div v-for="row in manualStartRows" :key="row.field" class="retirement-manual-row">
-                  <span class="app-body">{{ row.label }}</span>
-                  <InlineValueEdit
-                    :value="retirementState[row.field] ?? 0"
-                    :label="row.label"
-                    :prefix="currencySymbol"
-                    :step="1"
-                    @save="updateRetirement({ [row.field]: $event })"
-                  >
-                    <strong class="app-row-title">{{
-                      retirementState[row.field] == null
-                        ? '—'
-                        : formatCurrency(retirementState[row.field])
-                    }}</strong>
-                    <q-icon name="edit" aria-hidden="true" />
-                  </InlineValueEdit>
-                </div>
-              </template>
+              <div v-for="row in manualStartRows" :key="row.field" class="retirement-manual-row">
+                <span class="app-body">{{ row.label }}</span>
+                <InlineValueEdit
+                  :value="retirementState[row.field] ?? 0"
+                  :label="row.label"
+                  :prefix="currencySymbol"
+                  :step="1"
+                  :parse="row.parse"
+                  :invalid-message="row.invalidMessage"
+                  @save="updateRetirement({ [row.field]: $event })"
+                >
+                  <strong class="app-row-title">{{
+                    retirementState[row.field] == null
+                      ? '—'
+                      : formatCurrency(retirementState[row.field])
+                  }}</strong>
+                  <q-icon name="edit" aria-hidden="true" />
+                </InlineValueEdit>
+              </div>
               <q-btn
                 flat
                 dense
@@ -190,6 +187,7 @@ import RetirementFinancialAssumptionsDialog from '@/components/retirement/Retire
 import RetirementOutcomes from '@/components/retirement/RetirementOutcomes.vue'
 import RetirementProjection from '@/components/retirement/RetirementProjection.vue'
 import RetirementSettings from '@/components/retirement/RetirementSettings.vue'
+import SimulationIssues from '@/components/financial/SimulationIssues.vue'
 import { useRetirementPlan } from '@/composables/useRetirementPlan'
 import { useFinancialModel } from '@/composables/useFinancialModel'
 import { useWorkspaceContext } from '@/composables/useWorkspaceContext'
@@ -198,6 +196,7 @@ import { defaultStrategyScenario } from '../../functions/shared/plan/what-if.js'
 import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
+import { moneyAtLeast } from '@/domain/financial/retirement-plan'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 
 const { t } = useI18n()
@@ -252,6 +251,7 @@ const {
   saveCustomSource,
   removeCustomSource,
   plan: retirementPlan,
+  issues,
 } = useRetirementPlan({
   scenario: () => scenario.value,
   enabled: () => hasScenario.value && !loading.value && !error.value,
@@ -298,12 +298,27 @@ function saveSource(edit) {
   setSourceOverride(edit.id, override)
 }
 
-// Without a viable accumulation, the retirement starts from these three amounts of the user.
-const manualStartRows = computed(() => [
-  { field: 'startingPortfolio', label: t('retirement.startingPortfolio') },
-  { field: 'startingCash', label: t('retirement.startingCash') },
-  { field: 'annualCost', label: t('retirement.settings.costOfLife') },
-])
+// Without a viable accumulation, the retirement starts from three amounts of the user. A Cost of Life
+// below the debt payments only needs that one corrected.
+const manualStartRows = computed(() => {
+  const { reason, minimumAnnualCost = 0 } = retirementPlan.value || {}
+  const cost = {
+    field: 'annualCost',
+    label: t('retirement.settings.costOfLife'),
+    parse: moneyAtLeast(minimumAnnualCost),
+    invalidMessage:
+      minimumAnnualCost > 0
+        ? t('retirement.settings.costOfLifeMinimum', { minimum: formatCurrency(minimumAnnualCost) })
+        : undefined,
+  }
+  if (reason === 'costBelowDebtPayments') return [cost]
+  if (reason !== 'notViable') return []
+  return [
+    { field: 'startingPortfolio', label: t('retirement.startingPortfolio') },
+    { field: 'startingCash', label: t('retirement.startingCash') },
+    cost,
+  ]
+})
 
 function parseRetirementYear(raw) {
   const value = raw === '' || raw === null ? NaN : Number(raw)

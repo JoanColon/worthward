@@ -26,6 +26,7 @@ import {
 } from '../../../functions/shared/plan/what-if.js'
 import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
 import {
+  canHaveRepaymentModel,
   extractPositionItems,
   extractPositionLiabilities,
   modeledRealEstateForPositions,
@@ -34,7 +35,7 @@ import {
   strategyEligibleDebts,
 } from './calculation-context.js'
 import { listIncomeItems, listRentalIncome } from './dividend-income.js'
-import { projectedAssets, taxByClass } from './investment-income.js'
+import { projectedAssets, splitIncomeByKnownGross } from './investment-income.js'
 
 const sum = (items, value) => items.reduce((total, item) => total + value(item), 0)
 const available = ({ annualAmount, disposablePercent }) => (annualAmount * disposablePercent) / 100
@@ -106,8 +107,11 @@ function linkedCash({ accounts, byAccount, cashAssets }) {
  *   item) and `notices`:
  *   - `unlinkedIncome`: `{ annual, reinvestedAnnual, items }`, the investment income kept constant.
  *     Its reinvested part has no asset to go to, so it is not in any total;
+ *   - `unlinkedRents`: rents without a property while there are investment properties, so the suggested
+ *     appreciation of Real Estate may count them again;
  *   - `unlinkedDebtIds`: debts whose installment stays in Living Expenses and is never released;
- *   - `models`: property models that could not be calculated.
+ *   - `unmodeledDebts`: debts that could be repaid but have no usable repayment model;
+ *   - `models`: property models that could not be calculated, with the name of the property.
  */
 export function buildDynamicStrategy({
   financialYear,
@@ -144,6 +148,11 @@ export function buildDynamicStrategy({
     memberId,
     realEstateAssets,
   })
+  const propertyNames = new Map(
+    extractPositionItems(financialYear, month, 'assets', { categoryIds: ['real_estate'] }).map(
+      ({ id, name }) => [id, name],
+    ),
+  )
   const isInvestment = ({ subcategoryId }) => isStrategyRealEstateSubcategory(subcategoryId)
   const modeled = scenario.realEstateValuation === 'scenario' ? [] : properties.filter(isInvestment)
   const otherProperties = series(properties.filter((property) => !isInvestment(property)))
@@ -157,29 +166,26 @@ export function buildDynamicStrategy({
     balances,
     cashBalances: new Map(accounts.map(({ id, value }) => [id, value])),
   })
-  const taxes = taxByClass(
-    Object.entries(byClass).flatMap(([assetClass, items]) =>
-      items
-        .filter(({ subcategoryId }) => subcategoryId === 'dividends')
-        .map((item) => ({ ...item, assetClass })),
-    ),
-    investmentAssets,
-  )
   const linked = Object.fromEntries(
-    Object.entries(byClass).map(([type, items]) => [
-      type,
-      {
-        netYieldPercent: items.length
-          ? (sum(items, ({ annualAmount }) => annualAmount) / balances[type]) * 100
-          : null,
-        reinvestmentPercent: reinvestmentPercent(items),
-        taxPercent: items.length ? taxes[type] : null,
-      },
-    ]),
+    Object.entries(byClass).map(([type, items]) => {
+      if (!items.length) return [type, { netYieldPercent: null, reinvestmentPercent: null }]
+      const yieldOf = (annual) => (annual / balances[type]) * 100
+      const { taxPercent, netOnlyAnnual } = splitIncomeByKnownGross(items, investmentAssets)
+      return [
+        type,
+        {
+          netYieldPercent: yieldOf(sum(items, ({ annualAmount }) => annualAmount)),
+          netOnlyYieldPercent: yieldOf(netOnlyAnnual),
+          reinvestmentPercent: reinvestmentPercent(items),
+          taxPercent,
+        },
+      ]
+    }),
   )
   const modeledIds = new Set(modeled.map(({ id }) => id))
   const scenarioRealEstate = balances.realEstate - sum(modeled, ({ currentValue }) => currentValue)
-  const rents = listRentalIncome(financialYear, memberId).filter(
+  const rentalIncome = listRentalIncome(financialYear, memberId)
+  const rents = rentalIncome.filter(
     ({ propertyAssetId }) =>
       assets.get(propertyAssetId)?.assetClass === 'realEstate' && !modeledIds.has(propertyAssetId),
   )
@@ -191,13 +197,16 @@ export function buildDynamicStrategy({
 
   // Debts, each with the expense that already pays it.
   const expenses = linkedDebtExpenses(financialYear, memberId)
-  const debts = strategyEligibleDebts(
-    strategyDebtsForPositions(
-      extractPositionLiabilities(financialYear, month, memberId, resolveCategoryName),
-      liabilityModels,
-      memberId,
-    ),
+  const liabilities = extractPositionLiabilities(
+    financialYear,
+    month,
+    memberId,
+    resolveCategoryName,
   )
+  const debts = strategyEligibleDebts(
+    strategyDebtsForPositions(liabilities, liabilityModels, memberId),
+  )
+  const repaidIds = new Set(debts.map(({ id }) => id))
   const otherAssets =
     financialYearMonthValue(financialYear, month, 'assets', memberId) -
     position.cash -
@@ -265,7 +274,15 @@ export function buildDynamicStrategy({
         items: unlinked,
       },
       unlinkedDebtIds: debts.filter(({ id }) => !(expenses.get(id) > 0)).map(({ id }) => id),
-      models: modelWarnings,
+      unlinkedRents:
+        balances.realEstate > 0 ? rentalIncome.filter((item) => !item.propertyAssetId) : [],
+      unmodeledDebts: liabilities.filter(
+        (debt) => !repaidIds.has(debt.id) && canHaveRepaymentModel(debt),
+      ),
+      models: modelWarnings.map((warning) => ({
+        ...warning,
+        name: propertyNames.get(warning.id) ?? null,
+      })),
     },
   }
 }

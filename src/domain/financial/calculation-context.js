@@ -161,6 +161,10 @@ export function strategyDebtsForPositions(
 /** Credit cards revolve and have no fixed repayment, so a strategy never repays them. */
 const STRATEGY_EXCLUDED_DEBT_CATEGORY_IDS = new Set(['credit_card_debt'])
 
+/** Whether a debt can have a repayment model at all. */
+export const canHaveRepaymentModel = ({ categoryId }) =>
+  !STRATEGY_EXCLUDED_DEBT_CATEGORY_IDS.has(categoryId)
+
 /** The part of a debt the repayment plan needs. */
 export function strategyDebtInput(debt, asOfDate = null) {
   const mortgage = debt?.detail?.mortgage
@@ -184,7 +188,7 @@ export function strategyDebtInput(debt, asOfDate = null) {
 export function strategyEligibleDebts(debts = []) {
   const eligible = debts.filter(
     (debt) =>
-      !STRATEGY_EXCLUDED_DEBT_CATEGORY_IDS.has(debt.categoryId) &&
+      canHaveRepaymentModel(debt) &&
       debt.detail?.mortgage?.amortizationType === 'french' &&
       Number(debt.detail.mortgage.monthlyPayment) > 0 &&
       Number(debt.balance) > 0,

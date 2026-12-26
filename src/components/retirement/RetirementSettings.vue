@@ -118,6 +118,8 @@
             :label="t('retirement.settings.costOfLife')"
             :prefix="currencySymbol"
             :step="1"
+            :parse="moneyAtLeast(plan.minimumAnnualCost)"
+            :invalid-message="costInvalidMessage"
             @save="emit('update', { annualCost: $event })"
           >
             <strong class="app-row-title">{{ formatCurrency(plan.effective.annualCost) }}</strong>
@@ -209,29 +211,11 @@
         />
       </div>
     </section>
-
-    <template v-if="warnings.length">
-      <button
-        type="button"
-        class="retirement-warnings projection-warning"
-        :aria-expanded="showWarnings"
-        @click="showWarnings = !showWarnings"
-      >
-        <q-icon name="info" size="sm" aria-hidden="true" />
-        <span class="app-body">{{ warningsTitle }}</span>
-        <q-icon :name="showWarnings ? 'expand_less' : 'chevron_right'" aria-hidden="true" />
-      </button>
-      <ul v-if="showWarnings" class="retirement-warnings__list app-caption">
-        <li v-for="warning in warnings" :key="warning">
-          {{ t(`retirement.warnings.${warning}`) }}
-        </li>
-      </ul>
-    </template>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
@@ -239,6 +223,7 @@ import {
   DEFAULT_RETIREMENT_STATE,
   RETIREMENT_DURATIONS,
   TARGET_WITHDRAWAL_RATE_RANGE,
+  moneyAtLeast,
 } from '@/domain/financial/retirement-plan'
 import { currencySymbol, formatCurrency, formatPercentage } from '@/utils/formatters'
 
@@ -253,7 +238,6 @@ const props = defineProps({
 const emit = defineEmits(['select-scenario', 'update', 'reset-field', 'manage-income'])
 const { t } = useI18n()
 
-const showWarnings = ref(false)
 const defaults = DEFAULT_RETIREMENT_STATE
 const rateRange = TARGET_WITHDRAWAL_RATE_RANGE
 const targetRateText = computed(() =>
@@ -299,6 +283,13 @@ const moneyRows = computed(() => {
 })
 
 const firstYear = computed(() => props.plan.result.years[0])
+const costInvalidMessage = computed(() =>
+  props.plan.minimumAnnualCost > 0
+    ? t('retirement.settings.costOfLifeMinimum', {
+        minimum: formatCurrency(props.plan.minimumAnnualCost),
+      })
+    : undefined,
+)
 const costHelp = computed(() => {
   const { today, effective, year } = props.plan
   const base = t('retirement.settings.costOfLifeHelp', {
@@ -327,15 +318,6 @@ const incomeHelp = computed(() =>
 function parseYear(raw) {
   return raw === '' || raw === null || !Number.isInteger(Number(raw)) ? null : Number(raw)
 }
-
-const warnings = computed(() =>
-  Object.entries(props.plan.warnings)
-    .filter(([, active]) => active === true)
-    .map(([id]) => id),
-)
-const warningsTitle = computed(() =>
-  warnings.value.map((id) => t(`retirement.warningTitles.${id}`)).join(' · '),
-)
 </script>
 
 <style scoped lang="scss">
@@ -344,10 +326,6 @@ const warningsTitle = computed(() =>
   flex-direction: column;
   flex: 1;
   gap: var(--space-4);
-}
-/* The warnings sit at the bottom of the card, which is as tall as the projection beside it. */
-.retirement-warnings {
-  margin-top: auto;
 }
 .retirement-group {
   display: grid;
@@ -386,26 +364,5 @@ const warningsTitle = computed(() =>
 }
 .retirement-field__switch {
   width: 100%;
-}
-.retirement-warnings {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-3);
-  border: 0;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.retirement-warnings > span {
-  flex: 1;
-}
-.retirement-warnings__list {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding-left: var(--space-4);
 }
 </style>

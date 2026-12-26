@@ -37,16 +37,7 @@
           </template>
         </AppPageHeader>
 
-        <q-banner v-if="projectionWarnings.length" rounded class="projection-warning">
-          <template #avatar><q-icon name="warning_amber" /></template>
-          {{ t('whatIf.strategy.projectionIncomplete') }}
-        </q-banner>
-        <StrategyViabilityNotice
-          v-if="!isViable && hasProjection"
-          :viability="projection.viability"
-          :as-of-date="projectionAsOfDate"
-          @review-assumptions="openSettings('financial')"
-        />
+        <SimulationIssues :issues="issues" @action="openSettings('financial')" />
 
         <div class="strategy-overview">
           <AppCard>
@@ -146,7 +137,7 @@
                     <div>
                       <dt class="app-body">{{ t('whatIf.strategy.cashReturn') }}</dt>
                       <dd class="app-row-title">
-                        {{ formatRate(strategy.assumptions.cash.grossTotalPercent) }}
+                        {{ formatRate(strategy.assumptions.cash.netTotalPercent) }}
                       </dd>
                     </div>
                     <div>
@@ -168,12 +159,9 @@
             </div>
           </AppCard>
 
-          <StrategyViabilityNotice
-            v-if="!hasProjection"
-            :viability="projection.viability"
-            :as-of-date="projectionAsOfDate"
-            @review-assumptions="openSettings('financial')"
-          />
+          <AppCard v-if="!hasProjection" padded :title="t('whatIf.strategy.projectedOutcomes')">
+            <p class="app-body">{{ t('whatIf.strategy.nothingToProject') }}</p>
+          </AppCard>
           <AppCard v-else>
             <div class="overview-section-heading">
               <h2 class="app-card-title">{{ t('whatIf.strategy.projectedOutcomes') }}</h2>
@@ -229,8 +217,6 @@
                 :as-of-date="projectionAsOfDate"
                 :strategy-points="cashProjectionPoints"
                 :baseline-points="baselineCashProjectionPoints"
-                :baseline-label="t('whatIf.strategy.currentPath')"
-                :strategy-label="t('whatIf.strategy.strategyPath')"
                 :aria-label="t('whatIf.strategy.cashChartAria')"
                 class="desktop-strategy-chart"
               />
@@ -293,8 +279,6 @@
                 :strategy-points="availableWealthProjectionPoints"
                 :baseline-points="baselineAvailableWealthProjectionPoints"
                 :mode="projectionChartMode"
-                :baseline-label="t('whatIf.strategy.currentPath')"
-                :strategy-label="t('whatIf.strategy.strategyPath')"
                 :aria-label="t('whatIf.strategy.freedomChartAria')"
                 class="desktop-strategy-chart"
               />
@@ -363,8 +347,6 @@
                 :baseline-points="baselineNetWorthPoints"
                 :mode="netWorthChartMode"
                 :breakdown-types="netWorthBreakdownTypes"
-                :baseline-label="t('whatIf.strategy.currentPath')"
-                :strategy-label="t('whatIf.strategy.strategyPath')"
                 :aria-label="t('whatIf.strategy.netWorthChartAria')"
                 class="desktop-strategy-chart"
               />
@@ -607,26 +589,6 @@
                 :options="assumptionsViewOptions"
                 :aria-label="t('whatIf.strategy.assumptionsView.selector')"
               />
-              <q-banner
-                v-if="unlinkedIncome.annual > 0"
-                rounded
-                dense
-                class="projection-warning dividend-overlap-warning"
-              >
-                <template #avatar><q-icon name="info" /></template>
-                {{
-                  t('whatIf.strategy.unlinkedIncomeNotice', {
-                    amount: formatCurrency(unlinkedIncome.annual),
-                  })
-                }}
-                <template v-if="unlinkedIncome.reinvestedAnnual > 0">
-                  {{
-                    t('whatIf.strategy.unlinkedReinvestmentNotice', {
-                      amount: formatCurrency(unlinkedIncome.reinvestedAnnual),
-                    })
-                  }}
-                </template>
-              </q-banner>
               <template v-if="assumptionsView === 'basic'">
                 <div class="sheet-subheading first-parameter-heading">
                   <h3 class="app-card-title">
@@ -764,7 +726,7 @@
                       <InlineValueEdit
                         class="mix-card-metric editable-metric editable-metric--icon"
                         :value="Math.round(entry.total.value * 100) / 100"
-                        :label="`${entry.label} · ${t('whatIf.strategy.assetReturns.grossTotal')}`"
+                        :label="`${entry.label} · ${t('whatIf.strategy.assetReturns.netTotal')}`"
                         :parse="percentInRange(entry.total.range)"
                         :invalid-message="percentRangeMessage(entry.total.range)"
                         :min="entry.total.range[0]"
@@ -859,10 +821,10 @@
                         </span>
                         <span class="mix-card-metric return-metric">
                           <strong class="app-row-value">{{
-                            formatRate(entry.assumptions.grossTotalPercent)
+                            formatRate(entry.assumptions.netTotalPercent)
                           }}</strong>
                           <small class="app-caption">{{
-                            t('whatIf.strategy.assetReturns.gross')
+                            t('whatIf.strategy.assetReturns.net')
                           }}</small>
                         </span>
                       </span>
@@ -915,12 +877,6 @@
                 <template #avatar><q-icon name="info" size="sm" /></template>
                 {{ t('whatIf.strategy.freedDebtPayments.releaseNote') }}
               </q-banner>
-              <q-banner v-if="unlinkedDebtNames" rounded dense class="projection-warning">
-                <template #avatar><q-icon name="warning" size="sm" /></template>
-                {{
-                  t('whatIf.strategy.freedDebtPayments.unlinkedNote', { debts: unlinkedDebtNames })
-                }}
-              </q-banner>
             </section>
           </q-tab-panel>
         </q-tab-panels>
@@ -969,8 +925,6 @@
             :as-of-date="projectionAsOfDate"
             :strategy-points="cashProjectionPoints"
             :baseline-points="baselineCashProjectionPoints"
-            :baseline-label="t('whatIf.strategy.currentPath')"
-            :strategy-label="t('whatIf.strategy.strategyPath')"
             :aria-label="t('whatIf.strategy.cashChartAria')"
           />
           <div class="result-breakdown four-values">
@@ -1038,8 +992,6 @@
             :strategy-points="availableWealthProjectionPoints"
             :baseline-points="baselineAvailableWealthProjectionPoints"
             :mode="projectionChartMode"
-            :baseline-label="t('whatIf.strategy.currentPath')"
-            :strategy-label="t('whatIf.strategy.strategyPath')"
             :aria-label="t('whatIf.strategy.freedomChartAria')"
           />
           <div class="result-breakdown four-values">
@@ -1101,8 +1053,6 @@
             :baseline-points="baselineNetWorthPoints"
             :mode="netWorthChartMode"
             :breakdown-types="netWorthBreakdownTypes"
-            :baseline-label="t('whatIf.strategy.currentPath')"
-            :strategy-label="t('whatIf.strategy.strategyPath')"
             :aria-label="t('whatIf.strategy.netWorthChartAria')"
           />
           <div class="detail-values large-detail-values">
@@ -1347,8 +1297,8 @@ import StrategyMilestoneCard from '@/components/what-if/StrategyMilestoneCard.vu
 import StrategyProjectionChart from '@/components/what-if/StrategyProjectionChart.vue'
 import StrategyProjectionViewSwitch from '@/components/what-if/StrategyProjectionViewSwitch.vue'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
+import SimulationIssues from '@/components/financial/SimulationIssues.vue'
 import { useDynamicStrategy } from '@/composables/useDynamicStrategy'
-import StrategyViabilityNotice from '@/components/what-if/StrategyViabilityNotice.vue'
 import StrategyYearlyBreakdown from '@/components/what-if/StrategyYearlyBreakdown.vue'
 import StrategyScenarioActions from '@/components/what-if/StrategyScenarioActions.vue'
 import {
@@ -1383,6 +1333,7 @@ import {
 } from '@/utils/formatters'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
+import { strategyIssues } from '@/domain/financial/simulation-issues'
 import { projectionMonthDate } from '@/utils/chart-time-axis'
 
 const StrategyMonteCarloDialog = defineAsyncComponent(
@@ -1621,13 +1572,6 @@ const sheetMix = computed(() =>
 // The assumptions of the scenario being edited, with where each value comes from.
 const sheetStrategy = computed(() => strategyFor(sheetScenario.value))
 const sheetIncomeGrowth = computed(() => sheetStrategy.value.assumptions.ordinaryIncomeGrowth)
-const unlinkedIncome = computed(() => strategy.value.notices.unlinkedIncome)
-const unlinkedDebtNames = computed(() =>
-  strategyDebts.value
-    .filter(({ id }) => strategy.value.notices.unlinkedDebtIds.includes(id))
-    .map(({ name }) => name)
-    .join(', '),
-)
 // A type with no asset of yours and no share of the new money has nothing to assume a return for.
 const sheetReturnEntries = computed(() => {
   const { assumptions, opening } = sheetStrategy.value
@@ -1655,16 +1599,11 @@ const sheetReturnEntries = computed(() => {
 })
 const basicReturnEntries = computed(() =>
   sheetReturnEntries.value.map((entry) => {
-    const total = settingsEdit.grossTotalField(entry.id, entry.assumptions)
-    const net = formatRate(entry.assumptions.netTotalPercent)
-    const source = t(`whatIf.strategy.assetReturns.source.${total.source}`)
+    const total = settingsEdit.netTotalField(entry.id, entry.assumptions)
     return {
       ...entry,
       total,
-      caption:
-        net === formatRate(total.value)
-          ? source
-          : `${source} · ${t('whatIf.strategy.basicReturns.afterTax', { rate: net })}`,
+      caption: t(`whatIf.strategy.assetReturns.source.${total.source}`),
       note: basicReturnNote(entry.id),
     }
   }),
@@ -1736,7 +1675,16 @@ const monteCarloInputs = computed(() => {
     },
   }
 })
-const projectionWarnings = computed(() => strategy.value.notices.models)
+const issues = computed(() => {
+  const { firstDeficitMonth } = projection.value.viability
+  return strategyIssues({
+    strategy: strategy.value,
+    projection: projection.value,
+    deficitDate: firstDeficitMonth
+      ? projectionMonthDate(projectionAsOfDate.value, firstDeficitMonth)
+      : null,
+  })
+})
 const netWorthBreakdownTypes = computed(() => [
   { id: 'cash', label: t('whatIf.strategy.netWorthBreakdown.cash'), color: ACCENT_COLORS.blue },
   {
@@ -2606,9 +2554,6 @@ function formatNumber(value) {
 }
 .assumptions-view-switch {
   width: fit-content;
-  margin-bottom: var(--space-4);
-}
-.dividend-overlap-warning {
   margin-bottom: var(--space-4);
 }
 .debt-settings-section {

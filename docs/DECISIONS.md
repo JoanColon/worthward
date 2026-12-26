@@ -554,6 +554,13 @@ disponible)`. Se elimina el yield manual `investmentYields` (migración de los e
   [`plans/completed/dynamic-strategy-model.md`](plans/completed/dynamic-strategy-model.md).
 - **Consecuencia:** sustituye a D-017 y a la regla de cuotas liberadas al terminar la última deuda. Contrato en
   [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#your-strategy).
+- **Ajustes aprobados (2026-12-26, posteriores a la publicación):** el impuesto solo se aplica a la renta con bruto
+  conocido y no mueve la apreciación; el 25 % estimado queda solo para la apreciación sugerida, de modo que las
+  proyecciones sin cartera sincronizada no suben por tener menos datos. En Retirement, los intereses de Cash financian
+  los gastos y el Cost of Life manual no puede ser inferior a las cuotas abiertas. Las incidencias se muestran en un
+  único contenedor. La línea Current path pasa a llamarse
+  Without new contributions, con una explicación junto al gráfico: muestra lo que aporta ahorrar, no una ventaja de la
+  estrategia elegida. Sin cambios en el esquema guardado.
 
 ## Decisiones pendientes
 

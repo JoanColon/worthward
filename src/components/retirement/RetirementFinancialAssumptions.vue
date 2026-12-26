@@ -74,12 +74,12 @@
             </div>
             <div class="class-assumptions__cell">
               <span class="app-caption" :title="t('retirement.financial.dividendYieldHelp')">
-                {{ yieldLabel(row.type) }}
+                {{ yieldLabel(row) }}
               </span>
               <span class="assumption-value">
                 <InlineValueEdit
                   :value="row.dividendYieldPercent"
-                  :label="`${classLabel(row.type)} · ${yieldLabel(row.type)}`"
+                  :label="`${classLabel(row.type)} · ${yieldLabel(row)}`"
                   suffix="%"
                   :min="0"
                   :max="100"
@@ -394,25 +394,25 @@ const surplusOptions = computed(() =>
   ['cash', 'portfolio'].map((value) => ({ value, label: t(`retirement.surplus.${value}`) })),
 )
 
-// What the model itself produces in the first year, which only changes with the portfolio.
+// What the model itself produces in the first year, which only changes with the portfolio and the cash.
 const modeledIncome = computed(() => {
-  const amount = props.plan.result.years[0].income.portfolioDividends
-  if (!(amount > 0)) return []
+  const { portfolioDividends, cashInterest } = props.plan.result.years[0].income
   return [
-    {
-      id: 'portfolio-dividends',
-      label: t('retirement.sources.portfolioDividends'),
-      caption: t('retirement.sources.portfolioDividendsHelp', { year: props.plan.year }),
-      amount,
-    },
+    ['portfolioDividends', portfolioDividends],
+    ['cashInterest', cashInterest],
   ]
+    .filter(([, amount]) => amount > 0)
+    .map(([id, amount]) => ({
+      id,
+      label: t(`retirement.sources.${id}`),
+      caption: t(`retirement.sources.${id}Help`, { year: props.plan.year }),
+      amount,
+    }))
 })
 
-// The yield is gross, like the total return; what is received is net of the tax of the scenario.
-const yieldLabel = (type) =>
-  t('retirement.financial.grossYield', {
-    name: t(`whatIf.strategy.incomeYield.${type}`).toLowerCase(),
-  })
+// The yield is before tax when its gross is known, and what is received is net of the scenario's tax.
+const yieldLabel = ({ grossKnown }) =>
+  t(`retirement.financial.${grossKnown ? 'grossYield' : 'netYield'}`)
 const classLabel = (type) => t(`retirement.financial.classes.${type}`)
 // Only shares grow their dividend: the income of the other classes (interest, coupons) does not.
 const paysDividends = (row) => row.type === 'stockMarket' && row.dividendYieldPercent > 0

@@ -10,7 +10,8 @@
  * - Timing within a year, in this order, with no circular step:
  *     1. Opening balances (investments by class, with the share of the class still held, and cash).
  *     2. Income and expenses of the year. Dividends are those of the shares held at the opening: they
- *        are paid in the year and available to fund it (a simplification: the year is one period).
+ *        are paid in the year and available to fund it (a simplification: the year is one period). So
+ *        is a positive return of the opening cash: it is income, never growth of the balance as well.
  *     3. Funding of `need = max(0, expenses - income)`, which is a NET amount:
  *          a. sell investments up to the target withdrawal ceiling (`targetWithdrawalRatePercent` of the
  *             opening portfolio, as GROSS sales), only as much as the need requires;
@@ -22,7 +23,7 @@
  *        class separately: `tax = max(0, grossSale - costBasisSold) * rate`, so the gross sale needed
  *        for a net amount is `net / sum(weight_i * (1 - rate * gainFraction_i))`.
  *     4. Capital appreciation of what remains invested (it never changes the cost basis).
- *     5. Cash return on the opening cash minus the cash used.
+ *     5. Loss of the cash that is left, when its return is negative (a loss is not income).
  *     6. Closing. An income surplus is added to Cash at the end of the year, without return that
  *        year, or invested in the classes in proportion to their closing value (the shares and the
  *        cost basis grow accordingly), as the hypothesis chooses.
@@ -278,6 +279,7 @@ export function retirementYearSettlement({
   const types = RETIREMENT_INVESTMENT_CLASSES
 
   // Income.
+  const cashFactor = growth.cash ?? 1 + inputs.cash.returnPercent / 100
   const dividendsByClass = Object.fromEntries(
     types.map((type) => [type, classDividend(inputs, opening, type)]),
   )
@@ -296,8 +298,10 @@ export function retirementYearSettlement({
     rental: sourceTotal('rental'),
     pension: sourceTotal('pension'),
     other: sourceTotal('other'),
+    cashInterest: Math.max(0, opening.cash * (cashFactor - 1)),
   }
-  income.total = income.netDividends + income.rental + income.pension + income.other
+  income.total =
+    income.netDividends + income.cashInterest + income.rental + income.pension + income.other
 
   // Expenses.
   const expenses = {
@@ -369,8 +373,7 @@ export function retirementYearSettlement({
 
   // Cash and the destination of the surplus.
   const cashAfterUse = opening.cash - cashUsed
-  const cashFactor = growth.cash ?? 1 + inputs.cash.returnPercent / 100
-  const cashReturn = cashAfterUse * (cashFactor - 1)
+  const cashLoss = Math.max(0, cashAfterUse * (1 - cashFactor))
   const investedClosing = sum(types.map((type) => classRows[type].closing))
   const surplusToPortfolio =
     inputs.surplusDestination === 'portfolio' && investedClosing > 0 ? surplus : 0
@@ -385,7 +388,7 @@ export function retirementYearSettlement({
       row.closing += row.purchase
     }
   }
-  const closingCash = cashAfterUse + cashReturn + surplusToCash
+  const closingCash = cashAfterUse - cashLoss + surplusToCash
   for (const type of types) {
     closingClasses[type] = {
       value: classRows[type].closing,
@@ -426,7 +429,7 @@ export function retirementYearSettlement({
         opening: opening.cash,
         surplusAdded: surplusToCash,
         used: cashUsed,
-        returns: cashReturn,
+        loss: cashLoss,
         closing: closingCash,
       },
       funding: {

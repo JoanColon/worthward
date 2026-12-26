@@ -6,17 +6,10 @@
 import { listIncomeItems, listRentalIncome } from './dividend-income.js'
 
 /**
- * @param investmentIncome every investment income item and `unlinkedIncome` the ones without an asset
- *   (`investmentIncome` and `notices.unlinkedIncome.items` of `buildDynamicStrategy`).
- * @param unlinkedDebtIds debts whose installment no expense records.
+ * @param unlinkedIncome the investment income without an asset (`notices.unlinkedIncome.items` of
+ *   `buildDynamicStrategy`).
  */
-export function buildRetirementReference({
-  financialYear,
-  memberId = 'all',
-  investmentIncome = [],
-  unlinkedIncome = [],
-  unlinkedDebtIds = [],
-}) {
+export function buildRetirementReference({ financialYear, memberId = 'all', unlinkedIncome = [] }) {
   return {
     rentalSources: listRentalIncome(financialYear, memberId),
     pensionSources: listIncomeItems(financialYear, memberId, {
@@ -25,7 +18,5 @@ export function buildRetirementReference({
     }),
     // They remain income, but no sale reduces them.
     unlinkedIncome,
-    investmentIncome,
-    unlinkedDebtIds,
   }
 }

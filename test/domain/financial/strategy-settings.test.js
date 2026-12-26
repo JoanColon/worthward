@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   addInvestmentType,
   adjustAllocation,
-  grossTotalField,
+  initialGrossYield,
+  netTotalField,
   percentInRange,
   removeInvestmentType,
   setAllocation,
@@ -72,7 +73,7 @@ describe('Your Strategy assumption edits', () => {
   })
 })
 
-describe('Gross total return of the Basic view', () => {
+describe('Net total return of the Basic view', () => {
   const linked = {
     stockMarket: { netYieldPercent: 2.4, taxPercent: 20, reinvestmentPercent: 60 },
     cash: { modelYieldPercent: 2 },
@@ -85,43 +86,59 @@ describe('Gross total return of the Basic view', () => {
     setAssumptions(
       assumptions,
       type,
-      grossTotalField(type, resolve(type, assumptions, model)).changes(total),
+      netTotalField(type, resolve(type, assumptions, model)).changes(total),
     )
 
   it('sets the appreciation of an investment and keeps its linked yield', () => {
     const own = edit('stockMarket', 8)
-    expect(own).toEqual({ stockMarket: { appreciationPercent: 5 } })
+    expect(own).toEqual({ stockMarket: { appreciationPercent: 5.6 } })
     const next = resolve('stockMarket', own)
-    expect(next.grossTotalPercent).toBeCloseTo(8, 10)
+    expect(next.netTotalPercent).toBeCloseTo(8, 10)
     expect(next.grossYield.value).toBeCloseTo(3, 10)
     expect(next.grossYield.source).toBe('model')
-    expect(grossTotalField('stockMarket', next).source).toBe('user')
+    expect(netTotalField('stockMarket', next).source).toBe('user')
   })
 
   it('keeps the values of the Advanced view when editing and when restoring', () => {
     const own = { fixedIncome: { grossYieldPercent: 2, incomeTaxPercent: 19 } }
     const edited = edit('fixedIncome', 4, own)
-    expect(edited.fixedIncome).toEqual({ ...own.fixedIncome, appreciationPercent: 2 })
-    const { field } = grossTotalField('fixedIncome', resolve('fixedIncome', edited))
+    expect(edited.fixedIncome).toEqual({ ...own.fixedIncome, appreciationPercent: 2.38 })
+    const { field } = netTotalField('fixedIncome', resolve('fixedIncome', edited))
     expect(setAssumptions(edited, 'fixedIncome', { [field]: null })).toEqual(own)
   })
 
   it('sets the interest of Cash, and keeps its loss', () => {
     expect(edit('cash', 3)).toEqual({ cash: { grossYieldPercent: 3 } })
+    const taxed = { cash: { incomeTaxPercent: 20 } }
+    expect(edit('cash', 2, taxed).cash).toEqual({ incomeTaxPercent: 20, grossYieldPercent: 2.5 })
     const losing = { cash: { appreciationPercent: -1 } }
     expect(edit('cash', 1, losing).cash).toEqual({ appreciationPercent: -1, grossYieldPercent: 2 })
-    expect(grossTotalField('cash', resolve('cash', losing)).range).toEqual([-1, 99])
+    expect(netTotalField('cash', resolve('cash', losing)).range).toEqual([-1, 99])
   })
 
   it('only accepts totals whose component is in range', () => {
-    const { range } = grossTotalField('stockMarket', resolve('stockMarket'))
+    const { range } = netTotalField('stockMarket', resolve('stockMarket'))
     expect(range).toEqual([-96, 100])
   })
 
   it('names the source of a total that comes only from income', () => {
     const model = { stockMarket: { netYieldPercent: 9, taxPercent: 0 } }
-    const field = grossTotalField('stockMarket', resolve('stockMarket', {}, model))
+    const field = netTotalField('stockMarket', resolve('stockMarket', {}, model))
     expect([field.value, field.source]).toEqual([9, 'model'])
-    expect(grossTotalField('stockMarket', resolve('stockMarket')).source).toBe('estimate')
+    expect(netTotalField('stockMarket', resolve('stockMarket')).source).toBe('estimate')
+  })
+})
+
+describe('Configuring the gross yield of a net income', () => {
+  it('starts from values that change no figure', () => {
+    const linked = { stockMarket: { netYieldPercent: 2.4 } }
+    const before = resolveStrategyAssumptions({ linked }).classes.stockMarket
+    const own = initialGrossYield(before)
+    expect(own).toEqual({ grossYieldPercent: 3.2, incomeTaxPercent: 25 })
+    const scenario = { assumptions: { stockMarket: own } }
+    const after = resolveStrategyAssumptions({ scenario, linked }).classes.stockMarket
+    expect(after.grossKnown).toBe(true)
+    expect(after.netYieldPercent).toBeCloseTo(before.netYieldPercent, 10)
+    expect(after.appreciation.value).toBeCloseTo(before.appreciation.value, 10)
   })
 })

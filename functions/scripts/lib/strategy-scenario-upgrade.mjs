@@ -8,8 +8,11 @@
  * capital appreciation is what remains after the income linked to the class.
  */
 import { buildDynamicStrategy } from '../../../src/domain/financial/strategy-opening.js'
-import { resolveStrategyAssumptions } from '../../shared/plan/strategy-assumptions.js'
-import { investmentTypeDefinitions, strategyClassPaysIncome } from '../../shared/plan/what-if.js'
+import {
+  DEFAULT_DIVIDEND_TAX_PERCENT,
+  investmentTypeDefinitions,
+  strategyClassPaysIncome,
+} from '../../shared/plan/what-if.js'
 
 const REMOVED_FIELDS = [
   // Already ignored by the version 2 app.
@@ -25,6 +28,12 @@ const REMOVED_FIELDS = [
 const present = (value) => value !== '' && value != null && Number.isFinite(Number(value))
 const rounded = (value) => Math.round(value * 1e6) / 1e6
 
+/** The gross yield version 2 worked out from the net one: every income of a class had the same tax. */
+function savedGrossYield({ netYieldPercent, taxPercent } = {}, ownTax) {
+  if (netYieldPercent == null) return 0
+  return netYieldPercent / (1 - (ownTax ?? taxPercent ?? DEFAULT_DIVIDEND_TAX_PERCENT) / 100)
+}
+
 function upgradeClass({ id, returnPercent }, scenario, linked) {
   const own = {}
   const tax = scenario.dividendTaxPercent?.[id]
@@ -33,8 +42,7 @@ function upgradeClass({ id, returnPercent }, scenario, linked) {
   if (taxApplied) own.incomeTaxPercent = Number(tax)
   const total = Number(scenario.investmentReturns?.[id] ?? returnPercent)
   const grossYield = strategyClassPaysIncome(id) ?
-    resolveStrategyAssumptions({ scenario: { assumptions: { [id]: own } }, linked }).classes[id]
-        .grossYield.value :
+    savedGrossYield(linked[id], own.incomeTaxPercent) :
     linked[id]?.rentYieldPercent || 0
   if (total !== returnPercent) own.appreciationPercent = rounded(total - grossYield)
   return {

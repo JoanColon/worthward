@@ -348,14 +348,65 @@ describe('dividends', () => {
 })
 
 describe('cash', () => {
-  it('earns its return on the opening cash minus the cash used, and never goes negative', () => {
+  it('pays the year with the interest of the opening cash, which is not growth as well', () => {
     const row = first({
       cash: { value: 10_000, returnPercent: 10 },
       recurringCostAtStart: 4_000,
     })
+    expect(row.income.cashInterest).toBeCloseTo(1_000)
+    expect(row.income.total).toBeCloseTo(1_000)
+    expect(row.cash.used).toBeCloseTo(3_000)
+    expect(row.cash.closing).toBeCloseTo(7_000)
+  })
+
+  it('sells nothing when the dividends and the interest cover the expenses', () => {
+    // 9 600 of dividends and 2% of 20 000 against 10 000.
+    const row = first({
+      classes: stock(320_000, { dividendAtStart: 9_600 }),
+      cash: { value: 20_000, returnPercent: 2 },
+      recurringCostAtStart: 10_000,
+      targetWithdrawalRatePercent: 4,
+    })
+    expect(row.income.total).toBeCloseTo(10_000)
+    expect(row.investments.netWithdrawals).toBeCloseTo(0)
+    expect(row.cash.closing).toBeCloseTo(20_000)
+  })
+
+  it.each([
+    ['cash', 10_200, 0],
+    ['portfolio', 10_000, 200],
+  ])('sends the interest left over to the %s like any surplus', (to, cash, invested) => {
+    const row = first({
+      classes: stock(100_000),
+      cash: { value: 10_000, returnPercent: 2 },
+      surplusDestination: to,
+    })
+    expect(row.cash.closing).toBeCloseTo(cash)
+    expect(row.investments.surplusInvested).toBeCloseTo(invested)
+  })
+
+  it('keeps a negative return as a loss of the cash that is left, not as income', () => {
+    const row = first({
+      cash: { value: 10_000, returnPercent: -5 },
+      recurringCostAtStart: 4_000,
+    })
+    expect(row.income.total).toBe(0)
     expect(row.cash.used).toBe(4_000)
-    expect(row.cash.returns).toBeCloseTo(600)
-    expect(row.cash.closing).toBeCloseTo(6_600)
+    expect(row.cash.loss).toBeCloseTo(300)
+    expect(row.cash.closing).toBeCloseTo(5_700)
+  })
+
+  it('gives the same years with the deterministic factors supplied from outside', () => {
+    const base = inputs({
+      years: 5,
+      classes: stock(200_000, { capitalAppreciationPercent: 4, dividendAtStart: 5_000 }),
+      cash: { value: 50_000, returnPercent: 2 },
+      recurringCostAtStart: 20_000,
+    })
+    const growth = { classes: { stockMarket: 1.04 }, cash: 1.02 }
+    expect(projectRetirement(base, { growthForYear: () => growth }).years).toEqual(
+      projectRetirement(base).years,
+    )
   })
 
   it('does not take the cash into the withdrawal rate nor the portfolio', () => {
@@ -426,17 +477,14 @@ describe('invariants', () => {
           investments.surplusInvested,
         6,
       )
-      expect(cash.closing).toBeCloseTo(
-        cash.opening - cash.used + cash.surplusAdded + cash.returns,
-        6,
-      )
+      expect(cash.closing).toBeCloseTo(cash.opening - cash.used + cash.surplusAdded - cash.loss, 6)
       expect(funding.incomeUsed + funding.capitalUsed + funding.shortfall).toBeCloseTo(
         expenses.total,
         6,
       )
       expect(funding.surplus).toBeCloseTo(cash.surplusAdded + investments.surplusInvested, 6)
       expect(income.total).toBeCloseTo(
-        income.netDividends + income.rental + income.pension + income.other,
+        income.netDividends + income.cashInterest + income.rental + income.pension + income.other,
         6,
       )
     }

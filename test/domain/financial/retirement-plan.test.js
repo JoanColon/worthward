@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_RETIREMENT_STATE,
   buildRetirementPlan,
+  moneyAtLeast,
   normalizeRetirementState,
 } from '../../../src/domain/financial/retirement-plan.js'
 import { buildRetirementReference } from '../../../src/domain/financial/retirement-reference.js'
@@ -36,8 +37,6 @@ const emptyReference = {
   rentalSources: [],
   pensionSources: [],
   unlinkedIncome: [],
-  investmentIncome: [],
-  unlinkedDebtIds: [],
 }
 
 /** `yields` are the net yields the model links to each class (without tax, to keep them readable). */
@@ -63,7 +62,7 @@ const project = (options = {}, months = 0) => {
 }
 
 function plan(state = {}, options = {}) {
-  const { asOfDate = '2026-01-01', reference = emptyReference, hasUnmodeledDebts } = options
+  const { asOfDate = '2026-01-01', reference = emptyReference } = options
   const base = project(options)
   return buildRetirementPlan({
     state: { ...DEFAULT_RETIREMENT_STATE, ...state },
@@ -71,7 +70,6 @@ function plan(state = {}, options = {}) {
     scenario: base.scenario,
     assumptions: base.assumptions,
     debts: options.opening?.debts,
-    hasUnmodeledDebts,
     reference,
     projectionUntil: (months) => project(options, months).run,
   })
@@ -89,7 +87,6 @@ describe('Retirement plan: linked values', () => {
     expect(result.effective.cash).toBeCloseTo(point.cash, 1)
     expect(result.effective.annualCost).toBeCloseTo(point.costOfLife * 12, 2)
     expect(result.excluded.realEstate).toBe(point.balances.realEstate)
-    expect(result.warnings.excludedAssets).toBe(true)
     // The cash and the property are not in the portfolio the engine sells.
     expect(result.result.summary.initialInvestmentPortfolio).toBeCloseTo(financial, 1)
     expect(result.result.summary.initialCashReserve).toBeCloseTo(point.cash, 1)
@@ -283,7 +280,6 @@ describe('Retirement plan: income sources', () => {
     const result = plan({ retirementYear: 2036 }, { reference })
     expect(years(result)[0].income.netDividends).toBe(1_000)
     expect(years(result)[29].income.netDividends).toBe(1_000)
-    expect(result.warnings.unassignedDividends).toBe(true)
   })
 
   it('adds a pension that starts years after retirement', () => {
@@ -307,11 +303,6 @@ describe('Retirement plan: income sources', () => {
     const pension = years(result).map((row) => row.income.pension)
     expect(pension.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(pension[7]).toBeCloseTo(20_000 * 1.02 ** 17)
-  })
-
-  it('reports that net amounts are not guaranteed for the sources read as entered', () => {
-    expect(plan({ retirementYear: 2036 }, { reference }).warnings.netNotGuaranteed).toBe(true)
-    expect(plan({ retirementYear: 2036 }).warnings.netNotGuaranteed).toBe(false)
   })
 })
 
@@ -369,27 +360,47 @@ describe('Retirement plan: expenses and debts', () => {
     expect(result.result.years[0].expenses.total).toBe(36_000)
   })
 
-  it('leaves an installment without a linked expense in the Cost of Life, and says so', () => {
+  it('leaves an installment without a linked expense in the Cost of Life', () => {
     const result = plan(retire, {
       opening: { debts: [{ ...mortgage, linkedPayment: 0 }] },
-      reference: { ...emptyReference, unlinkedDebtIds: ['mortgage'] },
     })
     expect(result.debtPayments.every((value) => value === 0)).toBe(true)
     expect(result.recurringCost).toBeCloseTo(3_000 * 12 * 1.02 ** 10, 0)
-    expect(result.warnings.debtUnreconciled).toBe(true)
-    expect(plan(retire, { opening: { debts } }).warnings.debtUnreconciled).toBe(false)
   })
 
-  it('warns about debts without a repayment model', () => {
-    expect(plan(retire, { hasUnmodeledDebts: true }).warnings.debtUnmodeled).toBe(true)
-  })
-
-  it('tells an unconfigured Cost of Life apart from a confirmed zero', () => {
-    const noCost = { opening: { costOfLife: 0 } }
-    expect(plan({ retirementYear: 2036 }, noCost).warnings.costNotConfigured).toBe(true)
-    const confirmed = plan({ retirementYear: 2036, annualCost: 0 }, noCost)
-    expect(confirmed.warnings.costNotConfigured).toBe(false)
+  it('runs on a confirmed Cost of Life of zero', () => {
+    const confirmed = plan({ retirementYear: 2036, annualCost: 0 }, { opening: { costOfLife: 0 } })
     expect(confirmed.result.summary.expensesAreZero).toBe(true)
+  })
+
+  it('does not run on a Cost of Life below the installments, and never raises it', () => {
+    const low = plan({ ...retire, annualCost: 6_000 }, { opening: { debts } })
+    expect(low).toMatchObject({
+      status: 'unavailable',
+      reason: 'costBelowDebtPayments',
+      minimumAnnualCost: 12_000,
+    })
+    const minimum = plan({ ...retire, annualCost: 12_000 }, { opening: { debts } })
+    expect(minimum.status).toBe('ready')
+    expect(minimum.recurringCost).toBe(0)
+    expect(minimum.result.years[0].expenses.total).toBe(12_000)
+  })
+
+  it('moves the minimum with the retirement year, so a saved amount can stop being valid', () => {
+    const options = { opening: { debts }, scenario: saving }
+    const repaid = plan({ retirementYear: 2065, annualCost: 6_000 }, options)
+    expect(repaid).toMatchObject({ status: 'ready', minimumAnnualCost: 0 })
+    expect(plan({ ...retire, annualCost: 6_000 }, options).reason).toBe('costBelowDebtPayments')
+  })
+
+  it('rejects a lower amount while editing', () => {
+    const parse = moneyAtLeast(12_000)
+    expect([parse('12000'), parse('11999.99'), parse(''), parse('-1')]).toEqual([
+      12_000,
+      null,
+      null,
+      null,
+    ])
   })
 })
 
@@ -587,7 +598,8 @@ describe('Retirement plan: today as a reference for the first year', () => {
     const result = plan({ retirementYear: 2036 })
     expect(result.today.annualCost).toBeCloseTo(pointAt(0).costOfLife * 12)
     expect(result.today.annualCost).toBeLessThan(result.effective.annualCost)
-    expect(result.today.income).toBeGreaterThanOrEqual(0)
+    // Nothing pays dividends here: today's income is the 2% interest of the cash.
+    expect(result.today.income).toBeCloseTo(40_000 * 0.02)
     const first = result.result.years[0]
     // Today's money is the first year's nominal figure over the accumulated inflation.
     expect(first.expenses.costOfLife + first.expenses.debtPayments).toBeGreaterThan(0)

@@ -1,6 +1,9 @@
 // Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
 // investment mix; persistence and normalisation stay with the scenario draft and the what-if store.
-import { STRATEGY_ASSUMPTION_RANGES } from '../../../functions/shared/plan/what-if.js'
+import {
+  DEFAULT_DIVIDEND_TAX_PERCENT,
+  STRATEGY_ASSUMPTION_RANGES,
+} from '../../../functions/shared/plan/what-if.js'
 
 function clampPercent(value) {
   return Math.min(100, Math.max(0, Number(value) || 0))
@@ -93,27 +96,40 @@ export function removeInvestmentType(currentMix, id) {
 }
 
 /**
- * The gross total return of a type as the single value of the Basic view. It is never stored: editing
- * it sets one component and keeps the other. The return of Cash is its interest, so it sets the gross
- * yield; every other type sets the appreciation.
+ * The net total return of a type as the single value of the Basic view. It is never stored: editing it
+ * sets one component and keeps the other. The return of Cash is its interest, so it sets the gross yield
+ * that leaves that net after tax; every other type sets the appreciation.
  *
  * @param assumptions the resolved ones of the type (`resolveStrategyAssumptions`).
  */
-export function grossTotalField(type, { appreciation, grossYield, grossTotalPercent }) {
+export function netTotalField(type, assumptions) {
+  const { appreciation, grossYield, incomeTax, netYieldPercent, netTotalPercent } = assumptions
   const isCash = type === 'cash'
-  const [field, own, kept] = isCash
-    ? ['grossYieldPercent', grossYield, appreciation]
-    : ['appreciationPercent', appreciation, grossYield]
+  const [field, own, kept, keep] = isCash
+    ? ['grossYieldPercent', grossYield, appreciation.value, 1 - incomeTax.value / 100]
+    : ['appreciationPercent', appreciation, netYieldPercent, 1]
   const [min, max] = STRATEGY_ASSUMPTION_RANGES[field]
   // A suggested appreciation of zero means that the income alone sets the total.
-  const setByIncome = !isCash && own.source === 'estimate' && !own.value && kept.value > 0
+  const setByIncome = !isCash && own.source === 'estimate' && !own.value && netYieldPercent > 0
   return {
     field,
-    value: grossTotalPercent,
-    source: setByIncome ? kept.source : own.source,
-    range: [Math.ceil(min + kept.value), Math.min(100, Math.floor(max + kept.value))],
+    value: netTotalPercent,
+    source: setByIncome ? grossYield.source : own.source,
+    range: [Math.ceil(min * keep + kept), Math.min(100, Math.floor(max * keep + kept))],
     // Without the noise of the subtraction (8 - 2.9 = 5.1, not 5.1000000000000005).
-    changes: (total) => ({ [field]: Number((total - kept.value).toFixed(10)) }),
+    changes: (total) => ({ [field]: Number(((total - kept) / keep).toFixed(10)) }),
+  }
+}
+
+/**
+ * Starting values to simulate the tax of an income whose gross is unknown: the gross yield and tax that
+ * leave the net yield it has now, so nothing changes until the user edits them.
+ */
+export function initialGrossYield({ netYieldPercent, incomeTax }) {
+  const tax = incomeTax.source === 'user' ? incomeTax.value : DEFAULT_DIVIDEND_TAX_PERCENT
+  return {
+    grossYieldPercent: Number((netYieldPercent / (1 - tax / 100)).toFixed(10)),
+    incomeTaxPercent: tax,
   }
 }
 

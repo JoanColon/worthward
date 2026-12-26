@@ -77,6 +77,16 @@
     </p>
     <div>
       <q-btn
+        v-if="!assumptions.grossKnown"
+        flat
+        dense
+        no-caps
+        color="primary"
+        icon="add"
+        :label="t('whatIf.strategy.assetReturns.configureGross')"
+        @click="emit('update', initialGrossYield(assumptions))"
+      />
+      <q-btn
         flat
         dense
         no-caps
@@ -94,7 +104,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InlineValueEdit from '@/components/financial/InlineValueEdit.vue'
-import { percentInRange } from '@/domain/financial/strategy-settings'
+import { initialGrossYield, percentInRange } from '@/domain/financial/strategy-settings'
 import { formatPercentage } from '@/utils/formatters'
 import {
   defaultInvestmentVolatilities,
@@ -129,13 +139,14 @@ const editable = (id, field, { value, source }, help) => ({
   range: STRATEGY_ASSUMPTION_RANGES[field],
   save: (next) => emit('update', { [field]: next }),
 })
-const derived = (id, value, total = false) => ({
+const derived = (id, value, options = {}) => ({
   id,
   value,
-  total,
+  ...options,
   label: t(`whatIf.strategy.assetReturns.${id}`),
 })
 
+// The gross yield and its tax are shown only when the gross is known or the user sets it.
 // Only the fields that apply: some types pay no investment income, and Cash only loses value when an
 // account or the user says so.
 const rows = computed(() => {
@@ -145,16 +156,28 @@ const rows = computed(() => {
     ...(type === 'cash' && !assumptions.appreciation.value
       ? []
       : [
-          editable('appreciation', 'appreciationPercent', assumptions.appreciation, 'appreciation'),
+          editable(
+            'appreciation',
+            'appreciationPercent',
+            assumptions.appreciation,
+            assumptions.grossKnown || type === 'cash' ? 'appreciation' : 'appreciationNetIncome',
+          ),
         ]),
     ...(paysIncome
       ? [
-          editable('grossYield', 'grossYieldPercent', assumptions.grossYield, 'grossYield'),
-          editable('incomeTax', 'incomeTaxPercent', assumptions.incomeTax, 'incomeTax'),
-          derived('netYield', assumptions.netYieldPercent),
+          ...(assumptions.grossKnown
+            ? [
+                editable('grossYield', 'grossYieldPercent', assumptions.grossYield, 'grossYield'),
+                editable('incomeTax', 'incomeTaxPercent', assumptions.incomeTax, 'incomeTax'),
+                derived('netYield', assumptions.netYieldPercent),
+              ]
+            : [
+                derived('netYield', assumptions.netYieldPercent, {
+                  source: assumptions.grossYield.source,
+                }),
+              ]),
           editable('reinvestment', 'reinvestmentPercent', assumptions.reinvestment, 'reinvestment'),
-          derived('grossTotal', assumptions.grossTotalPercent, true),
-          derived('netTotal', assumptions.netTotalPercent, true),
+          derived('netTotal', assumptions.netTotalPercent, { total: true }),
         ]
       : []),
     ...(props.volatility == null

@@ -72,7 +72,10 @@ const APPRECIATION_ONLY_TYPES = Object.freeze(['realEstate', 'businessEquity'])
 /** Whether the class can pay investment income that its return has to split. */
 export const strategyClassPaysIncome = (type) => !APPRECIATION_ONLY_TYPES.includes(type)
 
-/** Tax on the income of a class with no synced portfolio to read it from: an estimate. */
+/**
+ * Estimated tax of the income whose gross is unknown. It lowers the suggested
+ * appreciation and is where a person starts when they set the gross themselves.
+ */
 export const DEFAULT_DIVIDEND_TAX_PERCENT = 25
 
 export const defaultStrategyScenario = Object.freeze({

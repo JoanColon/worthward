@@ -26,13 +26,34 @@ describe('strategy assumptions', () => {
     expect(stockMarket.netTotalPercent).toBe(6.25)
   })
 
-  it('keeps the net income as the anchor when only the tax changes', () => {
+  // The example of the approved change: 3% gross, 4% of appreciation, and the tax from 20% to 40%.
+  it.each([
+    [undefined, 2.4, 6.4],
+    [40, 1.8, 5.8],
+  ])('changes only the net yield with a tax of %s', (incomeTaxPercent, net, netTotal) => {
     const { stockMarket } = resolve(
-      { stockMarket: { incomeTaxPercent: 10 } },
-      { stockMarket: dividends },
+      { stockMarket: { incomeTaxPercent } },
+      { stockMarket: { netYieldPercent: 2.4, taxPercent: 20 } },
     ).classes
-    expect(stockMarket.netYieldPercent).toBe(2.25)
-    expect(stockMarket.grossYield.value).toBeCloseTo(2.5, 10)
+    expect(stockMarket.grossKnown).toBe(true)
+    expect(stockMarket.grossYield.value).toBeCloseTo(3, 10)
+    expect(stockMarket.appreciation.value).toBeCloseTo(4, 10)
+    expect(stockMarket.grossTotalPercent).toBeCloseTo(7, 10)
+    expect(stockMarket.netYieldPercent).toBeCloseTo(net, 10)
+    expect(stockMarket.netTotalPercent).toBeCloseTo(netTotal, 10)
+  })
+
+  it('taxes only the income with a known gross when a class mixes both', () => {
+    // 1.6% net is 2% gross at 20%; the other 0.8% is net and says nothing else.
+    const linked = {
+      stockMarket: { netYieldPercent: 2.4, taxPercent: 20, netOnlyYieldPercent: 0.8 },
+    }
+    const { stockMarket } = resolve({}, linked).classes
+    expect(stockMarket.grossYield.value).toBeCloseTo(2.8, 10)
+    expect(stockMarket.netYieldPercent).toBeCloseTo(2.4, 10)
+    const taxed = resolve({ stockMarket: { incomeTaxPercent: 40 } }, linked).classes.stockMarket
+    expect(taxed.netYieldPercent).toBeCloseTo(2 * 0.6 + 0.8, 10)
+    expect(taxed.appreciation.value).toBe(stockMarket.appreciation.value)
   })
 
   it('taxes the gross yield the user sets', () => {
@@ -41,15 +62,18 @@ describe('strategy assumptions', () => {
     expect(crypto.appreciation.value).toBe(4)
   })
 
-  it('assumes 25% of tax for linked income that does not report it, and accepts 0%', () => {
-    const linked = { fixedIncome: { netYieldPercent: 1.5 } }
-    expect(resolve({}, linked).classes.fixedIncome.incomeTax).toEqual({
-      value: 25,
-      source: 'estimate',
-    })
-    const own = resolve({ fixedIncome: { incomeTaxPercent: 0 } }, linked).classes.fixedIncome
-    expect(own.incomeTax).toEqual({ value: 0, source: 'user' })
-    expect(own.grossYield.value).toBe(1.5)
+  it('assumes no gross for net income: 25% only lowers the suggested appreciation', () => {
+    const linked = { stockMarket: { netYieldPercent: 2.4, taxPercent: null } }
+    for (const own of [{}, { stockMarket: { incomeTaxPercent: 40 } }]) {
+      const { stockMarket } = resolve(own, linked).classes
+      expect(stockMarket.grossKnown).toBe(false)
+      expect(stockMarket.grossYield).toEqual({ value: 2.4, source: 'model' })
+      expect(stockMarket.netYieldPercent).toBe(2.4)
+      expect(stockMarket.appreciation.value).toBeCloseTo(3.8, 10)
+      expect(stockMarket.netTotalPercent).toBeCloseTo(6.2, 10)
+    }
+    const own = resolve({ stockMarket: { appreciationPercent: 4 } }, linked).classes.stockMarket
+    expect(own.netTotalPercent).toBeCloseTo(6.4, 10)
   })
 
   it('never suggests a negative appreciation, but keeps the one the user sets', () => {
@@ -73,7 +97,8 @@ describe('strategy assumptions', () => {
       { cash: { linkedNetYieldPercent: 0.8, modelYieldPercent: 1 } },
     )
     expect(cash.netYieldPercent).toBeCloseTo(1.6, 10)
-    expect(cash.grossYield.value).toBeCloseTo(2, 10)
+    expect(cash.grossYield.value).toBeCloseTo(1.8, 10)
+    expect(cash.grossKnown).toBe(true)
   })
 
   it('makes ordinary income follow inflation unless the user sets its growth', () => {

@@ -16,6 +16,10 @@
  * own rate from then on; those the user adds grow with their own rate from today. Inflation is never
  * applied twice.
  */
+import {
+  normalizeNonNegativeMoneyOrNull,
+  roundMoneyOrZero as money,
+} from '../../../functions/shared/core/money.js'
 import { compoundReturnFactorForMonths } from '../../../functions/shared/core/rates.js'
 import {
   RETIREMENT_INCOME_TYPES,
@@ -73,6 +77,12 @@ const between = (min, max) => (value) =>
 const optionalYear = (value) =>
   value == null ||
   (Number.isInteger(Number(value)) && Number(value) >= 1900 && Number(value) <= 2300)
+
+/** Parser of an amount field with a minimum: a lower amount is rejected, never raised to it. */
+export const moneyAtLeast = (minimum) => (raw) => {
+  const value = normalizeNonNegativeMoneyOrNull(raw)
+  return value == null || value < minimum ? null : value
+}
 
 const PERCENT_RANGES = {
   inflationPercent: [-10, 30],
@@ -284,8 +294,6 @@ const EMPTY_REFERENCE = Object.freeze({
   rentalSources: [],
   pensionSources: [],
   unlinkedIncome: [],
-  investmentIncome: [],
-  unlinkedDebtIds: [],
 })
 
 /**
@@ -304,6 +312,9 @@ const EMPTY_REFERENCE = Object.freeze({
  * An accumulation that runs out of savings before the retirement date does not produce a starting
  * point (`reason: 'notViable'`). The hypothesis can still run on a portfolio, a Cash reserve and a
  * Cost of Life set by the user, which then covers every expense, debts included.
+ *
+ * A manual Cost of Life below the installments still open at retirement does not run either
+ * (`reason: 'costBelowDebtPayments'`, with `minimumAnnualCost`).
  */
 export function buildRetirementPlan({
   state = DEFAULT_RETIREMENT_STATE,
@@ -312,7 +323,6 @@ export function buildRetirementPlan({
   scenario = {},
   assumptions,
   debts: openDebts = [],
-  hasUnmodeledDebts = false,
   reference = EMPTY_REFERENCE,
 }) {
   const defaultYear = defaultRetirementYear({ asOfDate, horizonYears: scenario.horizonYears })
@@ -387,9 +397,14 @@ export function buildRetirementPlan({
   const classes = RETIREMENT_INVESTMENT_CLASSES.map((type) => {
     const value = composition.balances[type]
     const accumulated = assumptions.classes[type]
-    const taxPercent = accumulated.incomeTax.value
+    // The tax on all the income of the class: the part without a known gross pays none on top.
+    const grossYield = accumulated.grossYield.value
+    const taxPercent =
+      grossYield > 0
+        ? Number(((1 - accumulated.netYieldPercent / grossYield) * 100).toFixed(10))
+        : 0
     const totalReturnPercent = state.returnPercent[type] ?? accumulated.grossTotalPercent
-    const dividendYieldPercent = state.dividendYieldPercent[type] ?? accumulated.grossYield.value
+    const dividendYieldPercent = state.dividendYieldPercent[type] ?? grossYield
     const capitalAppreciationPercent = totalReturnPercent - dividendYieldPercent
     const netDividendYieldPercent =
       state.dividendYieldPercent[type] == null
@@ -415,6 +430,7 @@ export function buildRetirementPlan({
       totalReturnPercent,
       dividendYieldPercent,
       taxPercent,
+      grossKnown: accumulated.grossKnown,
       // What is received: the income the model records is net.
       netDividendYieldPercent,
       capitalAppreciationPercent,
@@ -427,7 +443,7 @@ export function buildRetirementPlan({
       },
       reference: {
         totalReturnPercent: accumulated.grossTotalPercent,
-        dividendYieldPercent: accumulated.grossYield.value,
+        dividendYieldPercent: grossYield,
         dividendGrowthPercent: capitalAppreciationPercent,
       },
     }
@@ -455,6 +471,19 @@ export function buildRetirementPlan({
     inflationPercent,
     month,
   })
+  // The installments are part of the Cost of Life, so it cannot be lower. The limit moves with the
+  // retirement year, and an amount that no longer reaches it is reported, never replaced.
+  const minimumAnnualCost = Math.ceil(money(debts.monthlyInstallments * 12))
+  if (!linked.annualCost && annualCost < minimumAnnualCost) {
+    return {
+      ...base,
+      status: 'unavailable',
+      reason: 'costBelowDebtPayments',
+      accumulation,
+      minimumAnnualCost,
+    }
+  }
+
   const inputs = {
     startYear: when.calendarYear,
     years: state.years,
@@ -527,7 +556,7 @@ export function buildRetirementPlan({
     }
   })
   // The same Cost of Life and income as of today, for the figures of the first retirement year to be
-  // read against them: the portfolio dividends at today's balances and the sources active today.
+  // read against them: the portfolio dividends and Cash interest at today's balances and the sources active today.
   const costInflation = compoundReturnFactorForMonths(assumptions.inflationPercent, month)
   const todayStart = buildRetirementStart(initialPoint)
   // Debt payments do not grow, so only the rest of today's cost is carried to the retirement year.
@@ -545,6 +574,7 @@ export function buildRetirementPlan({
           sum + ((initialPoint.balances[type] || 0) * netDividendYieldPercent) / 100,
         0,
       ) +
+      Math.max(0, (initialPoint.cash * cashReturnPercent) / 100) +
       sources
         .filter(
           ({ enabled, startYear, endYear }) =>
@@ -553,18 +583,13 @@ export function buildRetirementPlan({
         .reduce((sum, { amount }) => sum + amount, 0),
   }
 
-  const unlinkedDebts = new Set(reference.unlinkedDebtIds)
-  const modelSources = [
-    ...reference.investmentIncome,
-    ...reference.rentalSources,
-    ...reference.pensionSources,
-  ]
   return {
     ...base,
     status: 'ready',
     month,
     accumulation,
     linked,
+    minimumAnnualCost,
     reference: {
       investmentPortfolio: start.investmentPortfolio,
       cash: start.cash,
@@ -594,19 +619,13 @@ export function buildRetirementPlan({
     result,
     today,
     excluded: start.excluded,
+    /** What only this hypothesis can say; the Financial Model has its own notices. */
     warnings: {
       accumulationNotViable: !viable,
-      debtUnmodeled: hasUnmodeledDebts,
-      debtUnreconciled: debts.ids.some((id) => unlinkedDebts.has(id)),
-      unassignedDividends: reference.unlinkedIncome.length > 0,
-      costNotConfigured: linked.annualCost && start.annualCost === 0,
       zeroWealth: investmentPortfolio === 0 && cash === 0,
       yieldAboveReturn: classes.some(
         ({ value, capitalAppreciationPercent }) => value > 0 && capitalAppreciationPercent < 0,
       ),
-      excludedAssets: start.excluded.realEstate > 0 || start.excluded.businessEquity > 0,
-      // Only a dividend supplied by a linked portfolio is known to be net; the rest is read as entered.
-      netNotGuaranteed: modelSources.some(({ netGuaranteed }) => !netGuaranteed),
     },
   }
 }

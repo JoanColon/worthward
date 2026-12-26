@@ -1,10 +1,9 @@
 /**
  * What Your Strategy reads of the assets that pay investment income, without changing them: the class of
- * each projected asset and the tax on the dividends of each class, from its synced portfolios.
+ * each projected asset and the tax of the dividends that a synced portfolio pays.
  */
 import { financialYearMonthItemValue } from '../../../functions/shared/positions/annual-projection.js'
 import { strategyInvestmentTypeForAsset } from '../../../functions/shared/plan/strategy-simulation.js'
-import { investmentTypeDefinitions } from '../../../functions/shared/plan/what-if.js'
 
 const ASSET_CATEGORIES = ['investment', 'real_estate', 'business']
 
@@ -32,45 +31,36 @@ const finiteNumber = (value) =>
   value === null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value)
 
 /**
- * The tax on the dividends of a synced portfolio, read from its gross and net dividends: `{ rate,
- * gross }` (percent, and the gross that weights it), or `null` when the portfolio does not say. The
- * average tax of the portfolio is the fallback when its gross or net is missing.
+ * The tax rate (percent) of a synced portfolio, from its gross and net dividends or, when one is
+ * missing, from its average tax. `null` when the portfolio does not say.
  */
-function portfolioTax(asset) {
+function portfolioTaxPercent(asset) {
   const summary = asset?.detail?.portfolio?.summary
   const gross = finiteNumber(summary?.totalDividendsReceived)
   const net = finiteNumber(summary?.annualDividendIncome)
-  if (gross > 0 && net != null && net >= 0 && net <= gross) {
-    return { rate: (1 - net / gross) * 100, gross }
-  }
+  if (gross > 0 && net > 0 && net <= gross) return (1 - net / gross) * 100
   const average = finiteNumber(summary?.averageTaxPercent)
-  if (average != null && average >= 0 && average < 100 && net > 0) {
-    return { rate: average, gross: net / (1 - average / 100) }
-  }
-  return null
+  return average != null && average >= 0 && average < 100 && net > 0 ? average : null
 }
 
 /**
- * Tax on the income of each type, from the synced portfolios its dividends are linked to: the rate of
- * each one weighted by its gross dividends, `null` when none says. The rate applies to the whole
- * type, also to the linked dividends that have no portfolio model.
+ * Splits the net investment income of a class by what is known of its gross. Only the dividends of a
+ * synced portfolio have one: `taxPercent` is the tax of all of them together (`null` without any) and
+ * `netOnlyAnnual` the rest of the income, which is never grossed up.
  */
-export function taxByClass(dividendSources, investmentAssets) {
+export function splitIncomeByKnownGross(items, investmentAssets) {
   const assets = new Map(investmentAssets.map((asset) => [asset.id, asset]))
-  const portfolios = Object.fromEntries(investmentTypeDefinitions.map(({ id }) => [id, new Map()]))
-  for (const { assetClass, portfolioAssetId } of dividendSources) {
-    if (!assetClass || !portfolioAssetId || portfolios[assetClass].has(portfolioAssetId)) continue
-    const tax = portfolioTax(assets.get(portfolioAssetId))
-    if (tax) portfolios[assetClass].set(portfolioAssetId, tax)
+  let net = 0
+  let gross = 0
+  let netOnlyAnnual = 0
+  for (const { subcategoryId, portfolioAssetId, annualAmount } of items) {
+    const rate =
+      subcategoryId === 'dividends' ? portfolioTaxPercent(assets.get(portfolioAssetId)) : null
+    if (rate == null) netOnlyAnnual += annualAmount
+    else {
+      net += annualAmount
+      gross += annualAmount / (1 - rate / 100)
+    }
   }
-  return Object.fromEntries(
-    Object.entries(portfolios).map(([type, byId]) => {
-      const taxes = [...byId.values()]
-      const gross = taxes.reduce((sum, tax) => sum + tax.gross, 0)
-      return [
-        type,
-        gross > 0 ? taxes.reduce((sum, tax) => sum + tax.rate * tax.gross, 0) / gross : null,
-      ]
-    }),
-  )
+  return { taxPercent: gross > 0 ? (1 - net / gross) * 100 : null, netOnlyAnnual }
 }

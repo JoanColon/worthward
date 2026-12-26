@@ -73,7 +73,7 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
 - **Plan / What If:** reducción discrecional y ahorro adicional; disponible en Free.
 - **Retirement Sustainability:** tercera sección de Plan (`/what-if/retirement`), con página propia y
   Pro como Your Strategy. Responde si el patrimonio financia la jubilación: gastos (Cost of Life y
-  cuotas de deuda) cubiertos con ingresos de jubilación (dividendos netos, alquileres, pensión, otros),
+  cuotas de deuda) cubiertos con ingresos de jubilación (dividendos netos, intereses de Cash, alquileres, pensión, otros),
   después ventas de la Investment portfolio y la Cash reserve; lo que no se cubre es Funding Shortfall.
   Todos los importes son nominales (del dinero de cada año). La cabecera tiene el botón Financial assumptions (diálogo con las pestañas
   Returns —apreciación, yield neto, crecimiento del dividendo y total por clase, cash e inflación—, Taxes & cash —Capital gains tax
@@ -81,7 +81,7 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   ingreso—; las ventas tributan solo por su plusvalía realizada). La página muestra una banda
   determinista (años financiados, tasa de retirada media, cartera y cash finales), la proyección
   (solo resultados: gráfico con el selector Income & Expenses / Investments & Cash), las Retirement
-  assumptions (escenario, año, duración, cartera, cash, Annual Cost of Life editable, Retirement
+  assumptions (escenario, año, duración, cartera, cash, Annual Cost of Life editable (nunca inferior a las cuotas de deuda abiertas), Retirement
   income agregado con acceso a la gestión de sus fuentes y slider Target annual withdrawal rate) y
   «Detailed results» (totales con tasa de retirada inicial y máxima, desglose año a año con la
   necesidad neta de financiación y «How it works»). El escenario de acumulación se elige en la
@@ -100,9 +100,12 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
   ocurre con la cuota de cada deuda al liquidarla: se ahorra o se sigue gastando (por defecto).
   La pestaña **Assumptions** tiene dos vistas del mismo borrador. **Basic** (por defecto) muestra inflación, crecimiento
-  de los ingresos, una rentabilidad anual bruta por clase (con el neto si difiere) y la reinversión de las clases
-  que generan rentas. **Advanced** muestra por clase apreciación, yield bruto, impuesto, reinversión y volatilidad.
+  de los ingresos, una rentabilidad anual neta por clase y la reinversión de las clases
+  que generan rentas. **Advanced** muestra por clase apreciación, yield neto, reinversión y volatilidad, y el yield bruto con su impuesto
+  cuando una cartera sincronizada los informa o el usuario los configura.
   Ambas indican el origen de cada hipótesis (Financial Model, estimado o propio) y permiten restaurarla.
+  Your Strategy y Retirement reúnen sus incidencias en un contenedor plegable y fijo bajo el título, con acceso a cada
+  elemento afectado: los **warnings** permiten simular y los **errors** dejan sin proyección. Sin incidencias no aparece.
   Los detalles incluyen el flujo de cada año. Si los gastos superan a los ingresos en algún mes, Your Strategy, Plan y
   Home indican cuándo y por cuánto, y no muestran cifras posteriores a esa fecha.
 - **Progress:** historia financiera, métricas y milestones.

@@ -420,18 +420,21 @@ Savings Capacity = Available Income − Living Expenses − Debt Payments
 Cada valor es el del usuario; si no, el vinculado al Financial Model; si no, el estimado. El origen (`user`,
 `model`, `estimate`) se muestra junto al valor y restaurar es borrar el del usuario.
 
-- **Apreciación:** sugerida `max(0, estimado de la clase − yield bruto)`. Los estimados salen de
-  `investmentTypeDefinitions`. En Real Estate se resta el yield del alquiler vinculado.
-- **Yield e impuesto:** la renta registrada en Income es neta y queda fija: `yield bruto = neto / (1 − impuesto)`.
-  El impuesto es el de las carteras sincronizadas de la clase, ponderado por dividendo bruto (`taxByClass`), o 25 %
-  si ninguna lo informa. Si el usuario fija el yield bruto, manda el bruto.
+- **Apreciación:** sugerida `max(0, estimado de la clase − renta antes de impuestos)`. Los estimados salen de
+  `investmentTypeDefinitions` y son brutos, así que la renta sin bruto conocido se resta como `neto / (1 − 25 %)`. Ese
+  25 % (`DEFAULT_DIVIDEND_TAX_PERCENT`) solo se usa ahí y como valor inicial al configurar el bruto a mano. Cambiar el impuesto no mueve la apreciación. En Real Estate se resta el yield del alquiler vinculado.
+- **Yield e impuesto:** `yield neto = bruto conocido · (1 − impuesto) + neto sin bruto conocido`. La renta registrada en
+  Income es neta; solo los dividendos de una cartera sincronizada tienen bruto (`splitIncomeByKnownGross`), con el tipo
+  de cada cartera ponderado por su dividendo bruto. El resto no se convierte a bruto ni tributa, y si es todo lo que hay
+  Settings no muestra bruto ni impuesto (`grossKnown: false`) hasta que el usuario los configura. Un yield bruto del
+  usuario sustituye a las dos partes. Con un impuesto o un yield propios, el primer mes deja de coincidir con Home.
 - **Reinversión:** la parte no disponible de las rentas vinculadas. Sin rentas vinculadas, 100 %.
 - **Cash:** mismo contrato, con apreciación 0. Su yield es la media ponderada de sus cuentas: el interés vinculado
   o, sin él, la rentabilidad del modelo de la cuenta, que es una tasa efectiva anual.
 - **Real Estate y Business Equity:** solo apreciación; su renta es ingreso ordinario.
 - `Gross Total = apreciación + yield bruto` y `Net Total = apreciación + yield neto` se calculan, nunca se guardan.
-  Editar el total bruto en Settings → Basic (`grossTotalField`) guarda `apreciación = total − yield bruto`; en Cash,
-  `yield bruto = total − apreciación`. El otro componente se conserva, así que el total cambia si este cambia después.
+  Editar el total neto en Settings → Basic (`netTotalField`) guarda `apreciación = total − yield neto`; en Cash,
+  `yield bruto = (total − apreciación) / (1 − impuesto)`. El otro componente se conserva, así que el total cambia si este cambia después.
 
 **Inmuebles de inversión.** Uno con modelo de valoración vale lo que dice su modelo: su valor observado más la
 variación mensual (`modeledRealEstateSeries`). El resto de Real Estate y las aportaciones nuevas siguen la
@@ -467,7 +470,16 @@ horizonte; si no, muestran la fecha y el importe del déficit.
 - **Crecimiento:** cada saldo concilia como `final = inicial + ahorro aportado + crecimiento`, y el crecimiento
   incluye las rentas reinvertidas.
 - **Desglose anual:** suma de los doce meses de cada línea del flujo.
-- **Línea sin estrategia:** los mismos flujos, sin asignar el ahorro a nada.
+- **Without new contributions** (`allocateSavings: false`): los mismos flujos y rentabilidades, con las rentas
+  reinvertidas y las cuotas habituales, pero sin asignar el ahorro a nada. La diferencia con Your Strategy es el ahorro
+  aportado y lo que rinde.
+
+**Incidencias.** `simulation-issues.js` reúne las de Your Strategy y Retirement; no cambian ninguna cifra. Son **error**
+las que dejan sin proyección desde un punto (ahorro agotado, Cost of Life por debajo de las cuotas) y **warning** las
+que pueden hacerla imprecisa: deudas sin gasto vinculado o sin modelo (salvo tarjetas), rentas sin activo o de un activo
+sin valor, alquileres sin inmueble cuando hay inmuebles de inversión, modelos de inmueble no calculables, Cost of Life a
+cero, y en Retirement valores iniciales propios, patrimonio cero y yield superior al retorno. No tener cartera
+sincronizada no es una incidencia.
 
 Your Strategy requiere Pro y solo persiste configuración. Los meses cerrados y las posiciones observadas no se
 leen ni se escriben más allá del último mes observado, que es el punto de partida.
@@ -506,6 +518,12 @@ Hipótesis transitoria con página propia en Plan (no se persiste). Motor canón
 - **Acumulación no viable:** si el ahorro se agota antes de la fecha de retiro no hay punto de partida
   (`reason: 'notViable'`, con año e importe del déficit). Solo se calcula si el usuario fija cartera, cash y
   Cost of Life, que entonces incluye todas las cuotas. Jubilarse en el año actual siempre es posible.
+- **Intereses de Cash:** la rentabilidad neta positiva sobre el cash de apertura es ingreso del año
+  (`income.cashInterest`) y nunca crecimiento del saldo; si sobra, sigue `surplusDestination`. Una rentabilidad
+  negativa es una pérdida patrimonial (`cash.loss`), no un ingreso.
+- **Mínimo del Cost of Life manual:** las cuotas con gasto vinculado aún abiertas al jubilarse, anualizadas
+  (`minimumAnnualCost`). Depende del año. Un importe inferior no se guarda y, si deja de alcanzarlo, no hay proyección
+  (`reason: 'costBelowDebtPayments'`); nunca se corrige.
 - **Ingresos que continúan:** alquileres, pensiones registradas (`pensions_benefits` / `pension`) y rentas de
   inversión sin activo vinculado; todas desactivables. Salarios, negocio, prestaciones y otros se detienen. Las
   rentas vinculadas no son una fuente: son el yield de su clase o de Cash.
@@ -518,9 +536,10 @@ Hipótesis transitoria con página propia en Plan (no se persiste). Motor canón
   vinculado, que son pagos nominales, no se indexan y no llevan amortización extra. Con `save` terminan con
   su deuda; con `spend` (por defecto) el importe liberado sigue como gasto y crece con la inflación desde el
   mes siguiente. Una cuota sin gasto vinculado queda dentro del Cost of Life, no termina y se avisa.
-- **Liquidación anual:** apertura → dividendos de las participaciones de apertura + ingresos − gastos →
+- **Liquidación anual:** apertura → dividendos de las participaciones de apertura + intereses del cash de apertura +
+  ingresos − gastos →
   financiación (ver «Fiscalidad y política de retirada») → apreciación de capital sobre lo que queda →
-  retorno del cash sobre (apertura − usado) → excedente al cash al cierre sin retorno, o reinvertido
+  pérdida del cash que queda, si su retorno es negativo → excedente al cash al cierre sin retorno, o reinvertido
   proporcionalmente (`surplusDestination`) → cierre.
 - **Fiscalidad y política de retirada:**
   - `necesidad = max(0, gastos − ingresos)` es un importe **neto**. Orden: (a) vender inversiones hasta
@@ -569,8 +588,8 @@ apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tas
   (excedente a cartera) compra participaciones que pagan el mismo dividendo por participación, así que
   los dividendos suben en proporción. Los dividendos son netos y no se gravan; el yield es neto y se
   calcula sobre el valor de toda la clase. El Total Return y el yield son brutos y el impuesto sobre
-  dividendos es el mismo tipo resuelto de Your Strategy (§ Your Strategy, hipótesis por clase): el dividendo
-  inicial es `valor · yield bruto · (1 − tipo)` y la apreciación es `Total − yield bruto`.
+  dividendos es el de Your Strategy (§ Your Strategy, hipótesis por clase), aplicado solo a la renta con bruto
+  conocido; el resto ya es neto y no vuelve a tributar. El dividendo inicial es `valor · yield neto` y la apreciación es `Total − yield bruto`.
   Preparación para Monte Carlo, ignorada en la proyección determinista: `dividendMode`
   (`lower-volatility` por defecto: con una caída `m<1` del capital muestreado, el dividendo se mueve
   `sensibilidad·(m−1)`, 25 % por defecto, y crece a su ritmo en el resto de años; `market-linked`: el
@@ -578,13 +597,13 @@ apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tas
   (ponderado, nunca media de yields). Los dividendos sin activo vinculado son ingreso manual no
   reducido por ventas y se marcan como no asignados.
 - **Invariantes:** `cartera_cierre = apertura − retiradas + apreciación + excedenteInvertido`;
-  `cash_cierre = apertura − usado + excedente + retornos`; `ingresosUsados + capitalUsado + shortfall =
+  `cash_cierre = apertura − usado + excedente − pérdida`; `ingresosUsados + capitalUsado + shortfall =
 gastos`. Ningún saldo es negativo. Tasa efectiva de retirada = retiradas / cartera de apertura
   (nula con cartera 0).
 - **Pensión:** ingreso de pensión del Estado configurado por el usuario; los activos de pensión
   privada siguen asignados a stockMarket como hasta ahora.
 - **Limitaciones:** sin comisiones ni otros impuestos que el de plusvalías; liquidación anual simplificada; los importes manuales
-  no garantizan estar netos; Monte Carlo de la jubilación retirado (pendiente, el motor acepta
+  no garantizan estar netos (se indica en cada fuente); Monte Carlo de la jubilación retirado (pendiente, el motor acepta
   `growthForYear`).
 - **Hipótesis heredadas:** apreciación, yield bruto e impuesto por clase, rentabilidad neta de Cash e
   inflación salen de `resolveStrategyAssumptions` y se editan aquí sin cambiar el escenario. La

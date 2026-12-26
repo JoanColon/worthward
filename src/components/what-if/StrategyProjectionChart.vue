@@ -1,5 +1,10 @@
 <template>
-  <div ref="chartElement" class="strategy-projection-chart" />
+  <div>
+    <div ref="chartElement" class="strategy-projection-chart" />
+    <p v-if="mode === 'total'" class="app-caption strategy-projection-chart__note">
+      {{ t('whatIf.strategy.withoutContributionsHelp') }}
+    </p>
+  </div>
 </template>
 
 <script setup>
@@ -18,11 +23,10 @@ use([LineChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent,
 
 const props = defineProps({
   strategyPoints: { type: Array, required: true },
-  baselinePoints: { type: Array, default: () => [] },
+  // The same projection with the monthly savings left out.
+  baselinePoints: { type: Array, required: true },
   mode: { type: String, default: 'total' },
   breakdownTypes: { type: Array, default: () => [] },
-  baselineLabel: { type: String, default: '' },
-  strategyLabel: { type: String, default: '' },
   ariaLabel: { type: String, default: '' },
   // Valuation date (YYYY-MM-DD): the tooltip names the month each point really is.
   asOfDate: { type: String, default: '' },
@@ -73,8 +77,6 @@ watch(
     props.mode,
     props.asOfDate,
     props.breakdownTypes,
-    props.baselineLabel,
-    props.strategyLabel,
     props.ariaLabel,
     workspaceCurrency.value,
   ],
@@ -167,7 +169,7 @@ function renderChart() {
 function totalChartSeries() {
   return [
     {
-      name: props.baselineLabel || t('whatIf.strategy.regularInvestment'),
+      name: t('whatIf.strategy.withoutContributions'),
       type: 'line',
       data: props.baselinePoints.map(({ value }) => value),
       smooth: 0.25,
@@ -177,7 +179,7 @@ function totalChartSeries() {
       emphasis: { focus: 'series', lineStyle: { width: 4 } },
     },
     {
-      name: props.strategyLabel || t('whatIf.strategy.strategyInvestment'),
+      name: t('whatIf.strategy.strategyPath'),
       type: 'line',
       data: props.strategyPoints.map(({ value }) => value),
       smooth: 0.25,
@@ -218,6 +220,10 @@ function compactValue(value) {
 .strategy-projection-chart {
   width: 100%;
   height: 18rem;
+}
+
+.strategy-projection-chart__note {
+  margin: var(--space-1) 0 0;
 }
 
 @media (max-width: 760px) {

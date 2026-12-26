@@ -154,7 +154,7 @@ registros se corrigen en la vista Record, no en una segunda vía de escritura.
 `useDynamicStrategy({ scenario })` es la única entrada de Your Strategy, Plan, Home y Retirement: lee el Financial Model
 con `buildDynamicStrategy` (`src/domain/financial/strategy-opening.js`) y lo proyecta con `projectStrategy`
 (`functions/shared/plan/strategy-engine.js`). Las páginas solo presentan sus salidas, con `strategy-view.js` y
-`debt-payoff.js`. `StrategyViabilityNotice` muestra el déficit y `YearlyBreakdown`, compartido con Retirement, el
+`debt-payoff.js`. `simulation-issues.js` decide las incidencias de Your Strategy y Retirement, que muestra `SimulationIssues`, y `YearlyBreakdown`, compartido con Retirement, el
 desglose anual. Reglas en FINANCIAL_ENGINE § Your Strategy.
 
 Monte Carlo se ejecuta en el cliente, en un Web Worker (`src/workers/monte-carlo.worker.js`), sin Cloud Functions ni

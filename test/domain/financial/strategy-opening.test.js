@@ -176,6 +176,18 @@ describe('opening of the dynamic strategy', () => {
     })
   })
 
+  it('reports a rent without a property only when there are investment properties', () => {
+    const flat = { real_estate: { rental_property: { flat: owned(200_000) } } }
+    expect(build(yearWith({ assets: flat })).notices.unlinkedRents).toHaveLength(1)
+    expect(build(yearWith()).notices.unlinkedRents).toEqual([])
+  })
+
+  it('reports a debt without a repayment model, but not a credit card', () => {
+    const { notices } = build(yearWith(), { liabilityModels: [] })
+    expect(notices.unmodeledDebts.map(({ id }) => id)).toEqual(['home-loan'])
+    expect(build(yearWith()).notices.unmodeledDebts).toEqual([])
+  })
+
   it('takes a linked rent out of the suggested appreciation and keeps it as ordinary income', () => {
     const year = yearWith({
       rent: { propertyAssetId: 'flat-asset' },
@@ -272,7 +284,7 @@ describe('opening of the dynamic strategy', () => {
       }
     }
     const strategy = build(year)
-    const { opening, assumptions, investmentIncome, notices } = strategy
+    const { opening, assumptions, notices } = strategy
     const plan = buildRetirementPlan({
       state: { ...DEFAULT_RETIREMENT_STATE, retirementYear: 2030 },
       asOfDate: '2026-06-15',
@@ -282,9 +294,7 @@ describe('opening of the dynamic strategy', () => {
       projectionUntil: () => projectStrategy(strategy),
       reference: buildRetirementReference({
         financialYear: year,
-        investmentIncome,
         unlinkedIncome: notices.unlinkedIncome.items,
-        unlinkedDebtIds: notices.unlinkedDebtIds,
       }),
     })
     expect(plan).toMatchObject({ status: 'ready', month: 43 })

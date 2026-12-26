@@ -362,6 +362,21 @@ describe('results', () => {
     expect(first.netWorth).toBeCloseTo(21_897.91 - 1_112.5, 2)
   })
 
+  it('separates what saving adds: 1,000 a month for ten years without returns', () => {
+    const options = strategy({
+      opening: { ordinaryIncome: 3_000, costOfLife: 2_000, balances: { stockMarket: 100_000 } },
+      scenario: {
+        allocation: { cash: 0, invest: 100, debt: 0 },
+        assumptions: { stockMarket: { appreciationPercent: 0 } },
+        inflationAnnualPercent: 0,
+        horizonYears: 10,
+      },
+    })
+    expect(projectStrategy(options).monthlyPoints[120].netWorth).toBe(220_000)
+    const without = projectStrategy(options, { allocateSavings: false })
+    expect(without.monthlyPoints[120].netWorth).toBe(100_000)
+  })
+
   it('keeps the balance of a debt whose installment does not cover its interest', () => {
     const projection = projectStrategy(
       strategy({

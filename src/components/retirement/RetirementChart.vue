@@ -48,6 +48,12 @@ const FUNDING_PARTS = computed(() => [
     CHART_COLORS.successDark,
     (r) => r.income.netDividends,
   ],
+  [
+    'cashInterest',
+    t('retirement.chart.cashInterest'),
+    CHART_COLORS.success,
+    (r) => r.income.cashInterest,
+  ],
   ['rental', t('retirement.chart.rental'), CHART_COLORS.teal, (r) => r.income.rental],
   ['pension', t('retirement.chart.pension'), CHART_COLORS.purple, (r) => r.income.pension],
   ['other', t('retirement.chart.other'), CHART_COLORS.mutedLight, (r) => r.income.other],
