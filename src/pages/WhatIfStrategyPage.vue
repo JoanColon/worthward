@@ -146,7 +146,7 @@
                     <div>
                       <dt class="app-body">{{ t('whatIf.strategy.cashReturn') }}</dt>
                       <dd class="app-row-title">
-                        {{ formatRate(strategy.assumptions.cash.netTotalPercent) }}
+                        {{ formatRate(strategy.assumptions.cash.grossTotalPercent) }}
                       </dd>
                     </div>
                     <div>
@@ -473,11 +473,7 @@
       v-model="allocationSheetOpen"
       width="48rem"
       :title="t('whatIf.strategy.editSettings')"
-      :subtitle="
-        t('whatIf.strategy.editSettingsDescription', {
-          amount: formatCurrency(monthlySavings),
-        })
-      "
+      :subtitle="t('whatIf.strategy.editSettingsDescription')"
       :persistent="settingsSaving"
       @hide="settingsDraft.discard()"
     >
@@ -509,6 +505,15 @@
         <q-tab-panels v-model="settingsTab" animated keep-alive>
           <q-tab-panel name="allocation">
             <section class="sheet-settings-section allocation-settings-section">
+              <div class="current-savings">
+                <div class="sheet-subheading first-parameter-heading">
+                  <h3 class="app-card-title">{{ t('whatIf.strategy.currentSavings.title') }}</h3>
+                  <p class="app-card-subtitle">
+                    {{ t('whatIf.strategy.currentSavings.description') }}
+                  </p>
+                </div>
+                <strong class="app-card-title">{{ formatCurrency(monthlySavings) }}</strong>
+              </div>
               <div class="sheet-allocation-list">
                 <StrategyAllocationRow
                   icon="paid"
@@ -595,84 +600,13 @@
 
           <q-tab-panel name="financial">
             <section class="sheet-settings-section model-parameters-section">
-              <div class="sheet-subheading first-parameter-heading">
-                <h3 class="app-card-title">{{ t('whatIf.strategy.economicAssumptions.title') }}</h3>
-                <p class="app-card-subtitle">
-                  {{ t('whatIf.strategy.economicAssumptions.description') }}
-                </p>
-              </div>
-              <div class="mix-list">
-                <article class="investment-mix-card cash-return-card">
-                  <span class="mix-card-icon cash-return"><q-icon name="trending_up" /></span>
-                  <div class="mix-card-identity">
-                    <strong class="app-row-title">{{ t('whatIf.strategy.inflation') }}</strong>
-                    <small class="app-caption">{{
-                      t('whatIf.strategy.inflationDescription')
-                    }}</small>
-                  </div>
-                  <InlineValueEdit
-                    class="mix-card-metric editable-metric return-metric"
-                    :value="sheetScenario.inflationAnnualPercent"
-                    :label="t('whatIf.strategy.inflationAnnualPercent')"
-                    :parse="percentInRange(INFLATION_RANGE)"
-                    :invalid-message="percentRangeMessage(INFLATION_RANGE)"
-                    :min="INFLATION_RANGE[0]"
-                    :max="INFLATION_RANGE[1]"
-                    :step="0.1"
-                    suffix="%"
-                    @save="settingsDraft.apply({ inflationAnnualPercent: $event })"
-                  >
-                    <strong class="app-row-value">{{
-                      formatRate(sheetScenario.inflationAnnualPercent)
-                    }}</strong>
-                    <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small>
-                  </InlineValueEdit>
-                </article>
-                <article class="investment-mix-card cash-return-card">
-                  <span class="mix-card-icon cash-return"><q-icon name="payments" /></span>
-                  <div class="mix-card-identity">
-                    <strong class="app-row-title">{{
-                      t('whatIf.strategy.incomeGrowth.label')
-                    }}</strong>
-                    <small class="app-caption">{{
-                      t('whatIf.strategy.incomeGrowth.description')
-                    }}</small>
-                    <button
-                      v-if="sheetIncomeGrowth.source === 'user'"
-                      type="button"
-                      class="text-link app-caption"
-                      @click="settingsDraft.apply({ ordinaryIncomeGrowthPercent: null })"
-                    >
-                      {{ t('whatIf.strategy.incomeGrowth.followInflation') }}
-                    </button>
-                    <small v-else class="app-caption">{{
-                      t('whatIf.strategy.incomeGrowth.followsInflation')
-                    }}</small>
-                  </div>
-                  <InlineValueEdit
-                    class="mix-card-metric editable-metric return-metric"
-                    :value="sheetIncomeGrowth.value"
-                    :label="t('whatIf.strategy.incomeGrowth.label')"
-                    :parse="percentInRange(ORDINARY_INCOME_GROWTH_RANGE)"
-                    :invalid-message="percentRangeMessage(ORDINARY_INCOME_GROWTH_RANGE)"
-                    :min="ORDINARY_INCOME_GROWTH_RANGE[0]"
-                    :max="ORDINARY_INCOME_GROWTH_RANGE[1]"
-                    :step="0.1"
-                    suffix="%"
-                    @save="settingsDraft.apply({ ordinaryIncomeGrowthPercent: $event })"
-                  >
-                    <strong class="app-row-value">{{ formatRate(sheetIncomeGrowth.value) }}</strong>
-                    <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small>
-                  </InlineValueEdit>
-                </article>
-              </div>
-
-              <div class="sheet-subheading">
-                <h3 class="app-card-title">{{ t('whatIf.strategy.assetReturns.title') }}</h3>
-                <p class="app-card-subtitle">
-                  {{ t('whatIf.strategy.assetReturns.description') }}
-                </p>
-              </div>
+              <AppPeriodSwitch
+                v-model="assumptionsView"
+                class="assumptions-view-switch"
+                variant="compact"
+                :options="assumptionsViewOptions"
+                :aria-label="t('whatIf.strategy.assumptionsView.selector')"
+              />
               <q-banner
                 v-if="unlinkedIncome.annual > 0"
                 rounded
@@ -693,54 +627,268 @@
                   }}
                 </template>
               </q-banner>
-              <div class="mix-list sheet-mix-list">
-                <q-expansion-item
-                  v-for="entry in sheetReturnEntries"
-                  :key="entry.id"
-                  group="strategy-investment-assumptions"
-                  expand-icon="expand_more"
-                  header-class="investment-return-header"
-                >
-                  <template #header>
-                    <span class="investment-mix-card investment-return-card">
-                      <span :class="['mix-card-icon', entry.tone]">
-                        <q-icon :name="entry.icon" />
-                      </span>
-                      <span class="mix-card-identity">
-                        <strong class="app-row-title">{{ entry.label }}</strong>
-                        <small class="app-caption">{{ entry.description }}</small>
-                      </span>
-                      <span class="mix-card-metric return-metric">
-                        <strong class="app-row-value">{{
-                          formatRate(entry.assumptions.netTotalPercent)
+              <template v-if="assumptionsView === 'basic'">
+                <div class="sheet-subheading first-parameter-heading">
+                  <h3 class="app-card-title">
+                    {{ t('whatIf.strategy.economicAssumptions.title') }}
+                  </h3>
+                </div>
+                <div class="mix-list">
+                  <article class="investment-mix-card cash-return-card">
+                    <span class="mix-card-icon cash-return"><q-icon name="trending_up" /></span>
+                    <div class="mix-card-identity">
+                      <strong class="app-row-title">{{ t('whatIf.strategy.inflation') }}</strong>
+                      <small class="app-caption">{{
+                        t('whatIf.strategy.inflationDescription')
+                      }}</small>
+                    </div>
+                    <InlineValueEdit
+                      class="mix-card-metric editable-metric editable-metric--icon return-metric"
+                      :value="sheetScenario.inflationAnnualPercent"
+                      :label="t('whatIf.strategy.inflationAnnualPercent')"
+                      :parse="percentInRange(INFLATION_RANGE)"
+                      :invalid-message="percentRangeMessage(INFLATION_RANGE)"
+                      :min="INFLATION_RANGE[0]"
+                      :max="INFLATION_RANGE[1]"
+                      :step="0.1"
+                      suffix="%"
+                      @save="settingsDraft.apply({ inflationAnnualPercent: $event })"
+                    >
+                      <span class="metric-stack"
+                        ><strong class="app-row-value">{{
+                          formatRate(sheetScenario.inflationAnnualPercent)
                         }}</strong>
-                        <small class="app-caption">{{
-                          t('whatIf.strategy.assetReturns.net')
-                        }}</small>
-                      </span>
+                        <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small> </span
+                      ><q-icon name="edit" aria-hidden="true"
+                    /></InlineValueEdit>
+                  </article>
+                  <article class="investment-mix-card cash-return-card">
+                    <span class="mix-card-icon cash-return"><q-icon name="payments" /></span>
+                    <div class="mix-card-identity">
+                      <strong class="app-row-title">{{
+                        t('whatIf.strategy.incomeGrowth.label')
+                      }}</strong>
+                      <small class="app-caption">{{
+                        t('whatIf.strategy.incomeGrowth.description')
+                      }}</small>
+                      <button
+                        v-if="sheetIncomeGrowth.source === 'user'"
+                        type="button"
+                        class="text-link app-caption"
+                        @click="settingsDraft.apply({ ordinaryIncomeGrowthPercent: null })"
+                      >
+                        {{ t('whatIf.strategy.incomeGrowth.followInflation') }}
+                      </button>
+                      <small v-else class="app-caption">{{
+                        t('whatIf.strategy.incomeGrowth.followsInflation')
+                      }}</small>
+                    </div>
+                    <InlineValueEdit
+                      class="mix-card-metric editable-metric editable-metric--icon return-metric"
+                      :value="sheetIncomeGrowth.value"
+                      :label="t('whatIf.strategy.incomeGrowth.label')"
+                      :parse="percentInRange(ORDINARY_INCOME_GROWTH_RANGE)"
+                      :invalid-message="percentRangeMessage(ORDINARY_INCOME_GROWTH_RANGE)"
+                      :min="ORDINARY_INCOME_GROWTH_RANGE[0]"
+                      :max="ORDINARY_INCOME_GROWTH_RANGE[1]"
+                      :step="0.1"
+                      suffix="%"
+                      @save="settingsDraft.apply({ ordinaryIncomeGrowthPercent: $event })"
+                    >
+                      <span class="metric-stack"
+                        ><strong class="app-row-value">{{
+                          formatRate(sheetIncomeGrowth.value)
+                        }}</strong>
+                        <small class="app-caption">{{ t('whatIf.strategy.perYear') }}</small> </span
+                      ><q-icon
+                        :name="sheetIncomeGrowth.source === 'user' ? 'edit' : 'link'"
+                        aria-hidden="true"
+                    /></InlineValueEdit>
+                  </article>
+                </div>
+
+                <div class="sheet-subheading">
+                  <h3 class="app-card-title">{{ t('whatIf.strategy.basicReturns.title') }}</h3>
+                  <p class="app-card-subtitle">
+                    {{ t('whatIf.strategy.basicReturns.description') }}
+                    <q-icon
+                      name="info_outline"
+                      tabindex="0"
+                      :aria-label="t('whatIf.strategy.basicReturns.help')"
+                    >
+                      <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">{{
+                        t('whatIf.strategy.basicReturns.help')
+                      }}</q-tooltip>
+                    </q-icon>
+                  </p>
+                </div>
+                <div class="mix-list sheet-mix-list basic-return-list">
+                  <article
+                    v-for="entry in basicReturnEntries"
+                    :key="entry.id"
+                    class="investment-mix-card investment-return-card"
+                  >
+                    <span :class="['mix-card-icon', entry.tone]"
+                      ><q-icon :name="entry.icon"
+                    /></span>
+                    <div class="mix-card-identity">
+                      <strong class="app-row-title">
+                        {{ entry.label }}
+                        <q-icon
+                          v-if="entry.note"
+                          name="info_outline"
+                          class="mix-card-info"
+                          tabindex="0"
+                          :aria-label="entry.note"
+                        >
+                          <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">{{
+                            entry.note
+                          }}</q-tooltip>
+                        </q-icon>
+                      </strong>
+                      <small class="app-caption">{{ entry.caption }}</small>
+                    </div>
+                    <div class="return-metric basic-return-value">
+                      <q-btn
+                        v-if="entry.total.source === 'user'"
+                        flat
+                        round
+                        dense
+                        size="sm"
+                        icon="restart_alt"
+                        :aria-label="`${entry.label} · ${t('whatIf.strategy.assetReturns.restoreValue')}`"
+                        @click="setAssumption(entry.id, { [entry.total.field]: null })"
+                      >
+                        <q-tooltip>{{ t('whatIf.strategy.assetReturns.restoreValue') }}</q-tooltip>
+                      </q-btn>
+                      <InlineValueEdit
+                        class="mix-card-metric editable-metric editable-metric--icon"
+                        :value="Math.round(entry.total.value * 100) / 100"
+                        :label="`${entry.label} · ${t('whatIf.strategy.assetReturns.grossTotal')}`"
+                        :parse="percentInRange(entry.total.range)"
+                        :invalid-message="percentRangeMessage(entry.total.range)"
+                        :min="entry.total.range[0]"
+                        :max="entry.total.range[1]"
+                        :step="0.1"
+                        suffix="%"
+                        @save="setAssumption(entry.id, entry.total.changes($event))"
+                      >
+                        <strong class="app-row-value">{{ formatRate(entry.total.value) }}</strong>
+                        <q-icon name="edit" aria-hidden="true" />
+                      </InlineValueEdit>
+                    </div>
+                  </article>
+                </div>
+
+                <template v-if="reinvestmentEntries.length">
+                  <div class="sheet-subheading">
+                    <h3 class="app-card-title">{{ t('whatIf.strategy.reinvestment.title') }}</h3>
+                    <p class="app-card-subtitle">
+                      {{ t('whatIf.strategy.reinvestment.description') }}
+                    </p>
+                  </div>
+                  <div
+                    v-for="entry in reinvestmentEntries"
+                    :key="entry.id"
+                    class="reinvestment-row"
+                  >
+                    <span class="mix-card-identity">
+                      <strong class="app-row-title">{{ entry.incomeLabel }}</strong>
+                      <small class="app-caption">{{
+                        t(`whatIf.strategy.assetReturns.source.${entry.reinvestment.source}`)
+                      }}</small>
                     </span>
-                  </template>
-                  <StrategyAssetAssumptions
-                    :type="entry.id"
-                    :label="entry.label"
-                    :assumptions="entry.assumptions"
-                    :volatility="entry.volatility"
-                    :modeled-properties="
-                      entry.id === 'realEstate' ? sheetStrategy.modeledProperties : 0
-                    "
-                    :follows-property-models="sheetScenario.realEstateValuation !== 'scenario'"
-                    @update="setAssumption(entry.id, $event)"
-                    @update:volatility="setVolatility(entry.id, $event)"
-                    @update:follows-property-models="setPropertyValuation"
-                    @restore="restoreDefaults(entry.id)"
-                  />
-                </q-expansion-item>
-              </div>
+                    <span class="basic-return-value">
+                      <q-btn
+                        v-if="entry.reinvestment.source === 'user'"
+                        flat
+                        round
+                        dense
+                        size="sm"
+                        icon="restart_alt"
+                        :aria-label="`${entry.incomeLabel} · ${t('whatIf.strategy.assetReturns.restoreValue')}`"
+                        @click="setAssumption(entry.id, { reinvestmentPercent: null })"
+                      >
+                        <q-tooltip>{{ t('whatIf.strategy.assetReturns.restoreValue') }}</q-tooltip>
+                      </q-btn>
+                      <InlineValueEdit
+                        class="mix-card-metric editable-metric editable-metric--icon"
+                        :value="Math.round(entry.reinvestment.value * 100) / 100"
+                        :label="`${entry.incomeLabel} · ${t('whatIf.strategy.assetReturns.reinvestment')}`"
+                        :parse="percentInRange(REINVESTMENT_RANGE)"
+                        :invalid-message="percentRangeMessage(REINVESTMENT_RANGE)"
+                        :min="REINVESTMENT_RANGE[0]"
+                        :max="REINVESTMENT_RANGE[1]"
+                        :step="1"
+                        suffix="%"
+                        @save="setAssumption(entry.id, { reinvestmentPercent: $event })"
+                      >
+                        <strong class="app-row-value">{{
+                          formatPercentage(entry.reinvestment.value, 2)
+                        }}</strong>
+                        <q-icon name="edit" aria-hidden="true" />
+                      </InlineValueEdit>
+                    </span>
+                  </div>
+                </template>
+              </template>
+
+              <template v-else>
+                <div class="sheet-subheading first-parameter-heading">
+                  <h3 class="app-card-title">{{ t('whatIf.strategy.assetReturns.title') }}</h3>
+                  <p class="app-card-subtitle">
+                    {{ t('whatIf.strategy.assetReturns.description') }}
+                  </p>
+                </div>
+                <div class="mix-list sheet-mix-list">
+                  <q-expansion-item
+                    v-for="entry in sheetReturnEntries"
+                    :key="entry.id"
+                    group="strategy-investment-assumptions"
+                    expand-icon="expand_more"
+                    header-class="investment-return-header"
+                  >
+                    <template #header>
+                      <span class="investment-mix-card investment-return-card">
+                        <span :class="['mix-card-icon', entry.tone]">
+                          <q-icon :name="entry.icon" />
+                        </span>
+                        <span class="mix-card-identity">
+                          <strong class="app-row-title">{{ entry.label }}</strong>
+                          <small class="app-caption">{{ entry.description }}</small>
+                        </span>
+                        <span class="mix-card-metric return-metric">
+                          <strong class="app-row-value">{{
+                            formatRate(entry.assumptions.grossTotalPercent)
+                          }}</strong>
+                          <small class="app-caption">{{
+                            t('whatIf.strategy.assetReturns.gross')
+                          }}</small>
+                        </span>
+                      </span>
+                    </template>
+                    <StrategyAssetAssumptions
+                      :type="entry.id"
+                      :label="entry.label"
+                      :assumptions="entry.assumptions"
+                      :volatility="entry.volatility"
+                      :modeled-properties="
+                        entry.id === 'realEstate' ? sheetStrategy.modeledProperties : 0
+                      "
+                      :follows-property-models="sheetScenario.realEstateValuation !== 'scenario'"
+                      @update="setAssumption(entry.id, $event)"
+                      @update:volatility="setVolatility(entry.id, $event)"
+                      @update:follows-property-models="setPropertyValuation"
+                      @restore="restoreDefaults(entry.id)"
+                    />
+                  </q-expansion-item>
+                </div>
+              </template>
             </section>
           </q-tab-panel>
 
           <q-tab-panel name="debt">
-            <section class="sheet-settings-section">
+            <section class="sheet-settings-section debt-settings-section">
               <div class="sheet-subheading first-parameter-heading">
                 <h3 class="app-card-title">{{ t('whatIf.strategy.freedDebtPayments.title') }}</h3>
                 <p class="app-card-subtitle">
@@ -763,15 +911,16 @@
               <p v-if="!hasStrategyDebts" class="app-caption">
                 {{ t('whatIf.strategy.freedDebtPayments.noDebts') }}
               </p>
-              <q-banner v-else rounded class="projection-warning">
-                <template #avatar><q-icon name="info" /></template>
-                {{ t('whatIf.strategy.freedDebtPayments.saveNote') }}
+              <q-banner v-else rounded dense class="settings-note app-body">
+                <template #avatar><q-icon name="info" size="sm" /></template>
+                {{ t('whatIf.strategy.freedDebtPayments.releaseNote') }}
               </q-banner>
-              <p v-if="unlinkedDebtNames" class="app-caption">
+              <q-banner v-if="unlinkedDebtNames" rounded dense class="projection-warning">
+                <template #avatar><q-icon name="warning" size="sm" /></template>
                 {{
                   t('whatIf.strategy.freedDebtPayments.unlinkedNote', { debts: unlinkedDebtNames })
                 }}
-              </p>
+              </q-banner>
             </section>
           </q-tab-panel>
         </q-tab-panels>
@@ -1217,6 +1366,8 @@ import {
   normalizeStrategyForOptions,
   normalizeStrategyScenario,
   ORDINARY_INCOME_GROWTH_RANGE,
+  STRATEGY_ASSUMPTION_RANGES,
+  strategyClassPaysIncome,
 } from '../../functions/shared/plan/what-if.js'
 import { displayProgressPercent } from '../../functions/shared/progress/metrics.js'
 import { useFinancialModel } from '@/composables/useFinancialModel'
@@ -1257,6 +1408,7 @@ const projectionChartMode = ref('total')
 const netWorthChartMode = ref('total')
 const allocationSheetOpen = ref(false)
 const { INFLATION_RANGE, percentInRange } = settingsEdit
+const REINVESTMENT_RANGE = STRATEGY_ASSUMPTION_RANGES.reinvestmentPercent
 const settingsDraft = useScenarioDraft({
   source: () => activeScenario.value,
   normalize: normalizeStrategyScenario,
@@ -1265,6 +1417,14 @@ const settingsDraft = useScenarioDraft({
 const sheetScenario = settingsDraft.scenario
 const settingsSaving = settingsDraft.saving
 const settingsTab = ref('allocation')
+// Two views of the same draft: Basic edits totals, Advanced their components.
+const assumptionsView = ref('basic')
+const assumptionsViewOptions = computed(() =>
+  ['basic', 'advanced'].map((value) => ({
+    value,
+    label: t(`whatIf.strategy.assumptionsView.${value}`),
+  })),
+)
 const STATUS_ICONS = { positive: 'check_circle', progress: 'schedule', negative: 'error_outline' }
 const { workspaceId, selectedMemberId } = useWorkspaceContext()
 const allocationLabels = computed(() => ({
@@ -1493,6 +1653,42 @@ const sheetReturnEntries = computed(() => {
       })),
   ]
 })
+const basicReturnEntries = computed(() =>
+  sheetReturnEntries.value.map((entry) => {
+    const total = settingsEdit.grossTotalField(entry.id, entry.assumptions)
+    const net = formatRate(entry.assumptions.netTotalPercent)
+    const source = t(`whatIf.strategy.assetReturns.source.${total.source}`)
+    return {
+      ...entry,
+      total,
+      caption:
+        net === formatRate(total.value)
+          ? source
+          : `${source} · ${t('whatIf.strategy.basicReturns.afterTax', { rate: net })}`,
+      note: basicReturnNote(entry.id),
+    }
+  }),
+)
+function basicReturnNote(id) {
+  if (strategyClassPaysIncome(id)) return ''
+  const followsModels =
+    id === 'realEstate' &&
+    sheetStrategy.value.modeledProperties > 0 &&
+    sheetScenario.value.realEstateValuation !== 'scenario'
+  return [
+    t(`whatIf.strategy.basicReturns.incomeExcluded.${id}`),
+    ...(followsModels ? [t('whatIf.strategy.basicReturns.propertyModels')] : []),
+  ].join(' ')
+}
+const reinvestmentEntries = computed(() =>
+  sheetReturnEntries.value
+    .filter(({ assumptions }) => assumptions.grossYield.value > 0)
+    .map(({ id, assumptions }) => ({
+      id,
+      incomeLabel: t(`whatIf.strategy.reinvestment.income.${id}`),
+      reinvestment: assumptions.reinvestment,
+    })),
+)
 const sheetMixOptions = computed(() =>
   investmentTypeDefinitions
     .filter(({ id }) => !sheetScenario.value.investmentMix[id])
@@ -1952,6 +2148,7 @@ function updateScenario(changes) {
 function openSettings(tab = 'allocation') {
   settingsDraft.begin()
   settingsTab.value = tab
+  assumptionsView.value = 'basic'
   allocationSheetOpen.value = true
 }
 
@@ -2394,10 +2591,69 @@ function formatNumber(value) {
   margin-top: 1rem;
   padding-top: 0.9rem;
 }
-.model-parameters-section .first-parameter-heading {
+.sheet-settings-section .first-parameter-heading {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+.current-savings {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+.assumptions-view-switch {
+  width: fit-content;
+  margin-bottom: var(--space-4);
+}
+.dividend-overlap-warning {
+  margin-bottom: var(--space-4);
+}
+.debt-settings-section {
+  display: grid;
+  gap: var(--space-4);
+}
+// Quasar shifts the group to the left, where the tab panel cuts its border.
+.debt-settings-section .financial-form-options {
+  margin-left: 0;
+}
+.settings-note {
+  background: var(--color-surface-soft);
+  color: var(--color-copy);
+}
+.basic-return-list > article + article {
+  border-top: 1px solid var(--color-line);
+}
+.basic-return-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.editable-metric.editable-metric--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.metric-stack {
+  display: grid;
+  justify-items: end;
+}
+.mix-card-info {
+  color: var(--color-copy);
+  cursor: help;
+}
+.reinvestment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+.reinvestment-row + .reinvestment-row {
+  border-top: 1px solid var(--color-line);
 }
 
 .sheet-allocation-list {
@@ -2532,7 +2788,7 @@ function formatNumber(value) {
   flex: 1;
 }
 .cash-return-card {
-  grid-template-columns: 2.5rem minmax(5.5rem, 1fr) 5.1rem;
+  grid-template-columns: 2.5rem minmax(5.5rem, 1fr) auto;
 }
 .investment-return-card {
   grid-template-columns: 2.5rem minmax(0, 1fr) auto;

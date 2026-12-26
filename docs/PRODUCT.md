@@ -99,9 +99,10 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   La parte asignada a deuda amortiza todas las deudas con modelo de amortización (salvo tarjetas de
   crédito), de mayor a menor interés. Settings incluye la pestaña **Debt payments**, que decide qué
   ocurre con la cuota de cada deuda al liquidarla: se ahorra o se sigue gastando (por defecto).
-  Settings separa las hipótesis económicas (inflación y crecimiento de los ingresos) de las rentabilidades. Cada
-  clase muestra apreciación, yield bruto, impuesto y reinversión, con el origen de cada valor (Financial Model,
-  estimado o propio) y la opción de restaurarlo.
+  La pestaña **Assumptions** tiene dos vistas del mismo borrador. **Basic** (por defecto) muestra inflación, crecimiento
+  de los ingresos, una rentabilidad anual bruta por clase (con el neto si difiere) y la reinversión de las clases
+  que generan rentas. **Advanced** muestra por clase apreciación, yield bruto, impuesto, reinversión y volatilidad.
+  Ambas indican el origen de cada hipótesis (Financial Model, estimado o propio) y permiten restaurarla.
   Los detalles incluyen el flujo de cada año. Si los gastos superan a los ingresos en algún mes, Your Strategy, Plan y
   Home indican cuándo y por cuánto, y no muestran cifras posteriores a esa fecha.
 - **Progress:** historia financiera, métricas y milestones.

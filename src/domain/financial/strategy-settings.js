@@ -1,5 +1,6 @@
 // Pure edits applied to a Your Strategy scenario draft. They only compute the next allocation or
 // investment mix; persistence and normalisation stay with the scenario draft and the what-if store.
+import { STRATEGY_ASSUMPTION_RANGES } from '../../../functions/shared/plan/what-if.js'
 
 function clampPercent(value) {
   return Math.min(100, Math.max(0, Number(value) || 0))
@@ -89,6 +90,31 @@ export function removeInvestmentType(currentMix, id) {
   mix[recipient].allocation += mix[id].allocation || 0
   delete mix[id]
   return mix
+}
+
+/**
+ * The gross total return of a type as the single value of the Basic view. It is never stored: editing
+ * it sets one component and keeps the other. The return of Cash is its interest, so it sets the gross
+ * yield; every other type sets the appreciation.
+ *
+ * @param assumptions the resolved ones of the type (`resolveStrategyAssumptions`).
+ */
+export function grossTotalField(type, { appreciation, grossYield, grossTotalPercent }) {
+  const isCash = type === 'cash'
+  const [field, own, kept] = isCash
+    ? ['grossYieldPercent', grossYield, appreciation]
+    : ['appreciationPercent', appreciation, grossYield]
+  const [min, max] = STRATEGY_ASSUMPTION_RANGES[field]
+  // A suggested appreciation of zero means that the income alone sets the total.
+  const setByIncome = !isCash && own.source === 'estimate' && !own.value && kept.value > 0
+  return {
+    field,
+    value: grossTotalPercent,
+    source: setByIncome ? kept.source : own.source,
+    range: [Math.ceil(min + kept.value), Math.min(100, Math.floor(max + kept.value))],
+    // Without the noise of the subtraction (8 - 2.9 = 5.1, not 5.1000000000000005).
+    changes: (total) => ({ [field]: Number((total - kept.value).toFixed(10)) }),
+  }
 }
 
 export const INFLATION_RANGE = Object.freeze([0, 100])

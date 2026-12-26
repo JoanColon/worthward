@@ -1449,8 +1449,39 @@ export default {
       editSplit: 'Edit',
       editAllocation: 'Edit',
       editSettings: 'Settings',
-      editSettingsDescription:
-        'Allocate your {amount}/month and adjust the assumptions behind your projections.',
+      editSettingsDescription: 'Allocate your current savings and adjust projection assumptions.',
+      currentSavings: {
+        title: 'Current monthly savings',
+        description: 'Future savings vary with your income and expenses.',
+      },
+      assumptionsView: {
+        selector: 'Level of detail',
+        basic: 'Basic',
+        advanced: 'Advanced',
+      },
+      basicReturns: {
+        title: 'Expected annual returns',
+        description: 'Before income tax.',
+        help: 'Changing a return adjusts the capital appreciation and keeps the income yield, so the total moves if that yield changes later. For Cash, it replaces the interest rate.',
+        afterTax: '{rate} after tax',
+        incomeExcluded: {
+          realEstate: 'Rent is not included: it is part of your ordinary income.',
+          businessEquity: 'Business income is not included: it is part of your ordinary income.',
+        },
+        propertyModels:
+          'Properties with a valuation model follow it, so this applies to the rest and to new contributions.',
+      },
+      reinvestment: {
+        title: 'Income reinvestment',
+        description: 'The rest is available for spending and savings.',
+        income: {
+          cash: 'Cash interest',
+          stockMarket: 'Stock market dividends',
+          fixedIncome: 'Fixed income interest',
+          crypto: 'Crypto income',
+          other: 'Other investment income',
+        },
+      },
       editAllocationDescription:
         'Allocate your {amount}/month and adjust the assumptions behind your projections.',
       projectedOutcomes: 'Projected outcomes',
@@ -1489,7 +1520,7 @@ export default {
         liabilities: 'Liabilities',
       },
       cashDescription: 'Emergency fund',
-      cashReturn: 'Cash return',
+      cashReturn: 'Cash return (before tax)',
       inflation: 'Inflation',
       inflationDescription:
         'Grows your living expenses and expresses outcomes in today’s money. Debt payments do not grow.',
@@ -1519,7 +1550,6 @@ export default {
       },
       economicAssumptions: {
         title: 'Economic assumptions',
-        description: 'How prices and your income change every year.',
       },
       incomeGrowth: {
         label: 'Ordinary income growth',
@@ -1531,7 +1561,7 @@ export default {
         title: 'Asset returns',
         description:
           'Linked income and taxes come from your financial model. Edit any value to use your own.',
-        net: 'net / year',
+        gross: 'gross / year',
         appreciation: 'Capital appreciation',
         grossYield: 'Gross income yield',
         incomeTax: 'Tax on income',
@@ -1690,23 +1720,19 @@ export default {
       freedDebtPayments: {
         tab: 'Debt payments',
         title: 'When a debt is repaid',
-        description:
-          'Choose what happens to the regular payment of each debt with a repayment model from the month after it is repaid.',
+        description: 'Choose what happens to each regular payment after the debt is repaid.',
         noDebts:
           'None of your debts has a repayment model yet, so this setting does not change your projection.',
-        saveNote:
-          'Only the part of a payment that is linked to an expense is released, because the rest was never in your Cost of Life.',
+        releaseNote: 'Only the part of each payment included in your Cost of Life is released.',
         unlinkedNote:
           'These debts have no linked expense, so their payment stays in your living expenses after they are repaid: {debts}. Link it in Expenses to release it.',
         save: {
-          label: 'Save it',
-          description:
-            'The payment becomes savings and follows your allocation, including any other debt. Your projected Cost of Life, Cash target and Financial Freedom reflect it.',
+          label: 'Increase savings',
+          description: 'The released payment follows your savings allocation.',
         },
         spend: {
-          label: 'Keep spending it',
-          description:
-            'The payment moves to other expenses such as leisure, travel or hobbies, and grows with inflation from then on.',
+          label: 'Maintain spending',
+          description: 'The released payment becomes part of your living expenses.',
         },
       },
       debtOrderNote:
@@ -1802,7 +1828,7 @@ export default {
           monthlyContribution: 'Investment contribution (first month)',
           horizon: 'Time horizon',
           inflation: 'Inflation (fixed)',
-          cashReturn: 'Cash return (fixed)',
+          cashReturn: 'Cash return (fixed, after tax)',
           distribution: 'Return model',
           distributionValue: 'Lognormal, monthly',
           simulations: 'Simulations',

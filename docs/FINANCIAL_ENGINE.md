@@ -430,6 +430,8 @@ Cada valor es el del usuario; si no, el vinculado al Financial Model; si no, el 
   o, sin él, la rentabilidad del modelo de la cuenta, que es una tasa efectiva anual.
 - **Real Estate y Business Equity:** solo apreciación; su renta es ingreso ordinario.
 - `Gross Total = apreciación + yield bruto` y `Net Total = apreciación + yield neto` se calculan, nunca se guardan.
+  Editar el total bruto en Settings → Basic (`grossTotalField`) guarda `apreciación = total − yield bruto`; en Cash,
+  `yield bruto = total − apreciación`. El otro componente se conserva, así que el total cambia si este cambia después.
 
 **Inmuebles de inversión.** Uno con modelo de valoración vale lo que dice su modelo: su valor observado más la
 variación mensual (`modeledRealEstateSeries`). El resto de Real Estate y las aportaciones nuevas siguen la
