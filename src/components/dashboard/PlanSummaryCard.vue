@@ -253,8 +253,9 @@ const activeCard = computed(() =>
   }
 
   .strategy-outcomes li > span {
+    flex: 0 0 auto;
     gap: 0.38rem;
-    min-width: 0;
+    white-space: nowrap;
   }
 
   .strategy-outcomes i {
@@ -418,9 +419,9 @@ const activeCard = computed(() =>
     padding-bottom: 0.75rem;
 
     .summary-carousel {
-      flex: 0 0 8.75rem;
-      min-height: 8.75rem;
-      height: 8.75rem;
+      flex: 0 0 9.5rem;
+      min-height: 9.5rem;
+      height: 9.5rem;
     }
 
     .app-card__header {
@@ -505,13 +506,8 @@ const activeCard = computed(() =>
   }
 
   @container (max-width: 28rem) {
-    .strategy-plan-result {
-      justify-content: flex-start;
-      padding-top: 0.75rem;
-    }
-
     .strategy-outcomes strong {
-      flex: 0 1 70%;
+      flex: 0 1 auto;
       overflow-wrap: anywhere;
     }
   }

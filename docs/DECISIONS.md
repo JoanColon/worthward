@@ -498,7 +498,7 @@ no sustituyen este registro.
 
 ### D-017 — Apreciación e Investment Income Yield en Your Strategy
 
-- **Estado:** sustituida por D-019 en la rama `dynamic-strategy-model`; rige en producción hasta que se publique.
+- **Estado:** sustituida por D-019 (2026-12-26).
 - **Hallazgo confirmado en el código:** la capacidad de ahorro es `availableIncome − costOfLife` y
   `availableIncome` suma todos los ingresos × `disposablePercentage`, incluidas las rentas de
   inversión. Esa parte se invertía según la asignación y, además, el retorno de la clase (Total Return)
@@ -547,13 +547,12 @@ disponible)`. Se elimina el yield manual `investmentYields` (migración de los e
 
 ### D-019 — Un único modelo de flujos para Your Strategy y Retirement
 
-- **Estado:** aprobada e implementada en la rama (2026-12-26), sin publicar. La migración de escenarios está ensayada, sin ejecutar con datos reales.
+- **Estado:** aceptada, implementada y publicada (2026-12-26), con los escenarios guardados migrados a la versión 3.
 - **Decisión:** el ahorro deja de ser un importe fijo y se calcula cada mes desde ingresos, reinversión,
   gastos y cuotas. Un solo contrato de rentabilidad por activo sustituye a Default y Financial model
   return. Reglas y fases en
-  [`plans/active/dynamic-strategy-model.md`](plans/active/dynamic-strategy-model.md).
-- **Consecuencia:** sustituye a D-017 y a la regla de cuotas liberadas al terminar la última deuda. App, Functions,
-  Rules y migración de `whatIfStrategies` a la versión 3 se publican juntas. Contrato en
+  [`plans/completed/dynamic-strategy-model.md`](plans/completed/dynamic-strategy-model.md).
+- **Consecuencia:** sustituye a D-017 y a la regla de cuotas liberadas al terminar la última deuda. Contrato en
   [`FINANCIAL_ENGINE.md`](FINANCIAL_ENGINE.md#your-strategy).
 
 ## Decisiones pendientes

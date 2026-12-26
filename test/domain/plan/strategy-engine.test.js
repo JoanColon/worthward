@@ -7,7 +7,7 @@ import {
   walkStrategy,
 } from '../../../functions/shared/plan/strategy-engine.js'
 
-// Expected figures: reference examples of `docs/plans/active/dynamic-strategy-contract.md`, computed
+// Expected figures: reference examples of `docs/plans/completed/dynamic-strategy-contract.md`, computed
 // with arithmetic that does not use the application's code.
 const strategy = ({ opening = {}, scenario = {}, linked = {} } = {}) => {
   const full = {

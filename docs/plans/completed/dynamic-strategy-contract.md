@@ -1,8 +1,8 @@
 # Contrato del modelo dinámico (fase 1)
 
-Contrato financiero de [`dynamic-strategy-model.md`](dynamic-strategy-model.md) (D-019), implementado en la rama y sin
-publicar. Las reglas vigentes están en [`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md#your-strategy); aquí quedan su
-formulación completa, los ejemplos de referencia y la migración.
+Contrato financiero de [`dynamic-strategy-model.md`](dynamic-strategy-model.md) (D-019), publicado el 2026-12-26. Las reglas
+vigentes están en [`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md#your-strategy); aquí quedan su formulación completa, los
+ejemplos de referencia y la migración.
 
 Los importes son nominales. Las tasas son porcentajes anuales. `m` es el mes de proyección: el punto 0 es
 la fecha de valoración y el flujo `m` ocurre entre los puntos `m − 1` y `m`.

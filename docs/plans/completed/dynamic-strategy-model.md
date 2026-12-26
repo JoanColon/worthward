@@ -2,8 +2,8 @@
 
 ## Estado
 
-Fases 0–5 terminadas (2026-12-26) en la rama `dynamic-strategy-model`, sin publicar. La migración está ensayada solo en
-el emulador: falta autorizar el dry-run con datos reales y la publicación.
+Terminado y publicado el 2026-12-26: Rules, migración de escenarios, Functions, app y demo. Las reglas vigentes están en
+[`FINANCIAL_ENGINE.md`](../../FINANCIAL_ENGINE.md#your-strategy).
 
 ## Objetivo
 
@@ -83,8 +83,3 @@ What If, Monte Carlo de Retirement, nuevos modelos fiscales y nuevas políticas 
 - Los meses cerrados y los datos observados no cambian.
 - No quedan `walkStrategyAssetPath`, `simulateAllocationStrategy`, `calculateStrategyNetWorthProjection`,
   `investment-returns.js` ni `strategy-projection.js`.
-
-## Siguiente paso
-
-Publicación, con autorización expresa y en el orden de
-[`STRATEGY_SCENARIO_MIGRATION.md`](../../operations/STRATEGY_SCENARIO_MIGRATION.md#orden-de-publicación).

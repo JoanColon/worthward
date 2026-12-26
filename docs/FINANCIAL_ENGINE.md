@@ -387,7 +387,7 @@ Es una capacidad Free. No añadas una comprobación Pro a su cálculo o persiste
 
 Proyección mensual de ingresos, gastos, ahorro, activos y deudas (D-019). Es el único motor de Your Strategy,
 Plan, Home, Monte Carlo y la acumulación de Retirement. Ejemplos de referencia y migración de escenarios en
-[`plans/active/dynamic-strategy-contract.md`](plans/active/dynamic-strategy-contract.md).
+[`plans/completed/dynamic-strategy-contract.md`](plans/completed/dynamic-strategy-contract.md).
 
 | Responsabilidad                                    | Módulo                                                    |
 | -------------------------------------------------- | --------------------------------------------------------- |
@@ -492,7 +492,7 @@ Hipótesis transitoria con página propia en Plan (no se persiste). Motor canón
 `functions/shared/plan/retirement-start.js`; el ensamblado con valores enlazados o manuales está en
 `src/domain/financial/retirement-plan.js`, y los ingresos del modelo que continúan en
 `src/domain/financial/retirement-reference.js`. La acumulación la proyecta el motor dinámico
-(`strategy-engine.js`; [contrato](plans/active/dynamic-strategy-contract.md)).
+(`strategy-engine.js`; [contrato](plans/completed/dynamic-strategy-contract.md)).
 
 - Las tasas se expresan en porcentaje (`4` = 4 %). El año de retiro es un año natural que empieza el
   1 de enero. El año por defecto es el año actual + el horizonte del escenario de Your Strategy

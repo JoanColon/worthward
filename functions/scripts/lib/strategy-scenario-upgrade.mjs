@@ -1,6 +1,6 @@
 /**
  * Conversion of a saved Your Strategy scenario from version 2 to version 3 of its contract
- * (`docs/plans/active/dynamic-strategy-contract.md`, section 8), for the migration of the saved
+ * (`docs/plans/completed/dynamic-strategy-contract.md`, section 8), for the migration of the saved
  * documents. The app never uses it: a document of another version is an error there.
  *
  * Version 2 stores a Total Return for every class. A total equal to the class estimate was never a

@@ -2,7 +2,7 @@
  * Dynamic engine of Your Strategy: the only monthly recurrence of income, spending, savings, assets
  * and debts. The deterministic projection and every sampled trajectory run through `walkStrategy` and
  * differ only in the growth factors. Contract and reference examples:
- * `docs/plans/active/dynamic-strategy-contract.md`.
+ * `docs/plans/completed/dynamic-strategy-contract.md`.
  *
  * Point 0 is today and the flows of month `m` happen between points `m - 1` and `m`. Everything that
  * depends on a balance uses its opening value, so the savings of a month never feed that month's

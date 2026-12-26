@@ -1,11 +1,13 @@
 # Migración de los escenarios de Your Strategy
 
 Convierte `workspaces/{id}/modelConfig/whatIfStrategies` de `schemaVersion: 2` a `3`. Las reglas de conversión están
-en el [contrato](../plans/active/dynamic-strategy-contract.md#8-migración-v2--v3) y los campos, en
+en el [contrato](../plans/completed/dynamic-strategy-contract.md#8-migración-v2--v3) y los campos, en
 [`DATA_MODEL.md`](../DATA_MODEL.md).
 
 Solo cambian `schemaVersion` y los campos sustituidos de cada escenario. IDs, nombres, orden, escenario activo,
 `updatedAt` y `updatedBy` se conservan. Un documento en versión 3 no se toca, así que se puede repetir.
+
+Ejecutada en producción el 2026-12-26. La guía se conserva para restaurar el backup o migrar un documento antiguo.
 
 El script lee también el Financial Model de cada workspace, sin escribirlo, para separar cada rentabilidad total en
 apreciación y renta. El resultado depende de las rentas vinculadas en ese momento.
