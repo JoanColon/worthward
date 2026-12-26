@@ -474,7 +474,7 @@ no sustituyen este registro.
   solo la hipótesis inicial. Los dividendos sin activo vinculado son un ingreso manual que las ventas
   no reducen y se marcan como no asignados.
 - **Dividendos netos y brutos:** el Total Return y el yield son brutos; el dividendo que se cobra es
-  neto. El impuesto es `dividendTaxPercent` del escenario (D-017, ver abajo), y el dividendo inicial de
+  neto. El impuesto es el tipo resuelto de Your Strategy (D-017, ver abajo), y el dividendo inicial de
   Retirement es `valor de la clase · yield bruto · (1 − tipo)`. El yield se calcula sobre el valor de
   toda la clase, no de un portfolio.
 - **Preparación de Monte Carlo (sin implementar):** el motor acepta `dividendMode`
@@ -523,6 +523,12 @@ disponible)`. Se elimina el yield manual `investmentYields` (migración de los e
   el solape residual entre dividendos de Income y el Default total return. Con tipo 0 las cifras de
   modelo no cambian; cambian las de Strategy, Plan, Home, Milestones y Monte Carlo en los escenarios
   que tenían yield manual o por defecto.
+- **Tipo leído de las carteras (revisión, 2026-12-26):** sin tipo propio, el impuesto de renta
+  variable y renta fija se calcula con los dividendos brutos y netos de las carteras sincronizadas
+  vinculadas al tipo (ponderado por bruto y extrapolado al resto de dividendos vinculados del tipo); sin
+  cartera, 25 % por defecto. El usuario puede fijar su tipo (0 incluido) y volver al enlazado. Los
+  dividendos manuales se tratan como netos. Retirement usa el mismo tipo. Cambia las cifras de los
+  escenarios con Financial model return que no tenían tipo propio.
 - **Pendiente:** la renta no vinculada puede seguir solapando; la capacidad de ahorro se mantiene
   constante en la acumulación.
 

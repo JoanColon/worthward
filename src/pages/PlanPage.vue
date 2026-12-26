@@ -305,6 +305,7 @@ const strategySimulation = computed(() =>
     scenario: activeScenario.value,
     cashAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('cash') : [],
     realEstateAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('real_estate') : [],
+    investmentAssets: workspaceHasPro.value ? assetsStore.itemsForCategory('investment') : [],
     asOfDate: financialAsOfDate(workspaceId.value),
     liabilityModels: workspaceHasPro.value ? liabilitiesStore.allItems : [],
     resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),

@@ -727,6 +727,9 @@
                     :return-after-tax="entry.returnAfterTaxPercent"
                     :net-yield="entry.netYieldPercent"
                     :tax="entry.taxPercent"
+                    :tax-source="entry.taxSource"
+                    :linked-tax="entry.linkedTaxPercent"
+                    :linked-tax-from-portfolio="entry.linkedTaxFromPortfolio"
                     :taxable="entry.taxable"
                     :available-share="entry.availableShare"
                     :effective="entry.effectivePercent"
@@ -1550,6 +1553,9 @@ const sheetReturnEntries = computed(() =>
       yieldPercent: resolved.yieldPercent,
       netYieldPercent: resolved.netYieldPercent,
       taxPercent: resolved.taxPercent,
+      taxSource: resolved.taxSource,
+      linkedTaxPercent: resolved.linkedTaxPercent,
+      linkedTaxFromPortfolio: strategySimulation.value.investmentIncome?.[id]?.taxPercent != null,
       taxable: investmentTypeTaxesIncome(id),
       availableShare: resolved.availableShare,
       effectivePercent: resolved.effectivePercent,
@@ -2209,14 +2215,28 @@ function setAppreciation(id, value) {
   setReturn(id, Number(value) + sheetResolvedReturns.value[id].yieldPercent)
 }
 
-// The tax on the income only changes what reaches the user: the total return stays as set.
+// The tax on the income changes the gross yield behind the net income of the model. In stock market
+// the total return stays as set, so the appreciation absorbs it; in fixed income the appreciation
+// stays and the total follows the gross yield, so the interest received keeps its return. `null`
+// goes back to the rate of the synced portfolios (or the default).
 function setDividendTax(id, value) {
-  settingsDraft.apply({
-    dividendTaxPercent: {
-      ...sheetScenario.value.dividendTaxPercent,
-      [id]: settingsEdit.clampDividendTax(value),
-    },
-  })
+  const resolved = sheetResolvedReturns.value[id]
+  const others = Object.fromEntries(
+    Object.entries(sheetScenario.value.dividendTaxPercent || {}).filter(([type]) => type !== id),
+  )
+  const own = value == null ? null : settingsEdit.clampDividendTax(value)
+  const changes = { dividendTaxPercent: own == null ? others : { ...others, [id]: own } }
+  if (id === 'fixedIncome' && resolved.yieldSource === 'model') {
+    const tax = own ?? resolved.linkedTaxPercent
+    const grossYield = (resolved.modelYieldPercent ?? 0) / (1 - tax / 100)
+    changes.investmentReturns = {
+      ...sheetScenario.value.investmentReturns,
+      [id]: settingsEdit.clampInvestmentReturn(
+        Math.round((resolved.appreciationPercent + grossYield) * 100) / 100,
+      ),
+    }
+  }
+  settingsDraft.apply(changes)
 }
 
 function setReturn(id, value) {
@@ -2248,11 +2268,15 @@ function setUseModelReturn(type, useModel) {
     returnSources: settingsEdit.setReturnSource(sheetScenario.value.returnSources, type, useModel),
   }
   // Interest pays all of what fixed income returns: following the model starts with no appreciation.
+  // The model records the income net: the total is its gross yield, with the tax already set.
   const modelYield = strategySimulation.value.investmentIncome?.[type]?.yieldPercent
   if (useModel && type === 'fixedIncome' && modelYield != null) {
+    const own = sheetScenario.value.dividendTaxPercent?.[type]
+    const tax = own ?? sheetResolvedReturns.value[type].linkedTaxPercent
+    const grossYield = modelYield / (1 - tax / 100)
     changes.investmentReturns = {
       ...sheetScenario.value.investmentReturns,
-      [type]: settingsEdit.clampInvestmentReturn(Math.round(modelYield * 100) / 100),
+      [type]: settingsEdit.clampInvestmentReturn(Math.round(grossYield * 100) / 100),
     }
   }
   settingsDraft.apply(changes)

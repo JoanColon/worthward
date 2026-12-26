@@ -53,8 +53,9 @@ export function useRetirementPlan({ scenario, translate, enabled = () => true })
           horizonYears: scenario().horizonYears,
           projectionUntil: projection.projectionUntil,
           // The scenario with its Total Returns: the simulation input carries the effective ones.
-          // Retirement starts from what Your Strategy models: the same Total Return and yield
-          // (manual, default or the income of the financial model), and it can edit both.
+          // Retirement starts from what Your Strategy models: the same Total Return and gross yield
+          // (the income of the financial model, or none with the default total return), and it can
+          // edit both.
           scenario: {
             ...strategySimulationInput.value.scenario,
             investmentReturns: Object.fromEntries(
@@ -65,6 +66,12 @@ export function useRetirementPlan({ scenario, translate, enabled = () => true })
             investmentYields: Object.fromEntries(
               Object.entries(projection.strategySimulation.value.returns).map(
                 ([type, { yieldPercent }]) => [type, yieldPercent],
+              ),
+            ),
+            // And the same tax on that income: the user's, the synced portfolios' or the default.
+            dividendTaxPercent: Object.fromEntries(
+              Object.entries(projection.strategySimulation.value.returns).map(
+                ([type, { taxPercent }]) => [type, taxPercent],
               ),
             ),
           },

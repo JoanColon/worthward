@@ -19,7 +19,11 @@ import { buildRetirementReference } from '../../../src/domain/financial/retireme
 
 const resolve = (scenario, stock) =>
   resolveInvestmentReturns({
-    scenario: { returnSources: { stockMarket: 'model' }, ...scenario },
+    scenario: {
+      returnSources: { stockMarket: 'model' },
+      dividendTaxPercent: { stockMarket: 0 },
+      ...scenario,
+    },
     classIncome: { stockMarket: stock },
   }).stockMarket
 
@@ -72,6 +76,7 @@ describe('return contract of an investment type', () => {
       scenario: {
         investmentReturns: { stockMarket: 7 },
         returnSources: { stockMarket: 'model' },
+        dividendTaxPercent: { stockMarket: 0 },
       },
       classIncome: { stockMarket: { yieldPercent: 2.4, availableShare: 0.5 } },
     }).stockMarket
@@ -269,6 +274,39 @@ describe('income of each investment type', () => {
     expect(Object.isFrozen(year.months['12'])).toBe(true)
   })
 
+  const synced = (id, summary) => ({ id, detail: { portfolio: { summary } } })
+
+  it('reads the tax of each type from its synced portfolios, weighted by their gross dividends', () => {
+    const { classes } = read({
+      investmentAssets: [
+        // 20 % on 10 000 gross and 30 % on 5 000 gross.
+        synced('b1', { totalDividendsReceived: 10_000, annualDividendIncome: 8_000 }),
+        synced('b2', { totalDividendsReceived: 5_000, annualDividendIncome: 3_500 }),
+      ],
+    })
+    expect(classes.stockMarket.taxPercent).toBeCloseTo((20 * 10_000 + 30 * 5_000) / 15_000)
+    // Bonds have no synced portfolio: the rate stays to be estimated.
+    expect(classes.fixedIncome.taxPercent).toBeNull()
+  })
+
+  it('applies the rate of one synced portfolio to the whole type', () => {
+    const { classes } = read({
+      investmentAssets: [
+        synced('b1', { totalDividendsReceived: 12_288, annualDividendIncome: 9_831 }),
+      ],
+    })
+    // b2 has no model, and its dividend takes the rate of b1 through the type.
+    expect(classes.stockMarket.taxPercent).toBeCloseTo(20, 0)
+  })
+
+  it('falls back to the average tax of the portfolio and ignores inconsistent figures', () => {
+    const rate = (summary) =>
+      read({ investmentAssets: [synced('b1', summary)] }).classes.stockMarket.taxPercent
+    expect(rate({ annualDividendIncome: 8_000, averageTaxPercent: 15 })).toBeCloseTo(15)
+    expect(rate({ totalDividendsReceived: 1_000, annualDividendIncome: 2_000 })).toBeNull()
+    expect(rate({})).toBeNull()
+  })
+
   it('respects the member scope', () => {
     const m2 = buildInvestmentIncomeReference({
       financialYear: year,
@@ -299,6 +337,7 @@ describe('the contract in the strategy simulation', () => {
         investmentMix: { stockMarket: { allocation: 100 } },
         investmentReturns: { stockMarket: 8 },
         returnSources: { stockMarket: 'model' },
+        dividendTaxPercent: { stockMarket: 0 },
         horizonYears: 10,
         ...scenario,
       },
@@ -412,11 +451,34 @@ describe('tax on the income of an investment type', () => {
     expect(row.effectivePercent).toBe(7)
   })
 
-  it('changes nothing without a tax', () => {
-    const none = taxed({ dividendTaxPercent: {} }, { yieldPercent: 2.4, availableShare: 0.5 })
-    expect(none.stockMarket.taxPercent).toBe(0)
+  it('changes nothing with a rate of 0 of the user', () => {
+    const none = taxed(
+      { dividendTaxPercent: { stockMarket: 0 } },
+      { yieldPercent: 2.4, availableShare: 0.5 },
+    )
+    expect(none.stockMarket).toMatchObject({ taxPercent: 0, taxSource: 'manual' })
     expect(none.stockMarket.returnAfterTaxPercent).toBeCloseTo(7)
     expect(none.stockMarket.effectivePercent).toBeCloseTo(7 - 2.4 * 0.5)
+  })
+
+  it('estimates 25 % without a rate of the user or a synced portfolio', () => {
+    const row = taxed(
+      { dividendTaxPercent: {} },
+      { yieldPercent: 2.4, availableShare: 0 },
+    ).stockMarket
+    expect(row).toMatchObject({ taxPercent: 25, linkedTaxPercent: 25, taxSource: 'default' })
+    expect(row.yieldPercent).toBeCloseTo(3.2)
+    // The total stays 7: after tax it loses what the tax takes of the gross yield.
+    expect(row.returnAfterTaxPercent).toBeCloseTo(7 - 3.2 * 0.25)
+  })
+
+  it('takes the rate of the synced portfolios unless the user sets one', () => {
+    const stock = { yieldPercent: 2.4, availableShare: 0, taxPercent: 20 }
+    const linked = taxed({ dividendTaxPercent: {} }, stock).stockMarket
+    expect(linked).toMatchObject({ taxPercent: 20, taxSource: 'portfolio' })
+    expect(linked.returnAfterTaxPercent).toBeCloseTo(6.4)
+    const own = taxed({ dividendTaxPercent: { stockMarket: 10 } }, stock).stockMarket
+    expect(own).toMatchObject({ taxPercent: 10, linkedTaxPercent: 20, taxSource: 'manual' })
   })
 
   it('ignores the tax of types that cannot follow the model', () => {
@@ -425,14 +487,15 @@ describe('tax on the income of an investment type', () => {
     expect(rows.realEstate.taxPercent).toBe(0)
   })
 
-  it('stores only a rate above zero, within 0-99, for stock market and fixed income', () => {
+  it('stores the rate of the user, 0 included, within 0-99, for stock market and fixed income', () => {
     const stored = (dividendTaxPercent) =>
       normalizeStrategyScenario({ id: 'x', dividendTaxPercent }).dividendTaxPercent
     expect(stored({ stockMarket: 20, fixedIncome: 0, crypto: 30, realEstate: 10 })).toEqual({
       stockMarket: 20,
+      fixedIncome: 0,
     })
     expect(stored({ stockMarket: 150 })).toEqual({ stockMarket: 99 })
-    expect(stored({ stockMarket: 'x', fixedIncome: -5 })).toBeUndefined()
+    expect(stored({ stockMarket: 'x', fixedIncome: null })).toBeUndefined()
   })
 })
 

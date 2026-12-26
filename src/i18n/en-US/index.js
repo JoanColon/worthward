@@ -1543,7 +1543,22 @@ export default {
           'The share of your cash interest that goes to tax. The return above is before tax, and your cash grows with what remains. At 0% no tax is applied.',
         cashNet: 'Return after tax',
         gross: '{name} (gross)',
-        help: 'The share of this income that goes to tax. Yields and the total return are before tax, while your Income records what you actually receive, after tax. This rate converts between the two. At 0% no tax is applied.',
+        source: {
+          portfolio:
+            'Calculated from the gross and net dividends of your synced portfolios: {rate}% of the gross goes to tax. The same rate applies to your other dividends of this type. Your Income records what you receive after tax, so this rate gives the gross yield.',
+          default:
+            'None of your synced portfolios shows the tax on this income, so an estimate of {rate}% is used. Your Income records what you receive after tax, so this rate gives the gross yield.',
+          manual: {
+            portfolio:
+              'Your own rate. Your synced portfolios give {rate}%. Your Income records what you receive after tax, so this rate gives the gross yield.',
+            default:
+              'Your own rate. Without a synced portfolio, the estimate is {rate}%. Your Income records what you receive after tax, so this rate gives the gross yield.',
+          },
+        },
+        useLinked: {
+          portfolio: 'Use the rate of your portfolios ({rate}%)',
+          default: 'Use the estimate ({rate}%)',
+        },
       },
       effectiveReturn: 'Return applied to the projection',
       effectiveReturnHelp:

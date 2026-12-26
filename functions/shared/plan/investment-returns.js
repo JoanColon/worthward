@@ -7,8 +7,10 @@
  *   appreciation (yield 0), so the type pays no income that is taxed during the accumulation.
  * - Financial model return (stock market and fixed income, `returnSources`): the type follows the
  *   income the financial model records for it. That income is NET of tax, so the gross yield is the
- *   income over the value of the type divided by `1 - tax` (`dividendTaxPercent`, zero by default),
- *   and the total return is the capital appreciation (the user's) plus that gross yield. The model
+ *   income over the value of the type divided by `1 - tax`. The tax is the user's own
+ *   (`dividendTaxPercent`) or, without it, the one read from the gross and net dividends of the type's
+ *   synced portfolios (also applied to its other linked dividends), or `DEFAULT_DIVIDEND_TAX_PERCENT`
+ *   without any. The total return is the capital appreciation (the user's) plus that gross yield. The model
  *   always supplies the Available Share.
  * - Net Yield = Gross Yield x (1 - tax). Return after tax = Capital Appreciation + Net Yield.
  * - Capital Appreciation = Total Return - Gross Yield (it may be negative).
@@ -23,6 +25,7 @@
  * accumulation, while the income taken out of the return grows with the position.
  */
 import {
+  DEFAULT_DIVIDEND_TAX_PERCENT,
   incomeTaxPercent,
   investmentTypeDefinitions,
   investmentTypePaysIncome,
@@ -33,10 +36,12 @@ import {
 /**
  * @param scenario Your Strategy scenario: `investmentReturns` (Total Return), `returnSources` and
  *   `dividendTaxPercent`.
- * @param classIncome by type, what the model says: `{ yieldPercent, availableShare }`; each `null`
- *   when there is no income linked to the type.
+ * @param classIncome by type, what the model says: `{ yieldPercent, availableShare, taxPercent }`;
+ *   the first two `null` when there is no income linked to the type, the tax without a synced
+ *   portfolio.
  * @returns by type: `{ totalReturnPercent, yieldPercent (gross), netYieldPercent, taxPercent,
- *   yieldSource ('model' | 'none'), modelYieldPercent (net), availableShare, appreciationPercent,
+ *   linkedTaxPercent, taxSource ('manual' | 'portfolio' | 'default'), yieldSource ('model' |
+ *   'none'), modelYieldPercent (net), availableShare, appreciationPercent,
  *   returnAfterTaxPercent, effectivePercent, reinvestedYieldPercent }`.
  */
 export function resolveInvestmentReturns({ scenario = {}, classIncome = {} } = {}) {
@@ -45,7 +50,12 @@ export function resolveInvestmentReturns({ scenario = {}, classIncome = {} } = {
       const totalReturnPercent = Number(scenario.investmentReturns?.[id] ?? returnPercent)
       const model = classIncome[id]?.yieldPercent ?? null
       const followsModel = returnSourceIsOptIn(id) && usesModelReturn(scenario, id)
-      const taxPercent = incomeTaxPercent(scenario, id)
+      const portfolioTax = classIncome[id]?.taxPercent ?? null
+      const linkedTaxPercent = portfolioTax ?? DEFAULT_DIVIDEND_TAX_PERCENT
+      const taxPercent = incomeTaxPercent(scenario, id, linkedTaxPercent)
+      let taxSource = 'default'
+      if (scenario.dividendTaxPercent?.[id] != null) taxSource = 'manual'
+      else if (portfolioTax != null) taxSource = 'portfolio'
       // The income the model records is net: the gross yield is what pays it before the tax.
       const yieldPercent = followsModel ? (model ?? 0) / (1 - taxPercent / 100) : 0
       const netYieldPercent = yieldPercent * (1 - taxPercent / 100)
@@ -60,6 +70,8 @@ export function resolveInvestmentReturns({ scenario = {}, classIncome = {} } = {
           yieldPercent,
           netYieldPercent,
           taxPercent,
+          linkedTaxPercent,
+          taxSource,
           yieldSource,
           modelYieldPercent: model,
           availableShare,

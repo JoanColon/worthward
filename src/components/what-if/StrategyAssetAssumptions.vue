@@ -89,12 +89,25 @@
               name="info_outline"
               class="asset-assumptions__info"
               tabindex="0"
-              :aria-label="t('whatIf.strategy.dividendTax.help')"
+              :aria-label="taxHelp"
             >
               <q-tooltip anchor="top middle" self="bottom middle" max-width="18rem">{{
-                t('whatIf.strategy.dividendTax.help')
+                taxHelp
               }}</q-tooltip>
             </q-icon>
+            <!-- A rate of the user's own goes back to the one of the portfolios (or the estimate). -->
+            <q-btn
+              v-if="taxSource === 'manual'"
+              flat
+              round
+              dense
+              size="sm"
+              icon="link"
+              :aria-label="linkedTaxLabel"
+              @click="emit('update:tax', null)"
+            >
+              <q-tooltip>{{ linkedTaxLabel }}</q-tooltip>
+            </q-btn>
           </span>
           <InlineValueEdit
             class="asset-assumptions__value"
@@ -109,7 +122,7 @@
             @save="emit('update:tax', $event)"
           >
             <span class="app-body asset-assumptions__detail-value">{{ tax.toFixed(1) }}%</span>
-            <q-icon name="edit" aria-hidden="true" />
+            <q-icon :name="taxSource === 'manual' ? 'edit' : 'link'" aria-hidden="true" />
           </InlineValueEdit>
         </div>
       </template>
@@ -253,6 +266,10 @@ const props = defineProps({
   // The tax on that income (stock market and fixed income) and the yield left after it.
   taxable: { type: Boolean, default: false },
   tax: { type: Number, default: 0 },
+  // Where the tax on the income comes from: the user's, the synced portfolios' or the estimate.
+  taxSource: { type: String, default: 'default' },
+  linkedTax: { type: Number, default: 0 },
+  linkedTaxFromPortfolio: { type: Boolean, default: false },
   netYield: { type: Number, default: 0 },
   // Share of the yield the model counts as available income, and the return left for the position.
   availableShare: { type: Number, default: 0 },
@@ -287,6 +304,17 @@ const yieldLabel = computed(() =>
     ? t('whatIf.strategy.dividendTax.gross', { name: yieldName.value })
     : yieldName.value,
 )
+// Where the rate comes from, and where the link button takes a rate of the user's own back to.
+const linkedTaxKind = computed(() => (props.linkedTaxFromPortfolio ? 'portfolio' : 'default'))
+const taxHelp = computed(() => {
+  const key = props.taxSource === 'manual' ? `manual.${linkedTaxKind.value}` : linkedTaxKind.value
+  return t(`whatIf.strategy.dividendTax.source.${key}`, { rate: props.linkedTax.toFixed(1) })
+})
+const linkedTaxLabel = computed(() =>
+  t(`whatIf.strategy.dividendTax.useLinked.${linkedTaxKind.value}`, {
+    rate: props.linkedTax.toFixed(1),
+  }),
+)
 const modelSelectable = computed(() =>
   incomeModel.value ? props.modelIncomeAvailable : props.modelReturn != null,
 )
@@ -303,7 +331,7 @@ const modelTotalText = computed(() => {
 const isDefault = computed(
   () =>
     props.annualReturn === defaultInvestmentReturns[props.type] &&
-    props.tax === 0 &&
+    props.taxSource !== 'manual' &&
     props.volatility === defaultInvestmentVolatilities[props.type] &&
     (incomeModel.value ? !props.useModelReturn : props.modelReturn == null || props.useModelReturn),
 )

@@ -51,6 +51,7 @@ export function useStrategyProjection({ scenario, translate }) {
       scenario: scenario(),
       cashAssets: assetsStore.itemsForCategory('cash'),
       realEstateAssets: assetsStore.itemsForCategory('real_estate'),
+      investmentAssets: assetsStore.itemsForCategory('investment'),
       asOfDate: financialAsOfDate(workspaceId.value),
       liabilityModels: liabilitiesStore.allItems,
       resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, translate),

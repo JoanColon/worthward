@@ -393,6 +393,7 @@ const planData = computed(() => {
       scenario: activeScenario.value,
       cashAssets: assetsStore.itemsForCategory('cash'),
       realEstateAssets: assetsStore.itemsForCategory('real_estate'),
+      investmentAssets: assetsStore.itemsForCategory('investment'),
       asOfDate: financialAsOfDate(workspaceId.value),
       liabilityModels: liabilitiesStore.allItems,
       resolveCategoryName: (categoryId) => liabilityCategoryName(categoryId, t),

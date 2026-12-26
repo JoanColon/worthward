@@ -511,7 +511,7 @@ simple en modo escenario; su renta, si existe, forma parte de Income. Sin rentas
 disponible es 0 y el retorno efectivo no cambia.
 
 ```text
-Net Yield              = Yield · (1 − Tax)                      (Tax = dividendTaxPercent, 0 por defecto)
+Net Yield              = Yield · (1 − Tax)                      (Tax: ver abajo)
 Capital Appreciation   = Total Return − Yield                  (puede ser negativa)
 Available Share        = Σ rentas · %disponible / Σ rentas      (del modelo de Income)
 Effective Return       = Appreciation + Net Yield · (1 − Available Share)
@@ -520,14 +520,21 @@ Effective Return       = Appreciation + Net Yield · (1 − Available Share)
 
 El Total Return y el Yield son **brutos** del impuesto sobre la renta de cada tipo. Lo que el modelo de
 Income registra es **neto**: con el Financial model return, el yield bruto es el ingreso neto del
-modelo sobre el valor de la clase dividido entre `(1 − Tax)`. `dividendTaxPercent` (0–99, renta variable
-y renta fija, solo con Financial model return) es un campo opcional y aditivo del escenario; sin él no hay
-impuesto y las cifras no cambian. El impuesto sale de la posición: ni crece la cartera ni cuenta como ahorro. El Cash tiene su propio
+modelo sobre el valor de la clase dividido entre `(1 − Tax)`. El tipo (0–99, renta variable y renta fija, solo con
+Financial model return) se resuelve así: el `dividendTaxPercent` propio del escenario si existe (también
+0); si no, el de las carteras sincronizadas desde Investments a las que están vinculados los dividendos
+del tipo (`1 − neto / bruto` de su resumen, `annualDividendIncome` y `totalDividendsReceived`, con
+`averageTaxPercent` como respaldo), ponderado por sus dividendos brutos y aplicado a todo el tipo, también
+a los dividendos vinculados sin modelo de cartera; y sin ninguna cartera, la estimación
+`DEFAULT_DIVIDEND_TAX_PERCENT` (25 %). Los dividendos introducidos a mano se tratan como netos (aviso
+«net not guaranteed»). Implementación única: `buildInvestmentIncomeReference` (tipo por clase) y
+`resolveInvestmentReturns` (`taxSource`: `manual` | `portfolio` | `default`). Retirement recibe el
+mismo tipo resuelto. El impuesto sale de la posición: ni crece la cartera ni cuenta como ahorro. El Cash tiene su propio
 `cashTaxPercent` sobre su interés: el retorno de Cash del escenario es bruto y `buildStrategySimulation`
 entrega a la simulación (y a Retirement) el retorno neto. Real estate no tiene impuesto sobre la
 renta en el retorno: su renta ya está en Income como ingreso neto y no forma parte del retorno.
 
-El total es el ancla: con Financial model return, editar la apreciación fija `total = apreciación + yield bruto`. La parte disponible de las rentas ya cuenta como capacidad de
+El total es el ancla: con Financial model return, editar la apreciación fija `total = apreciación + yield bruto`. Al cambiar el impuesto, renta variable conserva el total (la apreciación absorbe el cambio del yield bruto); renta fija conserva la apreciación y el total sigue al yield bruto, de modo que su retorno tras impuestos no cambia. Al elegir el modelo, renta fija parte de apreciación 0 (total = yield bruto). La parte disponible de las rentas ya cuenta como capacidad de
 ahorro (`availableIncome − costOfLife`); la parte no disponible solo vive en el retorno. Por eso el
 motor crece cada tipo con el Effective Return y no se cuenta dos veces. Ejemplo (400 000 €, apreciación
 5 %, yield 3 %): disponible 0 % → 8 %, 50 % → 6,5 %, 100 % → 5 %. Implementación única:
@@ -628,7 +635,7 @@ apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tas
   (excedente a cartera) compra participaciones que pagan el mismo dividendo por participación, así que
   los dividendos suben en proporción. Los dividendos son netos y no se gravan; el yield es neto y se
   calcula sobre el valor de toda la clase. El Total Return y el yield son brutos y el impuesto sobre
-  dividendos es el `dividendTaxPercent` del escenario (§ Contrato de rentabilidad): el dividendo
+  dividendos es el mismo tipo resuelto de Your Strategy (§ Contrato de rentabilidad): el dividendo
   inicial es `valor · yield bruto · (1 − tipo)` y la apreciación es `Total − yield bruto`.
   Preparación para Monte Carlo, ignorada en la proyección determinista: `dividendMode`
   (`lower-volatility` por defecto: con una caída `m<1` del capital muestreado, el dividendo se mueve

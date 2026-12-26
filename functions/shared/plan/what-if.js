@@ -158,10 +158,16 @@ export function returnSourceIsOptIn(type) {
   return MODEL_OPT_IN_RETURN_SOURCE_TYPES.includes(type)
 }
 
-/** The tax rate in force for a type: only the ones that follow the financial model's income have one. */
-export function incomeTaxPercent(scenario, type) {
+/**
+ * The tax rate in force for a type: only the ones that follow the financial model's income have one.
+ * The scenario's own rate wins; without it the type takes `linkedTaxPercent`, the rate of its synced
+ * portfolios, or the default estimate.
+ */
+export function incomeTaxPercent(scenario, type, linkedTaxPercent = DEFAULT_DIVIDEND_TAX_PERCENT) {
   if (!investmentTypeTaxesIncome(type) || !usesModelReturn(scenario, type)) return 0
-  return Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number(scenario?.dividendTaxPercent?.[type]) || 0))
+  const own = scenario?.dividendTaxPercent?.[type]
+  const rate = own == null ? Number(linkedTaxPercent ?? DEFAULT_DIVIDEND_TAX_PERCENT) : Number(own)
+  return Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number.isFinite(rate) ? rate : 0))
 }
 
 export function usesModelReturn(scenario, type) {
@@ -187,6 +193,8 @@ function normalizedReturnSources(value) {
  */
 export const DIVIDEND_TAX_TYPES = Object.freeze(['stockMarket', 'fixedIncome'])
 export const MAX_DIVIDEND_TAX_PERCENT = 99
+/** Tax on the income of a type with no synced portfolio to read it from: an estimate. */
+export const DEFAULT_DIVIDEND_TAX_PERCENT = 25
 
 export function investmentTypeTaxesIncome(type) {
   return DIVIDEND_TAX_TYPES.includes(type)
@@ -194,15 +202,15 @@ export function investmentTypeTaxesIncome(type) {
 
 /**
  * Tax on the income of an investment type (percent, 0-99): the share of the gross yield that does
- * not reach the user. Optional and additive: only a rate above zero is stored, and zero (the
- * default) means the yield is received in full. It only applies while the type follows the financial
- * model: what the model records as income is net, so its yield is grossed up with this rate.
+ * not reach the user. Optional and additive: it stores only the user's own rate (0 included); without
+ * it the rate is read from the synced portfolios of the type, or `DEFAULT_DIVIDEND_TAX_PERCENT`. It
+ * only applies while the type follows the financial model: what the model records as income is net,
+ * so its yield is grossed up with this rate.
  */
 function normalizedDividendTax(value) {
   const entries = DIVIDEND_TAX_TYPES.map((id) => [id, value?.dividendTaxPercent?.[id]])
     .filter(([, rate]) => rate !== '' && rate != null && Number.isFinite(Number(rate)))
     .map(([id, rate]) => [id, Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number(rate)))])
-    .filter(([, rate]) => rate > 0)
   return entries.length ? { dividendTaxPercent: Object.fromEntries(entries) } : {}
 }
 

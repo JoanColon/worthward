@@ -39,6 +39,7 @@ export function buildStrategySimulation({
   scenario,
   cashAssets = [],
   realEstateAssets = [],
+  investmentAssets = [],
   asOfDate = null,
   liabilityModels = [],
   resolveCategoryName = () => null,
@@ -87,6 +88,7 @@ export function buildStrategySimulation({
     memberId,
     startingBalances: startingPosition.investmentBalances,
     modeledProperties: modeledRealEstate,
+    investmentAssets,
   })
   const returns = resolveInvestmentReturns({ scenario, classIncome: incomeReference.classes })
   // Types whose return is not split cannot be adjusted, so their available income is reported too.

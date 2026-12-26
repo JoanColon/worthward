@@ -90,7 +90,8 @@ El escenario ya no guarda `investmentYields` (yield manual): se eliminó y los d
 `investmentReturns` es la rentabilidad bruta (con signo, −100 a 100).
 Un escenario puede guardar `dividendTaxPercent` (opcional y aditivo, sin migración): el impuesto sobre la
 renta (dividendos, intereses) de `stockMarket` y `fixedIncome`, 0–99, que solo se aplica mientras el tipo
-sigue el Financial model return; solo se persiste un valor mayor que 0. Yield y Total Return son brutos y la renta que registra el modelo es neta (ver FINANCIAL_ENGINE §
+sigue el Financial model return. Solo guarda el tipo propio del usuario (0 incluido); sin él, el tipo se
+lee de las carteras sincronizadas del tipo o es la estimación del 25 %. Yield y Total Return son brutos y la renta que registra el modelo es neta (ver FINANCIAL_ENGINE §
 Contrato de rentabilidad).
 Un escenario puede guardar `cashTaxPercent` (opcional y aditivo, sin migración): el impuesto sobre el
 interés del Cash, 0–99; solo se persiste un valor mayor que 0. El retorno de Cash del escenario es

@@ -84,8 +84,8 @@ export function buildRetirementStart(point) {
  * Cost basis of each financial class at a projection point. There is no acquisition-cost data, so the
  * position held today is assumed to carry `currentGainPercent[type]` of unrealized gain (an estimate) and
  * the money the strategy invests afterwards enters at its full amount; market appreciation never
- * changes the basis. Dividends reinvested through the return are not added (see D-017), so the basis
- * is slightly low and the gains, and the tax, slightly high.
+ * changes the basis. The net income that stays in the position is added as money put in (D-017,
+ * `investmentContributedBalances`).
  */
 export function projectedCostBasis({ initialPoint, point, currentGainPercent = {} }) {
   return Object.fromEntries(
