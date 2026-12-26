@@ -3,11 +3,13 @@
 Adapta los escenarios guardados en `workspaces/{id}/modelConfig/whatIfStrategies` al contrato que
 amortiza todas las deudas (ver [`../plans/active/strategy-debt-freed-cash-flow.md`](../plans/active/strategy-debt-freed-cash-flow.md)):
 cada escenario gana `freedDebtPayments` (`spend` por defecto) y pierde `selectedLiabilityId`.
+También pierde `investmentYields` (rentabilidad por dividendos manual): el yield procede solo del
+modelo financiero (ver [`../FINANCIAL_ENGINE.md`](../FINANCIAL_ENGINE.md)).
 
 No cambia ningún otro campo, escenario, ID, `updatedAt` ni `updatedBy`. Un escenario que ya cumple el
 contrato se deja como está, y el script es idempotente.
 
-La app ya no lee `selectedLiabilityId`: el normalizador lo descarta. Aun así, la migración se aplica
+La app ya no lee `selectedLiabilityId` ni `investmentYields`: el normalizador los descarta. Aun así, la migración se aplica
 cuando la versión que lo retira esté desplegada, para que ningún cliente antiguo lo siga usando.
 
 Los comandos se ejecutan desde `functions/`. Contra producción añade

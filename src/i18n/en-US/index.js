@@ -1482,8 +1482,9 @@ export default {
       modelReturn: {
         label: 'Financial model return',
         none: 'None of your assets of this type has a return model yet.',
+        noIncome: 'None of the income in your model is linked to an asset of this type yet.',
         incomeHelp:
-          'The income your model records for this type sets the yield. The total return stays as you set it, so the capital appreciation is what the yield leaves.',
+          'Takes the yield from the dividends or interest recorded in your Income. The total return is that yield plus the capital appreciation, which you can edit.',
         help: {
           cash: 'Weighted by balance across the Cash accounts that have a return.',
           realEstate:
@@ -1493,7 +1494,7 @@ export default {
       inflation: 'Inflation',
       inflationDescription:
         'Used to grow future Cost of Life and express outcomes in today’s money.',
-      inflationAnnualPercent: 'Expected annual inflation',
+      inflationAnnualPercent: 'Default annual inflation',
       inflationAdjusted: 'Future expenses and outcomes',
       costOfLife: 'Cost of Life',
       perYear: 'per year',
@@ -1521,7 +1522,7 @@ export default {
         businessEquity: 'Private companies and business equity',
         other: 'Other investment assets',
       },
-      expectedAnnualReturn: 'Expected total return',
+      expectedAnnualReturn: 'Default total return',
       capitalAppreciation: 'Capital appreciation',
       incomeYield: {
         stockMarket: 'Dividend yield',
@@ -1530,16 +1531,19 @@ export default {
         crypto: 'Investment income yield',
         businessEquity: 'Investment income yield',
         other: 'Investment income yield',
-        model: 'From your income',
-        manual: 'Manual',
-        none: 'No linked income',
-        default: 'Estimate',
-        useModel: 'Use income from your model',
         linkedHelp:
-          'Income your model records for the portfolios of this type, over their value. The total return stays as you set it.',
-        modelHelp:
-          'Rent your income records for these properties, over their value. It is paid as income and counts as available income; the property value follows its model.',
-        help: 'Income the investment pays each year over its value. The total return stays as you set it: changing the yield changes the capital appreciation.',
+          'Annual income as a percentage of the value of this asset type, before tax. Your Income records dividends after tax, so the tax rate below is added back to get this figure. The total return stays the same, so a higher yield means less capital appreciation.',
+        rentIsIncome: 'Rental yield, if any, is part of your income, not of this return.',
+      },
+      dividendTax: {
+        stockMarket: 'Tax on dividends',
+        fixedIncome: 'Tax on interest',
+        cash: 'Tax on interest',
+        cashHelp:
+          'The share of your cash interest that goes to tax. The return above is before tax, and your cash grows with what remains. At 0% no tax is applied.',
+        cashNet: 'Return after tax',
+        gross: '{name} (gross)',
+        help: 'The share of this income that goes to tax. Yields and the total return are before tax, while your Income records what you actually receive, after tax. This rate converts between the two. At 0% no tax is applied.',
       },
       effectiveReturn: 'Return applied to the projection',
       effectiveReturnHelp:
@@ -1909,10 +1913,17 @@ export default {
     financial: {
       totalReturn: 'Total return',
       dividendYield: 'Dividend yield',
+      grossYield: '{name} (gross)',
+      netYieldCaption: 'Received: {value} after {tax} tax',
+      dividendGrowth: 'Dividend growth',
+      dividendGrowthHelp:
+        'Annual growth of the dividend per share. By default it equals the capital appreciation, so the yield stays the same; set your own and the yield moves over the years. Selling shares reduces the dividends in proportion and investing adds them.',
+      useAppreciation: 'Use capital appreciation',
+      finalYield: 'Yield in the last year: {value}',
       appreciation: 'Capital appreciation',
-      totalReturnHelp: 'Expected total return: dividends plus capital appreciation, per year.',
+      totalReturnHelp: 'Total return: dividends plus capital appreciation, per year.',
       dividendYieldHelp:
-        'Net annual dividends over the value of the class. Capital appreciation is the total return minus this yield, so dividends are never counted twice.',
+        'Gross annual dividends over the value of the whole class, not of a single portfolio. Capital appreciation is the total return minus this yield, so dividends are never counted twice. The tax on dividends is set in Your Strategy; what you receive is net of it.',
       appreciationHelp: 'Total return − dividend yield. Only this part grows the capital.',
       classes: {
         stockMarket: 'Stock market',
@@ -1921,7 +1932,7 @@ export default {
         other: 'Other assets',
       },
       cashReturn: 'Cash return',
-      inflation: 'Expected inflation',
+      inflation: 'Default inflation',
       inflationHelp: 'Applied to your Cost of Life from the second year of retirement.',
       excluded: 'Excluded assets: {amount} of investment real estate and business equity.',
       growthTitle: 'Growth assumptions',
@@ -2368,9 +2379,11 @@ export default {
         portfolioValue: 'Portfolio value',
         portfolioValueDescription: 'Market value in your base currency',
         annualIncome: 'Annual dividend income',
-        grossIncome: 'Gross income: {value}',
+        annualIncomeDescription: 'Estimated income before and after tax',
         dividendYield: 'Dividend yield',
         dividendYieldDescription: 'Annual income as a share of portfolio value',
+        gross: 'Gross',
+        net: 'Net',
       },
       views: {
         holdings: 'Holdings',
@@ -2594,7 +2607,7 @@ export default {
       joint_account: 'Joint account',
       emergency_fund: 'Emergency fund',
       cash_other: 'Other cash',
-      brokerage: 'Brokerage',
+      brokerage: 'Stock market',
       pension: 'Pension',
       bonds: 'Bonds',
       crypto: 'Crypto',

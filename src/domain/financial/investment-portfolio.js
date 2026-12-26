@@ -129,17 +129,18 @@ export function portfolioKpis(summary = {}) {
   const baseCurrency = textValue(summary?.baseCurrency)
   const totalPortfolioValue = numericValue(summary?.totalPortfolioValue)
   const grossDividendIncome = numericValue(summary?.totalDividendsReceived)
-  const annualDividendIncome = numericValue(summary?.annualDividendIncome)
-  const dividendYield =
-    totalPortfolioValue !== null && totalPortfolioValue > 0 && annualDividendIncome !== null
-      ? (annualDividendIncome / totalPortfolioValue) * 100
+  const netDividendIncome = numericValue(summary?.annualDividendIncome)
+  const yieldPercent = (income) =>
+    totalPortfolioValue !== null && totalPortfolioValue > 0 && income !== null
+      ? (income / totalPortfolioValue) * 100
       : null
 
   return {
     totalPortfolioValue: formatCurrencyValue(totalPortfolioValue, baseCurrency, 0) || '—',
-    annualDividendIncome: formatCurrencyValue(annualDividendIncome, baseCurrency, 0) || '—',
     grossDividendIncome: formatCurrencyValue(grossDividendIncome, baseCurrency, 0) || '—',
-    dividendYield: formatPercentageValue(dividendYield, 1) || '—',
+    netDividendIncome: formatCurrencyValue(netDividendIncome, baseCurrency, 0) || '—',
+    grossDividendYield: formatPercentageValue(yieldPercent(grossDividendIncome), 1) || '—',
+    netDividendYield: formatPercentageValue(yieldPercent(netDividendIncome), 1) || '—',
   }
 }
 

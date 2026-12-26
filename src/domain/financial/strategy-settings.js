@@ -1,4 +1,5 @@
 import {
+  MAX_DIVIDEND_TAX_PERCENT,
   investmentTypeDefinitions,
   maxInvestmentVolatilityPercent,
   returnSourceIsOptIn,
@@ -106,8 +107,8 @@ export function clampInvestmentReturn(value) {
   return Math.min(100, Math.max(-100, Number(value) || 0))
 }
 
-export function clampInvestmentYield(value) {
-  return clampPercent(value)
+export function clampDividendTax(value) {
+  return Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number(value) || 0))
 }
 
 export function clampInvestmentVolatility(value) {
@@ -144,9 +145,9 @@ export function restoreInvestmentDefaults(scenario, type, { hasModelReturn = fal
       ...scenario.investmentVolatilities,
       [type]: definition.volatilityPercent,
     },
-    // A manual yield goes back to the one of the model.
-    investmentYields: Object.fromEntries(
-      Object.entries(scenario.investmentYields || {}).filter(([key]) => key !== type),
+    // And the tax on its income back to none.
+    dividendTaxPercent: Object.fromEntries(
+      Object.entries(scenario.dividendTaxPercent || {}).filter(([key]) => key !== type),
     ),
   }
   if (hasModelReturn) {

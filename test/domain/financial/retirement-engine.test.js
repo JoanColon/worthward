@@ -213,12 +213,102 @@ describe('dividends', () => {
       inputs({
         years: 3,
         classes: stock(100_000, { capitalAppreciationPercent: 5, dividendAtStart: 3_000 }),
+        dividendMode: 'market-linked',
       }),
       { growthForYear: (year) => ({ classes: { stockMarket: year === 1 ? 1.1 : 1 } }) },
     )
     years.forEach((row, index) =>
       expect(row.income.netDividends).toBeCloseTo([3_000, 3_300, 3_300][index], 6),
     )
+  })
+
+  it('grows the dividend per share by its own rate, apart from the appreciation', () => {
+    const own = projectRetirement(
+      inputs({
+        years: 3,
+        classes: stock(100_000, {
+          capitalAppreciationPercent: 5,
+          dividendGrowthPercent: 2,
+          dividendAtStart: 3_000,
+        }),
+      }),
+    )
+    own.years.forEach((row, index) =>
+      expect(row.income.netDividends).toBeCloseTo(3_000 * 1.02 ** index, 6),
+    )
+    // The capital still grows by the appreciation alone: the dividends are paid, not reinvested.
+    expect(own.years[0].investments.classes.stockMarket.closing).toBeCloseTo(105_000, 6)
+    // Without its own rate, the dividend follows the appreciation.
+    const linked = projectRetirement(
+      inputs({
+        years: 3,
+        classes: stock(100_000, { capitalAppreciationPercent: 5, dividendAtStart: 3_000 }),
+      }),
+    )
+    linked.years.forEach((row, index) =>
+      expect(row.income.netDividends).toBeCloseTo(3_000 * 1.05 ** index, 6),
+    )
+  })
+
+  it('moves the yield over the value when growth and appreciation differ', () => {
+    const { years } = projectRetirement(
+      inputs({
+        years: 11,
+        classes: stock(100_000, {
+          capitalAppreciationPercent: 5,
+          dividendGrowthPercent: 0,
+          dividendAtStart: 3_000,
+        }),
+      }),
+    )
+    const yieldOf = (row) => row.income.netDividends / row.investments.opening
+    expect(yieldOf(years[0])).toBeCloseTo(0.03, 6)
+    expect(yieldOf(years[10])).toBeCloseTo(0.03 / 1.05 ** 10, 6)
+  })
+
+  it('adds the dividends of what is invested in proportion', () => {
+    // 13 000 of surplus buy 13 % more shares, which pay the dividend per share of the others.
+    const { years } = projectRetirement(
+      inputs({
+        years: 2,
+        classes: stock(100_000, { capitalAppreciationPercent: 0, dividendAtStart: 3_000 }),
+        incomeSources: [source(10_000, { endYear: 2040 })],
+        surplusDestination: 'portfolio',
+      }),
+    )
+    expect(years[1].income.netDividends).toBeCloseTo(3_000 * 1.13, 6)
+  })
+
+  describe('with sampled markets', () => {
+    const sampled = (extra, factor) =>
+      projectRetirement(
+        inputs({
+          years: 2,
+          classes: stock(100_000, {
+            capitalAppreciationPercent: 5,
+            dividendGrowthPercent: 5,
+            dividendAtStart: 3_000,
+          }),
+          ...extra,
+        }),
+        { growthForYear: (year) => ({ classes: { stockMarket: year === 1 ? factor : 1 } }) },
+      ).years[1].income.netDividends
+
+    it('follows only part of a fall in the lower volatility mode', () => {
+      // A 20 % fall moves the dividend by 25 % of it: -5 %.
+      expect(sampled({}, 0.8)).toBeCloseTo(3_000 * 0.95, 6)
+      expect(sampled({ dividendDownsideSensitivityPercent: 50 }, 0.8)).toBeCloseTo(2_700, 6)
+    })
+
+    it('keeps the growth rate when the market rises or stays flat', () => {
+      expect(sampled({}, 1.3)).toBeCloseTo(3_150, 6)
+      expect(sampled({}, 1)).toBeCloseTo(3_150, 6)
+    })
+
+    it('follows the whole move of the market in the market-linked mode', () => {
+      expect(sampled({ dividendMode: 'market-linked' }, 0.8)).toBeCloseTo(2_400, 6)
+      expect(sampled({ dividendMode: 'market-linked' }, 1.3)).toBeCloseTo(3_900, 6)
+    })
   })
 
   it('cuts the dividends with the shares sold, not with the price', () => {
@@ -494,6 +584,13 @@ describe('withdrawal rate indicators', () => {
 })
 
 describe('validation', () => {
+  it('rejects an unknown dividend mode and an out of range sensitivity', () => {
+    expect(() => normalizeRetirementInputs(inputs({ dividendMode: 'x' }))).toThrow(RangeError)
+    expect(() =>
+      normalizeRetirementInputs(inputs({ dividendDownsideSensitivityPercent: 120 })),
+    ).toThrow(RangeError)
+  })
+
   it('rejects invalid inputs', () => {
     expect(() => normalizeRetirementInputs(inputs({ years: 0 }))).toThrow(RangeError)
     expect(() => normalizeRetirementInputs(inputs({ surplusDestination: 'x' }))).toThrow(RangeError)

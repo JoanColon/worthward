@@ -32,7 +32,7 @@ import {
   scaleRetirementBalances,
 } from '../../../functions/shared/plan/retirement-start.js'
 import {
-  defaultInvestmentYields,
+  incomeTaxPercent,
   investmentTypeDefinitions,
 } from '../../../functions/shared/plan/what-if.js'
 
@@ -60,6 +60,8 @@ export const DEFAULT_RETIREMENT_STATE = Object.freeze({
   // Expected Total Return and Net Dividend Yield by class; absent = linked.
   returnPercent: Object.freeze({}),
   dividendYieldPercent: Object.freeze({}),
+  // Annual growth of the dividend per share by class; absent = linked to the capital appreciation.
+  dividendGrowthPercent: Object.freeze({}),
   // Changes to a source of the Financial Model, by source id; absent = as the model says.
   sourceOverrides: Object.freeze({}),
   // Sources the user adds (a state pension, a business...).
@@ -126,7 +128,7 @@ function normalizeCustomSource(source, index) {
 
 /**
  * Clamps an edited state to what the engine accepts; an invalid value keeps the previous one.
- * `returnPercent`, `dividendYieldPercent` and `sourceOverrides` merge by key; a `null` value removes
+ * `returnPercent`, `dividendYieldPercent`, `dividendGrowthPercent` and `sourceOverrides` merge by key; a `null` value removes
  * the key (back to linked).
  */
 export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STATE) {
@@ -208,6 +210,17 @@ export function normalizeRetirementState(next, previous = DEFAULT_RETIREMENT_STA
         ),
       ),
       YIELD_RANGE,
+    ),
+    dividendGrowthPercent: normalizeClassMap(
+      Object.fromEntries(
+        Object.entries(next?.dividendGrowthPercent || {}).filter(([, value]) => value != null),
+      ),
+      Object.fromEntries(
+        Object.entries(previous.dividendGrowthPercent || {}).filter(
+          ([type]) => next?.dividendGrowthPercent?.[type] !== null,
+        ),
+      ),
+      RETURN_RANGE,
     ),
     sourceOverrides: Object.freeze(
       Object.fromEntries(
@@ -384,15 +397,21 @@ export function buildRetirementPlan({
   const classes = RETIREMENT_INVESTMENT_CLASSES.map((type) => {
     const value = composition.balances[type]
     const referenceReturn = defaultTotalReturn(scenario, type)
-    // The yield Your Strategy uses (manual, default or the model's); the model's own and the default
-    // only apply when the scenario carries none.
+    // The gross yield Your Strategy uses (the income of the financial model, grossed up with the tax,
+    // or none); what the model records is net. Without the scenario's, the model's own is read.
+    const taxPercent = incomeTaxPercent(scenario, type)
     const referenceYield =
       scenario.investmentYields?.[type] ??
-      reference?.dividendYieldPercent?.[type] ??
-      defaultInvestmentYields[type]
+      (reference?.dividendYieldPercent?.[type] != null
+        ? reference.dividendYieldPercent[type] / (1 - taxPercent / 100)
+        : null) ??
+      0
     const totalReturnPercent = state.returnPercent[type] ?? referenceReturn
     const dividendYieldPercent = state.dividendYieldPercent[type] ?? referenceYield ?? 0
     const capitalAppreciationPercent = totalReturnPercent - dividendYieldPercent
+    const netDividendYieldPercent = dividendYieldPercent * (1 - taxPercent / 100)
+    // The dividend per share grows like the capital unless the user sets its own rate.
+    const dividendGrowthPercent = state.dividendGrowthPercent[type] ?? capitalAppreciationPercent
     // Unrealized gain of the class at retirement: what the projection says (a manual portfolio keeps
     // the proportion) or the user's figure. A class with no reference holds the estimate.
     const referenceValue = start.balances[type]
@@ -410,13 +429,22 @@ export function buildRetirementPlan({
       referenceGainPercent,
       totalReturnPercent,
       dividendYieldPercent,
+      taxPercent,
+      // What is received: the dividends of the model and of the income are net.
+      netDividendYieldPercent,
       capitalAppreciationPercent,
-      dividendAtStart: value > 0 ? (value * dividendYieldPercent) / 100 : 0,
+      dividendGrowthPercent,
+      dividendAtStart: value > 0 ? (value * netDividendYieldPercent) / 100 : 0,
       linked: {
         totalReturn: state.returnPercent[type] == null,
         dividendYield: state.dividendYieldPercent[type] == null,
+        dividendGrowth: state.dividendGrowthPercent[type] == null,
       },
-      reference: { totalReturnPercent: referenceReturn, dividendYieldPercent: referenceYield },
+      reference: {
+        totalReturnPercent: referenceReturn,
+        dividendYieldPercent: referenceYield,
+        dividendGrowthPercent: capitalAppreciationPercent,
+      },
     }
   })
 
@@ -447,16 +475,26 @@ export function buildRetirementPlan({
     years: state.years,
     inflationAnnualPercent: inflationPercent,
     classes: Object.fromEntries(
-      classes.map(({ type, value, costBasis, capitalAppreciationPercent, dividendAtStart }) => [
-        type,
-        {
+      classes.map(
+        ({
+          type,
           value,
           costBasis,
-          // A class cannot lose more than it holds in a year.
-          capitalAppreciationPercent: Math.max(MAX_APPRECIATION_DROP, capitalAppreciationPercent),
+          capitalAppreciationPercent,
+          dividendGrowthPercent,
           dividendAtStart,
-        },
-      ]),
+        }) => [
+          type,
+          {
+            value,
+            costBasis,
+            dividendGrowthPercent: Math.max(MAX_APPRECIATION_DROP, dividendGrowthPercent),
+            // A class cannot lose more than it holds in a year.
+            capitalAppreciationPercent: Math.max(MAX_APPRECIATION_DROP, capitalAppreciationPercent),
+            dividendAtStart,
+          },
+        ],
+      ),
     ),
     cash: { value: cash, returnPercent: cashReturnPercent },
     recurringCostAtStart: recurringCost,
@@ -478,6 +516,19 @@ export function buildRetirementPlan({
     targetWithdrawalRatePercent: state.targetWithdrawalRatePercent,
   }
   const result = projectRetirement(inputs)
+  // With a dividend growth different from the appreciation, the yield over the value moves: the one
+  // of the last year in which the class still has capital, for the interface to show where the
+  // assumption leads.
+  const classesWithFinalYield = classes.map((row) => {
+    const last = result.years.findLast(
+      ({ investments }) => investments.classes[row.type].opening > 0,
+    )
+    const final = last?.investments.classes[row.type]
+    return {
+      ...row,
+      finalDividendYieldPercent: final ? (final.dividends / final.opening) * 100 : null,
+    }
+  })
   // The same Cost of Life and income as of today, for the figures of the first retirement year to be
   // read against them: the portfolio dividends at today's balances and the sources active today.
   // The projection rounds its inflation factor, so the exact one is the ratio of the point's costs.
@@ -496,8 +547,9 @@ export function buildRetirementPlan({
     repaidDebtPayments: linked.annualCost ? Math.max(0, todayCost * costInflation - annualCost) : 0,
     income:
       classes.reduce(
-        (sum, { type, dividendYieldPercent }) =>
-          sum + ((monthlyPoints[0]?.investmentBalances?.[type] || 0) * dividendYieldPercent) / 100,
+        (sum, { type, netDividendYieldPercent }) =>
+          sum +
+          ((monthlyPoints[0]?.investmentBalances?.[type] || 0) * netDividendYieldPercent) / 100,
         0,
       ) +
       sources
@@ -531,7 +583,7 @@ export function buildRetirementPlan({
       cashReturnPercent,
     },
     composition,
-    classes,
+    classes: classesWithFinalYield,
     taxes: {
       capitalGainsTaxPercent: state.capitalGainsTaxPercent,
       targetWithdrawalRatePercent: state.targetWithdrawalRatePercent,

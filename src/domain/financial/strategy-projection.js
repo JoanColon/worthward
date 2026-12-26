@@ -13,6 +13,7 @@ import {
   calculateSavingsCapacityScenario,
   investmentTypePaysIncome,
   normalizeStrategyForOptions,
+  netIncomeReturnPercent,
   resolveCashAnnualReturnPercent,
   usesModelReturn,
 } from '../../../functions/shared/plan/what-if.js'
@@ -130,9 +131,10 @@ export function buildStrategySimulation({
           ]),
         ),
         allocation,
-        cashAnnualReturnPercent: resolveCashAnnualReturnPercent(
-          scenario,
-          suggestedCashAnnualReturnPercent,
+        // Cash grows with its return after the tax on its interest.
+        cashAnnualReturnPercent: netIncomeReturnPercent(
+          resolveCashAnnualReturnPercent(scenario, suggestedCashAnnualReturnPercent),
+          scenario.cashTaxPercent,
         ),
       },
       simulatedMonthlySavings: monthlySavings,

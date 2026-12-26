@@ -5,7 +5,10 @@ import {
   simulateAllocationStrategy,
 } from '../../../functions/shared/plan/strategy-simulation.js'
 import { simulateMonteCarlo } from '../../../functions/shared/plan/monte-carlo.js'
-import { normalizeStrategyScenario } from '../../../functions/shared/plan/what-if.js'
+import {
+  netIncomeReturnPercent,
+  normalizeStrategyScenario,
+} from '../../../functions/shared/plan/what-if.js'
 import { buildInvestmentIncomeReference } from '../../../src/domain/financial/investment-income.js'
 import { buildStrategySimulation } from '../../../src/domain/financial/strategy-projection.js'
 import {
@@ -16,7 +19,7 @@ import { buildRetirementReference } from '../../../src/domain/financial/retireme
 
 const resolve = (scenario, stock) =>
   resolveInvestmentReturns({
-    scenario: { investmentYields: { stockMarket: 3 }, ...scenario },
+    scenario: { returnSources: { stockMarket: 'model' }, ...scenario },
     classIncome: { stockMarket: stock },
   }).stockMarket
 
@@ -39,36 +42,24 @@ describe('return contract of an investment type', () => {
     },
   )
 
-  it('keeps the total when the yield is edited, so the appreciation absorbs it', () => {
-    const manual = resolve(
-      { ...scenario, investmentYields: { stockMarket: 4 } },
-      { yieldPercent: 3, availableShare: 1 },
-    )
-    expect(manual.yieldSource).toBe('manual')
-    expect(manual.totalReturnPercent).toBe(8)
-    expect(manual.appreciationPercent).toBeCloseTo(4)
-    expect(manual.effectivePercent).toBeCloseTo(4)
-  })
-
-  it('starts from the scenario hypotheses: 1.5 stock market, 2.5 fixed income, no split for crypto, business and other', () => {
-    const rows = resolveInvestmentReturns({ scenario: {}, classIncome: {} })
+  it('has no split in the default total return: all of it is capital appreciation', () => {
+    const rows = resolveInvestmentReturns({
+      scenario: {},
+      classIncome: { stockMarket: { yieldPercent: 2.4, availableShare: 1 } },
+    })
     expect(rows.stockMarket).toMatchObject({
       totalReturnPercent: 7,
-      yieldPercent: 1.5,
-      yieldSource: 'default',
+      yieldPercent: 0,
+      yieldSource: 'none',
+      appreciationPercent: 7,
       effectivePercent: 7,
+      modelYieldPercent: 2.4,
     })
-    expect(rows.stockMarket.appreciationPercent).toBeCloseTo(5.5)
-    expect(rows.fixedIncome.appreciationPercent).toBeCloseTo(0)
-    // Crypto is all capital appreciation: no yield, not even a manual one.
-    const crypto = resolveInvestmentReturns({
-      scenario: { investmentYields: { crypto: 3 } },
-      classIncome: { crypto: { yieldPercent: 4, availableShare: 1 } },
-    }).crypto
-    expect(crypto).toMatchObject({ yieldPercent: 0, appreciationPercent: 8, effectivePercent: 8 })
-    for (const type of ['businessEquity', 'other']) {
+    expect(rows.fixedIncome).toMatchObject({ yieldPercent: 0, appreciationPercent: 2.5 })
+    // Not even a model income changes the total of the types that cannot follow it.
+    for (const type of ['crypto', 'businessEquity', 'other']) {
       const row = resolveInvestmentReturns({
-        scenario: { investmentYields: { [type]: 3 } },
+        scenario: {},
         classIncome: { [type]: { yieldPercent: 4, availableShare: 1 } },
       })[type]
       expect(row.yieldPercent).toBe(0)
@@ -76,27 +67,15 @@ describe('return contract of an investment type', () => {
     }
   })
 
-  it('never reads the yield from the model: it only supplies the available share', () => {
-    const row = resolveInvestmentReturns({
-      scenario: { investmentReturns: { stockMarket: 7 } },
-      classIncome: { stockMarket: { yieldPercent: 2.4, availableShare: 1 } },
-    }).stockMarket
-    expect(row.yieldPercent).toBe(1.5)
-    expect(row.modelYieldPercent).toBe(2.4)
-    expect(row.appreciationPercent).toBeCloseTo(5.5)
-    expect(row.effectivePercent).toBeCloseTo(5.5)
-  })
-
   it('takes the yield from the model when the scenario chooses its financial model return', () => {
     const row = resolveInvestmentReturns({
       scenario: {
         investmentReturns: { stockMarket: 7 },
-        investmentYields: { stockMarket: 3 },
         returnSources: { stockMarket: 'model' },
       },
       classIncome: { stockMarket: { yieldPercent: 2.4, availableShare: 0.5 } },
     }).stockMarket
-    // The total stays 7 and the appreciation is what the model's yield leaves; the manual yield rests.
+    // The total stays 7 and the appreciation is what the model's yield leaves.
     expect(row).toMatchObject({ yieldSource: 'model', yieldPercent: 2.4, totalReturnPercent: 7 })
     expect(row.appreciationPercent).toBeCloseTo(4.6)
     expect(row.effectivePercent).toBeCloseTo(7 - 2.4 * 0.5)
@@ -107,10 +86,10 @@ describe('return contract of an investment type', () => {
     expect(empty).toMatchObject({ yieldPercent: 0, appreciationPercent: 7, effectivePercent: 7 })
   })
 
-  it('changes nothing without income in the model, even with a yield', () => {
+  it('changes nothing without income in the model', () => {
     const none = resolve(scenario, { yieldPercent: null, availableShare: null })
-    expect(none).toMatchObject({ yieldSource: 'manual', yieldPercent: 3, effectivePercent: 8 })
-    expect(none.appreciationPercent).toBe(5)
+    expect(none).toMatchObject({ yieldSource: 'model', yieldPercent: 0, effectivePercent: 8 })
+    expect(none.appreciationPercent).toBe(8)
   })
 
   it('admits a negative appreciation and a negative effective return', () => {
@@ -128,30 +107,18 @@ describe('return contract of an investment type', () => {
     const scenario = normalizeStrategyScenario({
       id: 'a',
       investmentReturns: { fixedIncome: -1.5, stockMarket: -120 },
-      investmentYields: { fixedIncome: 6 },
     })
     expect(scenario.investmentReturns.fixedIncome).toBe(-1.5)
     // Out of range falls back to the default instead of being clamped.
     expect(scenario.investmentReturns.stockMarket).toBe(7)
     const row = resolveInvestmentReturns({ scenario, classIncome: {} }).fixedIncome
     expect(row.totalReturnPercent).toBe(-1.5)
-    expect(row.appreciationPercent).toBeCloseTo(-7.5)
+    expect(row.appreciationPercent).toBeCloseTo(-1.5)
   })
 
-  it('stores a manual yield additively and drops invalid ones', () => {
-    const base = normalizeStrategyScenario({ id: 'a' })
-    expect(base.investmentYields).toBeUndefined()
-    const next = normalizeStrategyScenario({
-      id: 'a',
-      investmentYields: {
-        stockMarket: 3.5,
-        crypto: 2,
-        other: 2,
-        businessEquity: 2,
-        realEstate: 130,
-      },
-    })
-    expect(next.investmentYields).toEqual({ stockMarket: 3.5 })
+  it('no longer stores a manual yield', () => {
+    const next = normalizeStrategyScenario({ id: 'a', investmentYields: { stockMarket: 3.5 } })
+    expect(next.investmentYields).toBeUndefined()
   })
 })
 
@@ -331,7 +298,7 @@ describe('the contract in the strategy simulation', () => {
         allocation: { cash: 0, invest: 100, debt: 0 },
         investmentMix: { stockMarket: { allocation: 100 } },
         investmentReturns: { stockMarket: 8 },
-        investmentYields: { stockMarket: 3 },
+        returnSources: { stockMarket: 'model' },
         horizonYears: 10,
         ...scenario,
       },
@@ -408,5 +375,80 @@ describe('the contract in the strategy simulation', () => {
     expect(stock.totalReturnPercent).toBe(8)
     expect(stock.dividendYieldPercent).toBeCloseTo(3)
     expect(stock.capitalAppreciationPercent).toBeCloseTo(5)
+  })
+})
+
+describe('tax on the income of an investment type', () => {
+  const taxed = (scenario, stock) =>
+    resolveInvestmentReturns({
+      scenario: {
+        investmentReturns: { stockMarket: 7 },
+        returnSources: { stockMarket: 'model' },
+        dividendTaxPercent: { stockMarket: 20 },
+        ...scenario,
+      },
+      classIncome: { stockMarket: stock },
+    })
+
+  it('grosses up the net income of the model and splits the total on the gross yield', () => {
+    const row = taxed({}, { yieldPercent: 2.4, availableShare: 0.5 }).stockMarket
+    expect(row.modelYieldPercent).toBe(2.4)
+    expect(row.yieldPercent).toBeCloseTo(3)
+    expect(row.netYieldPercent).toBeCloseTo(2.4)
+    expect(row.taxPercent).toBe(20)
+    expect(row.appreciationPercent).toBeCloseTo(4)
+    // What the type grows by once the tax has left it: appreciation plus the net yield.
+    expect(row.returnAfterTaxPercent).toBeCloseTo(6.4)
+    // Appreciation plus the net income that stays in the position; the tax leaves it.
+    expect(row.reinvestedYieldPercent).toBeCloseTo(1.2)
+    expect(row.effectivePercent).toBeCloseTo(5.2)
+  })
+
+  it('only applies while the type follows the financial model', () => {
+    const row = taxed({ returnSources: {} }, { yieldPercent: 2.4, availableShare: 0.5 }).stockMarket
+    expect(row.taxPercent).toBe(0)
+    expect(row.yieldPercent).toBe(0)
+    expect(row.returnAfterTaxPercent).toBe(7)
+    expect(row.effectivePercent).toBe(7)
+  })
+
+  it('changes nothing without a tax', () => {
+    const none = taxed({ dividendTaxPercent: {} }, { yieldPercent: 2.4, availableShare: 0.5 })
+    expect(none.stockMarket.taxPercent).toBe(0)
+    expect(none.stockMarket.returnAfterTaxPercent).toBeCloseTo(7)
+    expect(none.stockMarket.effectivePercent).toBeCloseTo(7 - 2.4 * 0.5)
+  })
+
+  it('ignores the tax of types that cannot follow the model', () => {
+    const rows = taxed({ dividendTaxPercent: { crypto: 50, realEstate: 30 } }, null)
+    expect(rows.crypto.taxPercent).toBe(0)
+    expect(rows.realEstate.taxPercent).toBe(0)
+  })
+
+  it('stores only a rate above zero, within 0-99, for stock market and fixed income', () => {
+    const stored = (dividendTaxPercent) =>
+      normalizeStrategyScenario({ id: 'x', dividendTaxPercent }).dividendTaxPercent
+    expect(stored({ stockMarket: 20, fixedIncome: 0, crypto: 30, realEstate: 10 })).toEqual({
+      stockMarket: 20,
+    })
+    expect(stored({ stockMarket: 150 })).toEqual({ stockMarket: 99 })
+    expect(stored({ stockMarket: 'x', fixedIncome: -5 })).toBeUndefined()
+  })
+})
+
+describe('tax on the interest of Cash', () => {
+  it('stores only a rate above zero, up to 99', () => {
+    const stored = (cashTaxPercent) =>
+      normalizeStrategyScenario({ id: 'x', cashTaxPercent }).cashTaxPercent
+    expect(stored(19)).toBe(19)
+    expect(stored(150)).toBe(99)
+    expect(stored(0)).toBeUndefined()
+    expect(stored('x')).toBeUndefined()
+  })
+
+  it('taxes a positive return only', () => {
+    expect(netIncomeReturnPercent(2, 25)).toBeCloseTo(1.5)
+    expect(netIncomeReturnPercent(2)).toBe(2)
+    expect(netIncomeReturnPercent(-1, 25)).toBe(-1)
   })
 })

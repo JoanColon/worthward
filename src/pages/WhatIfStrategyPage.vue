@@ -665,8 +665,11 @@
                     :annual-return="Number(sheetCashAnnualReturnPercent)"
                     :min-return="-100"
                     :model-return="cashModelReturnPercent"
+                    :tax="Number(sheetScenario.cashTaxPercent || 0)"
+                    :net-yield="netCashReturnPercent"
                     :use-model-return="sheetUsesCashModelReturn"
                     @update:annual-return="setCashReturn"
+                    @update:tax="setCashTax"
                     @update:use-model-return="setUseModelReturn('cash', $event)"
                   />
                 </q-expansion-item>
@@ -693,7 +696,7 @@
               </q-banner>
               <div class="mix-list sheet-mix-list">
                 <q-expansion-item
-                  v-for="entry in sheetReturnEntries"
+                  v-for="entry in visibleReturnEntries"
                   :key="entry.id"
                   group="strategy-investment-assumptions"
                   expand-icon="expand_more"
@@ -721,18 +724,21 @@
                     :annual-return="Number(entry.annualReturnPercent)"
                     :appreciation="entry.appreciationPercent"
                     :income-yield="entry.yieldPercent"
-                    :yield-source="entry.yieldSource"
+                    :return-after-tax="entry.returnAfterTaxPercent"
+                    :net-yield="entry.netYieldPercent"
+                    :tax="entry.taxPercent"
+                    :taxable="entry.taxable"
                     :available-share="entry.availableShare"
                     :effective="entry.effectivePercent"
                     :volatility="entry.annualVolatilityPercent"
                     :model-return="entry.modelReturnPercent"
-                    :model-yield="entry.modelYieldPercent"
                     :use-model-return="entry.useModelReturn"
+                    :model-income-available="entry.modelIncomeAvailable"
+                    :has-assets="entry.hasAssets"
                     :model-source="entry.modelSource"
                     @update:annual-return="setReturn(entry.id, $event)"
                     @update:appreciation="setAppreciation(entry.id, $event)"
-                    @update:yield="setIncomeYield(entry.id, $event)"
-                    @reset-yield="resetIncomeYield(entry.id)"
+                    @update:tax="setDividendTax(entry.id, $event)"
                     @update:volatility="setVolatility(entry.id, $event)"
                     @update:use-model-return="setUseModelReturn(entry.id, $event)"
                     @restore-defaults="restoreDefaults(entry.id)"
@@ -1236,8 +1242,10 @@ import {
   defaultStrategyScenario,
   investmentTypeDefinitions,
   investmentTypePaysIncome,
+  investmentTypeTaxesIncome,
   normalizeStrategyForOptions,
   normalizeStrategyScenario,
+  netIncomeReturnPercent,
   resolveCashAnnualReturnPercent,
   returnSourceIsOptIn,
   usesModelReturn,
@@ -1355,6 +1363,10 @@ const sheetUsesCashModelReturn = computed(
 )
 const sheetCashAnnualReturnPercent = computed(() =>
   resolveCashAnnualReturnPercent(sheetScenario.value, suggestedCashAnnualReturnPercent.value),
+)
+// What Cash earns after the tax on its interest.
+const netCashReturnPercent = computed(() =>
+  netIncomeReturnPercent(sheetCashAnnualReturnPercent.value, sheetScenario.value.cashTaxPercent),
 )
 const effectiveCashAnnualReturnPercent = computed(
   () => strategySimulation.value.input.scenario.cashAnnualReturnPercent,
@@ -1508,16 +1520,6 @@ const sheetMix = computed(() =>
 const modelReturnByType = computed(() => ({
   realEstate: strategySimulation.value.realEstateModelReturnPercent,
 }))
-// The income the model records, over the value of each type; real estate reads its modeled properties.
-const modelYieldByType = computed(() => ({
-  ...Object.fromEntries(
-    Object.entries(strategySimulation.value.investmentIncome).map(([type, { yieldPercent }]) => [
-      type,
-      yieldPercent,
-    ]),
-  ),
-  realEstate: strategySimulation.value.modeledRealEstateYieldPercent,
-}))
 // Total return, yield, appreciation and the effective return of each type for the scenario being edited.
 const sheetResolvedReturns = computed(() =>
   resolveInvestmentReturns({
@@ -1532,8 +1534,11 @@ const sheetReturnEntries = computed(() =>
     const paysIncome = investmentTypePaysIncome(id)
     const modelReturnPercent = modelReturnByType.value[id] ?? null
     const incomeModel = returnSourceIsOptIn(id)
+    // An income type can follow the model only when some income of the model is linked to it.
+    const modelIncomeAvailable =
+      strategySimulation.value.investmentIncome?.[id]?.yieldPercent != null
     const useModelReturn = incomeModel
-      ? usesModelReturn(sheetScenario.value, id)
+      ? modelIncomeAvailable && usesModelReturn(sheetScenario.value, id)
       : modelReturnPercent != null && usesModelReturn(sheetScenario.value, id)
     return {
       id,
@@ -1543,19 +1548,37 @@ const sheetReturnEntries = computed(() =>
       annualReturnPercent,
       appreciationPercent: paysIncome ? resolved.appreciationPercent : null,
       yieldPercent: resolved.yieldPercent,
-      yieldSource: resolved.yieldSource,
+      netYieldPercent: resolved.netYieldPercent,
+      taxPercent: resolved.taxPercent,
+      taxable: investmentTypeTaxesIncome(id),
       availableShare: resolved.availableShare,
       effectivePercent: resolved.effectivePercent,
       annualVolatilityPercent:
         sheetScenario.value.investmentVolatilities?.[id] ?? volatilityPercent,
       modelReturnPercent,
-      modelYieldPercent: modelYieldByType.value[id] ?? null,
+      modelIncomeAvailable,
+      hasAssets:
+        (strategySimulation.value.input.startingPosition.investmentBalances?.[id] ?? 0) > 0,
       useModelReturn,
       modelSource: incomeModel ? 'income' : 'valuation',
-      headlineReturnPercent:
-        useModelReturn && !incomeModel ? modelReturnPercent : annualReturnPercent,
+      returnAfterTaxPercent: resolved.returnAfterTaxPercent,
+      // The model's headline is what the type grows by once the tax on its income has left it.
+      headlineReturnPercent: incomeModel
+        ? useModelReturn
+          ? resolved.returnAfterTaxPercent
+          : annualReturnPercent
+        : useModelReturn
+          ? modelReturnPercent
+          : annualReturnPercent,
     }
   }),
+)
+// A type with no asset of yours and no share of the new money has nothing to assume a return for.
+const visibleReturnEntries = computed(() =>
+  sheetReturnEntries.value.filter(
+    ({ id, hasAssets, modelReturnPercent }) =>
+      hasAssets || modelReturnPercent != null || sheetScenario.value.investmentMix[id],
+  ),
 )
 const sheetMixOptions = computed(() =>
   investmentTypeDefinitions
@@ -2186,21 +2209,14 @@ function setAppreciation(id, value) {
   setReturn(id, Number(value) + sheetResolvedReturns.value[id].yieldPercent)
 }
 
-// Changing the yield keeps the total return, so the appreciation absorbs it.
-function setIncomeYield(id, value) {
+// The tax on the income only changes what reaches the user: the total return stays as set.
+function setDividendTax(id, value) {
   settingsDraft.apply({
-    investmentYields: {
-      ...sheetScenario.value.investmentYields,
-      [id]: settingsEdit.clampInvestmentYield(value),
+    dividendTaxPercent: {
+      ...sheetScenario.value.dividendTaxPercent,
+      [id]: settingsEdit.clampDividendTax(value),
     },
   })
-}
-
-function resetIncomeYield(id) {
-  const rest = Object.fromEntries(
-    Object.entries(sheetScenario.value.investmentYields || {}).filter(([type]) => type !== id),
-  )
-  settingsDraft.apply({ investmentYields: rest })
 }
 
 function setReturn(id, value) {
@@ -2228,9 +2244,18 @@ function setUseModelReturn(type, useModel) {
     else settingsDraft.apply({ cashAnnualReturnPercent: sheetCashAnnualReturnPercent.value })
     return
   }
-  settingsDraft.apply({
+  const changes = {
     returnSources: settingsEdit.setReturnSource(sheetScenario.value.returnSources, type, useModel),
-  })
+  }
+  // Interest pays all of what fixed income returns: following the model starts with no appreciation.
+  const modelYield = strategySimulation.value.investmentIncome?.[type]?.yieldPercent
+  if (useModel && type === 'fixedIncome' && modelYield != null) {
+    changes.investmentReturns = {
+      ...sheetScenario.value.investmentReturns,
+      [type]: settingsEdit.clampInvestmentReturn(Math.round(modelYield * 100) / 100),
+    }
+  }
+  settingsDraft.apply(changes)
 }
 
 function restoreDefaults(id) {
@@ -2248,6 +2273,10 @@ function setVolatility(id, value) {
       [id]: settingsEdit.clampInvestmentVolatility(value),
     },
   })
+}
+
+function setCashTax(value) {
+  settingsDraft.apply({ cashTaxPercent: settingsEdit.clampDividendTax(value) })
 }
 
 function setCashReturn(value) {

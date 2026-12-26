@@ -111,16 +111,19 @@
                 </span>
                 <span class="portfolio-kpi-label">
                   <b>{{ t('assets.portfolio.kpis.annualIncome') }}</b>
-                  <small>
-                    {{
-                      t('assets.portfolio.kpis.grossIncome', {
-                        value: portfolioMetrics.grossDividendIncome,
-                      })
-                    }}
-                  </small>
+                  <small>{{ t('assets.portfolio.kpis.annualIncomeDescription') }}</small>
                 </span>
               </div>
-              <strong>{{ portfolioMetrics.annualDividendIncome }}</strong>
+              <div class="portfolio-kpi-values">
+                <span>
+                  <small>{{ t('assets.portfolio.kpis.gross') }}</small>
+                  <strong>{{ portfolioMetrics.grossDividendIncome }}</strong>
+                </span>
+                <span>
+                  <small>{{ t('assets.portfolio.kpis.net') }}</small>
+                  <strong>{{ portfolioMetrics.netDividendIncome }}</strong>
+                </span>
+              </div>
             </article>
 
             <article class="portfolio-kpi">
@@ -133,7 +136,16 @@
                   <small>{{ t('assets.portfolio.kpis.dividendYieldDescription') }}</small>
                 </span>
               </div>
-              <strong>{{ portfolioMetrics.dividendYield }}</strong>
+              <div class="portfolio-kpi-values">
+                <span>
+                  <small>{{ t('assets.portfolio.kpis.gross') }}</small>
+                  <strong>{{ portfolioMetrics.grossDividendYield }}</strong>
+                </span>
+                <span>
+                  <small>{{ t('assets.portfolio.kpis.net') }}</small>
+                  <strong>{{ portfolioMetrics.netDividendYield }}</strong>
+                </span>
+              </div>
             </article>
           </section>
 
@@ -1012,9 +1024,12 @@ function tableColumn(name, label, align, width, sortField = null) {
   background: var(--color-purple-soft);
   color: var(--color-purple);
 }
-.portfolio-kpi strong {
+.portfolio-kpi > strong,
+.portfolio-kpi-values {
   margin-top: auto;
   padding-top: 0.9rem;
+}
+.portfolio-kpi strong {
   overflow: hidden;
   color: var(--color-ink);
   font-size: clamp(1.7rem, 3vw, 2.35rem);
@@ -1022,6 +1037,23 @@ function tableColumn(name, label, align, width, sortField = null) {
   letter-spacing: -0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.portfolio-kpi-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.portfolio-kpi-values > span {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.portfolio-kpi-values small {
+  color: var(--color-copy);
+  font-size: var(--font-size-caption);
+}
+.portfolio-kpi-values strong {
+  font-size: clamp(1.4rem, 2.2vw, 2rem);
 }
 .portfolio-kpis + .portfolio-content-card {
   margin-top: 1rem;
@@ -1307,7 +1339,7 @@ function tableColumn(name, label, align, width, sortField = null) {
     height: 1.5rem;
     font-size: 0.72rem;
   }
-  .portfolio-kpi strong {
+  .portfolio-kpi > strong {
     display: flex;
     width: 100%;
     flex: 1;
@@ -1317,6 +1349,22 @@ function tableColumn(name, label, align, width, sortField = null) {
     padding-top: 0;
     font-size: clamp(1.15rem, 5vw, 1.5rem);
     text-align: center;
+  }
+  .portfolio-kpi-values {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    margin-top: 0;
+    padding-top: var(--space-2);
+  }
+  .portfolio-kpi-values > span {
+    gap: 0;
+    text-align: center;
+  }
+  .portfolio-kpi-values strong {
+    font-size: clamp(1rem, 4vw, 1.25rem);
+  }
+  .portfolio-kpi-values small {
+    font-size: 0.65rem;
   }
   .portfolio-kpi-label small {
     display: none;

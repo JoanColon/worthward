@@ -489,30 +489,45 @@ escenario conserva sus propias hipótesis editables y las nuevas estrategias par
 `defaultInvestmentReturns`, derivado de `investmentTypeDefinitions` (única fuente de los valores por
 defecto).
 
-**Contrato de rentabilidad (D-017).** `investmentReturns` es el Expected Total Return de cada tipo:
-revalorización más las rentas que paga la inversión. `investmentYields` (opcional) fija a mano el
-Investment Income Yield de un tipo; sin él se usa una hipótesis por defecto del escenario
-(`defaultInvestmentYields`: 1,5 % en renta variable y 2,5 % en renta fija, el resto 0; son
-estimaciones, no datos). Por defecto el yield del escenario no se lee del Financial Model: las rentas
-vinculadas solo aportan la cuota disponible y se muestran junto al retorno del modelo. Renta variable y
-renta fija pueden elegir «Financial model return» (`returnSources: { stockMarket: 'model' }`, aditivo,
-solo se guarda la elección): el yield pasa a ser la renta que el modelo registra sobre el valor del
-tipo (no editable), el total se mantiene (7 % por defecto) y la apreciación editable es lo que el
-yield deja. Es una solución provisional hasta calcular la apreciación real de la cartera. Retirement
-parte siempre de lo que Your Strategy modela (mismo total y mismo yield: manual, defecto o del modelo)
-y puede editarlo. Crypto, business equity y other no separan rentas: todo su retorno es apreciación (su renta
-disponible vinculada, si existe, se avisa porque no se puede ajustar). Sin rentas vinculadas la
-cuota disponible es 0 y el retorno efectivo no cambia.
+**Contrato de rentabilidad (D-017).** `investmentReturns` es la rentabilidad bruta de cada tipo. Hay
+dos modos por tipo:
+
+- **Default total return** (modo por defecto): un único número editable (7 % en renta variable). Todo
+  es revalorización: no hay yield, ni impuesto sobre la renta, ni desglose. El impuesto sobre la
+  plusvalía en la venta se trata en Retirement.
+- **Financial model return** (`returnSources: { stockMarket: 'model' }`, solo renta variable y renta
+  fija, aditivo; solo se guarda la elección): el yield es la renta que el modelo de Income registra
+  sobre el valor del tipo. La rentabilidad editable es la **revalorización**; el total guardado es
+  `revalorización + yield bruto`. La cabecera muestra la **rentabilidad tras impuestos**
+  (`revalorización + yield neto`). `dividendTaxPercent` solo se aplica en este modo.
+
+No existe un yield manual: `investmentYields` se eliminó del contrato (migración en
+[`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md)). Como
+consecuencia, en Default Retirement parte con un yield de 0 y vive de vender participaciones; puede
+editar el yield en sus supuestos financieros. Se acepta que los dividendos ya registrados en Income
+puedan solaparse con el Default total return (aviso de rentas disponibles en Your Strategy). Crypto,
+business equity y other no separan rentas: todo su retorno es apreciación. Real estate usa un total
+simple en modo escenario; su renta, si existe, forma parte de Income. Sin rentas vinculadas la cuota
+disponible es 0 y el retorno efectivo no cambia.
 
 ```text
+Net Yield              = Yield · (1 − Tax)                      (Tax = dividendTaxPercent, 0 por defecto)
 Capital Appreciation   = Total Return − Yield                  (puede ser negativa)
 Available Share        = Σ rentas · %disponible / Σ rentas      (del modelo de Income)
-Effective Return       = Total Return − Yield · Available Share
-                       = Appreciation + Yield · (1 − Available Share)
+Effective Return       = Appreciation + Net Yield · (1 − Available Share)
+                       = Total Return − Yield · Available Share   (si Tax = 0)
 ```
 
-El total es el ancla: editar el yield no lo cambia (cambia la apreciación) y editar la apreciación
-fija `total = apreciación + yield`. La parte disponible de las rentas ya cuenta como capacidad de
+El Total Return y el Yield son **brutos** del impuesto sobre la renta de cada tipo. Lo que el modelo de
+Income registra es **neto**: con el Financial model return, el yield bruto es el ingreso neto del
+modelo sobre el valor de la clase dividido entre `(1 − Tax)`. `dividendTaxPercent` (0–99, renta variable
+y renta fija, solo con Financial model return) es un campo opcional y aditivo del escenario; sin él no hay
+impuesto y las cifras no cambian. El impuesto sale de la posición: ni crece la cartera ni cuenta como ahorro. El Cash tiene su propio
+`cashTaxPercent` sobre su interés: el retorno de Cash del escenario es bruto y `buildStrategySimulation`
+entrega a la simulación (y a Retirement) el retorno neto. Real estate no tiene impuesto sobre la
+renta en el retorno: su renta ya está en Income como ingreso neto y no forma parte del retorno.
+
+El total es el ancla: con Financial model return, editar la apreciación fija `total = apreciación + yield bruto`. La parte disponible de las rentas ya cuenta como capacidad de
 ahorro (`availableIncome − costOfLife`); la parte no disponible solo vive en el retorno. Por eso el
 motor crece cada tipo con el Effective Return y no se cuenta dos veces. Ejemplo (400 000 €, apreciación
 5 %, yield 3 %): disponible 0 % → 8 %, 50 % → 6,5 %, 100 % → 5 %. Implementación única:
@@ -523,7 +538,7 @@ alquileres con su inmueble (`buildInvestmentIncomeReference`); un inmueble con m
 no se ajusta (su modelo es solo revalorización y su alquiler disponible queda en el ahorro). La renta
 no vinculada (interés, distribuciones, dividendos o alquileres sin vínculo) no ajusta ningún retorno y
 se avisa en Your Strategy. El retorno efectivo puede ser negativo: el motor determinista y el Monte
-Carlo lo aplican con signo. Cost Basis: las rentas que se quedan en la posición (`yield · (1 −
+Carlo lo aplican con signo. Cost Basis: las rentas netas que se quedan en la posición (`yield neto · (1 −
 disponible)`) se suman a la base mes a mes (`investmentReinvestedYields`), como las aportaciones.
 Simplificación: la capacidad de ahorro es el importe actual de las rentas, constante durante la
 acumulación, mientras la renta que sale del retorno crece con la cartera, algo conservador.
@@ -604,10 +619,21 @@ apertura` (sin dividendos ni cash usado; incluye las ventas por encima de la tas
 - **Monte Carlo (preparación):** `retirementYearSettlement` recibe el estado de apertura (valor, Cost
   Basis y participaciones por clase, y cash), de modo que cada trayectoria llevará los suyos.
 - **Dividendos:** Total Return (editable) = Net Dividend Yield + Capital Appreciation; el motor aplica
-  solo la apreciación. Dividendo de una clase en el año `y` = `dividendoInicial·participaciones·
-índicePrecio`, donde `índicePrecio` es el factor acumulado de apreciación de la clase (1 el primer año):
-  el dividendo por participación crece como el precio, de modo que el yield sobre el valor, y con él el
-  Total Return, se mantiene todos los años (no hay parámetro de crecimiento de dividendos). Los
+  solo la apreciación al capital. Dividendo de una clase en el año `y` =
+  `dividendoInicial·participaciones·índiceDividendo`, donde `índiceDividendo` es el crecimiento acumulado del dividendo
+  por participación (1 el primer año), con el `dividendGrowthPercent` de la clase (por defecto, su
+  Capital Appreciation; editable y reseteable). Si ambos difieren, el yield sobre el valor evoluciona
+  y el Total Return es solo la hipótesis inicial (la UI muestra el yield del último año con cartera).
+  Vender un x % de las participaciones reduce x % los dividendos siguientes; lo que se invierte
+  (excedente a cartera) compra participaciones que pagan el mismo dividendo por participación, así que
+  los dividendos suben en proporción. Los dividendos son netos y no se gravan; el yield es neto y se
+  calcula sobre el valor de toda la clase. El Total Return y el yield son brutos y el impuesto sobre
+  dividendos es el `dividendTaxPercent` del escenario (§ Contrato de rentabilidad): el dividendo
+  inicial es `valor · yield bruto · (1 − tipo)` y la apreciación es `Total − yield bruto`.
+  Preparación para Monte Carlo, ignorada en la proyección determinista: `dividendMode`
+  (`lower-volatility` por defecto: con una caída `m<1` del capital muestreado, el dividendo se mueve
+  `sensibilidad·(m−1)`, 25 % por defecto, y crece a su ritmo en el resto de años; `market-linked`: el
+  dividendo por participación sigue el factor del mercado, yield constante). Los
   dividendos sin portfolio vinculado y el resto de fuentes crecen con su propio `growthPercent` (por
   defecto, la inflación). Yield de clase = Σ dividendos vinculados / valor total de la clase
   (ponderado, nunca media de yields). Los dividendos sin activo vinculado son ingreso manual no

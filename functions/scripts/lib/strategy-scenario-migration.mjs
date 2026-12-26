@@ -1,9 +1,9 @@
 // Migration of the saved Your Strategy scenarios (`workspaces/{id}/modelConfig/whatIfStrategies`) to
-// the contract that amortizes every debt: each scenario gains `freedDebtPayments` and loses
-// `selectedLiabilityId`. Planning is pure; the Firestore I/O is at the bottom and the CLI lives in
+// the current contract: each scenario gains `freedDebtPayments` and loses `selectedLiabilityId` and
+// the manual `investmentYields` (the yield now comes only from the financial model). Planning is pure; the Firestore I/O is at the bottom and the CLI lives in
 // `migrate-strategy-scenarios.mjs`.
 //
-// Only those two fields of each scenario change. No other field, scenario, ID, `updatedAt` or
+// Only those fields of each scenario change. No other field, scenario, ID, `updatedAt` or
 // `updatedBy` is touched, and a scenario that already has the new contract is left as it is.
 import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
 import {
@@ -20,8 +20,9 @@ export function migrateScenario(scenario) {
   if (!scenario || typeof scenario !== 'object') return scenario
   const hasMode = FREED_DEBT_PAYMENT_MODES.includes(scenario.freedDebtPayments)
   const hasLegacySelection = Object.hasOwn(scenario, 'selectedLiabilityId')
-  if (hasMode && !hasLegacySelection) return scenario
-  const { selectedLiabilityId: _removed, ...rest } = scenario
+  const hasManualYields = Object.hasOwn(scenario, 'investmentYields')
+  if (hasMode && !hasLegacySelection && !hasManualYields) return scenario
+  const { selectedLiabilityId: _removed, investmentYields: _yields, ...rest } = scenario
   return { ...rest, freedDebtPayments: hasMode ? scenario.freedDebtPayments : DEFAULT_FREED_DEBT_PAYMENTS }
 }
 
@@ -39,6 +40,7 @@ export function planScenarioMigration(data) {
         id: scenario?.id ?? null,
         addsFreedDebtPayments: !FREED_DEBT_PAYMENT_MODES.includes(scenario.freedDebtPayments),
         removesSelectedLiabilityId: Object.hasOwn(scenario, 'selectedLiabilityId'),
+        removesInvestmentYields: Object.hasOwn(scenario, 'investmentYields'),
       })
     }
     return next

@@ -31,6 +31,15 @@ describe('strategy scenario migration', () => {
     expect(migrated).not.toHaveProperty('selectedLiabilityId')
   })
 
+  it('drops the manual investment yields', () => {
+    const migrated = migrateScenario({
+      id: 'x',
+      freedDebtPayments: 'save',
+      investmentYields: { stockMarket: 3 },
+    })
+    expect(migrated).toEqual({ id: 'x', freedDebtPayments: 'save' })
+  })
+
   it('replaces an invalid mode with the default', () => {
     expect(migrateScenario({ id: 'x', freedDebtPayments: 'maybe' }).freedDebtPayments).toBe('spend')
   })
@@ -49,7 +58,12 @@ describe('strategy scenario migration', () => {
       scenarios: [legacy, current],
     })
     expect(plan.scenarios).toEqual([
-      { id: 'balanced', addsFreedDebtPayments: true, removesSelectedLiabilityId: true },
+      {
+        id: 'balanced',
+        addsFreedDebtPayments: true,
+        removesSelectedLiabilityId: true,
+        removesInvestmentYields: false,
+      },
     ])
     expect(plan.after.scenarios[1]).toBe(current)
     expect(plan.after.updatedBy).toBe('user')

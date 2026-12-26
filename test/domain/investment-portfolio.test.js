@@ -159,18 +159,20 @@ describe('investment portfolio table', () => {
 
     expect(metrics).toEqual({
       totalPortfolioValue: '€27,693',
-      annualDividendIncome: '€600',
       grossDividendIncome: '€800',
-      dividendYield: '2.2%',
+      netDividendIncome: '€600',
+      grossDividendYield: '2.9%',
+      netDividendYield: '2.2%',
     })
   })
 
   it('uses placeholders when KPI source values are unavailable', () => {
     expect(portfolioKpis()).toEqual({
       totalPortfolioValue: '—',
-      annualDividendIncome: '—',
       grossDividendIncome: '—',
-      dividendYield: '—',
+      netDividendIncome: '—',
+      grossDividendYield: '—',
+      netDividendYield: '—',
     })
   })
 })

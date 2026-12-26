@@ -619,6 +619,83 @@ describe('Retirement plan: Cost of Life against today', () => {
   })
 })
 
+describe('Retirement plan: tax on dividends', () => {
+  it('splits the total on the gross yield and starts from the net dividends', () => {
+    const scenario = {
+      ...input.scenario,
+      returnSources: { stockMarket: 'model' },
+      dividendTaxPercent: { stockMarket: 20 },
+    }
+    const reference = { ...emptyReference, dividendYieldPercent: { stockMarket: 2.4 } }
+    const result = plan({ retirementYear: 2036 }, { scenario, reference })
+    const row = result.classes.find(({ type }) => type === 'stockMarket')
+    expect(row.dividendYieldPercent).toBeCloseTo(3)
+    expect(row.taxPercent).toBe(20)
+    expect(row.netDividendYieldPercent).toBeCloseTo(2.4)
+    expect(row.capitalAppreciationPercent).toBeCloseTo(row.totalReturnPercent - 3)
+    expect(row.dividendAtStart).toBeCloseTo(row.value * 0.024)
+    expect(result.result.years[0].income.portfolioDividends).toBeCloseTo(
+      result.classes.reduce((sum, { dividendAtStart }) => sum + dividendAtStart, 0),
+    )
+  })
+
+  it('grosses up the net yield of the model with the tax', () => {
+    const reference = { ...emptyReference, dividendYieldPercent: { stockMarket: 2.4 } }
+    const taxed = plan(
+      { retirementYear: 2036 },
+      {
+        reference,
+        scenario: {
+          ...input.scenario,
+          returnSources: { stockMarket: 'model' },
+          dividendTaxPercent: { stockMarket: 20 },
+        },
+      },
+    )
+    const row = taxed.classes.find(({ type }) => type === 'stockMarket')
+    expect(row.dividendYieldPercent).toBeCloseTo(3)
+    expect(row.netDividendYieldPercent).toBeCloseTo(2.4)
+  })
+})
+
+describe('Retirement plan: dividend growth', () => {
+  const stockOf = (result) => result.classes.find(({ type }) => type === 'stockMarket')
+
+  it('links the dividend growth to the capital appreciation by default', () => {
+    const row = stockOf(plan({ retirementYear: 2036 }))
+    expect(row.linked.dividendGrowth).toBe(true)
+    expect(row.dividendGrowthPercent).toBeCloseTo(row.capitalAppreciationPercent)
+    expect(row.reference.dividendGrowthPercent).toBeCloseTo(row.capitalAppreciationPercent)
+    expect(row.finalDividendYieldPercent).toBeCloseTo(row.dividendYieldPercent, 6)
+  })
+
+  it('takes a manual growth apart from the appreciation and moves the final yield', () => {
+    const reference = { ...emptyReference, dividendYieldPercent: { stockMarket: 2 } }
+    const result = plan(
+      { retirementYear: 2036, dividendGrowthPercent: { stockMarket: 0 } },
+      { reference },
+    )
+    const row = stockOf(result)
+    expect(row.linked.dividendGrowth).toBe(false)
+    expect(row.dividendGrowthPercent).toBe(0)
+    expect(row.capitalAppreciationPercent).toBeGreaterThan(0)
+    // The capital grows and the dividend does not: the yield over the value falls.
+    expect(row.finalDividendYieldPercent).toBeLessThan(row.dividendYieldPercent)
+    expect(result.result.inputs.classes.stockMarket.dividendGrowthPercent).toBe(0)
+  })
+
+  it('follows the appreciation again once the growth is linked', () => {
+    const manual = { ...DEFAULT_RETIREMENT_STATE, dividendGrowthPercent: { stockMarket: 1 } }
+    const reset = normalizeRetirementState({ dividendGrowthPercent: { stockMarket: null } }, manual)
+    expect(reset.dividendGrowthPercent.stockMarket).toBeUndefined()
+    // An invalid value goes back to linked, like the other class assumptions.
+    expect(
+      normalizeRetirementState({ dividendGrowthPercent: { stockMarket: 500 } }, manual)
+        .dividendGrowthPercent.stockMarket,
+    ).toBeUndefined()
+  })
+})
+
 describe('Retirement plan: cost basis, tax and withdrawal rate', () => {
   const classOf = (result, type) => result.classes.find((entry) => entry.type === type)
 
@@ -741,16 +818,13 @@ describe('Retirement plan: cost basis, tax and withdrawal rate', () => {
   })
 })
 
-describe('Retirement plan: default yield of fixed income', () => {
-  it('pays the default interest of fixed income as income', () => {
+describe('Retirement plan: default yield', () => {
+  it('starts without income in the default total return: all of it is appreciation', () => {
     const result = plan({ retirementYear: 2036 }, { reference: emptyReference })
-    const bonds = result.classes.find(({ type }) => type === 'fixedIncome')
-    expect(bonds.dividendYieldPercent).toBe(2.5)
-    // The fixture scenario gives fixed income a 2 % total: the appreciation is what is left.
-    expect(bonds.capitalAppreciationPercent).toBeCloseTo(bonds.totalReturnPercent - 2.5)
-    expect(bonds.linked.dividendYield).toBe(true)
-    const stock = result.classes.find(({ type }) => type === 'stockMarket')
-    expect(stock.dividendYieldPercent).toBe(1.5)
-    expect(result.classes.find(({ type }) => type === 'crypto').dividendYieldPercent).toBe(0)
+    for (const type of ['stockMarket', 'fixedIncome', 'crypto']) {
+      const row = result.classes.find((entry) => entry.type === type)
+      expect(row.dividendYieldPercent).toBe(0)
+      expect(row.capitalAppreciationPercent).toBeCloseTo(row.totalReturnPercent)
+    }
   })
 })

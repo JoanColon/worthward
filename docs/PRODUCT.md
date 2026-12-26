@@ -76,7 +76,7 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   cuotas de deuda) cubiertos con ingresos de jubilación (dividendos netos, alquileres, pensión, otros),
   después ventas de la Investment portfolio y la Cash reserve; lo que no se cubre es Funding Shortfall.
   Todos los importes son nominales (del dinero de cada año). La cabecera tiene el botón Financial assumptions (diálogo con las pestañas
-  Returns —apreciación, yield y total por clase, cash e inflación—, Taxes & cash —Capital gains tax
+  Returns —apreciación, yield neto, crecimiento del dividendo y total por clase, cash e inflación—, Taxes & cash —Capital gains tax
   rate, Cost Basis o plusvalía latente estimados y destino del excedente— e Income —fuentes de
   ingreso—; las ventas tributan solo por su plusvalía realizada). La página muestra una banda
   determinista (años financiados, tasa de retirada media, cartera y cash finales), la proyección

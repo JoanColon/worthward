@@ -74,12 +74,12 @@
             </div>
             <div class="class-assumptions__cell">
               <span class="app-caption" :title="t('retirement.financial.dividendYieldHelp')">
-                {{ t(`whatIf.strategy.incomeYield.${row.type}`) }}
+                {{ yieldLabel(row.type) }}
               </span>
               <span class="assumption-value">
                 <InlineValueEdit
                   :value="row.dividendYieldPercent"
-                  :label="`${classLabel(row.type)} · ${t(`whatIf.strategy.incomeYield.${row.type}`)}`"
+                  :label="`${classLabel(row.type)} · ${yieldLabel(row.type)}`"
                   suffix="%"
                   :min="0"
                   :max="100"
@@ -106,12 +106,64 @@
                   </q-tooltip>
                 </q-btn>
               </span>
+              <small v-if="row.taxPercent > 0" class="app-caption">
+                {{
+                  t('retirement.financial.netYieldCaption', {
+                    value: percent(row.netDividendYieldPercent),
+                    tax: percent(row.taxPercent),
+                  })
+                }}
+              </small>
             </div>
             <div class="class-assumptions__cell">
               <span class="app-caption" :title="t('retirement.financial.totalReturnHelp')">
                 {{ t('retirement.financial.totalReturn') }}
               </span>
               <strong class="app-row-value">{{ percent(row.totalReturnPercent) }}</strong>
+            </div>
+            <div v-if="paysDividends(row)" class="class-assumptions__growth">
+              <span class="class-assumptions__growth-label">
+                <span class="app-caption" :title="t('retirement.financial.dividendGrowthHelp')">
+                  {{ t('retirement.financial.dividendGrowth') }}
+                </span>
+                <small v-if="growthDiffers(row)" class="app-caption">
+                  {{
+                    t('retirement.financial.finalYield', {
+                      value: percent(row.finalDividendYieldPercent),
+                    })
+                  }}
+                </small>
+              </span>
+              <span class="assumption-value">
+                <InlineValueEdit
+                  :value="row.dividendGrowthPercent"
+                  :label="`${classLabel(row.type)} · ${t('retirement.financial.dividendGrowth')}`"
+                  suffix="%"
+                  :min="-50"
+                  :max="100"
+                  :step="0.1"
+                  :parse="percentParser(-50, 100)"
+                  @save="emit('set-class', 'dividendGrowthPercent', row.type, $event)"
+                >
+                  <strong class="app-row-title">{{ percent(row.dividendGrowthPercent) }}</strong>
+                  <q-icon :name="row.linked.dividendGrowth ? 'link' : 'edit'" aria-hidden="true" />
+                </InlineValueEdit>
+                <q-btn
+                  v-if="!row.linked.dividendGrowth"
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="link"
+                  :aria-label="t('retirement.financial.useAppreciation')"
+                  @click="emit('set-class', 'dividendGrowthPercent', row.type, null)"
+                >
+                  <q-tooltip>
+                    {{ t('retirement.financial.useAppreciation') }} ·
+                    {{ percent(row.reference.dividendGrowthPercent) }}
+                  </q-tooltip>
+                </q-btn>
+              </span>
             </div>
           </div>
         </q-expansion-item>
@@ -356,7 +408,18 @@ const modeledIncome = computed(() => {
   ]
 })
 
+// The yield is gross, like the total return; what is received is net of the tax of the scenario.
+const yieldLabel = (type) =>
+  t('retirement.financial.grossYield', {
+    name: t(`whatIf.strategy.incomeYield.${type}`).toLowerCase(),
+  })
 const classLabel = (type) => t(`retirement.financial.classes.${type}`)
+// Only shares grow their dividend: the income of the other classes (interest, coupons) does not.
+const paysDividends = (row) => row.type === 'stockMarket' && row.dividendYieldPercent > 0
+// The yield only moves from its starting point when the dividend grows apart from the capital.
+const growthDiffers = (row) =>
+  row.finalDividendYieldPercent != null &&
+  Math.abs(row.dividendGrowthPercent - row.capitalAppreciationPercent) > 0.05
 const percent = (value) => `${Number(value).toFixed(1)}%`
 const percentParser = (min, max) => (raw) => {
   const value = raw === '' || raw === null ? NaN : Number(raw)
@@ -487,6 +550,19 @@ const excludedTotal = computed(
   gap: var(--space-1);
   padding: 0 var(--space-3);
   border-left: 1px solid var(--color-line);
+}
+.class-assumptions__growth {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+.class-assumptions__growth-label {
+  display: grid;
 }
 .class-assumptions__cell:first-child {
   padding-left: 0;

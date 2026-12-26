@@ -15,9 +15,9 @@ import { normalizeDiscretionaryExpenseIds } from './discretionary-expenses.js'
 const investmentHorizons = Object.freeze([10, 20, 30])
 
 export const investmentTypeDefinitions = Object.freeze([
-  { id: 'stockMarket', returnPercent: 7, volatilityPercent: 18, incomeYieldPercent: 1.5 },
+  { id: 'stockMarket', returnPercent: 7, volatilityPercent: 18 },
   { id: 'realEstate', returnPercent: 5, volatilityPercent: 15 },
-  { id: 'fixedIncome', returnPercent: 2.5, volatilityPercent: 6, incomeYieldPercent: 2.5 },
+  { id: 'fixedIncome', returnPercent: 2.5, volatilityPercent: 6 },
   { id: 'crypto', returnPercent: 8, volatilityPercent: 60, paysIncome: false },
   { id: 'businessEquity', returnPercent: 6, volatilityPercent: 25, paysIncome: false },
   { id: 'other', returnPercent: 4, volatilityPercent: 15, paysIncome: false },
@@ -37,17 +37,6 @@ export const defaultInvestmentReturns = Object.freeze(
  */
 export const investmentTypePaysIncome = (type) =>
   investmentTypeDefinitions.find(({ id }) => id === type)?.paysIncome !== false
-
-/**
- * Default Investment Income Yield per investment type: the part of the default Total Return that an
- * investment pays as income. A hypothesis of the scenario, never read from the financial model
- * (stock market 1.5 and fixed income 2.5; the rest is appreciation). An estimate, not data.
- */
-export const defaultInvestmentYields = Object.freeze(
-  Object.fromEntries(
-    investmentTypeDefinitions.map(({ id, incomeYieldPercent = 0 }) => [id, incomeYieldPercent]),
-  ),
-)
 
 /**
  * Default annual volatility (standard deviation of the simple annual return) per investment type.
@@ -138,7 +127,8 @@ export function normalizeStrategyScenario(scenario = {}) {
     investmentVolatilities,
     ...normalizedCashReturnOverride(scenario),
     ...normalizedReturnSources(scenario),
-    ...normalizedInvestmentYields(scenario),
+    ...normalizedDividendTax(scenario),
+    ...normalizedCashTax(scenario),
     inflationAnnualPercent:
       normalizeReturn(scenario.inflationAnnualPercent) ?? defaultInflationAnnualPercent,
     horizonYears: Number.isFinite(horizon) ? Math.min(50, Math.max(1, Math.round(horizon))) : 20,
@@ -168,6 +158,12 @@ export function returnSourceIsOptIn(type) {
   return MODEL_OPT_IN_RETURN_SOURCE_TYPES.includes(type)
 }
 
+/** The tax rate in force for a type: only the ones that follow the financial model's income have one. */
+export function incomeTaxPercent(scenario, type) {
+  if (!investmentTypeTaxesIncome(type) || !usesModelReturn(scenario, type)) return 0
+  return Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number(scenario?.dividendTaxPercent?.[type]) || 0))
+}
+
 export function usesModelReturn(scenario, type) {
   const choice = scenario?.returnSources?.[type]
   return returnSourceIsOptIn(type) ? choice === 'model' : choice !== 'scenario'
@@ -186,19 +182,45 @@ function normalizedReturnSources(value) {
 }
 
 /**
- * Manual Investment Income Yield by asset type (percent per year, 0-100). Optional and additive: only
- * the types the user set are stored, and a type without an entry takes the yield of the financial
- * model (or zero). The Total Return stays in `investmentReturns`; the capital appreciation is the
- * difference, so changing a yield never changes the total.
+ * Types whose income (dividends, interest) the scenario can tax before it reaches the user: the ones
+ * that can follow the financial model, the only source that has a yield.
  */
-function normalizedInvestmentYields(value) {
-  const entries = investmentTypeDefinitions
-    .filter(({ paysIncome }) => paysIncome !== false)
-    .map(({ id }) => [id, value?.investmentYields?.[id]])
-    .filter(([, yieldPercent]) => yieldPercent !== '' && yieldPercent != null)
-    .map(([id, yieldPercent]) => [id, normalizeAnnualPercent(yieldPercent)])
-    .filter(([, yieldPercent]) => yieldPercent != null)
-  return entries.length ? { investmentYields: Object.fromEntries(entries) } : {}
+export const DIVIDEND_TAX_TYPES = Object.freeze(['stockMarket', 'fixedIncome'])
+export const MAX_DIVIDEND_TAX_PERCENT = 99
+
+export function investmentTypeTaxesIncome(type) {
+  return DIVIDEND_TAX_TYPES.includes(type)
+}
+
+/**
+ * Tax on the income of an investment type (percent, 0-99): the share of the gross yield that does
+ * not reach the user. Optional and additive: only a rate above zero is stored, and zero (the
+ * default) means the yield is received in full. It only applies while the type follows the financial
+ * model: what the model records as income is net, so its yield is grossed up with this rate.
+ */
+function normalizedDividendTax(value) {
+  const entries = DIVIDEND_TAX_TYPES.map((id) => [id, value?.dividendTaxPercent?.[id]])
+    .filter(([, rate]) => rate !== '' && rate != null && Number.isFinite(Number(rate)))
+    .map(([id, rate]) => [id, Math.min(MAX_DIVIDEND_TAX_PERCENT, Math.max(0, Number(rate)))])
+    .filter(([, rate]) => rate > 0)
+  return entries.length ? { dividendTaxPercent: Object.fromEntries(entries) } : {}
+}
+
+/**
+ * Tax on the interest of Cash (percent, 0-99). Optional and additive: only a rate above zero is
+ * stored. The Cash return the user sets (or the model suggests) is before tax and the projection
+ * grows Cash with `netIncomeReturnPercent`.
+ */
+function normalizedCashTax(value) {
+  const rate = Number(value?.cashTaxPercent)
+  if (value?.cashTaxPercent === '' || !Number.isFinite(rate) || !(rate > 0)) return {}
+  return { cashTaxPercent: Math.min(MAX_DIVIDEND_TAX_PERCENT, rate) }
+}
+
+/** A return after the tax on it: only a positive return is taxed. */
+export function netIncomeReturnPercent(returnPercent, taxPercent = 0) {
+  const rate = Number(returnPercent) || 0
+  return rate > 0 ? rate * (1 - (Number(taxPercent) || 0) / 100) : rate
 }
 
 /** Keeps return assumptions independent from the allocation of new contributions. */

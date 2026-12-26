@@ -468,10 +468,20 @@ no sustituyen este registro.
 - **Total Return:** el retorno de cada clase = Net Dividend Yield + Capital Appreciation. El motor paga
   los dividendos como ingreso y solo aplica la apreciación; vender un x % de una clase reduce x % de sus
   dividendos futuros. Dividendo inicial = yield × valor proyectado de la clase a la jubilación
-  (opción A). El dividendo por participación crece como el precio de la clase (su apreciación), sin
-  parámetro de crecimiento de dividendos, para que el yield sobre el valor y el Total Return se
-  mantengan. Los dividendos sin activo vinculado son un ingreso manual que las ventas no reducen y se
-  marcan como no asignados.
+  (opción A). El dividendo por participación crece con su propio **Dividend Growth Rate**, por defecto
+  enlazado a la Capital Appreciation de la clase (editable y reseteable): mientras coincidan, el yield
+  sobre el valor y el Total Return se mantienen; si difieren, el yield evoluciona y el Total Return es
+  solo la hipótesis inicial. Los dividendos sin activo vinculado son un ingreso manual que las ventas
+  no reducen y se marcan como no asignados.
+- **Dividendos netos y brutos:** el Total Return y el yield son brutos; el dividendo que se cobra es
+  neto. El impuesto es `dividendTaxPercent` del escenario (D-017, ver abajo), y el dividendo inicial de
+  Retirement es `valor de la clase · yield bruto · (1 − tipo)`. El yield se calcula sobre el valor de
+  toda la clase, no de un portfolio.
+- **Preparación de Monte Carlo (sin implementar):** el motor acepta `dividendMode`
+  (`lower-volatility` por defecto o `market-linked`) y `dividendDownsideSensitivityPercent` (25 %). La
+  proyección determinista ignora ambos. Con mercados muestreados, `lower-volatility` mantiene el
+  crecimiento propio salvo en las caídas, donde el dividendo se mueve el 25 % de la caída;
+  `market-linked` lo mueve con el mercado (yield constante).
 - **Excedente:** cuando los ingresos superan los gastos, el excedente va a la Cash reserve (por
   defecto) o se reinvierte en la cartera de forma proporcional, a elección del usuario.
 - **Fiscalidad y política de retirada (fase 2B):** las ventas tributan con un tipo único sobre la
@@ -495,16 +505,24 @@ no sustituyen este registro.
   inversión. Esa parte se invertía según la asignación y, además, el retorno de la clase (Total Return)
   ya incluía el yield: se contaba dos veces. La parte reinvertida (`1 − disponible`) nunca estuvo en la
   capacidad de ahorro y solo crece por el retorno, así que no se duplicaba.
-- **Decisión:** cada tipo se descompone en Capital Appreciation + Investment Income Yield; el motor
-  crece con `Total Return − Yield × Available Share`. Persistencia sin migración: `investmentReturns`
-  sigue siendo el Total (ancla) y `investmentYields` es un campo opcional aditivo. El yield es una
-  hipótesis del escenario (defecto 1,5 % renta variable, 2,5 % renta fija, crypto, business equity y other sin separar), no un
-  dato del modelo; el modelo solo aporta la cuota disponible, y solo se vinculan dividendos con su
-  portfolio y alquileres con su inmueble. Interés, distribuciones y rentas sin vínculo no ajustan nada
-  y se avisan. Los inmuebles con modelo de valoración no se ajustan.
+- **Decisión:** el motor crece con `Total Return − Yield × Available Share`. Persistencia:
+  `investmentReturns` es el Total (ancla). Default total return es un único número sin yield ni
+  impuesto; con Financial model return (renta variable y renta fija) el yield procede del modelo de
+  Income y se muestra la rentabilidad tras impuestos. Solo se vinculan dividendos con su portfolio y
+  alquileres con su inmueble. Interés, distribuciones y rentas sin vínculo no ajustan nada y se avisan.
+  Los inmuebles con modelo de valoración no se ajustan.
 - **Consecuencia:** las cifras de Your Strategy, Plan, Home, Milestones y Monte Carlo bajan para quien
   tenga rentas disponibles vinculadas; sin ellas no cambian. Un retorno efectivo negativo ya no se
   convierte en cero. Contrato en `docs/FINANCIAL_ENGINE.md` § Contrato de rentabilidad.
+- **Impuesto sobre la renta y yield (revisión):** el Total Return se lee bruto; la renta del modelo
+  es neta. `dividendTaxPercent` (renta variable y renta fija; 0 por defecto, campo opcional aditivo, solo
+  con Financial model return) convierte el yield neto del modelo en bruto (`neto / (1 − tipo)`), la
+  apreciación es `Total − yield bruto` y el crecimiento efectivo es `apreciación + yield neto · (1 −
+disponible)`. Se elimina el yield manual `investmentYields` (migración de los escenarios guardados,
+  sin ejecutar contra producción sin autorización). En Default Retirement parte con yield 0. Se acepta
+  el solape residual entre dividendos de Income y el Default total return. Con tipo 0 las cifras de
+  modelo no cambian; cambian las de Strategy, Plan, Home, Milestones y Monte Carlo en los escenarios
+  que tenían yield manual o por defecto.
 - **Pendiente:** la renta no vinculada puede seguir solapando; la capacidad de ahorro se mantiene
   constante en la acumulación.
 

@@ -85,10 +85,16 @@ campo, sin migración. Los resultados y trayectorias de Monte Carlo nunca se per
 Cada escenario guarda también `freedDebtPayments` (`spend` | `save`, por defecto `spend`): qué hace la
 proyección con las cuotas de deuda una vez canceladas todas (ver
 [`plans/active/strategy-debt-freed-cash-flow.md`](plans/active/strategy-debt-freed-cash-flow.md)).
-Un escenario puede guardar `investmentYields` (opcional y aditivo, sin migración): el Investment Income
-Yield manual por tipo (0–100). `investmentReturns` conserva su significado de Expected Total Return (con signo, −100 a 100);
-sin `investmentYields` se usa la hipótesis por defecto del tipo (ver FINANCIAL_ENGINE § Contrato de
-rentabilidad).
+El escenario ya no guarda `investmentYields` (yield manual): se eliminó y los datos existentes se migran
+(ver [`operations/STRATEGY_SCENARIO_MIGRATION.md`](operations/STRATEGY_SCENARIO_MIGRATION.md)).
+`investmentReturns` es la rentabilidad bruta (con signo, −100 a 100).
+Un escenario puede guardar `dividendTaxPercent` (opcional y aditivo, sin migración): el impuesto sobre la
+renta (dividendos, intereses) de `stockMarket` y `fixedIncome`, 0–99, que solo se aplica mientras el tipo
+sigue el Financial model return; solo se persiste un valor mayor que 0. Yield y Total Return son brutos y la renta que registra el modelo es neta (ver FINANCIAL_ENGINE §
+Contrato de rentabilidad).
+Un escenario puede guardar `cashTaxPercent` (opcional y aditivo, sin migración): el impuesto sobre el
+interés del Cash, 0–99; solo se persiste un valor mayor que 0. El retorno de Cash del escenario es
+bruto y la simulación crece el Cash con `retorno · (1 − tipo)` (solo un retorno positivo tributa).
 Un escenario puede guardar `returnSources` (opcional y aditivo, sin migración): solo se persiste la
 elección que difiere del defecto de cada tipo, `{ realEstate: 'scenario' }` (usar la rentabilidad del
 escenario para Real estate) o `{ stockMarket: 'model' }` / `{ fixedIncome: 'model' }` (tomar el yield

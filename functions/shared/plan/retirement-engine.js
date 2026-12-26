@@ -30,11 +30,19 @@
  *   appreciation upstream (`capitalAppreciation = totalReturn - netDividendYield`). The engine pays
  *   the dividends as income and applies only the capital appreciation to the capital, so a return is
  *   never counted twice.
- * - Dividends: per class, `dividendAtStart * sharesHeld * priceIndex`, where `priceIndex` is the
- *   accumulated capital appreciation factor of the class (1 in the first year). The dividend per share
- *   grows like the price, so the yield over the value, and with it the total return, stays the one of
- *   the hypothesis. They depend on the shares still held, not on the market value: selling x % of a
- *   class cuts the dividends of the following years by x %.
+ * - Dividends: per class, `dividendAtStart * sharesHeld * dividendIndex`, where `dividendIndex` is the
+ *   accumulated growth of the dividend per share (1 in the first year). It grows by the class's
+ *   `dividendGrowthPercent`, independent of the capital appreciation (by default the same), so when
+ *   they differ the yield over the value evolves and the Total Return is only the initial hypothesis.
+ *   Dividends depend on the shares still held, not on the market value: selling x % of a class cuts
+ *   the dividends of the following years by x %, and what is invested buys shares that pay the same
+ *   dividend per share as the ones already held (all dividends are net, see Taxes).
+ * - Dividend behavior with sampled markets (Monte Carlo, later): `dividendMode` is `lower-volatility`
+ *   (default) or `market-linked`. The deterministic projection always grows the dividend by its
+ *   growth rate. With a sampled capital factor `m`: `market-linked` grows the dividend per share by
+ *   `m` (constant yield over the market value); `lower-volatility` keeps the growth rate unless the
+ *   market falls (`m < 1`), when the dividend moves by `dividendDownsideSensitivityPercent` of the
+ *   fall (25 %: a 20 % fall cuts the dividend by 5 %).
  * - Income sources: `amount * (1 + growth) ^ (y - baseYear)` in the calendar years in which they are
  *   active. `amount` is expressed in the money of `baseYear`, so inflation or growth is applied once.
  * - Expenses: the recurring Cost of Life starts at the retirement-year amount and grows with the
@@ -58,6 +66,7 @@ export const RETIREMENT_INVESTMENT_CLASSES = Object.freeze([
 ])
 export const RETIREMENT_INCOME_TYPES = Object.freeze(['rental', 'pension', 'dividends', 'other'])
 export const SURPLUS_DESTINATIONS = Object.freeze(['cash', 'portfolio'])
+export const DIVIDEND_MODES = Object.freeze(['lower-volatility', 'market-linked'])
 export const MAX_RETIREMENT_YEARS = 100
 
 /**
@@ -67,6 +76,8 @@ export const MAX_RETIREMENT_YEARS = 100
 export const RETIREMENT_ILLUSTRATIVE_DEFAULTS = Object.freeze({
   capitalGainsTaxPercent: 25,
   targetWithdrawalRatePercent: 4,
+  // Share of a market fall that a dividend follows when it is sampled (`lower-volatility` mode).
+  dividendDownsideSensitivityPercent: 25,
   // Unrealized gain of today's holdings by class: stocks and funds bought over the years carry a
   // moderate gain, fixed income stays near par, crypto is bought low and volatile.
   unrealizedGainPercent: Object.freeze({ stockMarket: 40, fixedIncome: 5, crypto: 60, other: 30 }),
@@ -162,10 +173,19 @@ export function normalizeRetirementInputs(inputs = {}) {
           costBasis: requireNonNegative(`classes.${type}.costBasis`, source.costBasis ?? value),
           // A class with no capital holds no shares, so it pays no dividends.
           dividendAtStart: dividendAtStartOf(type, value, source),
+          // Annual growth of the dividend per share; absent = the capital appreciation.
+          dividendGrowthPercent: requireRate(
+            `classes.${type}.dividendGrowthPercent`,
+            source.dividendGrowthPercent ?? source.capitalAppreciationPercent,
+          ),
         },
       ]
     }),
   )
+  const dividendMode = inputs.dividendMode ?? DIVIDEND_MODES[0]
+  if (!DIVIDEND_MODES.includes(dividendMode)) {
+    throw new RangeError('Retirement input "dividendMode" must be "lower-volatility" or "market-linked"')
+  }
   const debtPayments = Array.from({ length: years }, (_, index) =>
     requireNonNegative(`debtPayments[${index}]`, inputs.debtPayments?.[index] ?? 0),
   )
@@ -191,6 +211,12 @@ export function normalizeRetirementInputs(inputs = {}) {
       'targetWithdrawalRatePercent',
       inputs.targetWithdrawalRatePercent,
       100,
+    ),
+    dividendMode,
+    dividendDownsideSensitivityPercent: requirePercentBetween(
+      'dividendDownsideSensitivityPercent',
+      inputs.dividendDownsideSensitivityPercent,
+      RETIREMENT_ILLUSTRATIVE_DEFAULTS.dividendDownsideSensitivityPercent,
     ),
   }
 }
@@ -224,8 +250,8 @@ export function openingState(inputs) {
           value: inputs.classes[type].value,
           costBasis: inputs.classes[type].costBasis,
           shares: inputs.classes[type].value > 0 ? 1 : 0,
-          // Accumulated price factor of the class: the dividend per share grows with it.
-          priceIndex: 1,
+          // Accumulated growth of the dividend per share of the class.
+          dividendIndex: 1,
         },
       ]),
     ),
@@ -305,7 +331,7 @@ export function retirementYearSettlement({
   const classRows = {}
   const closingClasses = {}
   for (const type of types) {
-    const { value, costBasis, shares, priceIndex } = opening.classes[type]
+    const { value, costBasis, shares, dividendIndex } = opening.classes[type]
     const sold = portfolio > 0 ? (grossSales * value) / portfolio : 0
     const remaining = value - sold
     const basisSold = value > 0 ? (costBasis * sold) / value : 0
@@ -313,6 +339,11 @@ export function retirementYearSettlement({
     const tax = Math.max(0, realizedGain) * taxRate
     const sharesAfterSale = value > 0 ? (shares * remaining) / value : 0
     const factor = growth.classes?.[type] ?? 1 + inputs.classes[type].capitalAppreciationPercent / 100
+    const dividendFactor = dividendGrowthFactor({
+      inputs,
+      type,
+      sampledCapitalFactor: growth.classes?.[type],
+    })
     const afterGrowth = Math.max(0, remaining * factor)
     classRows[type] = {
       opening: value,
@@ -330,7 +361,7 @@ export function retirementYearSettlement({
       // Appreciation never changes the basis; a class that is gone keeps none.
       costBasisClosing: afterGrowth > 0 ? costBasis - basisSold : 0,
       closingShares: sharesAfterSale,
-      closingPriceIndex: priceIndex * factor,
+      closingDividendIndex: dividendIndex * dividendFactor,
     }
   }
   const netSales = sum(types.map((type) => classRows[type].netProceeds))
@@ -360,7 +391,7 @@ export function retirementYearSettlement({
       value: classRows[type].closing,
       costBasis: classRows[type].costBasisClosing,
       shares: classRows[type].closingShares,
-      priceIndex: classRows[type].closingPriceIndex,
+      dividendIndex: classRows[type].closingDividendIndex,
     }
   }
 
@@ -481,9 +512,22 @@ function dividendAtStartOf(type, value, source) {
 }
 
 function classDividend(inputs, opening, type) {
-  const { value, shares, priceIndex } = opening.classes[type]
+  const { value, shares, dividendIndex } = opening.classes[type]
   if (!(value > 0)) return 0
-  return inputs.classes[type].dividendAtStart * shares * priceIndex
+  return inputs.classes[type].dividendAtStart * shares * dividendIndex
+}
+
+/**
+ * Growth multiplier of the dividend per share of a class in a year (see the module comment).
+ * `sampledCapitalFactor` is the capital factor of a sampled market; without it the projection is
+ * deterministic and the dividend grows by its own rate.
+ */
+export function dividendGrowthFactor({ inputs, type, sampledCapitalFactor }) {
+  const own = 1 + inputs.classes[type].dividendGrowthPercent / 100
+  if (sampledCapitalFactor == null) return Math.max(0, own)
+  if (inputs.dividendMode === 'market-linked') return Math.max(0, sampledCapitalFactor)
+  if (sampledCapitalFactor >= 1) return Math.max(0, own)
+  return Math.max(0, 1 + (inputs.dividendDownsideSensitivityPercent / 100) * (sampledCapitalFactor - 1))
 }
 
 /** Net proceeds per unit of a sale spread over the classes by value, after the tax of each class. */
