@@ -1,15 +1,15 @@
 <template>
   <q-page class="tracker-page">
     <main class="tracker-shell">
-      <div v-if="pageLoading" class="state">
+      <div v-if="pageLoading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('expenseTracker.loading') }}</span>
       </div>
 
-      <section v-else-if="trackingStore.error || pageError" class="state">
-        <q-icon name="cloud_off" size="2rem" />
-        <h1>{{ t('expenseTracker.errors.loadTitle') }}</h1>
-        <p>{{ t('expenseTracker.errors.load') }}</p>
+      <section v-else-if="trackingStore.error || pageError" class="app-page-state">
+        <q-icon name="cloud_off" />
+        <h1 class="app-section-title">{{ t('expenseTracker.errors.loadTitle') }}</h1>
+        <p class="app-body">{{ t('expenseTracker.errors.load') }}</p>
         <q-btn
           unelevated
           no-caps
@@ -20,8 +20,8 @@
         />
       </section>
 
-      <section v-else-if="!expensesStore.setupCompleted" class="state">
-        <p>{{ t('expenses.redesign.setupRequired') }}</p>
+      <section v-else-if="!expensesStore.setupCompleted" class="app-page-state">
+        <p class="app-body">{{ t('expenses.redesign.setupRequired') }}</p>
         <q-btn
           color="primary"
           no-caps
@@ -616,18 +616,6 @@ function currentPeriod(workspaceId = String(route.params.workspaceId || '')) {
 
 .tracker-shell {
   @include financial-shell;
-}
-
-.state {
-  display: grid;
-  min-height: 18rem;
-  place-content: center;
-  justify-items: center;
-  text-align: center;
-}
-
-.state p {
-  color: var(--color-copy);
 }
 
 @media (max-width: bp.$xs-max) {

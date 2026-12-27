@@ -1,13 +1,13 @@
 <template>
   <q-page class="strategy-page">
     <main class="strategy-shell">
-      <div v-if="loading" class="page-state">
+      <div v-if="loading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('whatIf.strategy.loading') }}</span>
       </div>
-      <div v-else-if="error" class="page-state">
-        <q-icon name="cloud_off" size="2rem" />
-        <strong>{{ t('whatIf.errors.loadTitle') }}</strong>
+      <div v-else-if="error" class="app-page-state">
+        <q-icon name="cloud_off" />
+        <h1 class="app-section-title">{{ t('whatIf.errors.loadTitle') }}</h1>
         <q-btn
           color="primary"
           unelevated
@@ -2121,13 +2121,6 @@ function formatNumber(value) {
 .strategy-shell {
   @include financial-shell;
 }
-.page-state {
-  display: grid;
-  place-items: center;
-  gap: 0.75rem;
-  min-height: 28rem;
-  color: var(--color-copy);
-}
 .debt-order-list {
   display: grid;
   gap: var(--space-2);
@@ -2243,8 +2236,10 @@ function formatNumber(value) {
   margin-top: 1rem;
 }
 .desktop-projection-heading {
-  @include financial-chart-heading;
-  gap: 1.5rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-6);
 }
 .desktop-projection-controls {
   display: flex;

@@ -42,12 +42,12 @@
       />
 
       <template v-else>
-        <div v-if="loading && !financialYear" class="state">
+        <div v-if="loading && !financialYear" class="app-page-state">
           <q-spinner color="primary" size="2rem" />
           <span>{{ t('progress.loading') }}</span>
         </div>
-        <section v-else-if="error && !financialYear" class="state">
-          <q-icon name="cloud_off" size="2rem" />
+        <section v-else-if="error && !financialYear" class="app-page-state">
+          <q-icon name="cloud_off" />
           <p>{{ t('progress.error') }}</p>
           <q-btn
             unelevated
@@ -939,18 +939,6 @@ function signedYears(value) {
   white-space: nowrap;
 }
 
-.state {
-  display: grid;
-  place-items: center;
-  gap: 0.8rem;
-  min-height: 25rem;
-  margin-top: 1rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--color-copy);
-  text-align: center;
-}
 .achievements-view {
   margin-top: 1.25rem;
 }

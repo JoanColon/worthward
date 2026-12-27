@@ -26,88 +26,72 @@
           :back-to="cashRoute"
         />
 
-        <section class="balance-card">
-          <span><q-icon name="account_balance" /></span>
+        <AppCard class="balance-card" tone="positive">
+          <span class="app-card__icon"><q-icon name="account_balance" /></span>
           <div>
-            <small>{{ t('assets.cashModel.currentBalance') }}</small>
-            <strong>{{ formatCurrency(asset.currentValue) }}</strong>
-            <p>{{ t('assets.cashModel.balanceNotice') }}</p>
+            <span class="app-kpi-label">{{ t('assets.cashModel.currentBalance') }}</span>
+            <strong class="app-kpi-value">{{ formatCurrency(asset.currentValue) }}</strong>
+            <p class="app-kpi-supporting">{{ t('assets.cashModel.balanceNotice') }}</p>
           </div>
-        </section>
+        </AppCard>
 
-        <section class="panel chart-panel">
-          <div class="chart-heading">
-            <div>
-              <h2>{{ t('assets.cashModel.projection') }}</h2>
-              <p>{{ t('assets.cashModel.projectionDescription') }}</p>
-            </div>
-            <q-select
-              v-model="horizonYears"
-              class="horizon-select"
-              outlined
-              dense
-              emit-value
-              map-options
-              :options="horizonOptions"
-            />
-          </div>
+        <AppCard
+          :title="t('assets.cashModel.projection')"
+          :subtitle="t('assets.cashModel.projectionDescription')"
+        >
+          <template #actions>
+            <StrategyHorizonSwitch v-model="horizonYears" :options="horizonOptions" />
+          </template>
           <CashProjectionChart
             :projection="projection"
             :aria-label="t('assets.cashModel.chartAria')"
           />
-        </section>
+        </AppCard>
 
-        <section v-if="!readOnly" class="model-parameters">
-          <q-expansion-item expand-icon="chevron_right" expanded-icon="expand_more">
-            <template #header>
-              <q-item-section avatar>
-                <div class="parameters-icon parameters-icon--positive">
-                  <q-icon name="percent" />
-                </div>
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{ t('assets.cashModel.parameters') }}</q-item-label>
-                <q-item-label caption>{{ parametersSummary }}</q-item-label>
-              </q-item-section>
-            </template>
-            <div class="model-parameters-form">
-              <div class="parameter-field">
-                <label>{{ t('assets.cashModel.annualReturn') }}</label>
-                <q-input
-                  v-model.number="annualReturnPercent"
-                  outlined
-                  dense
-                  type="number"
-                  min="-100"
-                  max="100"
-                  step="0.1"
-                  suffix="%"
-                  :rules="[returnRule]"
-                />
-              </div>
-              <small>{{ t('assets.cashModel.parametersDescription') }}</small>
-              <div class="model-actions">
-                <q-btn
-                  v-if="hasModel"
-                  flat
-                  no-caps
-                  color="negative"
-                  :label="t('assets.cashModel.remove')"
-                  :disable="saving"
-                  @click="removeModel"
-                />
-                <q-btn
-                  unelevated
-                  no-caps
-                  color="primary"
-                  :label="t('common.save')"
-                  :loading="saving"
-                  @click="saveModel"
-                />
-              </div>
+        <ModelParametersCard
+          v-if="!readOnly"
+          icon="percent"
+          tone="positive"
+          :title="t('assets.cashModel.parameters')"
+          :summary="parametersSummary"
+        >
+          <div class="financial-form-grid">
+            <div class="dialog-field">
+              <label>{{ t('assets.cashModel.annualReturn') }}</label>
+              <q-input
+                v-model.number="annualReturnPercent"
+                outlined
+                dense
+                type="number"
+                min="-100"
+                max="100"
+                step="0.1"
+                suffix="%"
+                :rules="[returnRule]"
+              />
             </div>
-          </q-expansion-item>
-        </section>
+            <p class="app-caption full-row">{{ t('assets.cashModel.parametersDescription') }}</p>
+          </div>
+          <div class="financial-form-actions">
+            <q-btn
+              v-if="hasModel"
+              flat
+              no-caps
+              color="negative"
+              :label="t('assets.cashModel.remove')"
+              :disable="saving"
+              @click="removeModel"
+            />
+            <q-btn
+              unelevated
+              no-caps
+              color="primary"
+              :label="t('common.save')"
+              :loading="saving"
+              @click="saveModel"
+            />
+          </div>
+        </ModelParametersCard>
       </template>
     </main>
   </q-page>
@@ -120,7 +104,10 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import CashProjectionChart from '@/components/assets/CashProjectionChart.vue'
+import ModelParametersCard from '@/components/financial/ModelParametersCard.vue'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import AppCard from '@/components/ui/AppCard.vue'
+import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vue'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { projectCashValue } from '../../functions/shared/assets/cash.js'
 import { normalizeAnnualReturnPercent } from '../../functions/shared/core/rates.js'
@@ -159,12 +146,7 @@ const cashRoute = computed(() => ({
 }))
 const pageLoading = computed(() => preparing.value || assetsStore.loading)
 const hasModel = computed(() => asset.value?.detail?.cash?.schemaVersion === 1)
-const horizonOptions = computed(() =>
-  [5, 10, 20].map((years) => ({
-    label: t('assets.cashModel.horizonYears', { count: years }),
-    value: years,
-  })),
-)
+const horizonOptions = [5, 10, 20]
 const projection = computed(() =>
   Array.from({ length: horizonYears.value + 1 }, (_, years) => ({
     years,
@@ -248,7 +230,6 @@ function returnRule(value) {
 </script>
 
 <style scoped lang="scss">
-@use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
 
 .cash-model-page {
@@ -258,121 +239,31 @@ function returnRule(value) {
 .cash-model-shell {
   @include financial-shell;
   display: grid;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--page-section-gap);
 }
 
 .balance-card {
-  @include dashboard-card;
   display: flex;
-  gap: 1rem;
   align-items: center;
-  min-height: 7.25rem;
-  padding: 1.25rem;
+  gap: var(--card-header-gap);
+
+  > div {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  p {
+    margin: 0;
+  }
 }
 
-.balance-card > span {
-  display: grid;
-  width: 2.8rem;
-  height: 2.8rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-green-soft);
-  color: var(--color-success-dark);
-  font-size: 1.3rem;
+.dialog-field {
+  @include financial-dialog-field;
 }
 
-.balance-card div {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.balance-card strong {
-  color: var(--color-ink);
-  font-size: clamp(2rem, 5vw, 2.8rem);
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.balance-card p {
+.financial-form-grid p {
   margin: 0;
-  color: var(--color-copy);
-}
-
-.panel {
-  @include dashboard-card;
-  min-width: 0;
-  padding: 1.2rem;
-}
-
-.chart-heading {
-  @include financial-chart-heading;
-}
-
-.horizon-select {
-  width: 8.2rem;
-}
-
-.horizon-select :deep(.q-field__control) {
-  border-radius: 999px;
-}
-
-.model-parameters {
-  @include financial-model-parameters-card;
-}
-
-.model-parameters-form {
-  display: grid;
-  grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr) auto;
-  gap: 0.8rem 1rem;
-  align-items: end;
-  padding: 0 1rem 1rem;
-}
-
-.parameter-field {
-  display: grid;
-  gap: 0.45rem;
-}
-
-.parameter-field label {
-  color: var(--color-muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.model-parameters-form > small {
-  grid-column: 1 / 3;
-  color: var(--color-muted);
-}
-
-.model-actions {
-  display: flex;
-  grid-column: 3;
-  grid-row: 1;
-  justify-content: flex-end;
-  gap: 0.6rem;
-}
-
-@media (max-width: bp.$content-compact-max) {
-  .chart-panel {
-    padding: 1rem 0.75rem 0.8rem;
-  }
-
-  .chart-heading p {
-    display: none;
-  }
-
-  .model-parameters-form {
-    grid-template-columns: 1fr;
-  }
-
-  .model-parameters-form > small {
-    grid-column: 1;
-  }
-
-  .model-actions {
-    grid-column: 1;
-    grid-row: auto;
-    flex-wrap: wrap;
-  }
 }
 </style>

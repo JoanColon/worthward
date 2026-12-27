@@ -21,59 +21,38 @@
         />
       </section>
       <template v-else-if="asset">
-        <header class="model-header">
-          <div class="desktop-header">
-            <q-btn
-              flat
-              dense
-              no-caps
-              color="grey-7"
-              icon="arrow_back"
-              :label="t('assets.realEstate.back')"
-              :to="propertiesRoute"
-            />
-            <h1>{{ asset.itemName }}</h1>
-          </div>
-          <div class="mobile-header">
-            <q-btn flat round dense icon="arrow_back" :to="propertiesRoute" />
-            <strong>{{ t('assets.realEstate.back') }}</strong>
-          </div>
-        </header>
+        <AppPageHeader
+          :title="asset.itemName"
+          :back-label="t('assets.realEstate.back')"
+          :back-to="propertiesRoute"
+        />
 
-        <section class="property-identity model-mobile-only">
-          <div class="property-icon"><q-icon name="home" /></div>
-          <div>
-            <h1>{{ asset.itemName }}</h1>
-            <span>{{ t('assets.categories.real_estate.name') }}</span>
-          </div>
-        </section>
-
-        <section class="equity-card">
-          <span class="equity-label">{{ t('assets.realEstate.currentHomeEquity') }}</span>
-          <div class="equity-main">
-            <strong>{{ formatCurrency(currentEquity) }}</strong>
-          </div>
+        <AppCard class="equity-card">
+          <span class="equity-label app-kpi-label">{{
+            t('assets.realEstate.currentHomeEquity')
+          }}</span>
+          <strong class="equity-value app-kpi-value">{{ formatCurrency(currentEquity) }}</strong>
           <div class="equity-ratio">
-            <b>{{ formatPercentage(currentEquityRatio) }}</b>
-            <span>{{ t('assets.realEstate.ofPropertyValue') }}</span>
+            <b class="app-row-value">{{ formatPercentage(currentEquityRatio) }}</b>
+            <span class="app-caption">{{ t('assets.realEstate.ofPropertyValue') }}</span>
           </div>
           <div class="equity-breakdown">
             <div>
               <q-icon name="home" />
               <span>
-                {{ t('assets.realEstate.propertyValue') }}
-                <strong>{{ formatCurrency(asset.currentValue) }}</strong>
+                <span class="app-caption">{{ t('assets.realEstate.propertyValue') }}</span>
+                <strong class="app-row-value">{{ formatCurrency(asset.currentValue) }}</strong>
               </span>
             </div>
             <div v-if="linkedMortgage">
               <q-icon name="layers" />
               <span>
-                {{ t('assets.realEstate.mortgageBalance') }}
-                <strong>{{ formatCurrency(linkedMortgage.balance) }}</strong>
+                <span class="app-caption">{{ t('assets.realEstate.mortgageBalance') }}</span>
+                <strong class="app-row-value">{{ formatCurrency(linkedMortgage.balance) }}</strong>
               </span>
             </div>
           </div>
-        </section>
+        </AppCard>
 
         <q-banner
           v-if="linkedMortgage && !mortgageProjection.available"
@@ -96,17 +75,12 @@
           {{ t('assets.realEstate.missingMortgage') }}
         </q-banner>
 
-        <section class="panel chart-panel">
-          <div class="panel-heading">
-            <div>
-              <h2 class="model-desktop-only">{{ t('assets.realEstate.chartTitle') }}</h2>
-              <h2 class="model-mobile-only">{{ t('assets.realEstate.projection') }}</h2>
-              <p>{{ chartDescription }}</p>
-            </div>
+        <AppCard :title="t('assets.realEstate.chartTitle')" :subtitle="chartDescription">
+          <template #actions>
             <StrategyHorizonSwitch v-model="horizonYears" :options="horizonOptions" />
             <q-btn
               v-if="linkedMortgage"
-              class="model-desktop-only"
+              class="mortgage-link"
               flat
               no-caps
               color="primary"
@@ -114,77 +88,72 @@
               :label="linkedMortgage.itemName"
               :to="mortgageRoute"
             />
-          </div>
+          </template>
           <RealEstateProjectionChart
             :projection="projection"
             :show-mortgage="mortgageProjection.available"
             :show-equity="equityAvailable"
             :aria-label="t('assets.realEstate.chartAria')"
           />
-        </section>
+        </AppCard>
 
-        <section v-if="!readOnly" class="model-parameters">
-          <q-expansion-item expand-icon="chevron_right" expanded-icon="expand_more">
-            <template #header>
-              <q-item-section avatar>
-                <div class="parameters-icon"><q-icon name="trending_up" /></div>
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{ t('assets.realEstate.parameters') }}</q-item-label>
-                <q-item-label caption>{{ parametersSummary }}</q-item-label>
-              </q-item-section>
-            </template>
-            <div class="model-parameters-form">
-              <div class="parameter-field">
-                <label>{{ t('assets.realEstate.purchasePrice') }}</label>
-                <q-input
-                  v-model="purchasePrice"
-                  outlined
-                  dense
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  :prefix="currencySymbol"
-                  :rules="[purchasePriceRule]"
-                />
-              </div>
-              <div class="parameter-field">
-                <label>{{ t('assets.realEstate.purchaseDate') }}</label>
-                <q-input
-                  v-model="purchaseDate"
-                  outlined
-                  dense
-                  type="date"
-                  :max="today"
-                  :rules="[purchaseDateRule]"
-                />
-              </div>
-              <div class="parameter-field">
-                <label>{{ t('assets.realEstate.appreciationRate') }}</label>
-                <q-input
-                  v-model.number="appreciationRate"
-                  outlined
-                  dense
-                  type="number"
-                  min="-100"
-                  max="100"
-                  step="0.1"
-                  suffix="%"
-                  :rules="[rateRule]"
-                />
-              </div>
-              <small>{{ t('assets.realEstate.estimateNotice') }}</small>
-              <q-btn
-                unelevated
-                no-caps
-                color="primary"
-                :label="t('common.save')"
-                :loading="saving"
-                @click="saveRealEstateModel"
+        <ModelParametersCard
+          v-if="!readOnly"
+          :title="t('assets.realEstate.parameters')"
+          :summary="parametersSummary"
+        >
+          <div class="financial-form-grid">
+            <div class="dialog-field">
+              <label>{{ t('assets.realEstate.purchasePrice') }}</label>
+              <q-input
+                v-model="purchasePrice"
+                outlined
+                dense
+                type="number"
+                min="0"
+                step="0.01"
+                :prefix="currencySymbol"
+                :rules="[purchasePriceRule]"
               />
             </div>
-          </q-expansion-item>
-        </section>
+            <div class="dialog-field">
+              <label>{{ t('assets.realEstate.purchaseDate') }}</label>
+              <q-input
+                v-model="purchaseDate"
+                outlined
+                dense
+                type="date"
+                :max="today"
+                :rules="[purchaseDateRule]"
+              />
+            </div>
+            <div class="dialog-field">
+              <label>{{ t('assets.realEstate.appreciationRate') }}</label>
+              <q-input
+                v-model.number="appreciationRate"
+                outlined
+                dense
+                type="number"
+                min="-100"
+                max="100"
+                step="0.1"
+                suffix="%"
+                :rules="[rateRule]"
+              />
+            </div>
+            <p class="app-caption full-row">{{ t('assets.realEstate.estimateNotice') }}</p>
+          </div>
+          <div class="financial-form-actions">
+            <q-btn
+              unelevated
+              no-caps
+              color="primary"
+              :label="t('common.save')"
+              :loading="saving"
+              @click="saveRealEstateModel"
+            />
+          </div>
+        </ModelParametersCard>
       </template>
     </main>
   </q-page>
@@ -197,6 +166,9 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import RealEstateProjectionChart from '@/components/assets/RealEstateProjectionChart.vue'
+import ModelParametersCard from '@/components/financial/ModelParametersCard.vue'
+import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import AppCard from '@/components/ui/AppCard.vue'
 import StrategyHorizonSwitch from '@/components/what-if/StrategyHorizonSwitch.vue'
 import { mortgageDetailFromLiability } from '@/domain/financial/mortgage-liability-adapter'
 import { buildFrenchMortgageScheduleFromBalance } from '../../functions/shared/liabilities/mortgage.js'
@@ -439,236 +411,118 @@ function rateRule(value) {
 <style scoped lang="scss">
 @use '@/css/foundation/breakpoints' as bp;
 @use '@/css/mixins' as *;
+
 .model-page {
   @include financial-page;
 }
+
 .model-shell {
   @include financial-shell;
   display: grid;
-  gap: 1.2rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--page-section-gap);
 }
-.model-mobile-only,
-.mobile-header {
-  display: none;
-}
-.model-header h1,
-.panel h2 {
-  margin: 0;
-  color: var(--color-ink);
-}
-.model-header h1 {
-  font-size: clamp(1.7rem, 5vw, 2.4rem);
-}
-.panel {
-  @include dashboard-card;
-  padding: 1.2rem;
-}
-.panel p {
-  color: var(--color-muted);
-}
-.panel-heading {
-  @include financial-chart-heading;
-}
+
 .equity-card {
-  @include dashboard-card;
   display: grid;
   grid-template-areas:
     'label breakdown ratio'
     'value breakdown ratio';
   grid-template-columns: minmax(13rem, 0.8fr) minmax(20rem, 1.2fr) auto;
-  gap: 0.35rem 2rem;
+  gap: var(--space-2) var(--space-8);
   align-items: center;
-  padding: 1.25rem;
 }
+
 .equity-label {
   grid-area: label;
-  color: var(--color-ink);
-  font-size: 1.05rem;
 }
-.equity-main {
+
+.equity-value {
   grid-area: value;
 }
-.equity-main > strong {
-  color: var(--color-ink);
-  font-size: clamp(2.3rem, 6vw, 3.5rem);
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
+
 .equity-ratio {
   grid-area: ratio;
   display: grid;
-  flex: 0 0 auto;
-  gap: 0.1rem;
-  padding: 0.7rem 1rem;
-  border-radius: 0.8rem;
-  color: var(--color-success-dark);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
   background: var(--color-green-soft);
   text-align: center;
+
+  > * {
+    color: var(--color-success-dark);
+  }
 }
-.equity-ratio b {
-  font-size: 1.2rem;
-}
-.equity-ratio span {
-  font-size: 0.75rem;
-}
+
 .equity-breakdown {
   grid-area: breakdown;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--space-4);
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  > div + div {
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--color-line);
+  }
+
+  > div > span {
+    display: grid;
+    min-width: 0;
+  }
+
+  .q-icon {
+    flex: 0 0 auto;
+    color: var(--color-copy);
+    font-size: 1.5rem;
+  }
 }
-.equity-breakdown > div {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 0.65rem;
+
+.dialog-field {
+  @include financial-dialog-field;
 }
-.equity-breakdown > div + div {
-  padding-left: 1rem;
-  border-left: 1px solid var(--color-line);
+
+.financial-form-grid p {
+  margin: 0;
 }
-.equity-breakdown .q-icon {
-  flex: 0 0 auto;
-  color: var(--color-copy);
-  font-size: 1.8rem;
-}
-.equity-breakdown span {
-  display: grid;
-  min-width: 0;
-  color: var(--color-muted);
-  font-size: 0.75rem;
-}
-.equity-breakdown strong {
-  overflow: hidden;
-  color: var(--color-ink);
-  font-size: 1.05rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.model-parameters {
-  @include financial-model-parameters-card;
-}
-.model-parameters-form {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.8rem 1rem;
-  padding: 0 1rem 1rem;
-}
-.parameter-field {
-  display: grid;
-  gap: 0.45rem;
-}
-.parameter-field label {
-  color: var(--color-muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.model-parameters-form > small {
-  grid-column: 1 / -1;
-  color: var(--color-muted);
-}
-.model-parameters-form > .q-btn {
-  grid-column: 3;
-}
+
 .warning-banner {
+  border-radius: var(--radius-card);
   background: var(--color-warning-soft);
   color: var(--color-ink);
 }
-.chart-panel {
-  min-width: 0;
+
+@media (min-width: bp.$md-max + 1px) {
+  .financial-form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
+
 @media (max-width: bp.$content-compact-max) {
-  .model-shell {
-    gap: 1rem;
-  }
-  .model-desktop-only,
-  .desktop-header {
-    display: none !important;
-  }
-  .model-mobile-only {
-    display: block;
-  }
-  .mobile-header {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    min-height: 2.75rem;
-    color: var(--color-ink);
-  }
-  .mobile-header strong {
-    font-size: 1.1rem;
-    font-weight: 600;
-  }
-  .property-identity {
-    display: flex;
-    align-items: center;
-    gap: 0.9rem;
-    padding: 0.35rem 0.45rem 0.25rem;
-  }
-  .property-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 3.55rem;
-    height: 3.55rem;
-    border-radius: 1rem;
-    color: var(--color-copy);
-    background: var(--color-blue-soft);
-    font-size: 2rem;
-  }
-  .property-identity h1 {
-    margin: 0;
-    color: var(--color-ink);
-    font-size: clamp(1.55rem, 7vw, 2rem);
-    line-height: 1.1;
-  }
-  .property-identity span {
-    display: block;
-    margin-top: 0.25rem;
-    color: var(--color-muted);
-    font-size: 0.95rem;
-  }
-  .equity-card {
-    grid-template-areas:
-      'label label'
-      'value ratio'
-      'breakdown breakdown';
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.7rem 0.75rem;
-  }
-  .equity-main > strong {
-    font-size: clamp(2.15rem, 11vw, 3.3rem);
-  }
-  .equity-ratio span {
-    max-width: 6.5rem;
-  }
-  .equity-breakdown {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .equity-breakdown > div + div {
-    padding-left: 0.8rem;
-  }
-  .chart-panel {
-    padding: 1rem 0.75rem 0.8rem;
-  }
-  .panel-heading p {
+  .mortgage-link {
     display: none;
   }
-  .model-parameters-form {
-    grid-template-columns: 1fr;
+
+  .equity-card {
+    grid-template-areas:
+      'label ratio'
+      'value value'
+      'breakdown breakdown';
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3);
   }
-  .model-parameters-form > .q-btn {
-    grid-column: 1;
-  }
-  .warning-banner {
-    border-radius: 1rem;
-  }
-  @media (max-width: 390px) {
-    .equity-ratio {
-      display: flex;
-      align-items: baseline;
-      gap: 0.35rem;
-    }
+
+  .equity-ratio {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
   }
 }
 </style>

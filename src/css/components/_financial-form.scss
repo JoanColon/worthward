@@ -36,6 +36,15 @@
   }
 }
 
+// Actions of a form that lives in a page card; dialogs use the footer of AppFormDialog.
+.financial-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
 // Neutral summary: a flow estimate never borrows the Income/Assets palette.
 .financial-form-summary {
   display: flex;

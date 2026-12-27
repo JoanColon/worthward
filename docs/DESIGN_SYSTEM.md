@@ -19,7 +19,7 @@ src/css/
     _buttons.scss                  sistema de botones sobre `q-btn`
     _quasar-overrides.scss         campos, menús, diálogos, AppBottomSheet y teclado móvil
     _breakdown-config.scss         configuradores de desglose (`config-*`)
-    _financial-form.scss           formularios ALIE, vínculos y `app-separator`
+    _financial-form.scss           formularios ALIE y de modelo, vínculos y `app-separator`
     _financial-progress.scss       barra de progreso y distribución (`.financial-progress`)
     _inline-edit.scss              edición inline (InlineValueEdit)
     _projection-values.scss        cifras de proyección de Your Strategy y Retirement
@@ -27,7 +27,7 @@ src/css/
     _milestone-tones.scss          acentos por familia de milestone
     _learn-lesson.scss             cabecera, icono y card de simulación de las lecciones de Learn
     _page-state.scss               estado centrado de página (`app-page-state`)
-    _asset-chart-card.scss         card de gráficos de Investments
+    _asset-chart-card.scss         card de gráficos de Investments (asignación y dividendos)
     _member-avatar.scss            avatar de miembro
     _financial-overview.scss       overview de nivel 1/2 (FinancialKpiOverview)
     _financial-list.scss           listados editables de nivel 1/2 (.financial-list)
@@ -199,6 +199,10 @@ Patrones consolidados (CSS-04): `app-page-state`, `app-info-copy`, `app-separato
   rentabilidad neta y fila de hipótesis (enlazada, propia con restauración, o solo lectura). Los usan
   Your Strategy y Retirement con `_financial-settings.scss`; iconos y tonos de cada clase salen de
   `src/config/investment-types.js`. No crees otra variante para ajustes de rentabilidad.
+- `ModelParametersCard` (`src/components/financial/`): card desplegable «Model parameters» de Cash, Real Estate y los
+  préstamos amortizables (icono, título, resumen y formulario en el slot). El formulario usa `financial-form-grid`,
+  `dialog-field` y `financial-form-actions`. Las páginas de modelo se componen con `AppPageHeader`, `AppCard` para el
+  KPI (`app-kpi-*`) y para el gráfico (título, subtítulo y `StrategyHorizonSwitch` en `actions`).
 - `ScenarioActions` (`src/components/financial/`): selector y gestión de escenarios guardados de Your Strategy y
   Retirement; el menú empieza por New scenario y `actions` decide el resto. En la cabecera va tras Financial
   assumptions (mixin `scenario-page-header`). Hasta 760 px (`useCompactLayout`) la cabecera solo conserva el selector:
@@ -353,6 +357,12 @@ Un residual vacío no se lista. La fila de categoría de L1 de Assets,
 Liabilities e Income es `FinancialCategoryRow` (presentacional: el editor de valor entra por slot y la
 página decide navegación, permisos y acciones); Expenses mantiene la suya.
 
+## Milestones
+
+`AchievementsPanel` define la identidad de cada familia una sola vez (`family--<id>`: `--family-color` y
+`--family-soft`); filtro, cabecera, progreso, borde del hito y hoja de información la heredan. Hasta 760 px las familias
+se funden en una galería continua de tres columnas. Ningún texto baja del rol `app-caption` (12 px).
+
 ## Gráficos
 
 `src/config/chart-theme.js` contiene roles y paletas que ECharts no puede leer desde Sass. `_tokens.scss` es la fuente de verdad de los roles de color; `test/domain/chart-theme-tokens.test.js` falla si `CHART_COLORS` diverge. Los componentes DOM que necesitan el color de una categoría de gasto lo reciben por estilo en línea (`--tracking-color`) desde `EXPENSE_CATEGORY_COLORS`. Una serie
@@ -429,7 +439,7 @@ edición de categorías centrada. Cada fila conserva navegación, quick edit, me
 
 Las páginas de nivel 2 de Assets, Liabilities e Income usan la misma `.financial-list` sin título,
 con iconos redondos (`financial-list__icon--round`) y la acción de añadir como última fila
-(`financial-list__add`). Los estados de carga/error usan `app-page-state`, con el título en `app-section-title`.
+(`financial-list__add`). Todos los estados de carga/error de página usan `app-page-state`, con el título en `app-section-title`.
 
 Expenses nivel 1 sustituye "Edit categories" por "Add category" como `financial-list__add` (icono
 `add`, alineado a la izquierda). Su cabecera solo contiene el chip Tracker; Manage tracking se abre

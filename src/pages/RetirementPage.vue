@@ -1,13 +1,13 @@
 <template>
   <q-page class="retirement-page">
     <main class="retirement-shell">
-      <div v-if="loading" class="page-state">
+      <div v-if="loading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('retirement.loading') }}</span>
       </div>
-      <div v-else-if="error" class="page-state">
-        <q-icon name="cloud_off" size="2rem" />
-        <strong>{{ t('retirement.error') }}</strong>
+      <div v-else-if="error" class="app-page-state">
+        <q-icon name="cloud_off" />
+        <h1 class="app-section-title">{{ t('retirement.error') }}</h1>
         <q-btn
           color="primary"
           unelevated
@@ -16,9 +16,9 @@
           @click="prepare(true)"
         />
       </div>
-      <div v-else-if="!hasScenario" class="page-state">
-        <q-icon name="route" size="2rem" />
-        <strong>{{ t('retirement.noScenario') }}</strong>
+      <div v-else-if="!hasScenario" class="app-page-state">
+        <q-icon name="route" />
+        <h1 class="app-section-title">{{ t('retirement.noScenario') }}</h1>
         <q-btn
           color="primary"
           unelevated
@@ -498,15 +498,6 @@ async function prepare(force = false) {
 }
 .retirement-shell {
   @include financial-shell;
-}
-.page-state {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 0.75rem;
-  min-height: 28rem;
-  color: var(--color-copy);
-  text-align: center;
 }
 .retirement-header {
   @include scenario-page-header;

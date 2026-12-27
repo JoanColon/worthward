@@ -2,9 +2,9 @@
   <article class="asset-chart-card">
     <header>
       <div class="asset-chart-card__title-row">
-        <h3>{{ title }}</h3>
+        <h3 class="app-card-title">{{ title }}</h3>
       </div>
-      <p>{{ formattedTotal }} {{ subtitle }}</p>
+      <p class="app-card-subtitle">{{ formattedTotal }} {{ subtitle }}</p>
     </header>
 
     <div v-show="values.length" ref="chartElement" class="historic-dividends-chart" />

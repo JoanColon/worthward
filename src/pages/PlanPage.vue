@@ -1,12 +1,12 @@
 <template>
   <q-page class="plan-page">
     <main class="plan-shell">
-      <div v-if="loading" class="state">
+      <div v-if="loading" class="app-page-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('plan.loading') }}</span>
       </div>
-      <section v-else-if="error" class="state">
-        <q-icon name="cloud_off" size="2rem" />
+      <section v-else-if="error" class="app-page-state">
+        <q-icon name="cloud_off" />
         <p>{{ t('plan.error') }}</p>
         <q-btn
           unelevated
@@ -517,9 +517,6 @@ function debtOutcome(payoff, hasDebt) {
 .plan-shell {
   @include financial-shell;
 }
-.state {
-  color: var(--color-copy);
-}
 .plan-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -655,13 +652,6 @@ function debtOutcome(payoff, hasDebt) {
   font-size: var(--font-size-row-title);
   font-weight: var(--font-weight-bold);
 }
-.state {
-  display: grid;
-  place-items: center;
-  min-height: 20rem;
-  gap: 0.75rem;
-}
-
 .plan-action__arrow {
   display: none;
 }

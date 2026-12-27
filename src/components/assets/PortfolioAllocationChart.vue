@@ -1,11 +1,11 @@
 <template>
-  <article class="allocation-chart-card">
-    <header>
+  <article class="asset-chart-card">
+    <header class="allocation-chart-header">
       <div>
-        <h3>{{ title }}</h3>
-        <p>{{ subtitle }}</p>
+        <h3 class="app-card-title">{{ title }}</h3>
+        <p class="app-card-subtitle">{{ subtitle }}</p>
       </div>
-      <strong>{{ formattedTotal }}</strong>
+      <strong class="app-row-value">{{ formattedTotal }}</strong>
     </header>
 
     <div v-if="groups.length" class="allocation-chart-content">
@@ -19,14 +19,16 @@
         >
           <i :style="{ backgroundColor: colorForLabel(group.name) }" aria-hidden="true" />
           <span>
-            <b>{{ group.name }}</b>
-            <small>{{ formatPercentage(group.percentage) }}</small>
+            <b class="app-row-title">{{ group.name }}</b>
+            <small class="app-caption">{{ formatPercentage(group.percentage) }}</small>
           </span>
-          <strong>{{ formatCurrencyValue(group.value, baseCurrency, 0) }}</strong>
+          <strong class="app-row-value">{{
+            formatCurrencyValue(group.value, baseCurrency, 0)
+          }}</strong>
         </button>
       </div>
     </div>
-    <div v-else class="allocation-chart-empty">{{ emptyLabel }}</div>
+    <div v-else class="asset-chart-card__empty allocation-chart-empty">{{ emptyLabel }}</div>
   </article>
 </template>
 
@@ -136,49 +138,21 @@ function colorForLabel(label) {
 
 <style scoped lang="scss">
 @use '@/css/foundation/breakpoints' as bp;
-.allocation-chart-card {
-  min-width: 0;
-  padding: 1rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
+@use '@/css/mixins' as *;
 
-header {
+.allocation-chart-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-}
-
-header h3,
-header p {
-  margin: 0;
-}
-
-header h3 {
-  color: var(--color-ink);
-  font-size: 0.95rem;
-}
-
-header p {
-  margin-top: 0.2rem;
-  color: var(--color-copy);
-  font-size: 0.72rem;
-}
-
-header > strong {
-  color: var(--color-ink);
-  font-size: 1rem;
-  white-space: nowrap;
+  gap: var(--space-4);
 }
 
 .allocation-chart-content {
   display: grid;
   grid-template-columns: minmax(10rem, 0.9fr) minmax(11rem, 1.1fr);
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.65rem;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .allocation-donut {
@@ -191,67 +165,54 @@ header > strong {
   align-content: start;
   max-height: 15rem;
   overflow-y: auto;
-}
 
-.allocation-breakdown button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.48rem 0.35rem;
-  border: 0;
-  border-bottom: 1px solid var(--color-line);
-  background: transparent;
-  color: var(--color-ink);
-  text-align: left;
-  cursor: pointer;
-}
+  button {
+    @include button-reset;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-target-min);
+    padding: var(--space-1);
+    border-bottom: 1px solid var(--color-line);
+    border-radius: 0;
+  }
 
-.allocation-breakdown button:hover,
-.allocation-breakdown button:focus-visible {
-  background: var(--color-surface-soft);
-  outline: 0;
-}
+  button:hover,
+  button:focus-visible {
+    background: var(--color-surface-soft);
+    outline: 0;
+  }
 
-.allocation-breakdown i {
-  width: 0.62rem;
-  height: 0.62rem;
-  border-radius: 50%;
-}
+  i {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+  }
 
-.allocation-breakdown span {
-  display: grid;
-  min-width: 0;
-}
+  span {
+    display: grid;
+    min-width: 0;
+  }
 
-.allocation-breakdown b {
-  overflow: hidden;
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+  b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
-.allocation-breakdown small {
-  color: var(--color-copy);
-  font-size: 0.66rem;
-}
-
-.allocation-breakdown strong {
-  font-size: 0.72rem;
-  white-space: nowrap;
+  strong {
+    white-space: nowrap;
+  }
 }
 
 .allocation-chart-empty {
-  display: grid;
   min-height: 15rem;
-  place-items: center;
-  color: var(--color-copy);
-  font-size: 0.8rem;
 }
 
 @media (max-width: bp.$content-compact-max) {
   .allocation-chart-content {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .allocation-donut {

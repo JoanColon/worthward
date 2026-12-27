@@ -27,15 +27,14 @@
           :back-to="investmentsRoute"
         />
 
-        <section v-if="!configured || editing" class="setup-card">
-          <span class="setup-icon"><q-icon name="table_view" /></span>
-          <div class="setup-copy">
-            <h2>
-              {{ t(configured ? 'assets.portfolio.changeTitle' : 'assets.portfolio.connectTitle') }}
-            </h2>
-            <p>{{ t('assets.portfolio.connectDescription') }}</p>
-          </div>
-
+        <AppCard
+          v-if="!configured || editing"
+          class="setup-card"
+          tone="positive"
+          icon="table_view"
+          :title="t(configured ? 'assets.portfolio.changeTitle' : 'assets.portfolio.connectTitle')"
+          :subtitle="t('assets.portfolio.connectDescription')"
+        >
           <q-btn
             outline
             no-caps
@@ -48,7 +47,7 @@
             class="template-button"
           />
 
-          <div class="app-separator form-separator">
+          <div class="app-separator form-separator app-caption">
             <span>{{ t('assets.portfolio.thenConnect') }}</span>
           </div>
 
@@ -66,7 +65,7 @@
             >
               <template #prepend><q-icon name="link" /></template>
             </q-input>
-            <div class="form-actions">
+            <div class="financial-form-actions">
               <q-btn
                 v-if="configured"
                 flat
@@ -85,23 +84,29 @@
               />
             </div>
           </q-form>
-        </section>
+        </AppCard>
 
         <template v-else>
-          <section
+          <AppCard
             v-if="portfolioHoldings !== null"
             class="portfolio-kpis"
+            role="region"
+            :padded="false"
             :aria-label="t('assets.portfolio.kpis.label')"
           >
             <article class="portfolio-kpi">
               <div class="portfolio-kpi-heading">
                 <span class="portfolio-kpi-icon"><q-icon name="account_balance_wallet" /></span>
                 <span class="portfolio-kpi-label">
-                  <b>{{ t('assets.portfolio.kpis.portfolioValue') }}</b>
-                  <small>{{ t('assets.portfolio.kpis.portfolioValueDescription') }}</small>
+                  <b class="app-kpi-label">{{ t('assets.portfolio.kpis.portfolioValue') }}</b>
+                  <small class="app-caption">{{
+                    t('assets.portfolio.kpis.portfolioValueDescription')
+                  }}</small>
                 </span>
               </div>
-              <strong>{{ portfolioMetrics.totalPortfolioValue }}</strong>
+              <strong class="app-kpi-value-secondary">{{
+                portfolioMetrics.totalPortfolioValue
+              }}</strong>
             </article>
 
             <article class="portfolio-kpi">
@@ -110,18 +115,24 @@
                   <q-icon name="payments" />
                 </span>
                 <span class="portfolio-kpi-label">
-                  <b>{{ t('assets.portfolio.kpis.annualIncome') }}</b>
-                  <small>{{ t('assets.portfolio.kpis.annualIncomeDescription') }}</small>
+                  <b class="app-kpi-label">{{ t('assets.portfolio.kpis.annualIncome') }}</b>
+                  <small class="app-caption">{{
+                    t('assets.portfolio.kpis.annualIncomeDescription')
+                  }}</small>
                 </span>
               </div>
               <div class="portfolio-kpi-values">
                 <span>
-                  <small>{{ t('assets.portfolio.kpis.gross') }}</small>
-                  <strong>{{ portfolioMetrics.grossDividendIncome }}</strong>
+                  <small class="app-caption">{{ t('assets.portfolio.kpis.gross') }}</small>
+                  <strong class="app-kpi-value-secondary">{{
+                    portfolioMetrics.grossDividendIncome
+                  }}</strong>
                 </span>
                 <span>
-                  <small>{{ t('assets.portfolio.kpis.net') }}</small>
-                  <strong>{{ portfolioMetrics.netDividendIncome }}</strong>
+                  <small class="app-caption">{{ t('assets.portfolio.kpis.net') }}</small>
+                  <strong class="app-kpi-value-secondary">{{
+                    portfolioMetrics.netDividendIncome
+                  }}</strong>
                 </span>
               </div>
             </article>
@@ -132,24 +143,30 @@
                   <q-icon name="percent" />
                 </span>
                 <span class="portfolio-kpi-label">
-                  <b>{{ t('assets.portfolio.kpis.dividendYield') }}</b>
-                  <small>{{ t('assets.portfolio.kpis.dividendYieldDescription') }}</small>
+                  <b class="app-kpi-label">{{ t('assets.portfolio.kpis.dividendYield') }}</b>
+                  <small class="app-caption">{{
+                    t('assets.portfolio.kpis.dividendYieldDescription')
+                  }}</small>
                 </span>
               </div>
               <div class="portfolio-kpi-values">
                 <span>
-                  <small>{{ t('assets.portfolio.kpis.gross') }}</small>
-                  <strong>{{ portfolioMetrics.grossDividendYield }}</strong>
+                  <small class="app-caption">{{ t('assets.portfolio.kpis.gross') }}</small>
+                  <strong class="app-kpi-value-secondary">{{
+                    portfolioMetrics.grossDividendYield
+                  }}</strong>
                 </span>
                 <span>
-                  <small>{{ t('assets.portfolio.kpis.net') }}</small>
-                  <strong>{{ portfolioMetrics.netDividendYield }}</strong>
+                  <small class="app-caption">{{ t('assets.portfolio.kpis.net') }}</small>
+                  <strong class="app-kpi-value-secondary">{{
+                    portfolioMetrics.netDividendYield
+                  }}</strong>
                 </span>
               </div>
             </article>
-          </section>
+          </AppCard>
 
-          <section class="portfolio-content-card">
+          <AppCard class="portfolio-content-card" :padded="false">
             <template v-if="portfolioHoldings !== null">
               <q-tabs
                 v-model="portfolioView"
@@ -258,7 +275,7 @@
                   <q-td :props="props">
                     <span class="combined-value">
                       <strong>{{ props.value || '—' }}</strong>
-                      <small>{{ props.row.portfolioWeight || '—' }}</small>
+                      <small class="app-caption">{{ props.row.portfolioWeight || '—' }}</small>
                     </span>
                   </q-td>
                 </template>
@@ -267,31 +284,25 @@
                   <q-td :props="props">
                     <span class="combined-value">
                       <strong>{{ props.value || '—' }}</strong>
-                      <small>{{ props.row.incomeWeight || '—' }}</small>
+                      <small class="app-caption">{{ props.row.incomeWeight || '—' }}</small>
                     </span>
                   </q-td>
                 </template>
               </q-table>
 
-              <div v-else-if="portfolioView === 'charts'" class="portfolio-allocation-view">
-                <q-tabs
+              <div v-else-if="portfolioView === 'charts'" class="portfolio-charts-view">
+                <AppPeriodSwitch
                   v-model="allocationDimension"
-                  dense
-                  no-caps
-                  outside-arrows
-                  mobile-arrows
-                  align="left"
-                  active-color="primary"
-                  indicator-color="primary"
-                  class="allocation-dimension-tabs"
-                >
-                  <q-tab
-                    v-for="dimension in allocationDimensions"
-                    :key="dimension"
-                    :name="dimension"
-                    :label="t(`assets.portfolio.allocation.dimensions.${dimension}`)"
-                  />
-                </q-tabs>
+                  class="allocation-dimension-switch"
+                  variant="compact"
+                  :options="
+                    allocationDimensions.map((dimension) => ({
+                      value: dimension,
+                      label: t(`assets.portfolio.allocation.dimensions.${dimension}`),
+                    }))
+                  "
+                  :aria-label="t('assets.portfolio.views.charts')"
+                />
 
                 <div class="portfolio-allocation-charts">
                   <PortfolioAllocationChart
@@ -317,7 +328,7 @@
                 </div>
               </div>
 
-              <div v-else class="historic-dividends-view">
+              <div v-else class="portfolio-charts-view">
                 <HistoricDividendsChart
                   :values="historicDividendValues"
                   :selected-year="selectedDividendYear"
@@ -336,7 +347,7 @@
               </div>
             </template>
 
-            <div v-else class="portfolio-table-empty">
+            <div v-else class="app-page-state portfolio-table-empty">
               <q-spinner v-if="readingSheet" color="primary" size="2rem" />
               <q-icon v-else-if="!sheetError" name="table_view" />
               <p v-if="readingSheet">{{ t('assets.portfolio.loadingPositions') }}</p>
@@ -349,7 +360,7 @@
             <p v-else-if="sheetWarningCount" class="sheet-warning">
               {{ t('assets.portfolio.partialImport', { count: sheetWarningCount }) }}
             </p>
-          </section>
+          </AppCard>
 
           <div v-if="!demoPortfolio" class="portfolio-actions">
             <q-btn
@@ -393,13 +404,16 @@
                 @click="confirmDisconnect = true"
               />
             </div>
-            <small v-if="lastCheckedLabel" class="portfolio-last-checked">
+            <small v-if="lastCheckedLabel" class="portfolio-last-checked app-caption">
               {{ t('assets.portfolio.lastChecked', { value: lastCheckedLabel }) }}
             </small>
-            <small v-if="dataUpdatedLabel" class="portfolio-last-checked">
+            <small v-if="dataUpdatedLabel" class="portfolio-last-checked app-caption">
               {{ t('assets.portfolio.dataUpdated', { value: dataUpdatedLabel }) }}
             </small>
-            <small v-if="lastSyncFailed" class="portfolio-sync-warning">
+            <small
+              v-if="lastSyncFailed"
+              class="portfolio-last-checked app-caption portfolio-sync-warning"
+            >
               {{ t('assets.portfolio.lastSyncFailed') }}
             </small>
           </div>
@@ -425,9 +439,9 @@
       <q-card v-if="selectedAllocation" class="allocation-detail-dialog">
         <q-card-section class="allocation-detail-heading">
           <div>
-            <small>{{ allocationDetailMetricLabel }}</small>
-            <h2>{{ selectedAllocation.name }}</h2>
-            <p>
+            <small class="app-caption">{{ allocationDetailMetricLabel }}</small>
+            <h2 class="app-card-title">{{ selectedAllocation.name }}</h2>
+            <p class="app-card-subtitle">
               {{
                 formatCurrencyValue(
                   selectedAllocation.value,
@@ -463,6 +477,8 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppPageHeader from '@/components/layout/AppPageHeader.vue'
+import AppCard from '@/components/ui/AppCard.vue'
+import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
 import AppConfirmDialog from '@/components/ui/AppConfirmDialog.vue'
 import DividendCompositionChart from '@/components/assets/DividendCompositionChart.vue'
 import HistoricDividendsChart from '@/components/assets/HistoricDividendsChart.vue'
@@ -902,280 +918,216 @@ function tableColumn(name, label, align, width, sortField = null) {
 .portfolio-page {
   @include financial-page;
 }
+
 .portfolio-shell {
   @include financial-shell;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--page-section-gap);
 }
-.setup-card,
-.portfolio-content-card {
-  @include dashboard-card;
-  margin-top: 0.75rem;
-}
+
 .setup-card {
-  display: grid;
+  width: 100%;
   max-width: 44rem;
-  margin-right: auto;
-  margin-left: auto;
-  padding: clamp(1.4rem, 4vw, 2.5rem);
+  margin-inline: auto;
 }
-.setup-icon {
-  display: grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 1rem;
-  background: var(--color-green-soft);
-  color: var(--color-success-dark);
-  font-size: 1.65rem;
-}
-.setup-copy h2 {
-  margin: 1rem 0 0;
-  color: var(--color-ink);
-  font-size: 1.65rem;
-}
-.setup-copy p {
-  color: var(--color-copy);
-}
-.template-button {
-  justify-self: start;
-  margin-top: 0.5rem;
-}
+
 .form-separator {
-  gap: 0.8rem;
-  margin: 1.5rem 0;
-  color: var(--color-muted);
-  font-size: 0.78rem;
+  gap: var(--space-3);
+  margin: var(--space-6) 0;
 }
-.sheet-form {
-  display: grid;
-  gap: 1rem;
-}
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-.portfolio-content-card {
-  overflow: hidden;
-}
+
 .portfolio-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  margin-top: 1.5rem;
 }
+
 .portfolio-kpi {
   display: flex;
-  min-width: 0;
-  min-height: 9rem;
   flex-direction: column;
-  padding: 1.25rem;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  justify-content: space-between;
+  gap: var(--card-gap);
+  min-width: 0;
+  padding: var(--card-padding);
 }
+
 .portfolio-kpi + .portfolio-kpi {
   border-left: 1px solid var(--color-line);
 }
+
 .portfolio-kpi-heading {
   display: flex;
   align-items: flex-start;
-  gap: 0.65rem;
-  color: var(--color-copy);
-  font-size: 0.82rem;
+  gap: var(--space-3);
 }
+
 .portfolio-kpi-label {
   display: grid;
-  gap: 0.15rem;
+  gap: var(--card-title-subtitle-gap);
   min-width: 0;
 }
-.portfolio-kpi-label b {
-  color: var(--color-copy);
-  font-size: 0.82rem;
-}
-.portfolio-kpi-label small {
-  color: var(--color-copy);
-  font-size: 0.72rem;
-  font-weight: 400;
-  line-height: 1.3;
-}
+
 .portfolio-kpi-icon {
   display: grid;
-  width: 2.35rem;
-  height: 2.35rem;
   place-items: center;
-  flex: 0 0 auto;
-  border-radius: 50%;
+  flex: 0 0 var(--icon-size-kpi-overview);
+  width: var(--icon-size-kpi-overview);
+  height: var(--icon-size-kpi-overview);
+  border-radius: var(--radius-button);
   background: var(--color-blue-soft);
   color: var(--color-primary);
-  font-size: 1.05rem;
+  font-size: 1.375rem;
 }
+
 .portfolio-kpi-icon--income {
   background: var(--color-green-soft);
   color: var(--color-success-dark);
 }
+
 .portfolio-kpi-icon--yield {
   background: var(--color-purple-soft);
   color: var(--color-purple);
 }
-.portfolio-kpi > strong,
-.portfolio-kpi-values {
-  margin-top: auto;
-  padding-top: 0.9rem;
-}
-.portfolio-kpi strong {
-  overflow: hidden;
-  color: var(--color-ink);
-  font-size: clamp(1.7rem, 3vw, 2.35rem);
-  line-height: 1;
-  letter-spacing: -0.04em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
 .portfolio-kpi-values {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+
+  > span {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
 }
-.portfolio-kpi-values > span {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
+
+.portfolio-content-card {
+  overflow: hidden;
 }
-.portfolio-kpi-values small {
-  color: var(--color-copy);
-  font-size: var(--font-size-caption);
-}
-.portfolio-kpi-values strong {
-  font-size: clamp(1.4rem, 2.2vw, 2rem);
-}
-.portfolio-kpis + .portfolio-content-card {
-  margin-top: 1rem;
-}
+
+// Navigation between the views of the portfolio: q-tabs with the geometry of the segmented controls.
 .portfolio-view-tabs {
   width: fit-content;
-  max-width: calc(100% - 2rem);
-  min-height: 2.75rem;
-  margin: 1rem 1rem 0;
-  padding: 0.25rem;
+  max-width: calc(100% - 2 * var(--space-4));
+  min-height: 0;
+  margin: var(--space-4) var(--space-4) 0;
+  padding: var(--segmented-control-padding);
   border: 1px solid var(--color-line);
-  border-radius: 0.85rem;
-  background: var(--color-surface-soft);
+  border-radius: var(--segmented-control-radius);
+  background: var(--color-surface-muted);
+
+  :deep(.q-tab) {
+    min-height: var(--button-height-sm);
+    padding-inline: var(--space-4);
+    border-radius: var(--segmented-control-radius);
+    color: var(--color-copy);
+  }
+
+  :deep(.q-tab__content) {
+    min-width: 0;
+    gap: var(--space-2);
+  }
+
+  :deep(.q-tab__icon) {
+    font-size: 1.125rem;
+  }
+
+  :deep(.q-tab__label) {
+    padding: 0;
+    font-size: var(--segmented-option-font-size-large);
+  }
+
+  :deep(.q-tab--active) {
+    background: var(--color-surface);
+    box-shadow: var(--shadow-control-selected);
+    color: var(--color-primary-dark);
+  }
 }
-.portfolio-view-tabs :deep(.q-tab) {
-  min-height: 2.2rem;
-  padding: 0 1rem;
-  border-radius: 0.62rem;
-  color: var(--color-copy);
-  transition:
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease;
+
+.portfolio-charts-view {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
 }
-.portfolio-view-tabs :deep(.q-tab__content) {
-  min-width: 0;
-  gap: 0.4rem;
-  font-size: 0.82rem;
-  font-weight: 700;
+
+.allocation-dimension-switch {
+  justify-self: start;
 }
-.portfolio-view-tabs :deep(.q-tab__icon) {
-  font-size: 1.05rem;
-}
-.portfolio-view-tabs :deep(.q-tab--active) {
-  background: var(--color-surface);
-  box-shadow: 0 1px 3px rgb(15 36 72 / 10%);
-  color: var(--color-primary);
-}
-.portfolio-allocation-view {
-  padding: 1rem;
-}
-.allocation-dimension-tabs {
-  width: fit-content;
-  max-width: 100%;
-  min-height: 2.5rem;
-  padding: 0 0.25rem;
-  border: 1px solid var(--color-line);
-  border-radius: 0.7rem;
-  background: var(--color-surface-soft);
-}
+
 .portfolio-allocation-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
-  margin-top: 0.8rem;
+  gap: var(--space-4);
 }
+
 .portfolio-table {
-  width: calc(100% - 2rem);
-  margin: 1rem;
+  width: auto;
+  margin: var(--space-4);
   overflow: hidden;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
+
+  :deep(table) {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  :deep(th) {
+    height: 3.5rem;
+    padding-block: var(--space-2);
+    background: var(--color-surface-soft);
+    color: var(--color-copy);
+    font-size: var(--font-size-table-header);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.25;
+    text-align: center !important;
+    vertical-align: top;
+    white-space: normal;
+  }
+
+  :deep(th .q-table__sort-icon) {
+    flex: 0 0 auto;
+  }
+
+  :deep(td) {
+    height: 3.2rem;
+    padding-inline: 0.85rem;
+    border-color: var(--color-line);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  :deep(tbody tr:hover td) {
+    background: var(--color-surface-soft);
+  }
 }
-.portfolio-table :deep(.q-table__middle) {
-  max-width: 100%;
-}
-.portfolio-table :deep(table) {
-  width: 100%;
-  table-layout: fixed;
-}
-.portfolio-table :deep(th) {
-  height: 3.5rem;
-  padding-top: 0.65rem;
-  padding-bottom: 0.35rem;
-  background: var(--color-surface-soft);
-  color: var(--color-copy);
-  font-size: 0.72rem;
-  font-weight: 750;
-  letter-spacing: 0.025em;
-  line-height: 1.25;
-  text-align: center !important;
-  vertical-align: top;
-  white-space: normal;
-}
-.portfolio-table :deep(th .q-table__sort-icon) {
-  flex: 0 0 auto;
-}
+
 .combined-heading {
   display: inline-grid;
-  gap: 0.08rem;
   place-items: center;
-  line-height: 1.15;
-  text-align: center;
 }
-.combined-heading > span {
-  white-space: nowrap;
+
+.combined-value {
+  display: grid;
 }
-.portfolio-table :deep(td) {
-  height: 3.2rem;
-  padding-right: 0.85rem;
-  padding-left: 0.85rem;
-  border-color: var(--color-line);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.portfolio-table :deep(tbody tr:hover td) {
-  background: var(--color-surface-soft);
-}
+
 .daily-change {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
+
 .daily-change--positive {
   color: var(--color-success-dark);
 }
+
 .daily-change--negative {
   color: var(--color-danger-dark);
 }
+
 .daily-change--neutral {
   color: var(--color-copy);
 }
-.combined-value {
-  display: grid;
-  gap: 0.05rem;
-}
+
 .ticker-link {
   color: inherit;
   text-decoration: none;
@@ -1189,212 +1141,188 @@ function tableColumn(name, label, align, width, sortField = null) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: var(--space-1);
+  // Long names wrap instead of covering the next column.
+  white-space: normal;
 }
+
 .country-flag {
   font-size: 1.15rem;
   line-height: 1;
 }
-.combined-value strong {
-  color: var(--color-ink);
-  font-weight: 700;
-}
-.combined-value small {
-  color: var(--color-copy);
-  font-size: 0.72rem;
-}
+
 .portfolio-table-empty {
-  display: grid;
   min-height: 13rem;
-  padding: 2rem;
-  place-content: center;
-  justify-items: center;
-  color: var(--color-copy);
-  text-align: center;
+  padding: var(--space-8);
 }
-.portfolio-table-empty .q-icon {
-  color: var(--color-muted);
-  font-size: 2.4rem;
-}
-.portfolio-table-empty p {
-  margin: 0.65rem 0 0;
-}
-.portfolio-content-card .sheet-error {
+
+.sheet-error,
+.sheet-warning {
   margin: 0;
-  padding: 0.8rem 1.5rem;
-  border-top: 1px solid color-mix(in srgb, var(--color-danger) 25%, transparent);
-  background: color-mix(in srgb, var(--color-danger) 7%, white);
-  color: var(--color-danger-dark);
-}
-.portfolio-content-card .sheet-warning {
-  margin: 0;
-  padding: 0.8rem 1.5rem;
+  padding: var(--space-3) var(--space-4);
   border-top: 1px solid color-mix(in srgb, var(--color-warning) 25%, transparent);
   background: var(--color-warning-soft);
   color: var(--color-ink);
 }
+
+.sheet-error {
+  border-top-color: color-mix(in srgb, var(--color-danger) 25%, transparent);
+  background: var(--color-red-soft);
+  color: var(--color-danger-dark);
+}
+
 .portfolio-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-  padding: 0.25rem 0.5rem;
+  gap: var(--space-2) var(--space-3);
 }
+
 .portfolio-management-actions {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
+
 .portfolio-action {
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min);
 }
+
 .portfolio-last-checked {
   width: 100%;
-  color: var(--color-muted);
-  font-size: 0.7rem;
   text-align: right;
 }
+
 .portfolio-sync-warning {
-  width: 100%;
   color: var(--color-danger-dark);
-  font-size: 0.72rem;
-  text-align: right;
 }
+
 .allocation-detail-dialog {
-  width: min(38rem, calc(100vw - 2rem));
+  @include financial-dialog-card(38rem);
+  display: flex;
+  flex-direction: column;
   max-width: none;
-  overflow: hidden;
-  border-radius: var(--radius-card);
 }
+
 .allocation-detail-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.8rem;
+  gap: var(--space-4);
+  padding: var(--card-padding);
   border-bottom: 1px solid var(--color-line);
+
+  p {
+    margin-top: var(--card-title-subtitle-gap);
+  }
 }
-.allocation-detail-heading small,
-.allocation-detail-heading h2,
-.allocation-detail-heading p {
-  margin: 0;
-}
-.allocation-detail-heading small,
-.allocation-detail-heading p {
-  color: var(--color-copy);
-}
-.allocation-detail-heading h2 {
-  margin-top: 0.1rem;
-  font-size: 1.25rem;
-}
-.allocation-detail-heading p {
-  margin-top: 0.25rem;
-  font-size: 0.8rem;
-}
+
 .allocation-detail-table-section {
+  min-height: 0;
   padding: 0;
+  overflow-y: auto;
+}
+
+// The full set of columns scrolls inside the table instead of overlapping.
+@media (min-width: bp.$xs-max + 1px) {
+  .portfolio-table :deep(table) {
+    min-width: 60rem;
+  }
 }
 
 @media (max-width: bp.$content-compact-max) {
-  .portfolio-table :deep(th) {
-    padding-right: 0.2rem;
-    padding-left: 0.2rem;
-    font-size: 0.62rem;
-  }
+  // Same reading order as the financial overviews: main KPI, then two secondary columns.
   .portfolio-kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-top: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .portfolio-allocation-view {
-    padding: 0.75rem;
-  }
-  .portfolio-allocation-charts {
-    grid-template-columns: 1fr;
-  }
+
   .portfolio-kpi {
-    min-height: 8rem;
-    padding: 0.75rem 0.45rem;
+    gap: var(--space-3);
   }
-  .portfolio-kpi + .portfolio-kpi {
-    border-left: 1px solid var(--color-line);
-  }
-  .portfolio-kpi-heading {
-    min-height: 3.25rem;
-    gap: 0.3rem;
-    font-size: 0.78rem;
-    line-height: 1.2;
-  }
-  .portfolio-kpi-label b {
-    font-size: 0.78rem;
-    line-height: 1.2;
-    white-space: normal;
-  }
-  .portfolio-kpi-icon {
-    width: 1.5rem;
-    height: 1.5rem;
-    font-size: 0.72rem;
-  }
-  .portfolio-kpi > strong {
-    display: flex;
-    width: 100%;
-    flex: 1;
+
+  .portfolio-kpi:first-child {
+    grid-column: 1 / -1;
+    flex-direction: row;
     align-items: center;
-    justify-content: center;
-    margin-top: 0;
-    padding-top: 0;
-    font-size: clamp(1.15rem, 5vw, 1.5rem);
-    text-align: center;
+    border-bottom: 1px solid var(--color-line);
   }
-  .portfolio-kpi-values {
-    grid-template-columns: 1fr;
-    gap: var(--space-2);
-    margin-top: 0;
-    padding-top: var(--space-2);
+
+  .portfolio-kpi:nth-child(2) {
+    border-left: 0;
   }
-  .portfolio-kpi-values > span {
-    gap: 0;
-    text-align: center;
-  }
-  .portfolio-kpi-values strong {
-    font-size: clamp(1rem, 4vw, 1.25rem);
-  }
-  .portfolio-kpi-values small {
-    font-size: 0.65rem;
-  }
-  .portfolio-kpi-label small {
+
+  .portfolio-kpi:not(:first-child) .portfolio-kpi-label small {
     display: none;
   }
-  .portfolio-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.35rem;
-    padding: 0;
+
+  .portfolio-kpi-values {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+
+    > span {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    strong {
+      font-size: var(--font-size-hero-kpi-secondary);
+    }
   }
-  .portfolio-action--open {
-    grid-column: 1 / -1;
-    border: 1px solid var(--color-line);
-    border-radius: 0.75rem;
-    background: var(--color-surface);
+
+  .portfolio-allocation-charts {
+    grid-template-columns: minmax(0, 1fr);
   }
+
+  .portfolio-charts-view {
+    padding: var(--space-3);
+  }
+
+  .portfolio-table {
+    margin: var(--space-3);
+
+    :deep(th),
+    :deep(td) {
+      padding-inline: var(--space-1);
+      letter-spacing: normal;
+    }
+  }
+
   .portfolio-management-actions {
     display: grid;
-    grid-column: 1 / -1;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.35rem;
-  }
-  .portfolio-actions > .q-btn,
-  .portfolio-management-actions > .q-btn {
     width: 100%;
-    min-width: 0;
-    padding-inline: 0.35rem;
-    font-size: 0.72rem;
   }
-  .portfolio-last-checked,
-  .portfolio-sync-warning {
-    grid-column: 1 / -1;
+
+  .portfolio-action {
+    width: 100%;
+    padding-inline: var(--space-1);
+    font-size: var(--font-size-caption);
+  }
+
+  .portfolio-action--open {
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+
+  .portfolio-last-checked {
     text-align: center;
+  }
+}
+
+@media (max-width: bp.$xs-max) {
+  .country-value {
+    font-size: var(--font-size-caption);
+  }
+
+  .portfolio-view-tabs {
+    :deep(.q-tab) {
+      padding-inline: var(--space-2);
+    }
+
+    :deep(.q-tab__icon) {
+      display: none;
+    }
   }
 }
 </style>

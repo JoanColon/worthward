@@ -2,10 +2,12 @@
   <article class="asset-chart-card">
     <header>
       <div class="asset-chart-card__title-row">
-        <h3>{{ t('assets.portfolio.historicDividends.compositionTitle') }}</h3>
-        <span v-if="year">{{ year }}</span>
+        <h3 class="app-card-title">
+          {{ t('assets.portfolio.historicDividends.compositionTitle') }}
+        </h3>
+        <span v-if="year" class="app-caption">{{ year }}</span>
       </div>
-      <p>
+      <p class="app-card-subtitle">
         {{
           t('assets.portfolio.historicDividends.compositionSummary', {
             value: formattedTotal,
@@ -168,13 +170,11 @@ function renderChart() {
 @use '@/css/foundation/breakpoints' as bp;
 
 .asset-chart-card__title-row span {
-  padding: 0.2rem 0.55rem;
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   background: var(--color-blue-soft);
   color: var(--color-primary);
-  font-size: 0.78rem;
-  font-weight: 750;
-  text-align: center;
+  font-weight: var(--font-weight-bold);
 }
 
 .dividend-composition-chart,
@@ -183,7 +183,7 @@ function renderChart() {
   height: clamp(24rem, 42vw, 31rem);
   margin-top: 1rem;
   overflow: hidden;
-  border-radius: 0.85rem;
+  border-radius: var(--radius-md);
   background: var(--color-surface-soft);
 }
 

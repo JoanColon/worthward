@@ -198,12 +198,12 @@
           />
         </template>
       </q-banner>
-      <div v-if="workspaceStore.loading" class="loading-state">
+      <div v-if="workspaceStore.loading" class="app-page-state loading-state">
         <q-spinner color="primary" size="2rem" />
         <span>{{ t('home.loadingWorkspace') }}</span>
       </div>
-      <div v-else-if="workspaceStore.error" class="loading-state">
-        <q-icon name="cloud_off" size="2rem" />
+      <div v-else-if="workspaceStore.error" class="app-page-state loading-state">
+        <q-icon name="cloud_off" />
         <span>{{ t('workspace.errors.load') }}</span>
         <q-btn
           unelevated
@@ -957,13 +957,8 @@ async function finishNativeStartup() {
 }
 
 .loading-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.8rem;
   min-height: calc(100vh - 64px);
   min-height: calc(100dvh - 64px);
-  color: var(--color-copy);
 }
 
 @media (max-width: bp.$sm-max) {

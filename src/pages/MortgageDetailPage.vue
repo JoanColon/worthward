@@ -36,135 +36,29 @@
           :back-to="mortgagesRoute"
         />
 
-        <section v-if="!configured" class="setup-card">
-          <span class="setup-icon"><q-icon :name="category.icon" /></span>
-          <div class="setup-copy">
-            <h2 class="app-section-title">{{ loanText('setupTitle') }}</h2>
-            <p class="app-body">{{ loanText('setupDescription') }}</p>
-          </div>
-
-          <q-form ref="modelForm" class="mortgage-form" @submit.prevent="saveModel">
-            <div class="field-grid">
-              <div class="form-field">
-                <label>{{ t('liabilities.mortgage.originalPrincipal') }}</label>
-                <q-input
-                  v-model="form.originalPrincipal"
-                  outlined
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  :prefix="currencySymbol"
-                  lazy-rules
-                  :rules="[nonNegativeMoneyRule]"
-                />
-              </div>
-              <div class="form-field">
-                <label>{{ t('liabilities.mortgage.currentBalance') }}</label>
-                <q-input
-                  v-model="form.currentBalance"
-                  outlined
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  :prefix="currencySymbol"
-                  lazy-rules
-                  :rules="[currentBalanceRule]"
-                />
-              </div>
-              <div class="form-field">
-                <label>{{ t('liabilities.mortgage.annualInterestRate') }}</label>
-                <q-input
-                  v-model="form.annualInterestRate"
-                  outlined
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  suffix="%"
-                  lazy-rules
-                  :rules="[percentageRule]"
-                />
-              </div>
-              <div class="form-field">
-                <label>{{ t('liabilities.mortgage.monthlyPayment') }}</label>
-                <q-input
-                  v-model="form.monthlyPayment"
-                  outlined
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  :prefix="currencySymbol"
-                  :hint="t('liabilities.mortgage.monthlyPaymentHint')"
-                  lazy-rules
-                  :rules="[optionalPositiveMoneyRule]"
-                />
-              </div>
-              <div class="form-field">
-                <label>{{ t('liabilities.mortgage.startDate') }}</label>
-                <q-input
-                  v-model="form.startDate"
-                  outlined
-                  type="date"
-                  lazy-rules
-                  :rules="[
-                    (value) => isCanonicalDate(value) || t('liabilities.mortgage.invalidDate'),
-                  ]"
-                />
-              </div>
-              <div class="term-fields">
-                <div class="form-field">
-                  <label>{{ t('liabilities.mortgage.termYears') }}</label>
-                  <q-input
-                    v-model="form.termYears"
-                    outlined
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    lazy-rules
-                    :rules="[termPartRule]"
-                  />
-                </div>
-                <div class="form-field">
-                  <label>{{ t('liabilities.mortgage.termExtraMonths') }}</label>
-                  <q-input
-                    v-model="form.termExtraMonths"
-                    outlined
-                    type="number"
-                    min="0"
-                    max="11"
-                    step="1"
-                    lazy-rules
-                    :rules="[monthPartRule]"
-                  />
-                </div>
-              </div>
-              <FinancialLinkedItems
-                class="form-field--wide"
-                :draft="links"
-                :disabled="saving"
-                :read-only="readOnly"
-                @open="openLinked"
-              />
-            </div>
-
-            <div class="form-actions">
-              <q-btn
-                unelevated
-                no-caps
-                color="primary"
-                type="submit"
-                :label="t('common.save')"
-                :loading="saving"
-              />
-            </div>
-          </q-form>
-        </section>
+        <AppCard
+          v-if="!configured"
+          class="setup-card"
+          tone="negative"
+          :icon="category.icon"
+          :title="loanText('setupTitle')"
+          :subtitle="loanText('setupDescription')"
+        >
+          <MortgageModelForm
+            ref="modelForm"
+            :model-value="form"
+            :links="links"
+            :read-only="readOnly"
+            :saving="saving"
+            @submit="saveModel"
+            @open-linked="openLinked"
+          />
+        </AppCard>
 
         <template v-else-if="projection">
-          <section class="mortgage-overview">
+          <AppCard class="mortgage-overview" tone="negative">
             <div class="mortgage-summary">
-              <span class="summary-icon"><q-icon :name="category.icon" /></span>
+              <span class="app-card__icon"><q-icon :name="category.icon" /></span>
               <div>
                 <span class="app-kpi-label">{{ loanText('remainingMortgageBalance') }}</span>
                 <strong class="app-kpi-value">{{ formatCurrency(mortgage.balance) }}</strong>
@@ -183,7 +77,7 @@
 
             <div class="next-payment">
               <div class="section-heading">
-                <span class="section-icon"><q-icon name="calendar_month" /></span>
+                <span class="app-card__icon"><q-icon name="calendar_month" /></span>
                 <div>
                   <h2 class="app-card-title">{{ t('liabilities.mortgage.nextPayment') }}</h2>
                   <small v-if="projection.nextPayment" class="app-caption">{{
@@ -193,33 +87,37 @@
               </div>
               <div v-if="projection.nextPayment" class="payment-values">
                 <div>
-                  <span>{{ t('liabilities.mortgage.payment') }}</span>
-                  <strong>{{ formatCurrency(projection.nextPayment.payment) }}</strong>
+                  <span class="app-caption">{{ t('liabilities.mortgage.payment') }}</span>
+                  <strong class="app-row-value">{{
+                    formatCurrency(projection.nextPayment.payment)
+                  }}</strong>
                 </div>
                 <div>
-                  <span>{{ t('liabilities.mortgage.interest') }}</span>
-                  <strong>{{ formatCurrency(projection.nextPayment.interest) }}</strong>
+                  <span class="app-caption">{{ t('liabilities.mortgage.interest') }}</span>
+                  <strong class="app-row-value">{{
+                    formatCurrency(projection.nextPayment.interest)
+                  }}</strong>
                 </div>
                 <div>
-                  <span>{{ t('liabilities.mortgage.principal') }}</span>
-                  <strong>{{ formatCurrency(projection.nextPayment.principal) }}</strong>
+                  <span class="app-caption">{{ t('liabilities.mortgage.principal') }}</span>
+                  <strong class="app-row-value">{{
+                    formatCurrency(projection.nextPayment.principal)
+                  }}</strong>
                 </div>
               </div>
-              <p v-else class="paid-off">{{ loanText('paidOff') }}</p>
+              <p v-else class="paid-off app-row-title app-tone-positive">
+                {{ loanText('paidOff') }}
+              </p>
             </div>
-          </section>
+          </AppCard>
 
-          <section class="chart-card">
-            <div class="chart-heading">
-              <div class="section-heading">
-                <span class="section-icon"><q-icon name="show_chart" /></span>
-                <div>
-                  <h2 class="app-card-title">{{ t('liabilities.mortgage.balanceOverTime') }}</h2>
-                  <small class="app-card-subtitle">{{
-                    t('liabilities.mortgage.balanceChartDescription')
-                  }}</small>
-                </div>
-              </div>
+          <AppCard
+            tone="primary"
+            icon="show_chart"
+            :title="t('liabilities.mortgage.balanceOverTime')"
+            :subtitle="t('liabilities.mortgage.balanceChartDescription')"
+          >
+            <template #actions>
               <q-btn
                 outline
                 no-caps
@@ -228,158 +126,37 @@
                 :label="t('liabilities.mortgage.viewAmortizationTable')"
                 @click="amortizationDialog = true"
               />
-            </div>
+            </template>
             <MortgageBalanceChart
               :schedule="originalSchedule"
               :starting-balance="mortgageModel.originalPrincipal"
               :start-date="mortgageModel.startDate"
-              :current-date="financialAsOfDate(workspaceId.value)"
+              :current-date="financialAsOfDate(workspaceId)"
               :current-balance="mortgage.balance"
               :current-label="t('liabilities.mortgage.currentMonth')"
               :aria-label="loanText('balanceChartAria')"
             />
-          </section>
+          </AppCard>
 
-          <section v-if="!readOnly" class="model-parameters">
-            <q-expansion-item
-              v-model="editing"
-              expand-icon="chevron_right"
-              expanded-icon="expand_more"
-              @before-show="resetForm"
-            >
-              <template #header>
-                <q-item-section avatar>
-                  <div class="parameters-icon"><q-icon name="trending_up" /></div>
-                </q-item-section>
-                <q-item-section>
-                  <q-item-label>{{ t('liabilities.mortgage.modelParameters') }}</q-item-label>
-                  <q-item-label caption>{{ modelParametersSummary }}</q-item-label>
-                </q-item-section>
-              </template>
-
-              <q-form
-                ref="modelForm"
-                class="mortgage-form parameters-form"
-                @submit.prevent="saveModel"
-              >
-                <div class="field-grid">
-                  <div class="form-field">
-                    <label>{{ t('liabilities.mortgage.originalPrincipal') }}</label>
-                    <q-input
-                      v-model="form.originalPrincipal"
-                      outlined
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      :prefix="currencySymbol"
-                      lazy-rules
-                      :rules="[nonNegativeMoneyRule]"
-                    />
-                  </div>
-                  <div class="form-field">
-                    <label>{{ t('liabilities.mortgage.currentBalance') }}</label>
-                    <q-input
-                      v-model="form.currentBalance"
-                      outlined
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      :prefix="currencySymbol"
-                      lazy-rules
-                      :rules="[currentBalanceRule]"
-                    />
-                  </div>
-                  <div class="form-field">
-                    <label>{{ t('liabilities.mortgage.annualInterestRate') }}</label>
-                    <q-input
-                      v-model="form.annualInterestRate"
-                      outlined
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      suffix="%"
-                      lazy-rules
-                      :rules="[percentageRule]"
-                    />
-                  </div>
-                  <div class="form-field">
-                    <label>{{ t('liabilities.mortgage.monthlyPayment') }}</label>
-                    <q-input
-                      v-model="form.monthlyPayment"
-                      outlined
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      :prefix="currencySymbol"
-                      :hint="t('liabilities.mortgage.monthlyPaymentHint')"
-                      lazy-rules
-                      :rules="[optionalPositiveMoneyRule]"
-                    />
-                  </div>
-                  <div class="form-field">
-                    <label>{{ t('liabilities.mortgage.startDate') }}</label>
-                    <q-input
-                      v-model="form.startDate"
-                      outlined
-                      type="date"
-                      lazy-rules
-                      :rules="[
-                        (value) => isCanonicalDate(value) || t('liabilities.mortgage.invalidDate'),
-                      ]"
-                    />
-                  </div>
-                  <div class="term-fields">
-                    <div class="form-field">
-                      <label>{{ t('liabilities.mortgage.termYears') }}</label>
-                      <q-input
-                        v-model="form.termYears"
-                        outlined
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="1"
-                        lazy-rules
-                        :rules="[termPartRule]"
-                      />
-                    </div>
-                    <div class="form-field">
-                      <label>{{ t('liabilities.mortgage.termExtraMonths') }}</label>
-                      <q-input
-                        v-model="form.termExtraMonths"
-                        outlined
-                        type="number"
-                        min="0"
-                        max="11"
-                        step="1"
-                        lazy-rules
-                        :rules="[monthPartRule]"
-                      />
-                    </div>
-                  </div>
-                  <FinancialLinkedItems
-                    class="form-field--wide"
-                    :draft="links"
-                    :disabled="saving"
-                    :read-only="readOnly"
-                    @open="openLinked"
-                  />
-                </div>
-
-                <div class="form-actions">
-                  <q-btn flat no-caps :label="t('common.cancel')" @click="cancelEditing" />
-                  <q-btn
-                    unelevated
-                    no-caps
-                    color="primary"
-                    type="submit"
-                    :label="t('common.save')"
-                    :loading="saving"
-                  />
-                </div>
-              </q-form>
-            </q-expansion-item>
-          </section>
+          <ModelParametersCard
+            v-if="!readOnly"
+            v-model="editing"
+            :title="t('liabilities.mortgage.modelParameters')"
+            :summary="modelParametersSummary"
+            @before-show="resetForm"
+          >
+            <MortgageModelForm
+              ref="modelForm"
+              :model-value="form"
+              :links="links"
+              :read-only="readOnly"
+              :saving="saving"
+              cancellable
+              @submit="saveModel"
+              @cancel="cancelEditing"
+              @open-linked="openLinked"
+            />
+          </ModelParametersCard>
         </template>
       </template>
     </main>
@@ -398,16 +175,18 @@
 
         <q-card-section class="amortization-summary">
           <div>
-            <span>{{ t('liabilities.mortgage.originalPrincipal') }}</span>
-            <strong>{{ formatCurrency(mortgageModel?.originalPrincipal || 0) }}</strong>
+            <span class="app-caption">{{ t('liabilities.mortgage.originalPrincipal') }}</span>
+            <strong class="app-row-value">{{
+              formatCurrency(mortgageModel?.originalPrincipal || 0)
+            }}</strong>
           </div>
           <div>
-            <span>{{ t('liabilities.mortgage.totalInterest') }}</span>
-            <strong>{{ formatCurrency(originalScheduleInterest) }}</strong>
+            <span class="app-caption">{{ t('liabilities.mortgage.totalInterest') }}</span>
+            <strong class="app-row-value">{{ formatCurrency(originalScheduleInterest) }}</strong>
           </div>
           <div>
-            <span>{{ t('liabilities.mortgage.totalPayments') }}</span>
-            <strong>{{ originalSchedule.length }}</strong>
+            <span class="app-caption">{{ t('liabilities.mortgage.totalPayments') }}</span>
+            <strong class="app-row-value">{{ originalSchedule.length }}</strong>
           </div>
         </q-card-section>
 
@@ -446,12 +225,13 @@ import {
   normalizeNonNegativeMoneyOrNull,
   roundMoneyOrZero,
 } from '../../functions/shared/core/money.js'
-import { isCanonicalDate } from '../../functions/shared/core/dates.js'
 import {
   getLiabilityCategory,
   supportsLoanModel,
 } from '../../functions/shared/liabilities/categories.js'
-import FinancialLinkedItems from '@/components/financial/FinancialLinkedItems.vue'
+import ModelParametersCard from '@/components/financial/ModelParametersCard.vue'
+import MortgageModelForm from '@/components/liabilities/MortgageModelForm.vue'
+import AppCard from '@/components/ui/AppCard.vue'
 import { useFinancialLinkDraft } from '@/composables/useFinancialLinkDraft'
 import { linkedItemLocation } from '@/utils/financial-link-routes'
 import { useAssetsStore } from '@/stores/assets-store'
@@ -464,7 +244,7 @@ import {
   effectivePositionContext,
   withEffectiveLiability,
 } from '@/domain/financial/effective-positions'
-import { currencySymbol, formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
+import { formatCurrency, formatMonthYear, formatDuration } from '@/utils/formatters'
 import { getWorkspaceMembers } from '@/utils/workspace-members'
 import { isDemoWorkspaceId } from '@/domain/access/demo-workspace'
 import { financialAsOfDate } from '@/domain/financial/as-of-date'
@@ -752,51 +532,6 @@ function emptyForm() {
   }
 }
 
-function nonNegativeMoneyRule(value) {
-  return normalizeNonNegativeMoneyOrNull(value) !== null || t('liabilities.mortgage.invalidAmount')
-}
-
-function currentBalanceRule(value) {
-  const balance = normalizeNonNegativeMoneyOrNull(value)
-  const principal = normalizeNonNegativeMoneyOrNull(form.originalPrincipal)
-  return (
-    (balance !== null && principal !== null && balance <= principal) ||
-    t('liabilities.mortgage.invalidBalance')
-  )
-}
-
-function optionalPositiveMoneyRule(value) {
-  if (value === '' || value == null) return true
-  const amount = normalizeNonNegativeMoneyOrNull(value)
-  return (amount !== null && amount > 0) || t('liabilities.mortgage.invalidPayment')
-}
-
-function percentageRule(value) {
-  const number = Number(value)
-  return (
-    (value !== '' && Number.isFinite(number) && number >= 0 && number <= 100) ||
-    t('liabilities.mortgage.invalidRate')
-  )
-}
-
-function termPartRule(value) {
-  const number = Number(value)
-  const total = number * 12 + Number(form.termExtraMonths)
-  return (
-    (Number.isInteger(number) && number >= 0 && number <= 100 && total > 0) ||
-    t('liabilities.mortgage.invalidTerm')
-  )
-}
-
-function monthPartRule(value) {
-  const number = Number(value)
-  const total = Number(form.termYears) * 12 + number
-  return (
-    (Number.isInteger(number) && number >= 0 && number <= 11 && total > 0) ||
-    t('liabilities.mortgage.invalidTerm')
-  )
-}
-
 function formatRate(value) {
   return `${new Intl.NumberFormat('en-IE', { maximumFractionDigits: 2 }).format(value)}%`
 }
@@ -832,258 +567,119 @@ function moneyColumn(name, labelKey) {
 
 .mortgage-shell {
   @include financial-shell;
-}
-
-.setup-card,
-.mortgage-overview,
-.chart-card {
-  @include dashboard-card;
-  margin-top: 1.25rem;
-}
-
-.setup-card,
-.mortgage-overview {
-  margin-top: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--page-section-gap);
 }
 
 .setup-card {
+  width: 100%;
   max-width: 52rem;
-  margin-right: auto;
-  margin-left: auto;
-  padding: clamp(1.25rem, 4vw, 2.25rem);
-}
-
-.setup-icon,
-.summary-icon,
-.section-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--color-red-soft);
-  color: var(--color-danger);
-}
-
-.setup-icon {
-  width: 3.5rem;
-  height: 3.5rem;
-  font-size: 1.6rem;
-}
-
-.setup-copy h2 {
-  margin: 1rem 0 0;
-}
-
-.setup-copy p {
-  margin: 0.5rem 0 0;
-}
-
-.mortgage-form {
-  margin-top: 1.5rem;
-}
-
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.form-field {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.form-field label {
-  color: var(--color-copy);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.term-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-.form-field--wide {
-  grid-column: 1 / -1;
-}
-
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
+  margin-inline: auto;
 }
 
 .mortgage-overview {
   display: grid;
   grid-template-columns: minmax(18rem, 0.9fr) minmax(26rem, 1.1fr);
-  align-items: stretch;
-  padding: clamp(1.25rem, 4vw, 2rem);
 }
 
 .mortgage-summary {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
-  padding-right: clamp(1.25rem, 3vw, 2rem);
-}
+  gap: var(--card-header-gap);
+  padding-right: var(--card-padding);
 
-.summary-icon {
-  width: 4rem;
-  height: 4rem;
-  font-size: 1.75rem;
-}
+  > div {
+    display: grid;
+    gap: var(--space-1);
+  }
 
-.mortgage-summary > div {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.mortgage-summary p {
-  margin: 0;
-}
-
-.chart-card {
-  padding: clamp(1.1rem, 3vw, 1.75rem);
+  p {
+    margin: 0;
+  }
 }
 
 .next-payment {
   min-width: 0;
-  padding-left: clamp(1.25rem, 3vw, 2rem);
+  padding-left: var(--card-padding);
   border-left: 1px solid var(--color-line);
+
+  // The overview card is a debt; the payment calendar keeps the interaction color.
+  .app-card__icon {
+    background: var(--color-blue-soft);
+    color: var(--color-primary);
+  }
 }
 
 .section-heading {
   display: flex;
   align-items: center;
-  gap: 0.8rem;
-}
-
-.chart-heading {
-  @include financial-chart-heading;
-}
-
-.section-icon {
-  width: 2.75rem;
-  height: 2.75rem;
-  background: var(--color-blue-soft);
-  color: var(--color-primary);
-  font-size: 1.2rem;
-}
-
-.section-heading h2,
-.section-heading small {
-  margin: 0;
+  gap: var(--card-header-gap);
 }
 
 .payment-values {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 1.25rem;
-}
+  margin-top: var(--card-gap);
 
-.payment-values > div {
-  display: grid;
-  gap: 0.35rem;
-  min-width: 0;
-  padding: 0 1rem;
-}
+  > div {
+    display: grid;
+    align-content: space-between;
+    gap: var(--space-1);
+    min-width: 0;
+    padding-inline: var(--space-4);
+  }
 
-.payment-values > div:first-child {
-  padding-left: 0;
-}
+  > div:first-child {
+    padding-left: 0;
+  }
 
-.payment-values > div + div {
-  border-left: 1px solid var(--color-line);
-}
-
-.payment-values span {
-  color: var(--color-copy);
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-.payment-values strong {
-  color: var(--color-ink);
-  font-size: clamp(1.15rem, 3vw, 1.55rem);
+  > div + div {
+    border-left: 1px solid var(--color-line);
+  }
 }
 
 .paid-off {
-  margin: 1.25rem 0 0;
-  color: var(--color-success-dark);
-  font-weight: 700;
-}
-
-.model-parameters {
-  @include financial-model-parameters-card;
-  margin-top: 1.25rem;
-}
-
-.parameters-form {
-  margin: 0;
-  padding: 0 1rem 1rem;
-}
-
-.chart-card :deep(.mortgage-balance-chart) {
-  margin-top: 1.25rem;
+  margin: var(--card-gap) 0 0;
 }
 
 .amortization-dialog {
+  @include financial-dialog-card(76rem);
   display: flex;
-  width: min(76rem, calc(100vw - 2rem));
-  max-width: 76rem;
-  max-height: calc(var(--app-visual-viewport-height, 100dvh) - 2rem);
   flex-direction: column;
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  max-width: none;
 }
 
 .amortization-dialog-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.5rem 1.75rem 1rem;
+  gap: var(--space-4);
+  padding: var(--card-padding);
   border-bottom: 1px solid var(--color-line);
-}
 
-.amortization-dialog-header h2,
-.amortization-dialog-header p {
-  margin: 0;
-}
-
-.amortization-dialog-header p {
-  margin-top: 0.35rem;
+  p {
+    margin-top: var(--card-title-subtitle-gap);
+  }
 }
 
 .amortization-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  padding: 1rem 1.75rem;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--card-padding);
   border-bottom: 1px solid var(--color-line);
-}
 
-.amortization-summary > div {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.amortization-summary span {
-  color: var(--color-copy);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-
-.amortization-summary strong {
-  color: var(--color-ink);
-  font-size: 1.2rem;
+  > div {
+    display: grid;
+    gap: var(--space-1);
+  }
 }
 
 .amortization-table-section {
+  min-height: 0;
   padding: 0;
+  overflow-y: auto;
 }
 
 .amortization-table {
@@ -1096,8 +692,8 @@ function moneyColumn(name, labelKey) {
   top: 0;
   background: var(--color-surface-soft);
   color: var(--color-copy);
-  font-size: 0.72rem;
-  font-weight: 750;
+  font-size: var(--font-size-table-header);
+  font-weight: var(--font-weight-semibold);
 }
 
 .amortization-table :deep(td) {
@@ -1107,85 +703,45 @@ function moneyColumn(name, labelKey) {
 
 .amortization-table :deep(tbody tr:first-child td) {
   background: var(--color-surface-soft);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 @media (max-width: bp.$md-max) {
   .mortgage-overview {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .mortgage-summary {
-    padding: 0 0 1.25rem;
+    padding: 0 0 var(--card-padding);
   }
 
   .next-payment {
-    padding: 1.25rem 0 0;
+    padding: var(--card-padding) 0 0;
     border-top: 1px solid var(--color-line);
     border-left: 0;
   }
 }
 
 @media (max-width: bp.$xs-max) {
-  .field-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .mortgage-summary {
-    align-items: flex-start;
-  }
-
-  .summary-icon {
-    width: 3rem;
-    height: 3rem;
-    font-size: 1.35rem;
-  }
-
-  .payment-values {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .payment-values > div {
-    padding: 0 0.5rem;
-  }
-
-  .payment-values span {
-    font-size: 0.65rem;
-  }
-
-  .payment-values strong {
-    font-size: 1.05rem;
-  }
-
-  .chart-heading {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .chart-heading > .q-btn {
-    align-self: flex-start;
+    padding-inline: var(--space-2);
   }
 
   .amortization-dialog {
     width: 100%;
-    max-width: none;
     max-height: 100%;
+    border: 0;
     border-radius: 0;
   }
 
-  .amortization-dialog-header {
-    padding: 1rem;
-  }
-
   .amortization-summary {
-    grid-template-columns: 1fr;
-    gap: 0.65rem;
-    padding: 0.85rem 1rem;
-  }
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
 
-  .amortization-summary > div {
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
+    > div {
+      grid-template-columns: 1fr auto;
+      align-items: baseline;
+    }
   }
 }
 </style>

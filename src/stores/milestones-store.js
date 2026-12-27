@@ -274,6 +274,7 @@ export const useMilestonesStore = defineStore('milestones', () => {
   return {
     achievements,
     achievementsLoading,
+    achievementsReady,
     activateTracking,
     activationLoading,
     currentMonth,
