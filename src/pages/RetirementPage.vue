@@ -205,13 +205,21 @@
                 @update:model-value="scenarioActions.selectStrategyScenario"
               />
               <p class="app-caption">
-                {{ t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`) }}
+                {{
+                  t(`retirement.unavailable.${retirementPlan?.reason || 'invalid'}`, {
+                    year: retirementPlan?.minimumYear,
+                  })
+                }}
               </p>
               <InlineValueEdit
                 v-if="strategyScenario"
                 :value="retirementPlan?.year ?? 0"
                 :label="t('retirement.year')"
-                :parse="parseRetirementYear"
+                :parse="yearAtLeast(retirementPlan?.minimumYear)"
+                :invalid-message="
+                  t('retirement.yearMinimum', { year: retirementPlan?.minimumYear })
+                "
+                :min="retirementPlan?.minimumYear"
                 :step="1"
                 inputmode="numeric"
                 @save="updateRetirement({ retirementYear: $event })"
@@ -282,7 +290,7 @@ import { useAssetsStore } from '@/stores/assets-store'
 import { useLiabilitiesStore } from '@/stores/liabilities-store'
 import { useRetirementScenariosStore } from '@/stores/retirement-scenarios-store'
 import { useWhatIfStore } from '@/stores/what-if-store'
-import { moneyAtLeast } from '@/domain/financial/retirement-plan'
+import { moneyAtLeast, yearAtLeast } from '@/domain/financial/retirement-plan'
 import { currencySymbol, formatCurrency } from '@/utils/formatters'
 
 const RetirementMonteCarloDialog = defineAsyncComponent(
@@ -436,11 +444,6 @@ const manualStartRows = computed(() => {
     cost,
   ]
 })
-
-function parseRetirementYear(raw) {
-  const value = raw === '' || raw === null ? NaN : Number(raw)
-  return Number.isInteger(value) ? value : null
-}
 
 // On compact screens the setup is a sheet opened from its summary.
 const compact = useCompactLayout()

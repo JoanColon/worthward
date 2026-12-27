@@ -375,6 +375,7 @@
             name="allocation"
             icon="account_balance_wallet"
             :label="t('whatIf.strategy.allocationTab')"
+            :alert="settingsValid ? false : 'negative'"
           />
           <q-tab name="financial" icon="tune" :label="t('whatIf.strategy.financialParameters')" />
           <q-tab
@@ -412,7 +413,7 @@
                   icon="trending_up"
                   tone="invest"
                   expandable
-                  :expanded="investmentMixOpen"
+                  :expanded="investmentMixOpen || !sheetMixValid"
                   :title="t('whatIf.strategy.investments')"
                   :description="t('whatIf.strategy.investDescription')"
                   :percent="sheetAllocation.invest"
@@ -452,6 +453,11 @@
                       </template>
                     </StrategyAllocationRow>
                   </div>
+                  <p v-if="!sheetMixValid" class="app-body text-negative" role="alert">
+                    {{
+                      t('whatIf.strategy.invalidInvestmentMixTotal', { total: `${sheetMixTotal}%` })
+                    }}
+                  </p>
                   <button
                     v-if="sheetMixOptions.length"
                     type="button"
@@ -476,9 +482,19 @@
 
               <div class="allocation-total sheet-allocation-total">
                 <span>{{ t('whatIf.strategy.total') }}</span>
-                <strong>100%</strong>
-                <strong>{{ formatCurrency(monthlySavings) }}{{ t('whatIf.perMonth') }}</strong>
+                <strong :class="{ 'text-negative': !sheetAllocationValid }"
+                  >{{ sheetAllocationTotal }}%</strong
+                >
+                <strong
+                  >{{ formatCurrency(monthlyFor(sheetAllocationTotal))
+                  }}{{ t('whatIf.perMonth') }}</strong
+                >
               </div>
+              <p v-if="!sheetAllocationValid" class="app-body text-negative" role="alert">
+                {{
+                  t('whatIf.strategy.invalidAllocationTotal', { total: `${sheetAllocationTotal}%` })
+                }}
+              </p>
             </section>
           </q-tab-panel>
 
@@ -781,6 +797,7 @@
           color="primary"
           :label="t('common.save')"
           :loading="settingsSaving"
+          :disable="!settingsValid"
           @click="saveSettings"
         />
       </template>
@@ -1285,12 +1302,26 @@ const monthlySavings = computed(() => Math.max(0, currentSavings.value))
 const hasStrategyDebts = computed(() => strategyDebts.value.length > 0)
 const allocation = computed(() => projection.value.allocation)
 // The Settings sheet reads and edits the draft; the rest of the page keeps the persisted scenario.
-const sheetAllocation = computed(() =>
-  normalizeStrategyForOptions(sheetScenario.value.allocation, {
-    cash: true,
-    debt: hasStrategyDebts.value,
-  }),
+// Shares are edited one by one, so they may not add up to 100% yet. The scenario draft, which only holds
+// valid splits, receives them when they do. `null` until the first edit.
+const allocationEdit = ref(null)
+const investmentMixEdit = ref(null)
+const sheetAllocation = computed(
+  () =>
+    allocationEdit.value ??
+    normalizeStrategyForOptions(sheetScenario.value.allocation, {
+      cash: true,
+      debt: hasStrategyDebts.value,
+    }),
 )
+const sheetInvestmentMix = computed(
+  () => investmentMixEdit.value ?? sheetScenario.value.investmentMix,
+)
+const sheetAllocationTotal = computed(() => settingsEdit.allocationTotal(sheetAllocation.value))
+const sheetMixTotal = computed(() => settingsEdit.investmentMixTotal(sheetInvestmentMix.value))
+const sheetAllocationValid = computed(() => sheetAllocationTotal.value === 100)
+const sheetMixValid = computed(() => sheetMixTotal.value === 100)
+const settingsValid = computed(() => sheetAllocationValid.value && sheetMixValid.value)
 // Valuation date of the projections: month 0 of every chart.
 const projectionAsOfDate = computed(() => financialAsOfDate(workspaceId.value))
 const finalPoint = computed(() => projection.value.points.at(-1))
@@ -1387,7 +1418,7 @@ const cashTargetOptions = computed(() =>
   })),
 )
 const sheetMix = computed(() =>
-  Object.entries(sheetScenario.value.investmentMix).map(([id, value]) => ({
+  Object.entries(sheetInvestmentMix.value).map(([id, value]) => ({
     id,
     ...INVESTMENT_TYPE_META[id],
     label: t(INVESTMENT_TYPE_META[id].labelKey),
@@ -1455,7 +1486,7 @@ const reinvestmentEntries = computed(() =>
 )
 const sheetMixOptions = computed(() =>
   investmentTypeDefinitions
-    .filter(({ id }) => !sheetScenario.value.investmentMix[id])
+    .filter(({ id }) => !sheetInvestmentMix.value[id])
     .map(({ id }) => ({
       value: id,
       label: t(INVESTMENT_TYPE_META[id].labelKey),
@@ -1569,9 +1600,7 @@ const strategyOutcomes = computed(() => {
     currentLabel: t('whatIf.strategy.currentCoverage'),
     achievementLabel: t('whatIf.strategy.milestoneAchievement'),
     progressPercent: safetyProgressPercent,
-    todayValue: t('whatIf.strategy.monthsValue', {
-      months: formatNumber(safety?.currentValue || 0),
-    }),
+    todayValue: coverageValue('months', safety?.currentValue),
     todayQualifier: t('whatIf.strategy.percentOfGoal', {
       percentage: safetyProgressPercent,
     }),
@@ -1586,13 +1615,9 @@ const strategyOutcomes = computed(() => {
         : goalReachedQualifier(cashTargetMonth),
     goalReachedIcon: cashTargetMonth === 0 ? 'check_circle_outline' : '',
     projectedLabel: projectedCoverageLabel(),
-    projectedValue: t('whatIf.strategy.monthsValue', {
-      months: formatNumber(safetyMonths),
-    }),
+    projectedValue: coverageValue('months', safetyMonths),
     projectedQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
-    resultValue: t('whatIf.strategy.monthsValue', {
-      months: formatNumber(safetyMonths),
-    }),
+    resultValue: coverageValue('months', safetyMonths),
     resultQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
     overviewValue: formatCurrency(finalCash),
     overviewLabel: t('whatIf.strategy.projectedCashLabel'),
@@ -1650,17 +1675,11 @@ const strategyOutcomes = computed(() => {
           : goalReachedQualifier(reachedMonth),
       goalReachedIcon: reachedMonth === 0 ? 'check_circle_outline' : '',
       projectedLabel: projectedCoverageLabel(),
-      projectedValue: t('whatIf.strategy.yearsValue', {
-        years: formatNumber(freedomYears),
-      }),
+      projectedValue: coverageValue('years', freedomYears),
       projectedQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
-      resultValue: t('whatIf.strategy.yearsValue', {
-        years: formatNumber(freedomYears),
-      }),
+      resultValue: coverageValue('years', freedomYears),
       resultQualifier: t('whatIf.strategy.inflationAdjustedQualifier'),
-      overviewValue: t('whatIf.strategy.yearsValue', {
-        years: formatNumber(freedomYears),
-      }),
+      overviewValue: coverageValue('years', freedomYears),
       overviewLabel: t('whatIf.strategy.fundedYearsLabel'),
       summary: t('whatIf.strategy.fundedYearsSummary', {
         years: formatNumber(freedomYears),
@@ -1915,12 +1934,15 @@ function updateScenario(changes) {
 
 function openSettings(tab = 'allocation') {
   settingsDraft.begin()
+  allocationEdit.value = null
+  investmentMixEdit.value = null
   settingsTab.value = tab
   assumptionsView.value = 'basic'
   allocationSheetOpen.value = true
 }
 
 async function saveSettings() {
+  if (!settingsValid.value) return
   if (await settingsDraft.commit()) allocationSheetOpen.value = false
 }
 
@@ -1961,11 +1983,12 @@ function resetScenario() {
 }
 
 function setAllocation(key, value) {
-  settingsDraft.apply({ allocation: settingsEdit.setAllocation(sheetAllocation.value, key, value) })
+  allocationEdit.value = settingsEdit.setAllocation(sheetAllocation.value, key, value)
+  if (sheetAllocationValid.value) settingsDraft.apply({ allocation: allocationEdit.value })
 }
 
 function setMixAllocation(id, value) {
-  applyMix(settingsEdit.setInvestmentMixAllocation(sheetScenario.value.investmentMix, id, value))
+  applyMix(settingsEdit.setInvestmentMixAllocation(sheetInvestmentMix.value, id, value))
 }
 
 function openInvestmentTypeDialog() {
@@ -1974,21 +1997,18 @@ function openInvestmentTypeDialog() {
 }
 
 function confirmInvestmentType() {
-  const mix = settingsEdit.addInvestmentType(
-    sheetScenario.value.investmentMix,
-    pendingInvestmentType.value,
-  )
-  if (!mix) return
-  applyMix(mix)
+  if (!pendingInvestmentType.value) return
+  applyMix(settingsEdit.addInvestmentType(sheetInvestmentMix.value, pendingInvestmentType.value))
   investmentTypeDialogOpen.value = false
 }
 
 function removeMix(id) {
-  applyMix(settingsEdit.removeInvestmentType(sheetScenario.value.investmentMix, id))
+  applyMix(settingsEdit.removeInvestmentType(sheetInvestmentMix.value, id))
 }
 
 function applyMix(mix) {
-  if (mix) settingsDraft.apply({ investmentMix: mix })
+  investmentMixEdit.value = mix
+  if (sheetMixValid.value) settingsDraft.apply({ investmentMix: mix })
 }
 
 /** `{ field: value }` sets an assumption of the user; `null` goes back to the model or the estimate. */
@@ -2080,7 +2100,13 @@ function reachEstimate(months) {
 
 const formatRate = (value) => formatPercentage(value, 1)
 
+/** A coverage in months or years; without a Cost of Life there is nothing to cover. */
+function coverageValue(unit, value) {
+  return value == null ? '—' : t(`whatIf.strategy.${unit}Value`, { [unit]: formatNumber(value) })
+}
+
 function formatNumber(value) {
+  if (value == null) return '—'
   return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 }
 </script>

@@ -478,7 +478,7 @@ const investmentScenario = computed(() =>
 const featuredInvestment = computed(
   () => investmentScenario.value.find(({ years }) => years === 20) || investmentScenario.value[0],
 )
-const debtScenario = computed(() => calculateDebtScenario(simulation.value.extraSavings))
+const debtScenario = computed(() => calculateDebtScenario(simulation.value.extraDebtPayment))
 const debtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: selectedDebt.value,

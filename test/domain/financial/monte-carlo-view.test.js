@@ -170,7 +170,7 @@ describe('Retirement outcomes', () => {
     const untilRetirement = projection.monthlyPoints[plan.month].inflationFactor
     expect(plan.today.inflationFactor).toBeCloseTo(untilRetirement, 10)
     const years = plan.result.inputs.years
-    const total = untilRetirement * 1.03 ** (years - 1)
+    const total = untilRetirement * 1.03 ** years
     expect(real.points[0].p50).toBeCloseTo(nominal.points[0].p50 / untilRetirement, 1)
     expect(real.points.at(-1).p90).toBeCloseTo(nominal.points.at(-1).p90 / total, 1)
     expect(real.deterministic[0]).toBeCloseTo(nominal.deterministic[0] / untilRetirement, 1)

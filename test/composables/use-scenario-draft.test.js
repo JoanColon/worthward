@@ -17,9 +17,12 @@ function setup(save = vi.fn().mockResolvedValue(true)) {
   return { persisted, draft, save }
 }
 
+const moveToCash = (allocation) =>
+  edit.setAllocation(edit.setAllocation(allocation, 'cash', 40), 'invest', 40)
+
 // One edit per Settings tab: Allocation, Financial parameters and Debt payments.
 function editEverything(draft) {
-  draft.apply({ allocation: edit.setAllocation(draft.scenario.value.allocation, 'cash', 40) })
+  draft.apply({ allocation: moveToCash(draft.scenario.value.allocation) })
   draft.apply({ inflationAnnualPercent: 3.5 })
   draft.apply({ ordinaryIncomeGrowthPercent: 2.2 })
   draft.apply({ freedDebtPayments: 'save' })
@@ -71,7 +74,7 @@ describe('useScenarioDraft', () => {
     await draft.commit()
     const direct = normalizeStrategyScenario({
       ...persisted.value,
-      allocation: edit.setAllocation(persisted.value.allocation, 'cash', 40),
+      allocation: moveToCash(persisted.value.allocation),
       inflationAnnualPercent: 3.5,
       ordinaryIncomeGrowthPercent: 2.2,
       freedDebtPayments: 'save',

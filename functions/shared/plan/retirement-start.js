@@ -5,8 +5,8 @@
  *
  * Convention: the retirement year is a calendar year and retirement starts on 1 January of it. The
  * monthly projection advances in calendar months from the valuation date (`asOfDate`), so a retirement
- * year maps to the projection point of the January of that year. The current year means "retire from
- * today" (month 0, the valuation date). A year before the current one is not valid.
+ * year maps to the projection point of the January of that year. The 1 January of the current year has
+ * already passed, so the first valid year is the next one.
  */
 import { roundMoneyOrZero as money } from '../core/money.js'
 import { compoundReturnFactorForMonths } from '../core/rates.js'
@@ -22,6 +22,11 @@ function parseAsOfDate(asOfDate) {
   return { year: Number(match[1]), month: Number(match[2]) }
 }
 
+/** The first year retirement can start in: the one after the valuation date. */
+export function minimumRetirementYear(asOfDate) {
+  return parseAsOfDate(asOfDate).year + 1
+}
+
 /**
  * Month of the projection at which a retirement year starts, or why it cannot be calculated.
  * `month` is counted from `asOfDate` (0 is the valuation date); `calendarYear` is its calendar year.
@@ -34,9 +39,11 @@ export function retirementMonthForYear({
   const asOf = parseAsOfDate(asOfDate)
   const year = retirementYear == null || retirementYear === '' ? NaN : Number(retirementYear)
   if (!Number.isInteger(year)) return { valid: false, reason: 'invalid', month: null }
-  if (year < asOf.year) return { valid: false, reason: 'past', month: null }
+  if (year < minimumRetirementYear(asOfDate)) {
+    return { valid: false, reason: 'yearTooEarly', month: null }
+  }
   // Months from the valuation month to January of the retirement year.
-  const month = year === asOf.year ? 0 : (year - asOf.year) * 12 + (1 - asOf.month)
+  const month = (year - asOf.year) * 12 + (1 - asOf.month)
   if (month > maxMonths) return { valid: false, reason: 'beyondProjection', month: null }
   return { valid: true, reason: null, month, calendarYear: year }
 }

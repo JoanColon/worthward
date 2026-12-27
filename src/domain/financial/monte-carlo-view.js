@@ -61,7 +61,7 @@ export const strategyYear = (asOfDate, month) => calendarYearAtMonth(asOfDate.sl
 
 /**
  * Amounts of a retirement result in the chosen basis. The engine gives real amounts in the money of
- * the first year of retirement; the inflation until then, the same for every simulation, takes them to
+ * the start of retirement; the inflation until then, the same for every simulation, takes them to
  * today's money, the reference of Your Strategy.
  */
 export function retirementAmounts(statistics, { basis, plan }) {
@@ -80,9 +80,9 @@ export const retirementCalendarYear = (plan, years) => plan.year + years
 /** Investments plus Cash at the start of retirement and after every year of it. */
 export function retirementOutcomes({ result, plan, basis }) {
   const [first] = plan.result.years
-  const closings = plan.result.years.map(({ investments, cash, inflationFactor }) => ({
+  const closings = plan.result.years.map(({ investments, cash, closingInflationFactor }) => ({
     value: investments.closing + cash.closing,
-    inflationFactor,
+    inflationFactor: closingInflationFactor,
   }))
   return {
     points: result.years.map((entry) => ({

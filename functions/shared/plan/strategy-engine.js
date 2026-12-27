@@ -11,6 +11,7 @@
  */
 import { compoundReturnFactorForMonths } from '../core/rates.js'
 import { roundMoneyOrZero as money } from '../core/money.js'
+import { calculateFundedYears, calculateSafetyCoverageMonths } from '../positions/metrics.js'
 import {
   debtInstallment,
   finalSettlement,
@@ -310,16 +311,20 @@ const interestByDebt = (tracks) =>
 const moneyValues = (values) =>
   Object.fromEntries(Object.entries(values).map(([key, value]) => [key, money(value)]))
 
-/** What the coverage goals read of a state: nominal wealth over the nominal Cost of Life. */
+/**
+ * What the coverage goals read of a state: nominal wealth over the nominal Cost of Life. Without a
+ * positive Cost of Life the coverages are `null`: undefined, not zero.
+ */
 export function strategyCoverage({ cash, balances, costOfLife }) {
   const availableWealth = Math.max(0, cash + sumOf(COVERAGE_CLASS_IDS, balances))
-  const covered = costOfLife > 0
   return {
     availableWealth,
-    freedomYears: covered ? availableWealth / (costOfLife * 12) : 0,
-    safetyMonths: covered ? Math.max(0, cash) / costOfLife : 0,
+    freedomYears: calculateFundedYears(availableWealth, costOfLife * 12),
+    safetyMonths: calculateSafetyCoverageMonths(Math.max(0, cash), costOfLife * 12),
   }
 }
+
+const coverageValue = (value) => (value == null ? null : money(value))
 
 function projectionPoint(state, inflationFactor, cashTargetMonths) {
   const coverage = strategyCoverage(state)
@@ -338,8 +343,8 @@ function projectionPoint(state, inflationFactor, cashTargetMonths) {
     recurringExpenses: money(state.recurringExpenses),
     cashTarget: money(state.costOfLife * cashTargetMonths),
     availableWealth: money(coverage.availableWealth),
-    freedomYears: money(coverage.freedomYears),
-    safetyMonths: money(coverage.safetyMonths),
+    freedomYears: coverageValue(coverage.freedomYears),
+    safetyMonths: coverageValue(coverage.safetyMonths),
     inflationFactor,
     flow: state.flow && moneyValues(state.flow),
   }

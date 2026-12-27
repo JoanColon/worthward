@@ -80,9 +80,17 @@ export const RETIREMENT_ILLUSTRATIVE_DEFAULTS = Object.freeze({
 /** A year is funded when the shortfall is at most this many currency units. */
 export const RETIREMENT_FUNDING_TOLERANCE = 1e-6
 
-/** Multiplier of the amounts of year `year` (1 = the first year of retirement). */
+/** Multiplier of the flows of year `year` (1 = the first year of retirement). */
 export function retirementInflationFactor(inflationAnnualPercent, year) {
   return (1 + Number(inflationAnnualPercent) / 100) ** (year - 1)
+}
+
+/**
+ * Inflation from the start of retirement to the closing of year `year` (0 = the start). A closing
+ * balance belongs to the end of its year, one year of inflation after its flows.
+ */
+export function retirementClosingInflationFactor(inflationAnnualPercent, year) {
+  return retirementInflationFactor(inflationAnnualPercent, year + 1)
 }
 
 function requireNonNegative(name, value) {
@@ -405,7 +413,9 @@ export function retirementYearSettlement({
     row: {
       year,
       calendarYear,
+      // Of the flows of the year and of its closing balances.
       inflationFactor,
+      closingInflationFactor: retirementClosingInflationFactor(inputs.inflationAnnualPercent, year),
       investments: {
         opening: portfolio,
         costBasisOpening: sum(types.map((type) => classRows[type].costBasisOpening)),

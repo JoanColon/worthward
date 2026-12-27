@@ -402,6 +402,20 @@ describe('results', () => {
     expect(findFreedomMonth(monthlyPoints, 3)).toBeNull()
   })
 
+  it('has no coverage without a Cost of Life: undefined, not zero', () => {
+    const { monthlyPoints, cashTargetMonth } = projectStrategy(
+      strategy({
+        opening: { ordinaryIncome: 1_000, costOfLife: 0, cash: 12_000 },
+        scenario: { horizonYears: 1 },
+      }),
+    )
+    for (const point of [monthlyPoints[0], monthlyPoints.at(-1)]) {
+      expect(point).toMatchObject({ freedomYears: null, safetyMonths: null })
+    }
+    expect(findFreedomMonth(monthlyPoints, 1)).toBeNull()
+    expect(cashTargetMonth).toBeNull()
+  })
+
   it('keeps the flows and leaves the savings out in the line without a strategy', () => {
     const baseline = projectStrategy(E1, { allocateSavings: false })
     const first = baseline.monthlyPoints[1]

@@ -153,7 +153,7 @@ describe('issues of Retirement', () => {
       unavailable({ reason: 'costBelowDebtPayments', minimumAnnualCost: 12_000 })[0],
     ).toMatchObject({ id: 'costBelowDebtPayments', level: 'error', params: { amount: 12_000 } })
     // The year field explains itself.
-    expect(unavailable({ reason: 'past' })).toEqual([])
+    expect(unavailable({ reason: 'yearTooEarly' })).toEqual([])
   })
 
   it('does not ask for expenses when the user sets the Cost of Life', () => {

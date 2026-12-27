@@ -37,6 +37,7 @@ import {
   buildRetirementStart,
   calendarYearAtProjectionMonth,
   defaultRetirementYear,
+  minimumRetirementYear,
   projectedCostBasis,
   retirementDebtPayments,
   retirementMonthForYear,
@@ -98,6 +99,12 @@ const optionalYear = (value) =>
 export const moneyAtLeast = (minimum) => (raw) => {
   const value = normalizeNonNegativeMoneyOrNull(raw)
   return value == null || value < minimum ? null : value
+}
+
+/** Parser of a year field with a minimum, under the same rule. */
+export const yearAtLeast = (minimum) => (raw) => {
+  const value = raw === '' || raw == null ? NaN : Number(raw)
+  return Number.isInteger(value) && value >= minimum ? value : null
 }
 
 const PERCENT_RANGES = {
@@ -322,7 +329,8 @@ export function buildRetirementPlan({
   const defaultYear = defaultRetirementYear({ asOfDate, horizonYears: scenario.horizonYears })
   const year = state.retirementYear ?? defaultYear.year
   const yearSource = state.retirementYear == null ? defaultYear.source : 'manual'
-  const base = { year, yearSource }
+  // A saved year that is no longer valid is reported, never replaced.
+  const base = { year, yearSource, minimumYear: minimumRetirementYear(asOfDate) }
   const when = retirementMonthForYear({ asOfDate, retirementYear: year })
   if (!when.valid) return { ...base, status: 'unavailable', reason: when.reason }
 

@@ -3,6 +3,7 @@ import {
   buildRetirementStart,
   calendarYearAtProjectionMonth,
   defaultRetirementYear,
+  minimumRetirementYear,
   projectedCostBasis,
   retirementDebtPayments,
   retirementMonthForYear,
@@ -13,13 +14,12 @@ describe('retirement year to projection month', () => {
   const month = (asOfDate, retirementYear, extra = {}) =>
     retirementMonthForYear({ asOfDate, retirementYear, ...extra })
 
-  it('is month 0 for the current year: retire from the valuation date', () => {
-    expect(month('2026-12-24', 2026)).toEqual({
-      valid: true,
-      reason: null,
-      month: 0,
-      calendarYear: 2026,
-    })
+  it('starts next year at the earliest: this 1 January has already passed', () => {
+    for (const asOfDate of ['2026-01-01', '2026-12-31']) {
+      expect(minimumRetirementYear(asOfDate)).toBe(2027)
+      expect(month(asOfDate, 2026)).toEqual({ valid: false, reason: 'yearTooEarly', month: null })
+      expect(month(asOfDate, 2027)).toMatchObject({ valid: true, calendarYear: 2027 })
+    }
   })
 
   it('maps a future year to the January of that year, counted from the valuation month', () => {
@@ -35,7 +35,7 @@ describe('retirement year to projection month', () => {
   })
 
   it('rejects past years, non-integer years and years beyond the projection', () => {
-    expect(month('2026-12-24', 2025)).toMatchObject({ valid: false, reason: 'past' })
+    expect(month('2026-12-24', 2025)).toMatchObject({ valid: false, reason: 'yearTooEarly' })
     expect(month('2026-12-24', 2030.5)).toMatchObject({ valid: false, reason: 'invalid' })
     expect(month('2026-12-24', null)).toMatchObject({ valid: false, reason: 'invalid' })
     expect(month('2026-01-01', 2076)).toMatchObject({ valid: true, month: 600 })

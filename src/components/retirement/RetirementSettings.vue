@@ -31,7 +31,9 @@
         :help="t(`retirement.yearSource.${plan.yearSource}`)"
         :value="plan.year"
         :display="`${plan.year}`"
-        :parse="parseYear"
+        :parse="yearAtLeast(plan.minimumYear)"
+        :invalid-message="t('retirement.yearMinimum', { year: plan.minimumYear })"
+        :min="plan.minimumYear"
         :step="1"
         inputmode="numeric"
         :restorable="plan.yearSource === 'manual'"
@@ -115,7 +117,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AssumptionRow from '@/components/financial/AssumptionRow.vue'
 import AppPeriodSwitch from '@/components/ui/AppPeriodSwitch.vue'
-import { RETIREMENT_DURATIONS, moneyAtLeast } from '@/domain/financial/retirement-plan'
+import { RETIREMENT_DURATIONS, moneyAtLeast, yearAtLeast } from '@/domain/financial/retirement-plan'
 import { currencySymbol, formatCurrency, formatPercentage } from '@/utils/formatters'
 
 const props = defineProps({
@@ -247,10 +249,6 @@ const incomeHelp = computed(() =>
     adjusted: formatCurrency(firstYear.value.income.total),
   }),
 )
-
-function parseYear(raw) {
-  return raw === '' || raw === null || !Number.isInteger(Number(raw)) ? null : Number(raw)
-}
 </script>
 
 <style scoped lang="scss">

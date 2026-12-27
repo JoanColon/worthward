@@ -3,12 +3,18 @@ import {
   financialYearAvailableIncomeValue,
   financialYearFlowValue,
 } from '../../../functions/shared/positions/annual-projection.js'
+import { CALENDAR_MONTH_IDS } from '../../../functions/shared/core/calendar-months.js'
+import { buildAnnualPlan } from '../../../functions/shared/positions/annual-plan.js'
 import { projectStrategy } from '../../../functions/shared/plan/strategy-engine.js'
 import {
   DEFAULT_RETIREMENT_STATE,
   buildRetirementPlan,
 } from '../../../src/domain/financial/retirement-plan.js'
 import { buildRetirementReference } from '../../../src/domain/financial/retirement-reference.js'
+import {
+  retirementIssues,
+  strategyIssues,
+} from '../../../src/domain/financial/simulation-issues.js'
 import { buildDynamicStrategy } from '../../../src/domain/financial/strategy-opening.js'
 import { upgradeSavedScenario } from '../../../functions/scripts/lib/strategy-scenario-upgrade.mjs'
 
@@ -174,6 +180,211 @@ describe('opening of the dynamic strategy', () => {
       livingExpenses: 3_000,
       debtPayments: 0,
     })
+  })
+
+  describe('installments that do not cover the whole year', () => {
+    /** The year of a loan whose expense is only registered in the first `count` months. */
+    const partialYear = (count, { quota = 600, balance = 3_600 } = {}) => {
+      const { months } = yearWith()
+      return {
+        months: Object.fromEntries(
+          MONTHS.map((id, index) => {
+            const month = structuredClone(months[id])
+            month.expenses.categories.housing.subcategories.mortgage = {
+              items: { quota: owned(index < count ? quota : 0, { liabilityId: 'home-loan' }) },
+              ...owned(index < count ? quota : 0),
+            }
+            month.liabilities = group({ mortgage: { mortgage: { 'home-loan': owned(balance) } } })
+            return [id, month]
+          }),
+        ),
+      }
+    }
+    const loan = (extra = {}) => ({
+      id: 'home-loan',
+      categoryId: 'mortgage',
+      ownership: {
+        mode: 'shared',
+        shares: [
+          { memberId: 'ana', percentage: 60 },
+          { memberId: 'leo', percentage: 40 },
+        ],
+      },
+      detail: {
+        mortgage: {
+          amortizationType: 'french',
+          annualInterestRate: 0,
+          monthlyPayment: 600,
+          ...extra,
+        },
+      },
+    })
+    const project = (year, options = {}) =>
+      projectStrategy(build(year, { liabilityModels: [loan()], ...options }))
+    const flat = {
+      ...scenario,
+      inflationAnnualPercent: 0,
+      allocation: { cash: 100, invest: 0, debt: 0 },
+    }
+
+    it.each([
+      ['all', 1],
+      ['ana', 0.6],
+      ['leo', 0.4],
+    ])(
+      'pays in cash what it amortizes when the loan ends within the year (%s)',
+      (memberId, share) => {
+        const { monthlyPoints } = project(partialYear(6), { memberId, scenario: flat })
+        const flows = monthlyPoints.slice(1, 13).map(({ flow }) => flow)
+        const paid = flows.reduce((sum, { debtPayments }) => sum + debtPayments, 0)
+        expect(flows[0].debtPayments).toBeCloseTo(600 * share, 2)
+        expect(paid).toBeCloseTo(3_600 * share, 2)
+        expect(monthlyPoints[6].debt).toBe(0)
+        // The rest of the expenses never contains the installments.
+        for (const { livingExpenses } of flows) expect(livingExpenses).toBeCloseTo(2_400 * share, 2)
+        expect(flows[6].savingsCapacity).toBeCloseTo(flows[0].savingsCapacity + 600 * share, 2)
+      },
+    )
+
+    it('spends the whole installment once it is released, when the user chooses so', () => {
+      const { monthlyPoints } = project(partialYear(6), {
+        scenario: { ...flat, freedDebtPayments: 'spend' },
+      })
+      expect(monthlyPoints[7].flow).toMatchObject({ debtPayments: 0, livingExpenses: 3_000 })
+    })
+
+    it('does not go on paying a loan that was settled earlier in the year', () => {
+      const { opening, debts } = build(partialYear(4, { balance: 0 }), {
+        liabilityModels: [loan()],
+      })
+      expect(debts).toEqual([])
+      expect(opening.costOfLife).toBe(2_400)
+    })
+
+    it('keeps the expense of a member who does not own a debt that is still open', () => {
+      const year = yearWith()
+      for (const { liabilities } of Object.values(year.months)) {
+        const item = liabilities.categories.mortgage.subcategories.mortgage.items['home-loan']
+        item.memberValues = { ana: 100_000, leo: 0 }
+      }
+      expect(build(year, { memberId: 'leo' }).opening.costOfLife).toBe(1_200)
+    })
+
+    it('spreads a payment registered once a year and keeps what is above the installment', () => {
+      const once = partialYear(1, { quota: 7_200, balance: 100_000 })
+      expect(build(once, { liabilityModels: [loan()] }).opening).toMatchObject({
+        costOfLife: 3_000,
+        debts: [{ linkedPayment: 600 }],
+      })
+      const above = partialYear(12, { quota: 700, balance: 100_000 })
+      expect(project(above).monthlyPoints[1].flow).toMatchObject({
+        livingExpenses: 2_500,
+        debtPayments: 600,
+      })
+    })
+
+    it('leaves a partial payment as the part of the installment it covers', () => {
+      const partial = partialYear(12, { quota: 200, balance: 100_000 })
+      expect(project(partial).monthlyPoints[1].flow).toMatchObject({
+        livingExpenses: 2_400,
+        debtPayments: 200,
+      })
+    })
+
+    it('follows the payment calendar of a modeled loan from the Financial Model', () => {
+      const ownership = { mode: 'single', shares: [{ memberId: 'ana', percentage: 100 }] }
+      const asOfDate = '2025-12-31'
+      const carLoan = {
+        ...loan({
+          schemaVersion: 2,
+          originalPrincipal: 12_000,
+          monthlyPayment: 1_000,
+          startDate: '2025-06-15',
+          termMonths: 12,
+          balanceAnchor: { amount: 6_000, date: asOfDate },
+        }),
+        ownership,
+        subcategoryId: 'mortgage',
+        balance: 6_000,
+        valueSource: 'model',
+      }
+      const financialYear = buildAnnualPlan({
+        year: 2026,
+        asOfDate,
+        config: {
+          liabilities: { categories: { mortgage: { enabled: true } } },
+          expenses: { categories: { housing: { enabled: true } } },
+        },
+        liabilities: [carLoan],
+        expenses: [
+          {
+            id: 'quota',
+            categoryId: 'housing',
+            subcategoryId: 'mortgage_rent',
+            entryMode: 'detailed',
+            ownership,
+            liabilityId: 'home-loan',
+            mortgagePaymentSync: true,
+            estimate: { amount: 1_000, frequency: 'monthly' },
+            monthlyEstimates: Object.fromEntries(CALENDAR_MONTH_IDS.map((month) => [month, 1_000])),
+          },
+        ],
+        workspaceEntitlement: { tier: 'pro', expiresAt: '2099-01-01T00:00:00.000Z' },
+      })
+      expect(financialYearFlowValue(financialYear, 'expenses')).toBe(6_000)
+      const { opening } = build(financialYear, {
+        month: '01',
+        asOfDate,
+        liabilityModels: [carLoan],
+        cashAssets: [],
+        investmentAssets: [],
+      })
+      expect(opening.debts[0]).toMatchObject({ balance: 6_000, linkedPayment: 1_000 })
+      expect(opening.costOfLife).toBe(1_000)
+    })
+  })
+
+  it('does not give a class the income of an asset without a balance', () => {
+    const year = yearWith({
+      investments: {
+        dividends: {
+          a: owned(250, { portfolioAssetId: 'fund' }),
+          b: owned(200, { portfolioAssetId: 'empty', disposablePercentage: 60 }),
+        },
+      },
+      assets: { investment: { brokerage: { fund: owned(100_000), empty: owned(0) } } },
+    })
+    const before = structuredClone(year)
+    const strategy = build(year, { investmentAssets: [] })
+    expect(strategy.linked.stockMarket.netYieldPercent).toBeCloseTo(3, 10)
+    expect(strategy.opening.unlinkedIncome).toBe(120)
+    expect(year).toEqual(before)
+    const issues = [
+      strategyIssues({ strategy, projection: projectStrategy(strategy) }),
+      retirementIssues({ strategy, plan: { status: 'ready', linked: {}, warnings: {} } }),
+    ]
+    for (const found of issues) {
+      expect(found.find(({ id }) => id === 'incomeWithoutBalance')).toMatchObject({
+        level: 'warning',
+        items: [{ section: 'income', id: 'b' }],
+      })
+    }
+  })
+
+  it('checks the balance of the asset in the selected scope', () => {
+    const year = yearWith({
+      investments: dividend({ portfolioAssetId: 'own' }),
+      assets: {
+        investment: {
+          brokerage: {
+            fund: owned(100_000),
+            own: { ...owned(50_000), memberValues: { ana: 50_000, leo: 0 } },
+          },
+        },
+      },
+    })
+    expect(build(year, { memberId: 'ana' }).notices.unlinkedIncome.items).toEqual([])
+    expect(build(year, { memberId: 'leo' }).notices.unlinkedIncome.items).toHaveLength(1)
   })
 
   it('reports a rent without a property only when there are investment properties', () => {

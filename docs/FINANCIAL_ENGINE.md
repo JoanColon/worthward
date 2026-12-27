@@ -409,11 +409,15 @@ Savings Capacity = Available Income − Living Expenses − Debt Payments
 
 - El ingreso ordinario (alquileres incluidos) crece con `ordinaryIncomeGrowthPercent` (por defecto, la
   inflación); Living Expenses, con la inflación. El primer mes usa los importes actuales, así que coincide con
-  la capacidad de ahorro de Home.
+  la capacidad de ahorro de Home, salvo que una deuda empiece o termine dentro del año (ver Deudas).
 - Las cuotas de deuda son nominales. Living Expenses es el Cost of Life menos las cuotas con gasto vinculado;
   una cuota sin gasto vinculado sigue dentro de Living Expenses, no se libera nunca y se avisa.
+- Living Expenses parte del gasto anual sin los gastos vinculados a deudas con calendario, dividido entre 12. La cuota
+  se proyecta por su importe mensual, `min(mes más alto, max(anual / 12, cuota contractual))`, y no por la media del
+  año: seis cuotas de 1.000 € son 1.000 € al mes durante seis meses, no 500 €. Lo que supere la cuota contractual
+  sigue en Living Expenses. El gasto vinculado a una deuda ya sin saldo no se proyecta. Home y Expenses no cambian.
 - La renta de una clase es `saldo de apertura · yield neto / 12`, y crece con su activo. Las rentas de inversión
-  sin activo vinculado son constantes y se avisan.
+  sin activo vinculado, o vinculadas a un activo sin saldo en el scope, son constantes y se avisan.
 - `Savings Capacity` se reparte entre Cash, inversión y deuda según el escenario. No se redondea entre meses.
 - Las aportaciones y las rentas reinvertidas suben el Cost Basis; la apreciación, no.
 
@@ -467,7 +471,7 @@ horizonte; si no, muestran la fecha y el importe del déficit.
 **Resultados.**
 
 - **Cost of Life de un mes:** Living Expenses y Debt Payments del mes siguiente, ya nominales. Lo usan Freedom,
-  Safety y el objetivo de Cash, sin aplicar inflación otra vez.
+  Safety y el objetivo de Cash, sin aplicar inflación otra vez. Si no es positivo, Freedom y Safety son `null` («—»).
 - **Freedom:** Available Wealth (Cash más inversiones, sin Business Equity) entre Cost of Life anual. Amortizar
   deuda mejora Net Worth, no Available Wealth. El mes 0 coincide con `availableWealthAt`.
 - **Net Worth:** lo calcula el motor con sus saldos, más los activos y pasivos que quedan fuera de la recurrencia.
@@ -502,6 +506,9 @@ resultado de What If usa esos defaults y la proyección de Your Strategy
 (`useDynamicStrategy`) usa todos los parámetros del escenario activo. Strategy parte
 siempre del ahorro actual, no del simulado en What If.
 
+El pago extra a deuda de What If y Plan es `extraDebtPayment = max(0, ahorro simulado) − max(0, ahorro actual)`
+(`calculateSavingsCapacityScenario`): la reducción de gasto que solo recorta un déficit no amortiza deuda.
+
 ### Retirement sustainability
 
 Página propia en Plan. Se guardan las hipótesis ([contrato](DATA_MODEL.md#configuración-y-modelo-fuente)), nunca los resultados, que se recalculan al cargar. Motor canónico en
@@ -515,7 +522,9 @@ Página propia en Plan. Se guardan las hipótesis ([contrato](DATA_MODEL.md#conf
 - Las tasas se expresan en porcentaje (`4` = 4 %). El año de retiro es un año natural que empieza el
   1 de enero. El año por defecto es el año actual + el horizonte del escenario de Your Strategy
   elegido (15 años en 2026 → 2041), sin depender de los milestones de Freedom; mientras siga enlazado
-  cambia con el escenario, un año manual se respeta y el reset vuelve a este criterio. El mes de la proyección es `(año − añoActual)·12 + (1 − mesActual)`, máximo 600 meses.
+  cambia con el escenario, un año manual se respeta y el reset vuelve a este criterio. El primer año válido es el año
+  financiero actual + 1 (`minimumRetirementYear`): el 1 de enero del actual ya ha pasado. Un año guardado que deja de ser
+  válido se conserva y se avisa (`reason: 'yearTooEarly'`), sin proyección hasta que el usuario lo cambie. El mes de la proyección es `(año − añoActual)·12 + (1 − mesActual)`, máximo 600 meses.
 - **Carteras:** Investment portfolio = stockMarket, fixedIncome, crypto y other del punto proyectado;
   Cash reserve = cash proyectado, independiente y con retorno propio. Quedan fuera inmuebles de
   inversión, vivienda y negocio (se avisa). Una cartera manual conserva la composición de la proyección.
@@ -534,7 +543,7 @@ Página propia en Plan. Se guardan las hipótesis ([contrato](DATA_MODEL.md#conf
   recalcula con el plan, y determinista y Monte Carlo reciben las mismas entradas.
 - **Acumulación no viable:** si el ahorro se agota antes de la fecha de retiro no hay punto de partida
   (`reason: 'notViable'`, con año e importe del déficit). Solo se calcula si el usuario fija cartera, cash y
-  Cost of Life, que entonces incluye todas las cuotas. Jubilarse en el año actual siempre es posible.
+  Cost of Life, que entonces incluye todas las cuotas.
 - **Intereses de Cash:** la rentabilidad neta positiva sobre el cash de apertura es ingreso del año
   (`income.cashInterest`) y nunca crecimiento del saldo; si sobra, sigue `surplusDestination`. Una rentabilidad
   negativa es una pérdida patrimonial (`cash.loss`), no un ingreso.
@@ -643,7 +652,9 @@ Implementación: `functions/shared/plan/retirement-monte-carlo.js`, con la estad
 - **Resultados:** probabilidad de financiación total y acumulada por año (nunca creciente), probabilidad de déficit, año
   mediano del primer déficit y déficit acumulado (P10, P50, P90) de las fallidas, y percentiles del patrimonio (cartera +
   Cash) por año y de cartera, Cash y total al final. Cada percentil se calcula por separado: los de cartera y Cash no suman
-  el del total. Los importes reales del motor usan la inflación de la jubilación y el dinero de su primer año; la
+  el del total. Los importes reales del motor usan la inflación de la jubilación y el dinero de su inicio: los flujos
+  del año `y` se dividen por `(1 + i)^(y − 1)` (`inflationFactor`) y los saldos de cierre, que son de un año después, por
+  `(1 + i)^y` (`closingInflationFactor`), igual en el determinista y en Monte Carlo; la
   interfaz los divide además por la inflación del escenario hasta la jubilación (`plan.today.inflationFactor`, igual en
   todas las trayectorias) y muestra «Today's money», la misma referencia que Your Strategy.
 - **Limitaciones:** las del modelo lognormal sin correlaciones, y sin inflación estocástica, retirada dinámica ni

@@ -5,7 +5,10 @@ import {
   moneyAtLeast,
   normalizeRetirementState,
   retirementMonteCarloOptions,
+  yearAtLeast,
 } from '../../../src/domain/financial/retirement-plan.js'
+import { financialAsOfDate } from '../../../src/domain/financial/as-of-date.js'
+import { DEMO_WORKSPACE_ID } from '../../../functions/shared/workspaces/demo.js'
 import { buildRetirementReference } from '../../../src/domain/financial/retirement-reference.js'
 import { resolveStrategyAssumptions } from '../../../functions/shared/plan/strategy-assumptions.js'
 import { simulateRetirementMonteCarlo } from '../../../functions/shared/plan/retirement-monte-carlo.js'
@@ -121,7 +124,39 @@ describe('Retirement plan: linked values', () => {
       year: 2038,
       yearSource: 'manual',
     })
-    expect(plan({ retirementYear: 2020 })).toMatchObject({ status: 'unavailable', reason: 'past' })
+    expect(plan({ retirementYear: 2020 })).toMatchObject({
+      status: 'unavailable',
+      reason: 'yearTooEarly',
+    })
+  })
+
+  it('reports a saved year that is no longer valid without replacing it', () => {
+    // Saved while it was valid; the current year now.
+    const state = normalizeRetirementState({ retirementYear: 2026 })
+    expect(state.retirementYear).toBe(2026)
+    expect(plan(state)).toEqual({
+      status: 'unavailable',
+      reason: 'yearTooEarly',
+      year: 2026,
+      yearSource: 'manual',
+      minimumYear: 2027,
+    })
+    expect(plan({ retirementYear: 2027 })).toMatchObject({ status: 'ready', minimumYear: 2027 })
+  })
+
+  it('counts the first year from the frozen date of the demo', () => {
+    const asOfDate = financialAsOfDate(DEMO_WORKSPACE_ID, Date.UTC(2031, 5, 1))
+    expect(plan({ retirementYear: 2026 }, { asOfDate }).reason).toBe('yearTooEarly')
+    expect(plan({ retirementYear: 2027 }, { asOfDate })).toMatchObject({
+      status: 'ready',
+      month: 1,
+    })
+  })
+
+  it('rejects an earlier year while it is typed', () => {
+    const parse = yearAtLeast(2027)
+    expect(['2026', '', null, '2027.5'].map(parse)).toEqual([null, null, null, null])
+    expect(parse('2027')).toBe(2027)
   })
 })
 
@@ -591,13 +626,10 @@ describe('Retirement plan: from the accumulation', () => {
       expect(result).not.toHaveProperty('result')
     })
 
-    it('still works for a date before the deficit, or today', () => {
+    it('still works for a date before the deficit', () => {
       expect(plan({ retirementYear: 2028 }, tight).status).toBe('ready')
       const deficitToday = { opening: { ordinaryIncome: 1_000 } }
-      expect(plan({ retirementYear: 2026 }, deficitToday)).toMatchObject({
-        status: 'ready',
-        month: 0,
-      })
+      expect(plan({ retirementYear: 2027 }, deficitToday).reason).toBe('notViable')
     })
 
     it('needs the portfolio, the cash and the cost to run on manual values', () => {

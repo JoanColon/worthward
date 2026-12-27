@@ -32,6 +32,34 @@ describe('What If calculations', () => {
     })
   })
 
+  it.each([
+    [500, 800, 300],
+    [-200, 100, 100],
+    [-500, -200, 0],
+  ])('repays debt only with new savings: from %d to %d leaves %d', (current, simulated, extra) => {
+    expect(
+      calculateSavingsCapacityScenario({
+        availableIncome: (2_000 + current) * 12,
+        costOfLife: 24_000,
+        discretionary: 3_600,
+        reductionPercent: 100,
+      }),
+    ).toMatchObject({
+      currentSavingsCapacity: current,
+      simulatedSavingsCapacity: simulated,
+      extraSavings: 300,
+      extraDebtPayment: extra,
+    })
+  })
+
+  it('uses that amount in the debt outcome of What If and Plan', () => {
+    for (const page of ['WhatIfPage', 'PlanPage']) {
+      const source = readFileSync(`src/pages/${page}.vue`, 'utf8')
+      expect(source).toMatch(/simulation\.value\.extraDebtPayment/)
+      expect(source).not.toMatch(/simulation\.value\.extraSavings,|DebtScenario\([^)]*extraSavings/)
+    }
+  })
+
   it('reports the discretionary reduction needed to break even', () => {
     expect(
       calculateSavingsCapacityScenario({

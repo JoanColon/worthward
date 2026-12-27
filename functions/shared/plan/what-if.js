@@ -257,6 +257,10 @@ export function calculateSavingsCapacityScenario({
     extraSavings,
     simulatedCostOfLife: money(monthlyCostOfLife - spendingReductionSavings),
     simulatedSavingsCapacity,
+    // Savings that did not exist before: what only makes a deficit smaller cannot repay a debt.
+    extraDebtPayment: money(
+      Math.max(0, simulatedSavingsCapacity) - Math.max(0, currentSavingsCapacity),
+    ),
     breakEvenReductionPercent: breakEvenReduction(
       money(currentSavingsCapacity + directExtraSavings),
       monthlyDiscretionary,

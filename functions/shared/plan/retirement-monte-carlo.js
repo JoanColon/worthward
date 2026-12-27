@@ -28,7 +28,7 @@ import {
   MAX_RETIREMENT_YEARS,
   RETIREMENT_INVESTMENT_CLASSES,
   normalizeRetirementInputs,
-  retirementInflationFactor,
+  retirementClosingInflationFactor,
   walkRetirement,
 } from './retirement-engine.js'
 
@@ -52,7 +52,7 @@ function requireVolatility(type, value) {
  * Returns only aggregates. `years` and `fundedProbabilityByYear` have one entry per year from 0 (the
  * start of retirement) to the last one (closing balances). Percentiles are computed for each figure and
  * year on its own, so a percentile series is not a trajectory and those of the portfolio and Cash do
- * not add up to those of the total. `real` amounts are in the money of the first year of retirement.
+ * not add up to those of the total. `real` amounts are in the money of the start of retirement.
  */
 export function simulateRetirementMonteCarlo({
   inputs: rawInputs,
@@ -122,8 +122,8 @@ export function simulateRetirementMonteCarlo({
     funded -= failures
     return funded / simulations
   })
-  // The closing of a year is read in the prices of that year; the start, in those of the first one.
-  const deflator = (year) => retirementInflationFactor(inputs.inflationAnnualPercent, Math.max(1, year))
+  // Balances are read in the prices of their date: the start of retirement or the end of a year.
+  const deflator = (year) => retirementClosingInflationFactor(inputs.inflationAnnualPercent, year)
   const wealth = wealthByYear.map((values, year) => ({
     year,
     ...valueStatistics(values, deflator(year)),

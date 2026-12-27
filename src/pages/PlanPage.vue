@@ -359,7 +359,7 @@ const featuredInvestment = computed(() =>
 const whatIfDebtPayoff = computed(() =>
   calculateDebtPayoffImpact({
     liability: whatIfDebtModel.value,
-    extraMonthlyPayment: simulation.value.extraSavings,
+    extraMonthlyPayment: simulation.value.extraDebtPayment,
     asOfDate: financialAsOfDate(workspaceId.value),
   }),
 )
@@ -395,9 +395,9 @@ const retirementSummary = computed(() =>
   retirementPlan.value?.status === 'ready' ? retirementPlan.value.result.summary : null,
 )
 const retirementNotice = computed(() => {
-  const reason = retirementPlan.value?.reason
-  return ['notViable', 'strategyScenarioDeleted'].includes(reason)
-    ? t(`plan.retirement.${reason}`)
+  const { reason, minimumYear } = retirementPlan.value || {}
+  return ['notViable', 'strategyScenarioDeleted', 'yearTooEarly'].includes(reason)
+    ? t(`plan.retirement.${reason}`, { year: minimumYear })
     : ''
 })
 const strategyOutcomes = computed(() => {
@@ -438,7 +438,7 @@ const strategyOutcomes = computed(() => {
       icon: OUTCOME_ICONS.freedom,
       label: t('plan.strategy.freedom'),
       result:
-        final && freedomMilestone.value
+        final?.freedomYears != null && freedomMilestone.value
           ? t('whatIf.strategy.yearsValue', {
               years: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(
                 final.freedomYears,

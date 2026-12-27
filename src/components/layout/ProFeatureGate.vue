@@ -111,9 +111,12 @@ const { t } = useI18n()
 }
 
 @media (max-width: bp.$sm-max) {
-  .pro-feature-gate,
-  .pro-feature-gate--locked {
+  .pro-feature-gate {
     min-height: calc(100dvh - 56px - env(safe-area-inset-top));
+  }
+
+  // Only while locked: capping an open page would let it overflow under the mobile footer.
+  .pro-feature-gate--locked {
     max-height: calc(100dvh - 56px - env(safe-area-inset-top));
   }
 }

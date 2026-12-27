@@ -115,6 +115,8 @@ La autorización y las capacidades se documentan en [ACCESS_CONTROL.md](ACCESS_C
   con la card **Savings allocation** (ahorro actual, mensual o anual, y su reparto); su botón Edit y **Financial
   assumptions**, en la cabecera (en mobile, ambos al pie de la card), abren Settings, cuya pestaña **Debt payments** decide qué
   ocurre con la cuota de cada deuda al liquidarla: se ahorra o se sigue gastando (por defecto).
+  En **Allocation**, cada porcentaje (el reparto y el mix de inversión) se edita sin modificar los demás; si la suma no
+  es 100 % se avisa en rojo con el total actual y no se puede guardar.
   La pestaña **Assumptions** tiene dos vistas del mismo borrador. **Basic** (por defecto) muestra inflación, crecimiento
   de los ingresos, una rentabilidad anual neta por clase y la reinversión de las clases
   que generan rentas. **Advanced** muestra por clase apreciación, yield neto, reinversión y volatilidad, y el yield bruto con su impuesto

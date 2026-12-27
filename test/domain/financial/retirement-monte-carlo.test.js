@@ -64,11 +64,11 @@ describe('Retirement Monte Carlo: relation with the deterministic projection', (
     const result = run(raw, { volatilities: {}, simulations: 3 })
     const cents = (value) => Math.round(value * 100) / 100
 
-    years.forEach(({ year, investments, cash, inflationFactor, funding }) => {
+    years.forEach(({ year, investments, cash, closingInflationFactor, funding }) => {
       const wealth = investments.closing + cash.closing
       for (const key of ['mean', ...PERCENTILE_KEYS]) {
         expect(result.years[year].nominal[key]).toBeCloseTo(cents(wealth), 2)
-        expect(result.years[year].real[key]).toBeCloseTo(cents(wealth / inflationFactor), 2)
+        expect(result.years[year].real[key]).toBeCloseTo(cents(wealth / closingInflationFactor), 2)
       }
       const fundedSoFar = years.slice(0, year).every((row) => row.funding.funded)
       expect(result.fundedProbabilityByYear[year]).toBe(fundedSoFar ? 1 : 0)
@@ -78,6 +78,22 @@ describe('Retirement Monte Carlo: relation with the deterministic projection', (
     expect(result.final.cash.nominal.p50).toBeCloseTo(summary.finalCashReserve, 2)
     expect(result.shortfall.medianFirstYear).toBe(summary.firstGapYear)
     expect(result.shortfall.total?.nominal.p50 ?? 0).toBeCloseTo(summary.totalFundingShortfall, 2)
+  })
+
+  it('reads every balance in the prices of its date, and changes nothing else', () => {
+    const idle = inputs({ inflationAnnualPercent: 10, cash: { value: 1_000 }, years: 30 })
+    const { years } = projectRetirement(idle)
+    const result = run(idle, { simulations: 2 })
+    for (const year of [0, 1, 2, 30]) {
+      expect(result.years[year].nominal.p50).toBe(1_000)
+      expect(result.years[year].real.p50).toBeCloseTo(1_000 / 1.1 ** year, 2)
+    }
+    // The flows of a year keep the prices of that year.
+    expect(years.map(({ inflationFactor }) => inflationFactor).slice(0, 2)).toEqual([1, 1.1])
+    expect(years[0].closingInflationFactor).toBeCloseTo(1.1, 10)
+    // A shortfall is a flow: the one of the first year is worth the same in both bases.
+    const { shortfall } = run(inputs({ years: 1, recurringCostAtStart: 500 }), { simulations: 2 })
+    expect(shortfall.total.real.p50).toBe(shortfall.total.nominal.p50)
   })
 
   it('starts every trajectory from the same position', () => {
@@ -277,7 +293,7 @@ describe('Retirement Monte Carlo: outputs', () => {
       const values = PERCENTILE_KEYS.map((key) => figure.nominal[key])
       expect(values).toEqual([...values].sort((left, right) => left - right))
       expect(values.every((value) => value >= 0)).toBe(true)
-      expect(figure.real.p50).toBeCloseTo(figure.nominal.p50 / 1.02 ** 29, 1)
+      expect(figure.real.p50).toBeCloseTo(figure.nominal.p50 / 1.02 ** 30, 1)
     }
     // The means add up; the percentiles, in general, do not.
     expect(final.wealth.nominal.mean).toBeCloseTo(

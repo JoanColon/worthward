@@ -1143,6 +1143,8 @@ export default {
       tagline: 'How long your wealth could sustain your retirement.',
       action: 'Plan your retirement',
       notViable: 'Your strategy stops being sustainable before you retire.',
+      yearTooEarly:
+        'Your retirement year is no longer valid. Choose {year} or later to see the projection.',
       strategyScenarioDeleted:
         'The Build wealth scenario it used was deleted. Choose another one to see the projection.',
     },
@@ -1426,6 +1428,10 @@ export default {
       cardDescription: 'Combine options around your goals.',
       description: 'Split the same monthly savings capacity into a realistic mix.',
       total: 'Total allocation',
+      invalidAllocationTotal:
+        'Your allocation adds up to {total}. It must be exactly 100% before you can save.',
+      invalidInvestmentMixTotal:
+        'Your investment mix adds up to {total}. It must be exactly 100% before you can save.',
       combinedResults: 'Combined results',
       loading: 'Building your strategy…',
       nothingToProject: 'There is no saving to project yet.',
@@ -2080,6 +2086,7 @@ export default {
       horizon: 'This year plus the horizon of the selected Build wealth scenario.',
       manual: 'The year you chose.',
     },
+    yearMinimum: 'The first year you can choose is {year}.',
     duration: 'Duration',
     startingPortfolio: 'Investment portfolio',
     startingPortfolioHelp:
@@ -2224,7 +2231,8 @@ export default {
       strategyScenarioDeleted:
         'Choose the Build wealth scenario that projects your wealth until retirement.',
       invalid: 'Enter a valid year.',
-      past: 'That year has already passed. Choose the current year or a later one.',
+      yearTooEarly:
+        'Retirement starts on 1 January, so {year} is the first year you can choose. Update the retirement year to see your projection.',
       costBelowDebtPayments: 'Raise the Cost of Life to see your projection.',
       beyondProjection: 'That year is beyond the 50 years the projection can reach.',
       notViable:

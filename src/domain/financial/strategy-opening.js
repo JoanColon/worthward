@@ -15,6 +15,7 @@ import {
   financialYearMonthItemValue,
   financialYearMonthValue,
 } from '../../../functions/shared/positions/annual-projection.js'
+import { roundMoneyOrZero as money } from '../../../functions/shared/core/money.js'
 import {
   buildStrategyStartingPosition,
   isStrategyRealEstateSubcategory,
@@ -44,9 +45,9 @@ const reinvestmentPercent = (items) => {
   return annual > 0 ? (1 - sum(items, available) / annual) * 100 : null
 }
 
-/** Annual expenses registered for each debt, by debt id. */
+/** Expenses registered for each debt, by debt id: the year's total and its highest month. */
 function linkedDebtExpenses(financialYear, memberId) {
-  const totals = new Map()
+  const byDebt = new Map()
   for (const [month, { expenses }] of Object.entries(financialYear?.months || {})) {
     const items = new Map(
       Object.values(expenses?.categories || {}).flatMap(({ subcategories }) =>
@@ -55,24 +56,40 @@ function linkedDebtExpenses(financialYear, memberId) {
         ),
       ),
     )
+    const monthTotals = new Map()
     for (const [id, { liabilityId }] of items) {
       if (!liabilityId) continue
       const value = financialYearMonthItemValue(financialYear, month, 'expenses', id, memberId)
-      totals.set(liabilityId, (totals.get(liabilityId) || 0) + value)
+      monthTotals.set(liabilityId, (monthTotals.get(liabilityId) || 0) + value)
+    }
+    for (const [id, value] of monthTotals) {
+      const { annual = 0, highest = 0 } = byDebt.get(id) || {}
+      byDebt.set(id, { annual: annual + value, highest: Math.max(highest, value) })
     }
   }
-  return totals
+  return byDebt
+}
+
+/**
+ * The monthly payment a linked expense stands for. A loan that starts or ends within the year has fewer
+ * than twelve payments, so its annual amount over twelve would be less than what is really paid each
+ * month. An expense registered in fewer, larger payments is spread, never below the installment.
+ */
+function monthlyLinkedPayment({ annual = 0, highest = 0 } = {}, installment) {
+  return Math.min(highest, Math.max(annual / 12, installment))
 }
 
 /** Assigns every investment income to its class or its Cash account; the rest is `unlinked`. */
-function assignInvestmentIncome({ items, assets, balances, cashBalances }) {
+function assignInvestmentIncome({ items, assets, cashBalances }) {
   const byClass = Object.fromEntries(investmentTypeDefinitions.map(({ id }) => [id, []]))
   const byAccount = new Map()
   const unlinked = []
   for (const item of items) {
-    const type = assets.get(item.portfolioAssetId)?.assetClass
-    if (type && strategyClassPaysIncome(type) && balances[type] > 0) byClass[type].push(item)
-    else if (cashBalances.get(item.portfolioAssetId) > 0) {
+    const asset = assets.get(item.portfolioAssetId)
+    // The asset itself needs a balance: another one of its class cannot carry its income.
+    if (asset?.value > 0 && strategyClassPaysIncome(asset.assetClass)) {
+      byClass[asset.assetClass].push(item)
+    } else if (cashBalances.get(item.portfolioAssetId) > 0) {
       byAccount.set(item.portfolioAssetId, [...(byAccount.get(item.portfolioAssetId) || []), item])
     } else unlinked.push(item)
   }
@@ -163,7 +180,6 @@ export function buildDynamicStrategy({
   const { byClass, byAccount, unlinked } = assignInvestmentIncome({
     items: investmentIncome,
     assets,
-    balances,
     cashBalances: new Map(accounts.map(({ id, value }) => [id, value])),
   })
   const linked = Object.fromEntries(
@@ -206,7 +222,27 @@ export function buildDynamicStrategy({
   const debts = strategyEligibleDebts(
     strategyDebtsForPositions(liabilities, liabilityModels, memberId),
   )
+  const debtInputs = debts.map((debt) => {
+    const input = strategyDebtInput(debt, asOfDate)
+    return {
+      ...input,
+      linkedPayment: monthlyLinkedPayment(expenses.get(debt.id), input.monthlyPayment),
+    }
+  })
   const repaidIds = new Set(debts.map(({ id }) => id))
+  // A debt without a balance, whoever owns it, has no payments left: the ones of this year are over.
+  const settledIds = new Set(
+    extractPositionItems(financialYear, month, 'liabilities')
+      .filter(({ value }) => !(value > 0))
+      .map(({ id }) => id),
+  )
+  // Payments that follow the schedule of their debt instead of the average of the year.
+  const scheduledExpenses = sum([...expenses], ([id, { annual }]) =>
+    repaidIds.has(id) || settledIds.has(id) ? annual : 0,
+  )
+  const recurringExpenses = money(
+    financialYearFlowValue(financialYear, 'expenses', memberId) - scheduledExpenses,
+  )
   const otherAssets =
     financialYearMonthValue(financialYear, month, 'assets', memberId) -
     position.cash -
@@ -233,13 +269,11 @@ export function buildDynamicStrategy({
           sum(investmentIncome, available)) /
         12,
       unlinkedIncome: sum(unlinked, available) / 12,
-      costOfLife: financialYearFlowValue(financialYear, 'expenses', memberId) / 12,
+      // The expenses that go on, plus the current payment of every debt that is still open.
+      costOfLife: recurringExpenses / 12 + sum(debtInputs, ({ linkedPayment }) => linkedPayment),
       cash: position.cash,
       balances,
-      debts: debts.map((debt) => ({
-        ...strategyDebtInput(debt, asOfDate),
-        linkedPayment: (expenses.get(debt.id) || 0) / 12,
-      })),
+      debts: debtInputs,
       modeledRealEstate: series(modeled),
       otherNetWorth: Array.from(
         { length: months + 1 },
@@ -273,7 +307,9 @@ export function buildDynamicStrategy({
         reinvestedAnnual: sum(unlinked, (item) => item.annualAmount - available(item)),
         items: unlinked,
       },
-      unlinkedDebtIds: debts.filter(({ id }) => !(expenses.get(id) > 0)).map(({ id }) => id),
+      unlinkedDebtIds: debts
+        .filter(({ id }) => !(expenses.get(id)?.annual > 0))
+        .map(({ id }) => id),
       unlinkedRents:
         balances.realEstate > 0 ? rentalIncome.filter((item) => !item.propertyAssetId) : [],
       unmodeledDebts: liabilities.filter(
